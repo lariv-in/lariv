@@ -1,0 +1,32 @@
+package core
+
+import (
+	"fmt"
+	"strings"
+)
+
+type MissingDependency struct {
+	PluginMeta
+	PositionInstalledAt int
+	RequiredBy          PluginMeta
+}
+
+type PluginValidationError []MissingDependency
+
+func (err PluginValidationError) Error() string {
+	var dependencyErrors []string
+	for _, missingDependency := range err {
+		dependencyErrors = append(dependencyErrors,
+			fmt.Sprintf("\tMissing Plugin Name: %s\n\tVersion: %s\n\tUrl: %s\n\tRequiredBy:\n\t\tName: %s\n\t\tVersion: %s\n\t\tUrl: %s\n\t\tInstalled Position: %d",
+				missingDependency.Name,
+				missingDependency.Version,
+				missingDependency.Url,
+				missingDependency.RequiredBy.Name,
+				missingDependency.RequiredBy.Version,
+				missingDependency.RequiredBy.Url,
+				missingDependency.PositionInstalledAt,
+			),
+		)
+	}
+	return fmt.Sprintf("Plugin Validation Errors:\nMissing Dependencies:\n%s", strings.Join(dependencyErrors, "\n"))
+}
