@@ -7,8 +7,6 @@ import (
 	"github.com/lariv-in/lariv/ds"
 )
 
-type App map[string]any
-
 type PluginMeta struct {
 	Name            string
 	Version         string

@@ -1,6 +1,6 @@
 module github.com/lariv-in/lariv
 
-go 1.26.5
+go 1.27.4
 
 require (
 	charm.land/bubbletea/v2 v2.0.6
@@ -8,6 +8,7 @@ require (
 	charm.land/lipgloss/v2 v2.0.3
 	cloud.google.com/go/storage v1.63.0
 	github.com/BurntSushi/toml v1.6.0
+	github.com/a-h/templ v0.3.1118
 	github.com/expr-lang/expr v1.17.8
 	github.com/go-viper/mapstructure/v2 v2.5.0
 	github.com/golang-jwt/jwt/v5 v5.3.1
@@ -18,9 +19,9 @@ require (
 	github.com/pressly/goose/v3 v3.27.1
 	github.com/spf13/cobra v1.10.2
 	github.com/xuri/excelize/v2 v2.10.1
-	golang.org/x/crypto v0.53.0
+	golang.org/x/crypto v0.59.0
 	golang.org/x/exp v0.0.0-20260508232706-74f9aab9d74a
-	golang.org/x/net v0.56.0
+	golang.org/x/net v0.63.0
 	google.golang.org/api v0.286.0
 	google.golang.org/genai v1.62.0
 	gorm.io/datatypes v1.2.7
@@ -103,9 +104,9 @@ require (
 	go.opentelemetry.io/otel/trace v1.44.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	golang.org/x/oauth2 v0.36.0 // indirect
-	golang.org/x/sync v0.21.0 // indirect
-	golang.org/x/sys v0.46.0 // indirect
-	golang.org/x/text v0.38.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 	google.golang.org/genproto v0.0.0-20260519071638-aa98bba5eb94 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260615183401-62b3387ff324 // indirect

@@ -1,28 +1,39 @@
 package main
 
 import (
-	"log"
+	"errors"
+	"fmt"
 
 	"github.com/lariv-in/lariv/core"
 
 	"github.com/BurntSushi/toml"
 )
 
-type ParseConfig struct{}
+type ParseConfigPhase struct{}
 
 // TODO: Make this more robust so that undefined keys are caught
-func (ParseConfig) Begin(app *core.App) error {
-	meta, err := toml.DecodeFile("config.toml", (*app)["config"])
+func (ParseConfigPhase) Begin(app *core.App) error {
+	var configParsed map[string]toml.Primitive
+	meta, err := toml.DecodeFile("config.toml", &configParsed)
 	if err != nil {
 		return err
 	}
-	log.Println(meta.Keys())
-	for _, undecoded := range meta.Undecoded() {
-		log.Printf("Warning: stray undecoded key in config: %s", undecoded)
+	appConfigs, ok := app.GetItem[*map[string]any]("config")
+
+	if !ok {
+		return errors.New("The config plugin is somehow not installed")
 	}
+
+	for configKey, configPtr := range *appConfigs {
+		err = meta.PrimitiveDecode(configParsed[configKey], configPtr)
+		if err != nil {
+			return errors.Join(fmt.Errorf("Failure while parsing config for plugin %s", configKey), err)
+		}
+	}
+
 	return nil
 }
 
-func (ParseConfig) End(app *core.App) error {
+func (ParseConfigPhase) End(app *core.App) error {
 	return nil
 }
