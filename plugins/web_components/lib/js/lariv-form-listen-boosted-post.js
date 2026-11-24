@@ -1,5 +1,17 @@
 import { fetchFragment } from "./lariv-runtime.js";
 
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
+
 class LarivFormListenBoostedPost extends HTMLElement {
   constructor() {
     super();
@@ -9,7 +21,7 @@ class LarivFormListenBoostedPost extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; }
+:host { display: block; font-family: Satoshi, sans-serif; }
 </style>
 <slot></slot>`;
 
@@ -45,4 +57,4 @@ class LarivFormListenBoostedPost extends HTMLElement {
   }
 }
 
-customElements.define("lariv-form-listen-boosted-post", LarivFormListenBoostedPost);
+if (!customElements.get("lariv-form-listen-boosted-post")) customElements.define("lariv-form-listen-boosted-post", LarivFormListenBoostedPost);

@@ -1,7 +1,10 @@
 package lib
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
+	"regexp"
 	"strings"
 )
 
@@ -53,8 +56,84 @@ func Handler(reg Registry) http.Handler {
 		if r.Method == http.MethodHead {
 			return
 		}
-		_, _ = w.Write([]byte(c.Source))
+		_, _ = w.Write([]byte(rewriteImports(c.Source, reg)))
 	})
+}
+
+// relativeImport matches a same-directory module specifier, "./lariv-input-text.js".
+var relativeImport = regexp.MustCompile(`\./[a-z0-9-]+\.js`)
+
+// rewriteImports pins relative imports to the dependency's versioned URL.
+// The page loads each component as tag.js?v=<hash>. An unversioned import is a
+// second module of the same file, so customElements.define runs twice.
+func rewriteImports(source string, reg Registry) string {
+	return rewriteImportVersions(source, func(name string) string {
+		dep, ok := reg[name]
+		if !ok {
+			return ""
+		}
+		return dep.Version
+	})
+}
+
+// pinVersions sets each version to the hash of the body Handler serves.
+// That body includes dependency versions, so an icon change changes the URL of
+// every component that imports it. An immutable cache of the old URL then
+// cannot keep a stale copy registered.
+func pinVersions(reg Registry) {
+	done := map[string]string{}
+	visiting := map[string]bool{}
+	var version func(string) string
+	version = func(name string) string {
+		if v, ok := done[name]; ok {
+			return v
+		}
+		c, ok := reg[name]
+		if !ok {
+			return ""
+		}
+		if visiting[name] {
+			return c.Version
+		}
+		visiting[name] = true
+		sum := sha256.Sum256([]byte(rewriteImportVersions(c.Source, version)))
+		v := hex.EncodeToString(sum[:])
+		done[name] = v
+		delete(visiting, name)
+		return v
+	}
+	for name, c := range reg {
+		c.Version = version(name)
+		reg[name] = c
+	}
+}
+
+func rewriteImportVersions(source string, version func(string) string) string {
+	locs := relativeImport.FindAllStringIndex(source, -1)
+	if len(locs) == 0 {
+		return source
+	}
+	var b strings.Builder
+	last := 0
+	for _, loc := range locs {
+		start, end := loc[0], loc[1]
+		b.WriteString(source[last:start])
+		match := source[start:end]
+		if end < len(source) && source[end] == '?' {
+			b.WriteString(match)
+			last = end
+			continue
+		}
+		name := strings.TrimSuffix(strings.TrimPrefix(match, "./"), ".js")
+		if v := version(name); v != "" {
+			b.WriteString(match + "?v=" + v)
+		} else {
+			b.WriteString(match)
+		}
+		last = end
+	}
+	b.WriteString(source[last:])
+	return b.String()
 }
 
 func etagMatches(header, etag string) bool {

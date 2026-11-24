@@ -1,32 +1,18 @@
+import "./lariv-modal.js";
 import { fetchFragment } from "./lariv-runtime.js";
+import { LarivButtonSubmit } from "./lariv-button-submit.js";
 
-class LarivButtonModal extends HTMLElement {
-  constructor() {
-    super();
-    this.attachShadow({ mode: "open" });
-  }
+export class LarivButtonModal extends LarivButtonSubmit {
+  static buttonType = "button";
+  static defaultLabel = "";
 
-  connectedCallback() {
-    if (this.shadowRoot.childElementCount > 0) return;
-    this.shadowRoot.innerHTML = `<style>
-:host { display: inline-block; }
-button[part="button"] { cursor: pointer; }
-</style>
-<button part="button" type="button"><slot></slot><span part="label"></span></button>`;
-    const btn = this.shadowRoot.querySelector('[part="button"]');
-    this.shadowRoot.querySelector('[part="label"]').textContent = this.getAttribute("label") || "";
-    btn.addEventListener("click", () => this.#open());
-  }
-
-  async #open() {
+  async onClick() {
     const href = this.getAttribute("href");
     if (!href) return;
     const result = await fetchFragment(href, { method: "GET" });
     if (!result) return;
-    for (const node of result.nodes) {
-      document.body.appendChild(node);
-    }
+    for (const node of result.nodes) document.body.appendChild(node);
   }
 }
 
-customElements.define("lariv-button-modal", LarivButtonModal);
+if (!customElements.get("lariv-button-modal")) customElements.define("lariv-button-modal", LarivButtonModal);

@@ -1,3 +1,14 @@
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
 class LarivLayoutTopbar extends HTMLElement {
   constructor() {
     super();
@@ -10,18 +21,26 @@ class LarivLayoutTopbar extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
-[part="topbar"] { flex: none; }
+:host { display: flex; flex-direction: column; height: 100vh; overflow: hidden; color: var(--lariv-base-content, #18181b); font: inherit; font-family: Satoshi, sans-serif; background: var(--lariv-base-100, #fff); }
+:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); background: var(--lariv-base-100, #1d232a); }
+[part="topbar"] { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; height: 4rem; box-sizing: border-box; padding-inline: 1rem; background: var(--lariv-base-100, #fff); border-bottom: 1px solid var(--lariv-base-300, #eeeeee); }
+:host-context([data-theme="dark"]) [part="topbar"] { background: var(--lariv-base-100, #1d232a); border-bottom-color: var(--lariv-base-300, #15191e); }
 [part="body"] { flex: 1; display: flex; min-height: 0; position: relative; }
-[part="main"] { flex: 1; min-width: 0; overflow: auto; }
-[part="backdrop"] { display: none; position: absolute; inset: 0; background: rgba(0,0,0,0.4); z-index: 30; }
+[part="main"] { flex: 1; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+::slotted([slot="main"]) { flex: 1; min-height: 0; }
+[part="backdrop"] { display: none; position: absolute; inset: 0; background: rgb(0 0 0 / 0.4); z-index: 30; }
 :host([data-show-right]) [part="backdrop"] { display: block; }
 [part="resizer"] { display: none; width: 0.5rem; cursor: col-resize; flex: none; }
 :host([data-show-right]) [part="resizer"] { display: flex; }
-[part="aside"] { display: none; flex: none; overflow: hidden; border-left: 1px solid #ccc; background: #fff; }
+[part="resizer"]:hover { background: color-mix(in srgb, var(--lariv-primary, #570df8) 20%, transparent); }
+:host-context([data-theme="dark"]) [part="resizer"]:hover { background: color-mix(in srgb, var(--lariv-primary, #661ae6) 20%, transparent); }
+[part="aside"] { display: none; flex: none; overflow: hidden; background: var(--lariv-base-100, #fff); border-left: 1px solid var(--lariv-base-300, #e5e6e6); }
+:host-context([data-theme="dark"]) [part="aside"] { background: var(--lariv-base-100, #1d232a); border-left-color: var(--lariv-base-300, #15191e); }
 :host([data-show-right]) [part="aside"] { display: flex; flex-direction: column; }
-[part="tabs"] { display: flex; gap: 0.25rem; padding: 0.25rem; }
-button[part="tab"] { cursor: pointer; }
+[part="tabs"] { display: flex; gap: 0.25rem; padding: 0.25rem; border-bottom: 1px solid var(--lariv-base-300, #e5e6e6); }
+:host-context([data-theme="dark"]) [part="tabs"] { border-bottom-color: var(--lariv-base-300, #15191e); }
+[part="tab"] { width: 2rem; height: 2rem; padding: 0; border-radius: 0.5rem; border: 1px solid transparent; background: transparent; color: var(--lariv-base-content, #1f2937); cursor: pointer; }
+[part="tab"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, transparent); }
 [part="panels"] { flex: 1; overflow: auto; }
 </style>
 <header part="topbar"><slot name="topbar"></slot></header>
@@ -61,4 +80,4 @@ button[part="tab"] { cursor: pointer; }
   }
 }
 
-customElements.define("lariv-layout-topbar", LarivLayoutTopbar);
+if (!customElements.get("lariv-layout-topbar")) customElements.define("lariv-layout-topbar", LarivLayoutTopbar);

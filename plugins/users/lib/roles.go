@@ -1,0 +1,124 @@
+package lib
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+
+	"github.com/lariv-in/lariv/core"
+)
+
+const (
+	RoleSuperuser  = "superuser"
+	RoleUnassigned = "unassigned"
+	RoleAdmin      = "admin"
+)
+
+// Role is a catalog entry. Postgres stores only Name on the user row.
+type Role struct {
+	Name        string
+	Title       string
+	Description string
+}
+
+type catalog struct {
+	mu    sync.Mutex
+	roles []Role
+}
+
+func installCatalog(app *core.App) error {
+	app.SetItem(&catalog{}, "roles", "lariv", "catalog")
+	builtins := []Role{
+		{Name: RoleSuperuser, Title: "Superuser", Description: "Full access to every app and administration tool."},
+		{Name: RoleUnassigned, Title: "Unassigned", Description: "Default role for users who have not been assigned a specific role."},
+		{Name: RoleAdmin, Title: "Admin", Description: "Administrator with access to shared operational tools."},
+	}
+	for _, role := range builtins {
+		if err := RegisterRole(app, role); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func catalogFrom(app *core.App) (*catalog, error) {
+	cat, ok := app.GetItem[*catalog]("roles", "lariv", "catalog")
+	if !ok || cat == nil {
+		return nil, errors.New("role catalog not found")
+	}
+	return cat, nil
+}
+
+// RegisterRole appends role. A duplicate name is an error.
+func RegisterRole(app *core.App, role Role) error {
+	if role.Name == "" {
+		return errors.New("role name is empty")
+	}
+	cat, err := catalogFrom(app)
+	if err != nil {
+		return err
+	}
+	cat.mu.Lock()
+	defer cat.mu.Unlock()
+	for _, existing := range cat.roles {
+		if existing.Name == role.Name {
+			return fmt.Errorf("role %q is already registered", role.Name)
+		}
+	}
+	cat.roles = append(cat.roles, role)
+	return nil
+}
+
+// Roles returns a copy of the catalog in registration order.
+func Roles(app *core.App) []Role {
+	cat, err := catalogFrom(app)
+	if err != nil {
+		return nil
+	}
+	cat.mu.Lock()
+	defer cat.mu.Unlock()
+	return slices.Clone(cat.roles)
+}
+
+// TitleOf returns the catalog title, or name when the catalog has no such role.
+func TitleOf(app *core.App, name string) string {
+	for _, role := range Roles(app) {
+		if role.Name == name {
+			return role.Title
+		}
+	}
+	return name
+}
+
+// IsSuperuser reports whether role is the superuser name.
+func IsSuperuser(role string) bool {
+	return role == RoleSuperuser
+}
+
+func knownRole(app *core.App, name string) error {
+	if name == "" {
+		return errors.New("choose a role")
+	}
+	for _, role := range Roles(app) {
+		if role.Name == name {
+			return nil
+		}
+	}
+	return fmt.Errorf("unknown role %q", name)
+}
+
+// assignableRole rejects granting or revoking superuser unless actualRole is superuser.
+// Keeping an existing superuser role is allowed, matching the later users plugin.
+func assignableRole(actualRole, requested, current string) error {
+	if IsSuperuser(actualRole) {
+		return nil
+	}
+	if requested == RoleSuperuser && current != RoleSuperuser {
+		return errors.New("only a superuser can assign the Superuser role")
+	}
+	if current == RoleSuperuser && requested != RoleSuperuser {
+		return errors.New("only a superuser can change the Superuser role")
+	}
+	return nil
+}

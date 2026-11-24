@@ -1,3 +1,14 @@
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
 class LarivMapDisplay extends HTMLElement {
   constructor() {
     super();
@@ -10,7 +21,7 @@ class LarivMapDisplay extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; }
+:host { display: block; font-family: Satoshi, sans-serif; }
 [part="map"] { width: 100%; height: 100%; min-height: 16rem; }
 </style>
 <div part="map"></div>`;
@@ -60,4 +71,4 @@ class LarivMapDisplay extends HTMLElement {
   }
 }
 
-customElements.define("lariv-map-display", LarivMapDisplay);
+if (!customElements.get("lariv-map-display")) customElements.define("lariv-map-display", LarivMapDisplay);

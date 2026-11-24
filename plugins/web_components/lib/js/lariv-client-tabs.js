@@ -1,3 +1,14 @@
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
 class LarivClientTabs extends HTMLElement {
   constructor() {
     super();
@@ -7,10 +18,13 @@ class LarivClientTabs extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: flex; flex-direction: column; gap: 1rem; }
-[part="ribbon"] { display: flex; gap: 0.25rem; flex-wrap: wrap; }
-button[part="tab"] { cursor: pointer; }
-button[part="tab"][data-active] { font-weight: 700; }
+:host { display: flex; flex-direction: column; gap: 1rem; font-family: Satoshi, sans-serif; }
+[part="ribbon"] { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+[part="tab"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.5rem; border: 1px solid var(--lariv-primary, #570df8); background: transparent; color: var(--lariv-primary, #570df8); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+:host-context([data-theme="dark"]) [part="tab"] { border-color: var(--lariv-primary, #661ae6); color: var(--lariv-primary, #661ae6); }
+[part="tab"][data-active] { background: var(--lariv-primary, #570df8); color: var(--lariv-primary-content, #fff); border-color: transparent; }
+:host-context([data-theme="dark"]) [part="tab"][data-active] { background: var(--lariv-primary, #661ae6); color: var(--lariv-primary-content, #fff); }
+[part="tab"]:disabled { opacity: 0.5; pointer-events: none; }
 [part="panel"] { min-width: 0; flex: 1; }
 </style>
 <div part="ribbon"></div>
@@ -53,4 +67,4 @@ button[part="tab"][data-active] { font-weight: 700; }
   }
 }
 
-customElements.define("lariv-client-tabs", LarivClientTabs);
+if (!customElements.get("lariv-client-tabs")) customElements.define("lariv-client-tabs", LarivClientTabs);

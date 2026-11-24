@@ -11,7 +11,7 @@ import (
 )
 
 func serve(app *core.App) error {
-	routes, ok := app.GetItem[*map[lib.Route]core.AppGetter[http.Handler]]("routes")
+	routes, ok := app.GetItem[*map[string]core.AppGetter[lib.Route]]("routes")
 
 	if !ok {
 		return errors.New("Routes not found in the app bus")
@@ -25,23 +25,25 @@ func serve(app *core.App) error {
 
 	serveMux := http.NewServeMux()
 
-	for route, getHandler := range *routes {
-		if getHandler == nil {
-			return fmt.Errorf("handler getter for %s is nil", route.String())
+	for routeName, route := range *routes {
+		if route == nil {
+			return fmt.Errorf("handler getter for %s is nil", routeName)
 		}
-		handler, err := getHandler(app)
+		handler, err := route(app)
 		if err != nil {
-			return fmt.Errorf("handler for %s: %w", route.String(), err)
+			return fmt.Errorf("handler for %s: %w", routeName, err)
 		}
-		if handler == nil {
-			return fmt.Errorf("handler for %s is nil", route.String())
+		if handler.Handler == nil {
+			return fmt.Errorf("handler for %s is nil", routeName)
 		}
-		serveMux.Handle(route.String(), handler)
+		serveMux.Handle(handler.String(), handler.Handler)
 	}
 
 	server := http.Server{}
 
-	server.Handler = serveMux
+	server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		serveMux.ServeHTTP(w, r.WithContext(lib.ContextWithApp(r.Context(), app)))
+	})
 
 	listener, err := net.Listen(config.Network, config.Address)
 	if err != nil {

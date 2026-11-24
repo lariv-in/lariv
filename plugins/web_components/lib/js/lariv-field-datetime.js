@@ -1,3 +1,14 @@
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
 class LarivFieldDatetime extends HTMLElement {
   constructor() {
     super();
@@ -7,12 +18,10 @@ class LarivFieldDatetime extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; }
+:host { display: block; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; }
-[part="control"] { width: 100%; box-sizing: border-box; }
-[part="error"] { color: #b91c1c; font-size: 0.875rem; }
-:host-context([data-theme="dark"]) [part="error"] { color: #fca5a5; }
+:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
+[part="label"]:empty { display: none; }
 </style>
 <div part="label"></div>
 <div part="body"><slot></slot></div>`;
@@ -60,4 +69,4 @@ label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; 
   }
 }
 
-customElements.define("lariv-field-datetime", LarivFieldDatetime);
+if (!customElements.get("lariv-field-datetime")) customElements.define("lariv-field-datetime", LarivFieldDatetime);

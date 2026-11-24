@@ -1,58 +1,26 @@
-class LarivButtonClear extends HTMLElement {
-  constructor() {
-    super();
-    this.attachShadow({ mode: "open" });
-  }
+import { LarivButtonSubmit } from "./lariv-button-submit.js";
 
-  connectedCallback() {
-    if (this.shadowRoot.childElementCount > 0) return;
-    this.shadowRoot.innerHTML = `<style>
-:host { display: inline-block; }
-button[part="button"] { cursor: pointer; }
-</style>
-<button part="button" type="button"><slot></slot><span part="label"></span></button>`;
+class LarivButtonClear extends LarivButtonSubmit {
+  static buttonType = "button";
+  static defaultLabel = "";
+  static defaultVariant = "ghost";
 
-    const label = this.shadowRoot.querySelector('[part="label"]');
-    if (label) label.textContent = this.getAttribute("label") || "";
-    const control = this.shadowRoot.querySelector('[part="control"]');
-    if (control) {
-      for (const a of ["name", "value", "placeholder", "type", "min", "max", "step", "autocomplete", "inputmode"]) {
-        if (this.hasAttribute(a)) control.setAttribute(a, this.getAttribute(a));
-      }
-      if (this.hasAttribute("required")) control.setAttribute("required", "");
-      if (this.hasAttribute("disabled")) control.setAttribute("disabled", "");
-      if (this.hasAttribute("checked") && control.type === "checkbox") control.checked = true;
-      if (this.hasAttribute("multiple")) control.setAttribute("multiple", "");
-      control.addEventListener("input", () => {
-        if (this.internals_) {
-          if (control.type === "checkbox") {
-            this.internals_.setFormValue(control.checked ? (control.value || "true") : null);
-          } else if (control.type === "file") {
-            const fd = new FormData();
-            for (const f of control.files) fd.append(this.getAttribute("name") || "file", f);
-            this.internals_.setFormValue(fd);
-          } else {
-            this.internals_.setFormValue(control.value);
-          }
-        }
-        if (this.hasAttribute("state") && control.type === "checkbox") {
-          this.dispatchEvent(new CustomEvent("lariv-state-change", {
-            bubbles: true,
-            detail: { field: this.getAttribute("state"), value: control.checked }
-          }));
-        }
+  onClick() {
+    const host = this.closest("lariv-form") || this.closest("form");
+    if (!host) return;
+    const visit = (root) => {
+      root.querySelectorAll("input, select, textarea").forEach((el) => {
+        if (el.getAttribute("name") === "page_size" || el.getAttribute("part") === "view") return;
+        el.value = "";
+        el.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      if (this.internals_) {
-        if (control.type === "checkbox") {
-          this.internals_.setFormValue(control.checked ? (control.value || "true") : null);
-        } else if (control.type !== "file") {
-          this.internals_.setFormValue(control.value);
-        }
-      }
-    }
-    const title = this.shadowRoot.querySelector('[part="title"]');
-    if (title) title.textContent = this.getAttribute("title") || "";
+      root.querySelectorAll("*").forEach((el) => {
+        if (el.shadowRoot) visit(el.shadowRoot);
+      });
+    };
+    visit(host);
+    if (host.shadowRoot) visit(host.shadowRoot);
   }
 }
 
-customElements.define("lariv-button-clear", LarivButtonClear);
+if (!customElements.get("lariv-button-clear")) customElements.define("lariv-button-clear", LarivButtonClear);

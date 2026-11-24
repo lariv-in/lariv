@@ -1,27 +1,16 @@
 import { fetchFragment } from "./lariv-runtime.js";
+import { LarivButtonSubmit } from "./lariv-button-submit.js";
 
-class LarivButtonPost extends HTMLElement {
-  constructor() {
-    super();
-    this.attachShadow({ mode: "open" });
-  }
+export class LarivButtonPost extends LarivButtonSubmit {
+  static buttonType = "button";
+  static defaultLabel = "";
+  static method = "POST";
 
-  connectedCallback() {
-    if (this.shadowRoot.childElementCount > 0) return;
-    this.shadowRoot.innerHTML = `<style>
-:host { display: inline-block; }
-button[part="button"] { cursor: pointer; }
-</style>
-<button part="button" type="button"><slot></slot><span part="label"></span></button>`;
-    this.shadowRoot.querySelector('[part="label"]').textContent = this.getAttribute("label") || "";
-    this.shadowRoot.querySelector('[part="button"]').addEventListener("click", () => this.#submit());
-  }
-
-  async #submit() {
+  onClick() {
     const action = this.getAttribute("action") || this.getAttribute("href");
     if (!action) return;
-    await fetchFragment(action, { method: "POST", body: new FormData() });
+    fetchFragment(action, { method: this.constructor.method || "POST", body: new FormData() });
   }
 }
 
-customElements.define("lariv-button-post", LarivButtonPost);
+if (!customElements.get("lariv-button-post")) customElements.define("lariv-button-post", LarivButtonPost);

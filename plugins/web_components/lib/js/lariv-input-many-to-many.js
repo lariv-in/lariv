@@ -1,4 +1,17 @@
+import "./lariv-modal.js";
 import { fetchFragment } from "./lariv-runtime.js";
+
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
 
 class LarivInputManyToMany extends HTMLElement {
   static formAssociated = true;
@@ -15,11 +28,20 @@ class LarivInputManyToMany extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; position: relative; }
-label[part="label"] { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 700; font-size: 0.875rem; }
-[part="display"] { width: 100%; min-height: 2.5rem; cursor: pointer; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; padding: 0.5rem; border: 1px solid #ccc; border-radius: 0.25rem; }
-[part="chip"] { display: flex; align-items: center; gap: 0.25rem; padding: 0.25rem 0.5rem; background: #f3f4f6; border-radius: 0.375rem; }
-button[part="remove"] { cursor: pointer; }
+:host { display: block; position: relative; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
+:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
+label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; color: color-mix(in srgb, var(--lariv-base-content, #1f2937) 70%, transparent); }
+:host-context([data-theme="dark"]) label[part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 70%, transparent); }
+[part="display"] { width: 100%; cursor: pointer; flex-wrap: wrap; gap: 0.5rem; box-sizing: border-box; min-height: 3rem; padding: 0.75rem; display: flex; align-items: center; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); border-radius: 0.5rem; background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #1f2937); height: auto; }
+:host-context([data-theme="dark"]) [part="display"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
+[part="chip"] { display: flex; align-items: center; gap: 0.25rem; max-width: 100%; padding: 0.25rem 0.5rem; background: var(--lariv-base-200, #f2f2f2); color: var(--lariv-base-content, #1f2937); border-radius: 0.5rem; }
+:host-context([data-theme="dark"]) [part="chip"] { background: var(--lariv-base-200, #191e24); color: var(--lariv-base-content, #a6adbb); }
+[part="add"], [part="remove"], [part="clear"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.5rem; border: 1px solid transparent; background: transparent; color: var(--lariv-base-content, #1f2937); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+:host-context([data-theme="dark"]) [part="add"], :host-context([data-theme="dark"]) [part="remove"], :host-context([data-theme="dark"]) [part="clear"] { color: var(--lariv-base-content, #a6adbb); }
+[part="add"]:hover, [part="remove"]:hover, [part="clear"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, transparent); }
+:host-context([data-theme="dark"]) [part="add"]:hover, :host-context([data-theme="dark"]) [part="remove"]:hover, :host-context([data-theme="dark"]) [part="clear"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 10%, transparent); }
+[part="clear"] { width: 2rem; padding: 0; }
+[part="chip"] [part="remove"] { width: 2rem; padding: 0; }
 [part="placeholder"] { opacity: 0.5; }
 </style>
 <label part="label">
@@ -98,4 +120,4 @@ button[part="remove"] { cursor: pointer; }
   }
 }
 
-customElements.define("lariv-input-many-to-many", LarivInputManyToMany);
+if (!customElements.get("lariv-input-many-to-many")) customElements.define("lariv-input-many-to-many", LarivInputManyToMany);

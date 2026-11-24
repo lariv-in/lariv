@@ -1,3 +1,14 @@
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
 class LarivSidebarMenu extends HTMLElement {
   constructor() {
     super();
@@ -7,13 +18,14 @@ class LarivSidebarMenu extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; }
+:host { display: flex; flex-direction: column; gap: 0.25rem; width: 100%; padding: 0; box-sizing: border-box; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; }
-[part="control"] { width: 100%; box-sizing: border-box; }
-[part="error"] { color: #b91c1c; font-size: 0.875rem; }
-:host-context([data-theme="dark"]) [part="error"] { color: #fca5a5; }
+[part="title"] { font-size: 0.875rem; font-weight: 600; padding: 8px 12px; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 40%, transparent); }
+:host-context([data-theme="dark"]) [part="title"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 40%, transparent); }
+[part="title"]:empty { display: none; }
+[part="body"] { display: flex; flex-direction: column; gap: 0.125rem; }
 </style>
+<div part="title"></div>
 <div part="body"><slot></slot></div>`;
 
     const label = this.shadowRoot.querySelector('[part="label"]');
@@ -59,4 +71,4 @@ label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; 
   }
 }
 
-customElements.define("lariv-sidebar-menu", LarivSidebarMenu);
+if (!customElements.get("lariv-sidebar-menu")) customElements.define("lariv-sidebar-menu", LarivSidebarMenu);

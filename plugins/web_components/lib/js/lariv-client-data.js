@@ -1,3 +1,14 @@
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
 class LarivClientData extends HTMLElement {
   constructor() {
     super();
@@ -10,7 +21,7 @@ class LarivClientData extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; }
+:host { display: block; font-family: Satoshi, sans-serif; }
 </style>
 <slot name="field"></slot>
 <slot></slot>`;
@@ -55,4 +66,4 @@ class LarivClientData extends HTMLElement {
   }
 }
 
-customElements.define("lariv-client-data", LarivClientData);
+if (!customElements.get("lariv-client-data")) customElements.define("lariv-client-data", LarivClientData);

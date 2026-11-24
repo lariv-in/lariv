@@ -1,0 +1,81 @@
+package fragments
+
+import (
+	"context"
+
+	"github.com/lariv-in/lariv/core"
+)
+
+templ Topbar(app *core.App, ctx context.Context, v TopbarView) {
+	if !v.LoggedIn {
+		<a href={ v.LoginPath }>Log in</a>
+	} else {
+		<lariv-account-menu name={ v.Name }>
+			if v.Superuser {
+				<div slot="extra">
+					@Child(app, ctx, FragEffectiveSwitcher)
+				</div>
+			}
+			<a slot="links" href={ v.SelfPath }>My Account</a>
+			@Child(app, WithMini(ctx, Mini{Method: "DELETE", Action: v.LogoutPath, Label: "Logout", Variant: "error", Slot: "links"}), FragMiniForm)
+		</lariv-account-menu>
+		<lariv-theme-toggle></lariv-theme-toggle>
+	}
+}
+
+templ Sidebar(app *core.App, ctx context.Context, v SidebarView) {
+	if !v.LoggedIn {
+		if v.Extra != "" {
+			@Child(app, ctx, v.Extra)
+		}
+	} else {
+		<lariv-sidebar-menu title="Users">
+			if v.Superuser {
+				@Child(app, WithMenu(ctx, MenuItemData{Href: v.UsersPath, Title: "All Users", Active: true}), FragMenuItem)
+			}
+		</lariv-sidebar-menu>
+		if v.Extra != "" {
+			@Child(app, ctx, v.Extra)
+		}
+	}
+}
+
+templ MiniForm(form Mini) {
+	<lariv-form
+		if form.Slot != "" {
+			slot={ form.Slot }
+		}
+		method={ form.Method }
+		action={ form.Action }
+	>
+		<lariv-button-submit slot="actions" variant={ form.Variant } label={ form.Label }></lariv-button-submit>
+	</lariv-form>
+}
+
+templ EffectiveSwitcher(userID string, name string, action string) {
+	<lariv-form method="POST" action={ action } submit-on-selection>
+		<div slot="inputs">
+			<lariv-input-foreign-key id="effective-user" name="effective_user" label="User" value={ userID } display={ name } href={ action + "?for=effective-user" }></lariv-input-foreign-key>
+		</div>
+	</lariv-form>
+}
+
+templ MenuItemLink(item MenuItemData) {
+	<lariv-sidebar-menu-item href={ item.Href } active?={ item.Active }>{ item.Title }</lariv-sidebar-menu-item>
+}
+
+templ DetailNav(app *core.App, ctx context.Context, items []MenuItemData) {
+	<lariv-sidebar-menu title="User">
+		for _, item := range items {
+			@Child(app, WithMenu(ctx, item), FragMenuItem)
+		}
+	</lariv-sidebar-menu>
+}
+
+templ SelfNav(app *core.App, ctx context.Context, items []MenuItemData) {
+	<lariv-sidebar-menu title="Account">
+		for _, item := range items {
+			@Child(app, WithMenu(ctx, item), FragMenuItem)
+		}
+	</lariv-sidebar-menu>
+}

@@ -1,3 +1,14 @@
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
 class LarivTableGridContent extends HTMLElement {
   constructor() {
     super();
@@ -7,12 +18,16 @@ class LarivTableGridContent extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; }
+:host { display: block; width: 100%; container-type: inline-size; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; }
-[part="control"] { width: 100%; box-sizing: border-box; }
-[part="error"] { color: #b91c1c; font-size: 0.875rem; }
-:host-context([data-theme="dark"]) [part="error"] { color: #fca5a5; }
+[part="body"] { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+::slotted(*) { display: block; box-sizing: border-box; min-height: 5rem; padding: 1rem; border: 1px solid var(--lariv-base-300, #eeeeee); border-radius: 0.5rem; background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #18181b); text-decoration: none; font-weight: 600; }
+@container (min-width: 28rem) {
+  [part="body"] { grid-template-columns: 1fr 1fr; }
+}
+@container (min-width: 64rem) {
+  [part="body"] { grid-template-columns: repeat(4, 1fr); }
+}
 </style>
 <div part="body"><slot></slot></div>`;
 
@@ -59,4 +74,4 @@ label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; 
   }
 }
 
-customElements.define("lariv-table-grid-content", LarivTableGridContent);
+if (!customElements.get("lariv-table-grid-content")) customElements.define("lariv-table-grid-content", LarivTableGridContent);

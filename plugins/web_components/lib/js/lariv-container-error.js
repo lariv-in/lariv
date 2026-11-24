@@ -1,3 +1,14 @@
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
 class LarivContainerError extends HTMLElement {
   constructor() {
     super();
@@ -7,14 +18,14 @@ class LarivContainerError extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; }
+:host { display: flex; flex-direction: column; gap: 0.25rem; width: 100%; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; }
-[part="control"] { width: 100%; box-sizing: border-box; }
-[part="error"] { color: #b91c1c; font-size: 0.875rem; }
-:host-context([data-theme="dark"]) [part="error"] { color: #fca5a5; }
+[part="body"] { display: flex; flex-direction: column; gap: 0.25rem; width: 100%; }
+[part="error"] { color: var(--lariv-error, #f87272); font-size: 0.875rem; }
+[part="error"]:empty { display: none; }
 </style>
-<div part="body"><slot></slot></div>`;
+<div part="body"><slot></slot></div>
+<div part="error"></div>`;
 
     const label = this.shadowRoot.querySelector('[part="label"]');
     if (label) label.textContent = this.getAttribute("label") || "";
@@ -59,4 +70,4 @@ label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; 
   }
 }
 
-customElements.define("lariv-container-error", LarivContainerError);
+if (!customElements.get("lariv-container-error")) customElements.define("lariv-container-error", LarivContainerError);

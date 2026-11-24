@@ -1,4 +1,17 @@
+import "./lariv-input-select.js";
 import { fetchFragment } from "./lariv-runtime.js";
+
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
 
 class LarivTable extends HTMLElement {
   constructor() {
@@ -9,12 +22,16 @@ class LarivTable extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; width: 100%; }
+:host { display: block; width: 100%; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
+:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
 [part="header"] { display: flex; justify-content: space-between; align-items: center; margin: 0.5rem 0; }
 [part="title"] { font-size: 1.25rem; font-weight: 600; }
-[part="subtitle"] { font-size: 0.875rem; opacity: 0.7; }
+[part="title"]:empty, [part="subtitle"]:empty { display: none; }
+[part="subtitle"] { font-size: 0.875rem; color: color-mix(in srgb, var(--lariv-base-content, #1f2937) 60%, transparent); }
+:host-context([data-theme="dark"]) [part="subtitle"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
 [part="actions"] { display: flex; gap: 0.5rem; align-items: center; }
-select[part="view"] { cursor: pointer; }
+[part="view"] { flex: none; width: 8rem; margin: 0; }
+[part="view"]::part(label) { display: none; }
 [part="body"] { position: relative; }
 </style>
 <div part="header">
@@ -23,7 +40,7 @@ select[part="view"] { cursor: pointer; }
     <div part="subtitle"></div>
   </div>
   <div part="actions">
-    <select part="view"></select>
+    <lariv-input-select part="view" aria-label="View"></lariv-input-select>
     <slot name="actions"></slot>
   </div>
 </div>
@@ -38,22 +55,24 @@ select[part="view"] { cursor: pointer; }
     const viewSelect = this.shadowRoot.querySelector('[part="view"]');
     const views = (this.getAttribute("views") || "list,grid").split(",").map((s) => s.trim()).filter(Boolean);
     let current = this.getAttribute("view") || views[0] || "list";
-    for (const v of views) {
-      const opt = document.createElement("option");
-      opt.value = v;
-      opt.textContent = v;
-      if (v === current) opt.selected = true;
-      viewSelect.appendChild(opt);
-    }
+    const labelFor = (name) => name ? name.charAt(0).toUpperCase() + name.slice(1) : name;
     const applyView = () => {
-      current = viewSelect.value;
+      if (viewSelect.value) current = viewSelect.value;
       this.setAttribute("view", current);
       for (const el of this.querySelectorAll("[slot=displays], [data-view]")) {
         const name = el.getAttribute("data-view") || el.getAttribute("name");
         if (name) el.toggleAttribute("hidden", name !== current);
       }
     };
-    viewSelect.addEventListener("change", applyView);
+    viewSelect.addEventListener("lariv-selection-changed", applyView);
+    for (const name of views) {
+      const option = document.createElement("option");
+      option.value = name;
+      option.textContent = labelFor(name);
+      viewSelect.append(option);
+    }
+    if (current) viewSelect.value = current;
+    if (views.length < 2) viewSelect.hidden = true;
     applyView();
 
     this.addEventListener("click", (e) => {
@@ -70,10 +89,22 @@ select[part="view"] { cursor: pointer; }
     if (!href) return;
     const result = await fetchFragment(href, { method: "GET" });
     if (!result) return;
-    const next = result.nodes.find((n) => n.nodeType === 1 && n.localName === "lariv-table");
-    if (next) this.replaceWith(next);
-    else if (result.nodes.length) this.replaceWith(...result.nodes);
+    const next = tableFromFragment(result.nodes);
+    if (!next) return;
+    const slot = this.getAttribute("slot");
+    if (slot) next.setAttribute("slot", slot);
+    this.replaceWith(next);
   }
 }
 
-customElements.define("lariv-table", LarivTable);
+function tableFromFragment(nodes) {
+  for (const node of nodes) {
+    if (node.nodeType !== 1) continue;
+    if (node.localName === "lariv-table") return node;
+    const nested = node.querySelector("lariv-table");
+    if (nested) return nested;
+  }
+  return null;
+}
+
+if (!customElements.get("lariv-table")) customElements.define("lariv-table", LarivTable);

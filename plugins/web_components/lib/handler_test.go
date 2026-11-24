@@ -1,6 +1,8 @@
 package lib
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -70,6 +72,59 @@ func TestHandlerNotFoundWrongVersion(t *testing.T) {
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("wrong v: status = %d", rec.Code)
+	}
+}
+
+func TestHandlerPinsRelativeImports(t *testing.T) {
+	t.Parallel()
+	text := Component{Tag: "lariv-input-text", Source: "export class LarivInputText {}", Version: "text-hash"}
+	email := Component{
+		Tag:     "lariv-input-email",
+		Source:  "import { LarivInputText } from \"./lariv-input-text.js\";\nexport class LarivInputEmail {}",
+		Version: "email-hash",
+	}
+	reg := Registry{text.Tag: text, email.Tag: email}
+	mux := http.NewServeMux()
+	mux.Handle("GET /web-components/{name}", Handler(reg))
+
+	req := httptest.NewRequest(http.MethodGet, ScriptPath(email), nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	body, _ := io.ReadAll(rec.Body)
+	want := `from "./lariv-input-text.js?v=text-hash"`
+	if !strings.Contains(string(body), want) {
+		t.Fatalf("body = %q, want %q", body, want)
+	}
+}
+
+func TestPinVersionsFollowsImports(t *testing.T) {
+	t.Parallel()
+	icon := Component{Tag: "lariv-icon", Source: "export const icon = 1\n"}
+	button := Component{Tag: "lariv-button-submit", Source: "import \"./lariv-icon.js\";\nexport class B {}\n"}
+	reg := Registry{icon.Tag: icon, button.Tag: button}
+	sum := sha256.Sum256([]byte(icon.Source))
+	icon.Version = hex.EncodeToString(sum[:])
+	reg[icon.Tag] = icon
+
+	pinVersions(reg)
+	first := reg[button.Tag].Version
+	body := rewriteImports(button.Source, reg)
+	if !strings.Contains(body, "?v="+reg[icon.Tag].Version) {
+		t.Fatalf("body = %q", body)
+	}
+	sum = sha256.Sum256([]byte(body))
+	if first != hex.EncodeToString(sum[:]) {
+		t.Fatalf("version = %s, want hash of served body", first)
+	}
+
+	icon.Source = "export const icon = 2\n"
+	sum = sha256.Sum256([]byte(icon.Source))
+	icon.Version = hex.EncodeToString(sum[:])
+	reg[icon.Tag] = icon
+	pinVersions(reg)
+	if reg[button.Tag].Version == first {
+		t.Fatal("importer version did not change with the icon")
 	}
 }
 

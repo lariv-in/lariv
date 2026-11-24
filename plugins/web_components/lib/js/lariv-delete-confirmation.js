@@ -1,3 +1,14 @@
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
 class LarivDeleteConfirmation extends HTMLElement {
   constructor() {
     super();
@@ -7,14 +18,22 @@ class LarivDeleteConfirmation extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; }
+:host { display: block; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; }
-[part="control"] { width: 100%; box-sizing: border-box; }
-[part="error"] { color: #b91c1c; font-size: 0.875rem; }
-:host-context([data-theme="dark"]) [part="error"] { color: #fca5a5; }
+:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
+[part="body"] { display: flex; flex-direction: column; gap: 0.5rem; }
+[part="title"] { margin: 0; font-size: 1.25rem; font-weight: 700; color: var(--lariv-error, #f87272); }
+[part="title"]:empty { display: none; }
+[part="error"] { background: var(--lariv-error, #f87272); color: var(--lariv-error-content, #fff); border-radius: 0.5rem; padding: 0.5rem; font-size: 0.875rem; }
+[part="error"]:empty { display: none; }
+::slotted(button) { display: inline-flex; align-items: center; justify-content: center; height: 3rem; padding-inline: 1rem; border-radius: 0.5rem; border: 1px solid transparent; background: var(--lariv-error, #f87272); color: var(--lariv-error-content, #fff); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+::slotted(button):hover { background: color-mix(in srgb, var(--lariv-error, #f87272) 90%, black); }
 </style>
-<div part="body"><slot></slot></div>`;
+<div part="body">
+  <h2 part="title"></h2>
+  <div part="error"></div>
+  <slot></slot>
+</div>`;
 
     const label = this.shadowRoot.querySelector('[part="label"]');
     if (label) label.textContent = this.getAttribute("label") || "";
@@ -59,4 +78,4 @@ label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; 
   }
 }
 
-customElements.define("lariv-delete-confirmation", LarivDeleteConfirmation);
+if (!customElements.get("lariv-delete-confirmation")) customElements.define("lariv-delete-confirmation", LarivDeleteConfirmation);

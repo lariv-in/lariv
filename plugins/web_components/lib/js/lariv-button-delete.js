@@ -1,27 +1,9 @@
-import { fetchFragment } from "./lariv-runtime.js";
+import { LarivButtonPost } from "./lariv-button-post.js";
 
-class LarivButtonDelete extends HTMLElement {
-  constructor() {
-    super();
-    this.attachShadow({ mode: "open" });
-  }
-
-  connectedCallback() {
-    if (this.shadowRoot.childElementCount > 0) return;
-    this.shadowRoot.innerHTML = `<style>
-:host { display: inline-block; }
-button[part="button"] { cursor: pointer; }
-</style>
-<button part="button" type="button"><slot></slot><span part="label"></span></button>`;
-    this.shadowRoot.querySelector('[part="label"]').textContent = this.getAttribute("label") || "Delete";
-    this.shadowRoot.querySelector('[part="button"]').addEventListener("click", () => this.#submit());
-  }
-
-  async #submit() {
-    const action = this.getAttribute("action") || this.getAttribute("href");
-    if (!action) return;
-    await fetchFragment(action, { method: "DELETE", body: new FormData() });
-  }
+class LarivButtonDelete extends LarivButtonPost {
+  static defaultLabel = "Delete";
+  static defaultVariant = "error";
+  static method = "DELETE";
 }
 
-customElements.define("lariv-button-delete", LarivButtonDelete);
+if (!customElements.get("lariv-button-delete")) customElements.define("lariv-button-delete", LarivButtonDelete);

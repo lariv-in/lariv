@@ -1,3 +1,14 @@
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
 class LarivTableListContent extends HTMLElement {
   constructor() {
     super();
@@ -7,12 +18,10 @@ class LarivTableListContent extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; }
+:host { display: block; width: 100%; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; }
-[part="control"] { width: 100%; box-sizing: border-box; }
-[part="error"] { color: #b91c1c; font-size: 0.875rem; }
-:host-context([data-theme="dark"]) [part="error"] { color: #fca5a5; }
+[part="body"] { background: var(--lariv-base-100, #fff); border: 1px solid var(--lariv-base-300, #eeeeee); border-radius: 0.5rem; overflow-x: auto; }
+:host-context([data-theme="dark"]) [part="body"] { background: var(--lariv-base-100, #1d232a); border-color: var(--lariv-base-300, #15191e); }
 </style>
 <div part="body"><slot></slot></div>`;
 
@@ -59,4 +68,4 @@ label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; 
   }
 }
 
-customElements.define("lariv-table-list-content", LarivTableListContent);
+if (!customElements.get("lariv-table-list-content")) customElements.define("lariv-table-list-content", LarivTableListContent);

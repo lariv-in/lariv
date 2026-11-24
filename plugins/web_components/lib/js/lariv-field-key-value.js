@@ -1,3 +1,14 @@
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
 class LarivFieldKeyValue extends HTMLElement {
   constructor() {
     super();
@@ -7,12 +18,13 @@ class LarivFieldKeyValue extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; }
+:host { display: block; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; }
-[part="control"] { width: 100%; box-sizing: border-box; }
-[part="error"] { color: #b91c1c; font-size: 0.875rem; }
-:host-context([data-theme="dark"]) [part="error"] { color: #fca5a5; }
+[part="label"] { font-size: 0.875rem; font-weight: 500; color: color-mix(in srgb, var(--lariv-base-content, #1f2937) 70%, transparent); margin-bottom: 0.25rem; }
+:host-context([data-theme="dark"]) [part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 70%, transparent); }
+[part="label"]:empty { display: none; }
+[part="body"] { white-space: pre-wrap; margin-bottom: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--lariv-base-300, #e5e6e6); }
+:host-context([data-theme="dark"]) [part="body"] { border-bottom-color: var(--lariv-base-300, #15191e); color: var(--lariv-base-content, #a6adbb); }
 </style>
 <div part="label"></div>
 <div part="body"><slot></slot></div>`;
@@ -60,4 +72,4 @@ label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; 
   }
 }
 
-customElements.define("lariv-field-key-value", LarivFieldKeyValue);
+if (!customElements.get("lariv-field-key-value")) customElements.define("lariv-field-key-value", LarivFieldKeyValue);

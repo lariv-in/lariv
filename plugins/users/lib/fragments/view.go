@@ -1,0 +1,146 @@
+package fragments
+
+// Field is one custom-element input.
+type Field struct {
+	Tag      string
+	Name     string
+	Label    string
+	Value    string
+	Slot     string
+	Required bool
+}
+
+// Option is one option inside a select.
+type Option struct {
+	Value       string
+	Label       string
+	Description string
+	Selected    bool
+}
+
+// MenuItemData is one sidebar menu entry.
+type MenuItemData struct {
+	Href   string
+	Title  string
+	Active bool
+}
+
+// Hidden is a hidden text input.
+type Hidden struct {
+	Name  string
+	Value string
+	Slot  string
+}
+
+// Mini is a one-button form.
+type Mini struct {
+	Method  string
+	Action  string
+	Label   string
+	Variant string
+	Slot    string
+}
+
+// Display is a read-only detail field.
+type Display struct {
+	Tag   string
+	Label string
+	Value string
+}
+
+// Row is one users table row, or the "Myself" picker row.
+type Row struct {
+	ID            string
+	Name          string
+	Email         string
+	Phone         string
+	Href          string
+	For           string
+	LastLogin     string
+	Picker        bool
+	ShowLastLogin bool
+	Myself        bool
+}
+
+// Link is a grid cell.
+type Link struct {
+	Href  string
+	Label string
+}
+
+// PageLink is one pagination anchor.
+type PageLink struct {
+	Href    string
+	Label   string
+	Current bool
+}
+
+// Column is one entry in the enabled-columns picker.
+type Column struct {
+	Index string
+	Name  string
+}
+
+// TopbarView is the account menu state.
+type TopbarView struct {
+	LoggedIn   bool
+	Superuser  bool
+	Name       string
+	LoginPath  string
+	LogoutPath string
+	SelfPath   string
+}
+
+// SidebarView is the users sidebar plus an optional extra fragment name.
+type SidebarView struct {
+	LoggedIn  bool
+	Superuser bool
+	UsersPath string
+	Extra     string
+}
+
+// UserFormView is the input list inside a user form.
+type UserFormView struct {
+	FormError  string
+	NameError  string
+	EmailError string
+	PhoneError string
+	Name       Field
+	Email      Field
+	Phone      Field
+	Self       bool
+}
+
+// ListTableView is the users table.
+type ListTableView struct {
+	Picker        bool
+	Slot          string
+	NewPath       string
+	ViewName      string
+	ShowLastLogin bool
+	ShowMyself    bool
+	Myself        Row
+	Rows          []Row
+	SortLabels    []string
+}
+
+// FilterView is the table filter popover.
+type FilterView struct {
+	Name  string
+	Email string
+	Phone string
+	Sort  string
+}
+
+// Detail is the user detail header and fields.
+type Detail struct {
+	Name          string
+	Email         string
+	Phone         string
+	Role          string
+	Timezone      string
+	LastLogin     string
+	EditHref      string
+	PasswordHref  string
+	ShowLastLogin bool
+}

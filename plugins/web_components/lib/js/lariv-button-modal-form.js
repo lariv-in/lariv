@@ -1,31 +1,5 @@
-import { fetchFragment } from "./lariv-runtime.js";
+import { LarivButtonModal } from "./lariv-button-modal.js";
 
-class LarivButtonModalForm extends HTMLElement {
-  constructor() {
-    super();
-    this.attachShadow({ mode: "open" });
-  }
+class LarivButtonModalForm extends LarivButtonModal {}
 
-  connectedCallback() {
-    if (this.shadowRoot.childElementCount > 0) return;
-    this.shadowRoot.innerHTML = `<style>
-:host { display: inline-block; }
-button[part="button"] { cursor: pointer; }
-</style>
-<button part="button" type="button"><slot></slot><span part="label"></span></button>`;
-    this.shadowRoot.querySelector('[part="label"]').textContent = this.getAttribute("label") || "";
-    this.shadowRoot.querySelector('[part="button"]').addEventListener("click", () => this.#open());
-  }
-
-  async #open() {
-    const href = this.getAttribute("href");
-    if (!href) return;
-    const result = await fetchFragment(href, { method: "GET" });
-    if (!result) return;
-    for (const node of result.nodes) {
-      document.body.appendChild(node);
-    }
-  }
-}
-
-customElements.define("lariv-button-modal-form", LarivButtonModalForm);
+if (!customElements.get("lariv-button-modal-form")) customElements.define("lariv-button-modal-form", LarivButtonModalForm);

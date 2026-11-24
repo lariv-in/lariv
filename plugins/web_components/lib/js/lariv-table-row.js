@@ -1,3 +1,16 @@
+import "./lariv-icon.js";
+
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
 class LarivTableRow extends HTMLElement {
   constructor() {
     super();
@@ -7,15 +20,29 @@ class LarivTableRow extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; }
+:host { display: flex; font-family: Satoshi, sans-serif; border-bottom: 1px solid var(--lariv-base-300, #eeeeee); }
+:host-context([data-theme="dark"]) { border-bottom-color: var(--lariv-base-300, #15191e); }
 :host([data-selected]) [part="row"] { background: #16a34a; color: #fff; }
-[part="row"] { display: block; padding: 0.5rem; cursor: pointer; }
-[part="row"]:hover { background: #f3f4f6; }
+[part="row"] { display: flex; width: 100%; min-width: 0; cursor: pointer; }
+:host(:not([header])) [part="row"]:hover { background: var(--lariv-base-200, #f2f2f2); }
+:host(:not([header])):host-context([data-theme="dark"]) [part="row"]:hover { background: var(--lariv-base-200, #191e24); }
 :host([data-selected]) [part="row"]:hover { background: #15803d; }
+:host([header]) [part="row"] { cursor: default; }
+:host([header]) ::slotted(*:hover) { background: var(--lariv-base-200, #f2f2f2); cursor: pointer; }
+:host([header]):host-context([data-theme="dark"]) ::slotted(*:hover) { background: var(--lariv-base-200, #191e24); }
+::slotted(*) { flex: 1 1 0; min-width: 0; box-sizing: border-box; padding: 12px 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; }
+::slotted([hidden]) { display: none; }
+::slotted(a) { color: inherit; text-decoration: none; }
+:host([header]) ::slotted(*) { font-weight: 700; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }
+:host([header]) ::slotted(a) { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 700; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); text-decoration: none; }
+:host([header]):host-context([data-theme="dark"]) ::slotted(*),
+:host([header]):host-context([data-theme="dark"]) ::slotted(a) { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
 </style>
 <div part="row"><slot></slot></div>`;
 
-    this.addEventListener("click", () => {
+    this.addEventListener("click", (e) => {
+      if (this.hasAttribute("header")) return;
+      if (e.target.closest("button, input, select, textarea, summary")) return;
       const forId = this.getAttribute("for");
       const value = this.getAttribute("value");
       const display = this.getAttribute("display") || this.textContent.trim();
@@ -27,12 +54,15 @@ class LarivTableRow extends HTMLElement {
           detail: { value, display, name: target.getAttribute("name") },
         }));
       }
-      if (!multi) {
-        this.closest("lariv-modal")?.remove();
-        document.querySelector("lariv-modal")?.remove();
-      } else {
+      if (multi) {
         this.toggleAttribute("data-selected");
+        return;
       }
+      this.closest("lariv-modal")?.remove();
+      document.querySelector("lariv-modal")?.remove();
+      const href = this.getAttribute("href") || this.querySelector("a[href]:not([data-lariv-sort])")?.getAttribute("href") || "";
+      if (!href || e.target.closest("a[href]")) return;
+      location.assign(href);
     });
 
     document.addEventListener("lariv-selection-changed", (e) => {
@@ -47,4 +77,4 @@ class LarivTableRow extends HTMLElement {
   }
 }
 
-customElements.define("lariv-table-row", LarivTableRow);
+if (!customElements.get("lariv-table-row")) customElements.define("lariv-table-row", LarivTableRow);

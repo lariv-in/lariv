@@ -1,3 +1,14 @@
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
 class LarivFieldLink extends HTMLElement {
   constructor() {
     super();
@@ -7,18 +18,21 @@ class LarivFieldLink extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; }
+:host { display: block; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; }
-[part="control"] { width: 100%; box-sizing: border-box; }
-[part="error"] { color: #b91c1c; font-size: 0.875rem; }
-:host-context([data-theme="dark"]) [part="error"] { color: #fca5a5; }
+[part="label"], [part="body"] { color: var(--lariv-primary, #570df8); text-decoration: none; }
+:host-context([data-theme="dark"]) [part="label"], :host-context([data-theme="dark"]) [part="body"] { color: var(--lariv-primary, #661ae6); }
+[part="label"]:hover, [part="body"]:hover { text-decoration: underline; }
+[part="label"]:empty { display: none; }
 </style>
-<div part="label"></div>
+<a part="label"></a>
 <div part="body"><slot></slot></div>`;
 
     const label = this.shadowRoot.querySelector('[part="label"]');
-    if (label) label.textContent = this.getAttribute("label") || "";
+    if (label) {
+      label.textContent = this.getAttribute("label") || "";
+      if (this.hasAttribute("href")) label.setAttribute("href", this.getAttribute("href"));
+    }
     const control = this.shadowRoot.querySelector('[part="control"]');
     if (control) {
       for (const a of ["name", "value", "placeholder", "type", "min", "max", "step", "autocomplete", "inputmode"]) {
@@ -60,4 +74,4 @@ label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; 
   }
 }
 
-customElements.define("lariv-field-link", LarivFieldLink);
+if (!customElements.get("lariv-field-link")) customElements.define("lariv-field-link", LarivFieldLink);

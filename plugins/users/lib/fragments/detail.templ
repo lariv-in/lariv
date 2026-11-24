@@ -1,0 +1,23 @@
+package fragments
+
+import (
+	"context"
+
+	"github.com/lariv-in/lariv/core"
+)
+
+templ UserDetail(app *core.App, ctx context.Context, detail Detail) {
+	<lariv-detail-header title={ detail.Name }>
+		<lariv-button-modal href={ detail.EditHref } label="Edit" fit></lariv-button-modal>
+		<lariv-button-modal href={ detail.PasswordHref } label="Change password" fit></lariv-button-modal>
+	</lariv-detail-header>
+	<lariv-detail><lariv-container-column>
+		<lariv-field-subtitle>{ detail.Email }</lariv-field-subtitle>
+		@Child(app, WithDisplay(ctx, Display{Tag: "lariv-field-phone", Label: "Phone", Value: detail.Phone}), FragDisplayField)
+		@Child(app, WithDisplay(ctx, Display{Tag: "lariv-field-text", Label: "Role", Value: detail.Role}), FragDisplayField)
+		@Child(app, WithDisplay(ctx, Display{Tag: "lariv-field-text", Label: "Timezone", Value: detail.Timezone}), FragDisplayField)
+		if detail.ShowLastLogin {
+			@Child(app, WithDisplay(ctx, Display{Tag: "lariv-field-datetime", Label: "Last login", Value: detail.LastLogin}), FragDisplayField)
+		}
+	</lariv-container-column></lariv-detail>
+}

@@ -1,3 +1,14 @@
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
 class LarivSidebarMenuItem extends HTMLElement {
   constructor() {
     super();
@@ -7,14 +18,19 @@ class LarivSidebarMenuItem extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; }
+:host { display: block; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; }
-[part="control"] { width: 100%; box-sizing: border-box; }
-[part="error"] { color: #b91c1c; font-size: 0.875rem; }
-:host-context([data-theme="dark"]) [part="error"] { color: #fca5a5; }
+[part="link"] { display: flex; align-items: center; gap: 0.5rem; padding: 6px 12px; border-radius: 0.25rem; color: var(--lariv-base-content, #18181b); font-size: 0.875rem; text-decoration: none; cursor: pointer; }
+:host-context([data-theme="dark"]) [part="link"] { color: var(--lariv-base-content, #a6adbb); }
+[part="link"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #18181b) 10%, transparent); }
+:host-context([data-theme="dark"]) [part="link"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 10%, transparent); }
+[part="title"]:empty { display: none; }
+:host([active]) [part="link"] { background: #242424; color: #e8e8e8; }
+:host([active]):host-context([data-theme="dark"]) [part="link"] { background: #242424; color: #e8e8e8; }
 </style>
-<div part="body"><slot></slot></div>`;
+<a part="link"><span part="title"></span><slot></slot></a>`;
+    const link = this.shadowRoot.querySelector('[part="link"]');
+    if (link && this.hasAttribute("href")) link.setAttribute("href", this.getAttribute("href"));
 
     const label = this.shadowRoot.querySelector('[part="label"]');
     if (label) label.textContent = this.getAttribute("label") || "";
@@ -59,4 +75,4 @@ label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; 
   }
 }
 
-customElements.define("lariv-sidebar-menu-item", LarivSidebarMenuItem);
+if (!customElements.get("lariv-sidebar-menu-item")) customElements.define("lariv-sidebar-menu-item", LarivSidebarMenuItem);

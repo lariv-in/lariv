@@ -1,0 +1,166 @@
+package fragments
+
+import (
+	"context"
+
+	"github.com/lariv-in/lariv/core"
+)
+
+templ ErrorText(msg string) {
+	if msg != "" {
+		<p>{ msg }</p>
+	}
+}
+
+templ FieldInput(field Field) {
+	switch field.Tag {
+		case "lariv-input-text":
+			<lariv-input-text
+				if field.Slot != "" {
+					slot={ field.Slot }
+				}
+				name={ field.Name }
+				label={ field.Label }
+				value={ field.Value }
+				required?={ field.Required }
+			></lariv-input-text>
+		case "lariv-input-email":
+			<lariv-input-email
+				if field.Slot != "" {
+					slot={ field.Slot }
+				}
+				name={ field.Name }
+				label={ field.Label }
+				value={ field.Value }
+				required?={ field.Required }
+			></lariv-input-email>
+		case "lariv-input-phone":
+			<lariv-input-phone
+				if field.Slot != "" {
+					slot={ field.Slot }
+				}
+				name={ field.Name }
+				label={ field.Label }
+				value={ field.Value }
+				required?={ field.Required }
+			></lariv-input-phone>
+		case "lariv-input-password":
+			<lariv-input-password
+				if field.Slot != "" {
+					slot={ field.Slot }
+				}
+				name={ field.Name }
+				label={ field.Label }
+				value={ field.Value }
+				required?={ field.Required }
+			></lariv-input-password>
+		default:
+			@unknownTag(field.Tag)
+	}
+}
+
+templ HiddenInput(field Hidden) {
+	<lariv-input-text
+		if field.Slot != "" {
+			slot={ field.Slot }
+		}
+		hidden
+		name={ field.Name }
+		value={ field.Value }
+	></lariv-input-text>
+}
+
+templ OptionItem(option Option) {
+	<option
+		value={ option.Value }
+		if option.Description != "" {
+			description={ option.Description }
+		}
+		selected?={ option.Selected }
+	>{ option.Label }</option>
+}
+
+templ RoleSelect(app *core.App, ctx context.Context, selected string, options []Option, err string) {
+	<lariv-input-searchable-select name="role" label="Role" value={ selected } required>
+		for _, option := range options {
+			@Child(app, WithOption(ctx, option), FragOption)
+		}
+	</lariv-input-searchable-select>
+	@Child(app, WithError(ctx, err), FragErrorText)
+}
+
+templ TimezoneSelect(app *core.App, ctx context.Context, selected string, options []Option, err string) {
+	<lariv-input-searchable-select name="timezone" label="Timezone" value={ selected } required>
+		for _, option := range options {
+			@Child(app, WithOption(ctx, option), FragOption)
+		}
+	</lariv-input-searchable-select>
+	@Child(app, WithError(ctx, err), FragErrorText)
+}
+
+templ DisplayItem(field Display) {
+	switch field.Tag {
+		case "lariv-field-phone":
+			<lariv-field-phone label={ field.Label }>{ field.Value }</lariv-field-phone>
+		case "lariv-field-text":
+			<lariv-field-text label={ field.Label }>{ field.Value }</lariv-field-text>
+		case "lariv-field-datetime":
+			<lariv-field-datetime label={ field.Label }>{ field.Value }</lariv-field-datetime>
+		default:
+			@unknownTag(field.Tag)
+	}
+}
+
+templ UserFields(app *core.App, ctx context.Context, form UserFormView) {
+	@Child(app, WithError(ctx, form.FormError), FragErrorText)
+	@Child(app, WithField(ctx, form.Name), FragField)
+	@Child(app, WithError(ctx, form.NameError), FragErrorText)
+	@Child(app, WithField(ctx, form.Email), FragField)
+	@Child(app, WithError(ctx, form.EmailError), FragErrorText)
+	@Child(app, WithField(ctx, form.Phone), FragField)
+	@Child(app, WithError(ctx, form.PhoneError), FragErrorText)
+	@Child(app, ctx, FragTimezoneSelect)
+	if !form.Self {
+		@Child(app, ctx, FragRoleSelect)
+	}
+}
+
+templ UserForm(app *core.App, ctx context.Context, method string, action string, title string, submit string, deleteAction string) {
+	<lariv-form method={ method } action={ action } title={ title }>
+		<div slot="inputs">
+			@Child(app, ctx, FragUserFields)
+		</div>
+		<lariv-container-row slot="actions">
+			if deleteAction != "" {
+				<lariv-button-delete fit action={ deleteAction } label="Delete"></lariv-button-delete>
+			}
+			<lariv-button-submit fit label={ submit }></lariv-button-submit>
+		</lariv-container-row>
+	</lariv-form>
+}
+
+templ LoginForm(app *core.App, ctx context.Context, action string, email string, formError string, emailError string, passwordError string) {
+	<lariv-form method="POST" action={ action } title="Log in">
+		<div slot="inputs">
+			@Child(app, WithError(ctx, formError), FragErrorText)
+			@Child(app, WithField(ctx, Field{Tag: "lariv-input-email", Name: "email", Label: "Email", Value: email, Required: true}), FragField)
+			@Child(app, WithError(ctx, emailError), FragErrorText)
+			@Child(app, WithField(ctx, Field{Tag: "lariv-input-password", Name: "password", Label: "Password", Required: true}), FragField)
+			@Child(app, WithError(ctx, passwordError), FragErrorText)
+		</div>
+		<lariv-button-submit slot="actions" label="Log in"></lariv-button-submit>
+	</lariv-form>
+}
+
+templ PasswordForm(app *core.App, ctx context.Context, action string, formError string, passwordError string, confirmError string) {
+	<lariv-form method="PUT" action={ action } title="Change password">
+		<div slot="inputs">
+			@Child(app, WithError(ctx, formError), FragErrorText)
+			@Child(app, WithField(ctx, Field{Tag: "lariv-input-password", Name: "new_password", Label: "New password", Required: true}), FragField)
+			@Child(app, WithError(ctx, passwordError), FragErrorText)
+			@Child(app, WithField(ctx, Field{Tag: "lariv-input-password", Name: "confirm_password", Label: "Confirm new password", Required: true}), FragField)
+			@Child(app, WithError(ctx, confirmError), FragErrorText)
+		</div>
+		<lariv-button-submit slot="actions" label="Change password"></lariv-button-submit>
+	</lariv-form>
+}

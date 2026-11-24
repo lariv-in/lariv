@@ -1,0 +1,158 @@
+package fragments
+
+import (
+	"context"
+
+	"github.com/lariv-in/lariv/core"
+)
+
+templ ListForm(app *core.App, ctx context.Context, picker bool, path string) {
+	if picker {
+		@Child(app, ctx, FragPickerForm)
+	} else {
+		<lariv-form method="QUERY" action={ path }>
+			@Child(app, WithSlot(ctx, "body"), FragListTable)
+		</lariv-form>
+	}
+}
+
+templ PickerForm(app *core.App, ctx context.Context, path string, forValue string, name string, email string) {
+	<lariv-form layout="inline" method="QUERY" action={ path }>
+		if forValue != "" {
+			@Child(app, WithHidden(ctx, Hidden{Name: "for", Value: forValue, Slot: "inputs"}), FragHiddenField)
+		}
+		@Child(app, WithField(ctx, Field{Tag: "lariv-input-text", Name: "name", Label: "Name", Value: name, Slot: "inputs"}), FragField)
+		@Child(app, WithField(ctx, Field{Tag: "lariv-input-email", Name: "email", Label: "Email", Value: email, Slot: "inputs"}), FragField)
+		<lariv-button-submit slot="actions" fit label="Filter"></lariv-button-submit>
+		@Child(app, WithSlot(ctx, "body"), FragListTable)
+	</lariv-form>
+}
+
+templ ListTable(app *core.App, ctx context.Context, v ListTableView) {
+	if v.Picker {
+		<lariv-table
+			if v.Slot != "" {
+				slot={ v.Slot }
+			}
+			views="list"
+		>
+			@listTableDisplays(app, ctx, v)
+		</lariv-table>
+	} else {
+		<lariv-table
+			if v.Slot != "" {
+				slot={ v.Slot }
+			}
+			title="All users"
+			views="Grid,List"
+			view="List"
+		>
+			@Child(app, ctx, FragColumnPicker)
+			@Child(app, ctx, FragFilterPopover)
+			<lariv-button-modal slot="actions" href={ v.NewPath } shape="square" size="sm" variant="plain" icon="plus" aria-label="New user"></lariv-button-modal>
+			@listTableDisplays(app, ctx, v)
+			@Child(app, ctx, FragGridDisplay)
+			@Child(app, ctx, FragPagination)
+		</lariv-table>
+	}
+}
+
+templ listTableDisplays(app *core.App, ctx context.Context, v ListTableView) {
+	<div slot="displays" data-view={ v.ViewName }>
+		<lariv-table-list-content>
+			if !v.Picker {
+				<lariv-table-row header>
+					for _, label := range v.SortLabels {
+						@Child(app, WithSort(ctx, label), FragSortLink)
+					}
+				</lariv-table-row>
+			}
+			if v.ShowMyself {
+				@Child(app, WithRow(ctx, v.Myself), FragUserRow)
+			}
+			for _, row := range v.Rows {
+				@Child(app, WithRow(ctx, row), FragUserRow)
+			}
+		</lariv-table-list-content>
+	</div>
+}
+
+templ ColumnPicker(columns []Column) {
+	<lariv-table-enabled-columns slot="actions">
+		for _, column := range columns {
+			<label><input type="checkbox" data-column={ column.Index } checked/> { column.Name }</label>
+		}
+		<button type="button" data-reset>Reset</button>
+	</lariv-table-enabled-columns>
+}
+
+templ FilterPopover(app *core.App, ctx context.Context, v FilterView) {
+	<lariv-table-button-filter slot="actions">
+		<div slot="fields">
+			@Child(app, WithField(ctx, Field{Tag: "lariv-input-text", Name: "name", Label: "Name", Value: v.Name}), FragField)
+			@Child(app, WithField(ctx, Field{Tag: "lariv-input-email", Name: "email", Label: "Email", Value: v.Email}), FragField)
+			@Child(app, WithField(ctx, Field{Tag: "lariv-input-text", Name: "phone", Label: "Phone", Value: v.Phone}), FragField)
+			@Child(app, WithHidden(ctx, Hidden{Name: "sort", Value: v.Sort}), FragHiddenField)
+		</div>
+		<lariv-button-submit slot="buttons" fit label="Apply Filters"></lariv-button-submit>
+		<lariv-button-clear slot="buttons" fit label="Clear"></lariv-button-clear>
+	</lariv-table-button-filter>
+}
+
+templ GridDisplay(links []Link) {
+	<div slot="displays" data-view="Grid" hidden>
+		<lariv-table-grid-content>
+			for _, link := range links {
+				<a href={ link.Href }>{ link.Label }</a>
+			}
+		</lariv-table-grid-content>
+	</div>
+}
+
+templ SortLink(href string, label string, dir string) {
+	if dir == "desc" {
+		<a data-lariv-sort data-sort="desc" aria-sort="descending" href={ href }>{ label }<lariv-icon name="arrow-down"></lariv-icon></a>
+	} else if dir == "asc" {
+		<a data-lariv-sort data-sort="asc" aria-sort="ascending" href={ href }>{ label }<lariv-icon name="arrow-up"></lariv-icon></a>
+	} else {
+		<a data-lariv-sort href={ href }>{ label }</a>
+	}
+}
+
+templ UserRow(row Row) {
+	if row.Myself {
+		<lariv-table-row for={ row.For } value={ row.ID } display="Myself"><span>Myself</span></lariv-table-row>
+	} else if row.Picker {
+		<lariv-table-row value={ row.ID } display={ row.Name } for={ row.For }>
+			<span>
+				{ row.Name }
+				if row.Email != "" {
+					{ " · " }{ row.Email }
+				}
+			</span>
+		</lariv-table-row>
+	} else {
+		<lariv-table-row value={ row.ID } display={ row.Name } href={ row.Href }>
+			<a href={ row.Href }>{ row.Name }</a>
+			<span>{ row.Email }</span>
+			<span>{ row.Phone }</span>
+			if row.ShowLastLogin {
+				<span>{ row.LastLogin }</span>
+			}
+		</lariv-table-row>
+	}
+}
+
+templ Pagination(links []PageLink) {
+	if len(links) > 0 {
+		<lariv-table-pagination slot="pagination">
+			for _, link := range links {
+				if link.Current {
+					<a href={ link.Href } data-current="">{ link.Label }</a>
+				} else {
+					<a href={ link.Href }>{ link.Label }</a>
+				}
+			}
+		</lariv-table-pagination>
+	}
+}

@@ -1,0 +1,314 @@
+package lib
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/lariv-in/lariv/core"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	migration "github.com/lariv-in/lariv/plugins/migration/lib"
+	"github.com/lariv-in/lariv/plugins/users/lib/fragments"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+	"github.com/spf13/cobra"
+)
+
+func TestRolesAndAllowlist(t *testing.T) {
+	app := newTestApp(t)
+	if err := RegisterRole(app, Role{Name: RoleAdmin, Title: "Again", Description: "nope"}); err == nil {
+		t.Fatal("duplicate role was accepted")
+	}
+	if err := knownRole(app, "nope"); err == nil {
+		t.Fatal("unknown role was accepted")
+	}
+	if !IsSuperuser(RoleSuperuser) || IsSuperuser(RoleAdmin) {
+		t.Fatal("superuser check")
+	}
+	if Allowed(app, pathUsers, RoleAdmin) {
+		t.Fatal("empty allowlist allowed admin")
+	}
+	if !Allowed(app, pathUsers, RoleSuperuser) {
+		t.Fatal("superuser was denied")
+	}
+	if err := SetAllowlist(app, pathUsers, []string{RoleAdmin}); err != nil {
+		t.Fatal(err)
+	}
+	if !Allowed(app, pathUsers, RoleAdmin) || !Allowed(app, pathUsers, RoleSuperuser) {
+		t.Fatal("admin allowlist")
+	}
+	if err := assignableRole(RoleAdmin, RoleSuperuser, ""); err == nil {
+		t.Fatal("admin granted superuser")
+	}
+	if err := assignableRole(RoleAdmin, RoleUnassigned, RoleSuperuser); err == nil {
+		t.Fatal("admin revoked superuser")
+	}
+	if err := assignableRole(RoleSuperuser, RoleAdmin, RoleSuperuser); err != nil {
+		t.Fatal(err)
+	}
+	if TitleOf(app, "custom") != "custom" {
+		t.Fatal(TitleOf(app, "custom"))
+	}
+	if TitleOf(app, RoleAdmin) != "Admin" {
+		t.Fatal(TitleOf(app, RoleAdmin))
+	}
+}
+
+func TestPasswordRoundTrip(t *testing.T) {
+	salt := make([]byte, saltLen)
+	if _, err := rand.Read(salt); err != nil {
+		t.Fatal(err)
+	}
+	hash, err := hashPassword([]byte("secret"), salt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !checkPassword(hash, salt, "secret") {
+		t.Fatal("matching password was rejected")
+	}
+	if checkPassword(hash, salt, "other") {
+		t.Fatal("wrong password was accepted")
+	}
+}
+
+func TestTokenSubject(t *testing.T) {
+	app := newTestApp(t)
+	user := &User{ID: 9, PasswordSalt: []byte("salt")}
+	want := "9-" + base64.StdEncoding.EncodeToString(user.PasswordSalt)
+	if tokenSubject(user) != want {
+		t.Fatalf("subject = %s, want %s", tokenSubject(user), want)
+	}
+	raw, _, err := signToken(app, user, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, subject, err := parseToken(app, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id != 9 || subject != want || !subjectsMatch(subject, tokenSubject(user)) {
+		t.Fatalf("parsed id=%d subject=%s", id, subject)
+	}
+	if _, _, err := parseToken(app, raw+"x"); err == nil {
+		t.Fatal("tampered token was accepted")
+	}
+}
+
+func TestQueryBodyAndGetURL(t *testing.T) {
+	body := strings.NewReader("name=from-body&page=2")
+	req := httptest.NewRequest(httplib.MethodQuery, "/users?name=from-url", body)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	query, err := readListQuery(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if query.Name != "from-body" || query.Page != 2 {
+		t.Fatalf("query body = %#v", query)
+	}
+
+	var buf bytes.Buffer
+	writer := multipart.NewWriter(&buf)
+	if err := writer.WriteField("name", "from-multipart"); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req = httptest.NewRequest(httplib.MethodQuery, "/users?name=from-url", &buf)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	query, err = readListQuery(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if query.Name != "from-multipart" {
+		t.Fatalf("multipart name = %q", query.Name)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/users?name=from-url&sort=Name+ASC", nil)
+	query, err = readListQuery(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if query.Name != "from-url" || query.Sort != "Name ASC" {
+		t.Fatalf("get query = %#v", query)
+	}
+}
+
+func TestRoutes(t *testing.T) {
+	app := newTestApp(t)
+	routes, ok := app.GetItem[*map[string]core.AppGetter[httplib.Route]]("routes")
+	if !ok {
+		t.Fatal("routes")
+	}
+	for _, route := range []struct{ method, path string }{
+		{http.MethodPut, pathUser},
+		{http.MethodPost, pathLogin},
+		{http.MethodDelete, pathLogout},
+		{httplib.MethodQuery, pathUsers},
+		{http.MethodGet, pathUsers},
+		{http.MethodDelete, pathUser},
+		{httplib.MethodQuery, pathSelect},
+		{http.MethodPost, pathEffective},
+		{http.MethodDelete, pathEffective},
+	} {
+		handlerFor(t, app, route.method, route.path)
+	}
+	if _, ok := (*routes)[routeName(http.MethodGet, "/users/roles")]; ok {
+		t.Fatal("roles route registered")
+	}
+	if _, ok := (*routes)[routeName(http.MethodPost, pathUser)]; ok {
+		t.Fatal("edit is POST")
+	}
+	if _, ok := (*routes)[routeName(http.MethodGet, pathLogout)]; ok {
+		t.Fatal("logout is GET")
+	}
+}
+
+func TestLoginForm(t *testing.T) {
+	app := newTestApp(t)
+	if err := webcomponents.RegisterEmbedded(app); err != nil {
+		t.Fatal(err)
+	}
+	get := handlerFor(t, app, http.MethodGet, pathLogin)
+	req := httptest.NewRequest(http.MethodGet, pathLogin, nil)
+	rec := httptest.NewRecorder()
+	get.ServeHTTP(rec, req)
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, "lariv-layout-card") || !strings.Contains(body, "lariv-form") || strings.Contains(body, "lariv-layout-sidebar") {
+		t.Fatalf("login get status=%d body=%s", rec.Code, body)
+	}
+
+	post := handlerFor(t, app, http.MethodPost, pathLogin)
+	form := strings.NewReader("email=ada@example.com&password=")
+	req = httptest.NewRequest(http.MethodPost, pathLogin, form)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec = httptest.NewRecorder()
+	post.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "lariv-form") {
+		t.Fatalf("login post status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDetailAndProfileMarkup(t *testing.T) {
+	app := newTestApp(t)
+	email := "ada@example.com"
+	user := User{ID: 3, Name: "Ada", Email: &email, Phone: "+919876543210", Role: RoleAdmin, Timezone: "UTC"}
+	detailCtx := withPage(context.Background(), detailState(user, true, "UTC", "/users/3/edit", "/users/3/password", user.Name, fragments.FragDetailNav, userPath(user.ID, "")))
+	body := renderRegistered(t, app, detailCtx, fragments.FragUserDetail)
+	for _, want := range []string{
+		`<lariv-detail-header title="Ada">`,
+		`<lariv-button-modal href="/users/3/edit" label="Edit" fit></lariv-button-modal>`,
+		`<lariv-button-modal href="/users/3/password" label="Change password" fit></lariv-button-modal>`,
+		"<lariv-detail>",
+		"<lariv-field-subtitle>ada@example.com</lariv-field-subtitle>",
+		`<lariv-field-phone label="Phone">+919876543210</lariv-field-phone>`,
+		`<lariv-field-text label="Role">Admin</lariv-field-text>`,
+		`<lariv-field-text label="Timezone">UTC</lariv-field-text>`,
+		`<lariv-field-datetime label="Last login">Never</lariv-field-datetime>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %s in %s", want, body)
+		}
+	}
+	if strings.Contains(body, "<h1>") || strings.Contains(body, "<p>") || strings.Contains(body, "lariv-button-delete") || strings.Contains(body, "lariv-field-title") {
+		t.Fatalf("raw tags in %s", body)
+	}
+	formCtx := withPage(context.Background(), userFormState(userForm{}, "PUT", "/users/3", "Edit", "Save", "/users/3"))
+	form := renderRegistered(t, app, formCtx, fragments.FragUserForm)
+	if !strings.Contains(form, `<lariv-button-delete fit action="/users/3" label="Delete"></lariv-button-delete>`) || !strings.Contains(form, `<lariv-button-submit fit label="Save"></lariv-button-submit>`) {
+		t.Fatal(form)
+	}
+	nav := renderRegistered(t, app, detailCtx, fragments.FragDetailNav)
+	if !strings.Contains(nav, `<lariv-sidebar-menu-item href="/users/3" active>Detail</lariv-sidebar-menu-item>`) || strings.Contains(nav, "/edit") || strings.Contains(nav, "<a ") {
+		t.Fatal(nav)
+	}
+	selfCtx := withPage(context.Background(), pageState{NavCurrent: pathSelf})
+	self := renderRegistered(t, app, selfCtx, fragments.FragSelfNav)
+	if !strings.Contains(self, `<lariv-sidebar-menu-item href="/users/self" active>Profile</lariv-sidebar-menu-item>`) || strings.Contains(self, pathSelfEdit) || strings.Contains(self, "<a ") {
+		t.Fatal(self)
+	}
+}
+
+func TestUsersTableTitle(t *testing.T) {
+	app := newTestApp(t)
+	ctx := withPage(context.Background(), pageState{List: listView{Path: pathUsers}})
+	html := renderRegistered(t, app, ctx, fragments.FragListForm)
+	if !strings.Contains(html, `<lariv-table slot="body" title="All users"`) {
+		t.Fatalf("table title: %s", html)
+	}
+}
+
+func renderRegistered(t *testing.T, app *core.App, ctx context.Context, name string) string {
+	t.Helper()
+	component, err := fragmentComponent(app, ctx, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := component.Render(ctx, &buf); err != nil {
+		t.Fatal(err)
+	}
+	return buf.String()
+}
+
+func TestHomePath(t *testing.T) {
+	app := newTestApp(t)
+	path, ok := app.GetItem[string]("users", "home")
+	if !ok || path != pathUsers || homePath(app) != pathUsers {
+		t.Fatalf("home = %q ok=%v", path, ok)
+	}
+	app.SetItem("/apps", "users", "home")
+	if homePath(app) != "/apps" {
+		t.Fatalf("override = %q", homePath(app))
+	}
+}
+
+func TestCommandsAndMigration(t *testing.T) {
+	app := newTestApp(t)
+	commands, ok := app.GetItem[*map[string]*cobra.Command]("commands")
+	if !ok {
+		t.Fatal("commands")
+	}
+	for _, name := range []string{"createsuperuser", "changepassword", "revalidate_users"} {
+		cmd := (*commands)[name]
+		if cmd == nil {
+			t.Fatalf("missing command %s", name)
+		}
+	}
+	create := (*commands)["createsuperuser"]
+	for _, name := range []string{"name", "email", "phone", "password"} {
+		flag := create.Flags().Lookup(name)
+		if flag == nil || flag.Annotations[cobra.BashCompOneRequiredFlag] == nil {
+			t.Fatalf("flag %s is not required", name)
+		}
+	}
+	migrations, ok := app.GetItem[*map[string][]migration.Migration]("migrations")
+	if !ok {
+		t.Fatal("migrations")
+	}
+	list := (*migrations)["users"]
+	if len(list) != 1 || list[0].Version != 1 || list[0].Up == nil || list[0].Name != "create_users" {
+		t.Fatalf("migration = %#v", list)
+	}
+}
+
+func TestNormalize(t *testing.T) {
+	email, err := normalizeEmail("Ada <ada@example.com>")
+	if err != nil || email == nil || *email != "ada@example.com" {
+		t.Fatalf("email = %v %v", email, err)
+	}
+	email, err = normalizeEmail("  ")
+	if err != nil || email != nil {
+		t.Fatalf("blank email = %v %v", email, err)
+	}
+	phone, err := normalizePhone("9876543210")
+	if err != nil || phone != "+919876543210" {
+		t.Fatalf("phone = %s %v", phone, err)
+	}
+}

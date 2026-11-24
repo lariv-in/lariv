@@ -1,5 +1,17 @@
 import { fetchFragment } from "./lariv-runtime.js";
 
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
+
 class LarivTablePagination extends HTMLElement {
   constructor() {
     super();
@@ -9,10 +21,15 @@ class LarivTablePagination extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; }
-[part="nav"] { display: flex; gap: 0.25rem; flex-wrap: wrap; }
-a[part="page"] { cursor: pointer; text-decoration: none; padding: 0.25rem 0.5rem; }
-a[part="page"][data-current] { font-weight: 700; }
+:host { display: flex; justify-content: center; padding: 1rem; font-family: Satoshi, sans-serif; }
+[part="nav"] { display: flex; flex-wrap: wrap; }
+::slotted(a), [part="page"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; margin-left: -1px; border: 1px solid var(--lariv-base-300, #e5e6e6); background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #1f2937); text-decoration: none; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+:host-context([data-theme="dark"]) ::slotted(a), :host-context([data-theme="dark"]) [part="page"] { border-color: var(--lariv-base-300, #15191e); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
+::slotted(a:first-child) { margin-left: 0; border-radius: 0.25rem 0 0 0.25rem; }
+::slotted(a:last-child) { border-radius: 0 0.25rem 0.25rem 0; }
+::slotted(a:only-child) { border-radius: 0.25rem; }
+::slotted(a[data-current]), [part="page"][data-current] { background: var(--lariv-primary, #422ad5); color: var(--lariv-primary-content, #e0e7ff); border-color: var(--lariv-primary, #422ad5); }
+:host-context([data-theme="dark"]) ::slotted(a[data-current]), :host-context([data-theme="dark"]) [part="page"][data-current] { background: var(--lariv-primary, #661ae6); border-color: var(--lariv-primary, #661ae6); }
 </style>
 <nav part="nav"><slot></slot></nav>`;
 
@@ -23,11 +40,18 @@ a[part="page"][data-current] { font-weight: 700; }
       const table = this.closest("lariv-table");
       const result = await fetchFragment(a.getAttribute("href"), { method: "GET" });
       if (!result) return;
-      const next = result.nodes.find((n) => n.nodeType === 1 && n.localName === "lariv-table");
-      if (table && next) table.replaceWith(next);
-      else if (table && result.nodes.length) table.replaceWith(...result.nodes);
+      const next = result.nodes.reduce((found, node) => {
+        if (found || node.nodeType !== 1) return found;
+        if (node.localName === "lariv-table") return node;
+        return node.querySelector("lariv-table");
+      }, null);
+      if (table && next) {
+        const slot = table.getAttribute("slot");
+        if (slot) next.setAttribute("slot", slot);
+        table.replaceWith(next);
+      }
     });
   }
 }
 
-customElements.define("lariv-table-pagination", LarivTablePagination);
+if (!customElements.get("lariv-table-pagination")) customElements.define("lariv-table-pagination", LarivTablePagination);

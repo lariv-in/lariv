@@ -83,3 +83,77 @@ func TestEmbeddedRuntimeAndInputTextServed(t *testing.T) {
 		t.Fatalf("form should import runtime: %s", form.Source)
 	}
 }
+
+func TestShadowStyles(t *testing.T) {
+	t.Parallel()
+	app := newTestApp()
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+	reg, err := FromApp(app)
+	if err != nil {
+		t.Fatalf("FromApp: %v", err)
+	}
+
+	input := reg["lariv-input-text"].Source
+	if !strings.Contains(input, "border-radius: 0.25rem") || !strings.Contains(input, "height: 2.5rem") {
+		t.Fatal("lariv-input-text missing bordered control rule")
+	}
+	if !strings.Contains(input, `label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; padding: 0; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }`) {
+		t.Fatal("lariv-input-text label is not muted")
+	}
+	if !strings.Contains(input, `font-family: Satoshi, sans-serif`) || !strings.Contains(input, "api.fontshare.com") {
+		t.Fatal("lariv-input-text missing Satoshi")
+	}
+	password := reg["lariv-input-password"].Source
+	if !strings.Contains(password, `import { LarivInputText } from "./lariv-input-text.js"`) || !strings.Contains(password, "class LarivInputPassword extends LarivInputText") {
+		t.Fatal("lariv-input-password does not extend LarivInputText")
+	}
+	email := reg["lariv-input-email"].Source
+	if !strings.Contains(email, "class LarivInputEmail extends LarivInputText") || !strings.Contains(email, `controlType = "email"`) {
+		t.Fatal("lariv-input-email does not extend LarivInputText")
+	}
+	ternary := reg["lariv-input-ternary"].Source
+	if !strings.Contains(ternary, "class LarivInputTernary extends LarivInputSelect") {
+		t.Fatal("lariv-input-ternary does not extend LarivInputSelect")
+	}
+	fk := reg["lariv-input-foreign-key"].Source
+	if !strings.Contains(fk, "class LarivInputForeignKey extends LarivInputSearchableSelect") {
+		t.Fatal("lariv-input-foreign-key does not extend LarivInputSearchableSelect")
+	}
+	dropdown := reg["lariv-input-searchable-select"].Source
+	if !strings.Contains(dropdown, "class LarivInputSearchableSelect extends LarivInputSelect") {
+		t.Fatal("lariv-input-searchable-select does not extend LarivInputSelect")
+	}
+	submit := reg["lariv-button-submit"].Source
+	if !strings.Contains(submit, "#422ad5") {
+		t.Fatal("lariv-button-submit missing primary fill")
+	}
+	if !strings.Contains(submit, `[part="button"] { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; width: 100%;`) {
+		t.Fatal("lariv-button-submit button is not full width")
+	}
+	clear := reg["lariv-button-clear"].Source
+	if !strings.Contains(clear, "class LarivButtonClear extends LarivButtonSubmit") {
+		t.Fatal("lariv-button-clear does not extend LarivButtonSubmit")
+	}
+	del := reg["lariv-button-delete"].Source
+	if !strings.Contains(del, "class LarivButtonDelete extends LarivButtonPost") {
+		t.Fatal("lariv-button-delete does not extend LarivButtonPost")
+	}
+	download := reg["lariv-button-download"].Source
+	if !strings.Contains(download, "class LarivButtonDownload extends LarivButtonLink") {
+		t.Fatal("lariv-button-download does not extend LarivButtonLink")
+	}
+	modalForm := reg["lariv-button-modal-form"].Source
+	if !strings.Contains(modalForm, "class LarivButtonModalForm extends LarivButtonModal") {
+		t.Fatal("lariv-button-modal-form does not extend LarivButtonModal")
+	}
+	header := reg["lariv-detail-header"].Source
+	if !strings.Contains(header, "flex-wrap: wrap") || !strings.Contains(header, "justify-content: flex-end") || !strings.Contains(header, "@media (max-width: 768px)") || !strings.Contains(header, "justify-content: flex-start") || !strings.Contains(header, `[part="title"]`) {
+		t.Fatal("lariv-detail-header does not show a title and align actions right on desktop, left on mobile, and wrap")
+	}
+	menu := reg["lariv-sidebar-menu"].Source
+	if strings.Contains(menu, "margin-bottom: 0.25rem") {
+		t.Fatal("lariv-sidebar-menu still has the copied input stub")
+	}
+}

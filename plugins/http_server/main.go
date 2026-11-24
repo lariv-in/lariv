@@ -26,7 +26,7 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/commands",
 			},
 		},
-		Provide:  []core.Phase{ProvideRoutesPhase{}},
+		Provide:  []core.Phase{ProvideRoutesPhase{}, ProvideHTMLFragsPhase{}},
 		Register: []core.Phase{RegisterConfigPhase{}, RegisterServeCommandPhase{}},
 	}
 }

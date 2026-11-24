@@ -19,6 +19,18 @@ func GetPlugin() core.Plugin {
 				CompilerVersion: runtime.Version(),
 				Url:             "https://github.com/lariv-in/lariv/plugins/config",
 			},
+			{
+				Name:            "lariv.pgdb",
+				Version:         "v0.0.1",
+				CompilerVersion: runtime.Version(),
+				Url:             "https://github.com/lariv-in/lariv/plugins/pgdb",
+			},
+			{
+				Name:            "lariv.migration",
+				Version:         "v0.0.1",
+				CompilerVersion: runtime.Version(),
+				Url:             "https://github.com/lariv-in/lariv/plugins/migration",
+			},
 		},
 		Provide: []core.Phase{ProvideCommandsPhase{}},
 		Run:     []core.Phase{RunCommandsPhase{}},

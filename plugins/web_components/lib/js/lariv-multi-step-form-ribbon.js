@@ -1,3 +1,14 @@
+{
+  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
+  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    link.dataset.larivFont = "satoshi";
+    document.head.appendChild(link);
+  }
+}
+
 class LarivMultiStepFormRibbon extends HTMLElement {
   constructor() {
     super();
@@ -7,12 +18,14 @@ class LarivMultiStepFormRibbon extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; }
+:host { display: block; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; }
-[part="control"] { width: 100%; box-sizing: border-box; }
-[part="error"] { color: #b91c1c; font-size: 0.875rem; }
-:host-context([data-theme="dark"]) [part="error"] { color: #fca5a5; }
+[part="body"] { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+::slotted(button) { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.5rem; border: 1px solid var(--lariv-primary, #570df8); background: transparent; color: var(--lariv-primary, #570df8); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+:host-context([data-theme="dark"]) ::slotted(button) { border-color: var(--lariv-primary, #661ae6); color: var(--lariv-primary, #661ae6); }
+::slotted(button[data-active]), ::slotted(button[data-current]) { background: var(--lariv-primary, #570df8); color: var(--lariv-primary-content, #fff); border-color: transparent; }
+:host-context([data-theme="dark"]) ::slotted(button[data-active]), :host-context([data-theme="dark"]) ::slotted(button[data-current]) { background: var(--lariv-primary, #661ae6); color: var(--lariv-primary-content, #fff); }
+::slotted(button:disabled) { opacity: 0.5; pointer-events: none; }
 </style>
 <div part="body"><slot></slot></div>`;
 
@@ -59,4 +72,4 @@ label[part="label"] { display: block; font-weight: 700; margin-bottom: 0.25rem; 
   }
 }
 
-customElements.define("lariv-multi-step-form-ribbon", LarivMultiStepFormRibbon);
+if (!customElements.get("lariv-multi-step-form-ribbon")) customElements.define("lariv-multi-step-form-ribbon", LarivMultiStepFormRibbon);

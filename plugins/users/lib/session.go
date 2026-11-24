@@ -1,0 +1,253 @@
+package lib
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/lariv-in/lariv/core"
+)
+
+const (
+	// CtxUser is the effective user (*User).
+	CtxUser = "$user"
+	// CtxRole is the effective role name.
+	CtxRole = "$role"
+	// CtxTZ is the effective timezone.
+	CtxTZ = "$tz"
+	// CtxActualUser is the logged-in user (*User), before the effective-user cookie.
+	CtxActualUser = "$actualUser"
+
+	authCookie      = "auth-token"
+	effectiveCookie = "effective-user"
+)
+
+var errUnauthenticated = errors.New("unauthenticated")
+
+type sessionKey struct{}
+
+// Session is the effective principal and the user who actually logged in.
+type Session struct {
+	Effective User
+	Actual    User
+}
+
+func withSession(ctx context.Context, session Session) context.Context {
+	session.Effective.Password = nil
+	session.Effective.PasswordSalt = nil
+	session.Actual.Password = nil
+	session.Actual.PasswordSalt = nil
+	stored := &session
+	tz := stored.Effective.Timezone
+	if tz == "" {
+		tz = defaultTimezone
+	}
+	ctx = context.WithValue(ctx, sessionKey{}, stored)
+	ctx = context.WithValue(ctx, CtxUser, &stored.Effective)
+	ctx = context.WithValue(ctx, CtxRole, stored.Effective.Role)
+	ctx = context.WithValue(ctx, CtxTZ, tz)
+	ctx = context.WithValue(ctx, CtxActualUser, &stored.Actual)
+	return ctx
+}
+
+func sessionFrom(ctx context.Context) (Session, bool) {
+	session, ok := ctx.Value(sessionKey{}).(*Session)
+	if !ok || session == nil || session.Effective.ID == 0 {
+		return Session{}, false
+	}
+	return *session, true
+}
+
+// CurrentUser returns the effective user.
+func CurrentUser(ctx context.Context) (User, bool) {
+	session, ok := sessionFrom(ctx)
+	if !ok {
+		return User{}, false
+	}
+	return session.Effective, true
+}
+
+// ActualUser returns the logged-in user.
+func ActualUser(ctx context.Context) (User, bool) {
+	session, ok := sessionFrom(ctx)
+	if !ok {
+		return User{}, false
+	}
+	return session.Actual, true
+}
+
+func readSession(app *core.App, r *http.Request) (Session, error) {
+	raw := cookieValue(r, authCookie)
+	if raw == "" {
+		return Session{}, errUnauthenticated
+	}
+	id, subject, err := parseToken(app, raw)
+	if err != nil {
+		return Session{}, errUnauthenticated
+	}
+	pool, err := database(app)
+	if err != nil {
+		return Session{}, err
+	}
+	user, err := getAuthUser(r.Context(), pool, app, id)
+	if errors.Is(err, errNotFound) {
+		return Session{}, errUnauthenticated
+	}
+	if err != nil {
+		return Session{}, err
+	}
+	if !subjectsMatch(subject, tokenSubject(&user)) {
+		return Session{}, errUnauthenticated
+	}
+	effective, err := resolveEffective(r.Context(), pool, app, user, r)
+	if err != nil {
+		return Session{}, err
+	}
+	return Session{Effective: effective, Actual: user}, nil
+}
+
+func resolveEffective(ctx context.Context, pool *pgxpool.Pool, app *core.App, actual User, r *http.Request) (User, error) {
+	if !IsSuperuser(actual.Role) {
+		return actual, nil
+	}
+	raw := cookieValue(r, effectiveCookie)
+	if raw == "" {
+		return actual, nil
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 || id == actual.ID {
+		return actual, nil
+	}
+	user, err := getUser(ctx, pool, app, id)
+	if errors.Is(err, errNotFound) {
+		return actual, nil
+	}
+	if err != nil {
+		return User{}, err
+	}
+	if IsSuperuser(user.Role) {
+		return actual, nil
+	}
+	return user, nil
+}
+
+func canChangePassword(session Session, target int64) bool {
+	return IsSuperuser(session.Effective.Role) || session.Effective.ID == target
+}
+
+// RequireAuth redirects anonymous requests to the login page.
+func RequireAuth(app *core.App, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		session, err := readSession(app, r)
+		if errors.Is(err, errUnauthenticated) {
+			redirect(w, pathLogin)
+			return
+		}
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(withSession(r.Context(), session)))
+	})
+}
+
+// OptionalAuth attaches a session when the auth cookie is valid.
+func OptionalAuth(app *core.App, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		session, err := readSession(app, r)
+		if errors.Is(err, errUnauthenticated) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(withSession(r.Context(), session)))
+	})
+}
+
+// RequireRole allows a superuser, or a role named in the path's allowlist.
+// An empty allowlist allows only a superuser. The check runs at request time.
+func RequireRole(app *core.App, path string, next http.Handler) http.Handler {
+	return RequireAuth(app, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		session, ok := sessionFrom(r.Context())
+		if !ok || !Allowed(app, path, session.Effective.Role) {
+			writeDenied(app, w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	}))
+}
+
+func requireActualSuperuser(app *core.App, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		session, err := readSession(app, r)
+		if errors.Is(err, errUnauthenticated) {
+			redirect(w, pathLogin)
+			return
+		}
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		r = r.WithContext(withSession(r.Context(), session))
+		if !IsSuperuser(session.Actual.Role) {
+			writeDenied(app, w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func cookieValue(r *http.Request, name string) string {
+	cookie, err := r.Cookie(name)
+	if err != nil {
+		return ""
+	}
+	return cookie.Value
+}
+
+func secureRequest(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+func setCookie(w http.ResponseWriter, r *http.Request, name, value string, expires time.Time) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     name,
+		Value:    value,
+		Path:     "/",
+		Expires:  expires,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   secureRequest(r),
+	})
+}
+
+func clearCookie(w http.ResponseWriter, r *http.Request, name string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     name,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		Expires:  time.Unix(0, 0),
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   secureRequest(r),
+	})
+}
+
+func redirect(w http.ResponseWriter, location string) {
+	w.Header().Set("Location", location)
+	w.WriteHeader(http.StatusSeeOther)
+}
+
+func serverError(w http.ResponseWriter, err error) {
+	log.Printf("users: %v", err)
+	http.Error(w, "internal error", http.StatusInternalServerError)
+}
