@@ -1,3 +1,5 @@
+import "./lariv-theme.js";
+
 {
   const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
   if (!document.querySelector("link[data-lariv-font='satoshi']")) {

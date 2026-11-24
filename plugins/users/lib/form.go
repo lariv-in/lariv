@@ -17,6 +17,9 @@ import (
 const maxFormBytes = 10 << 20
 
 type listQuery struct {
+	// Q is the Lucene expression from the table filter input.
+	Q string
+	// Name, Email, and Phone are plain contains filters used by the picker.
 	Name  string
 	Email string
 	Phone string
@@ -27,6 +30,7 @@ type listQuery struct {
 
 func (q listQuery) filter(showLastLogin bool) listFilter {
 	return listFilter{
+		Query:         q.Q,
 		Name:          q.Name,
 		Email:         q.Email,
 		Phone:         q.Phone,
@@ -38,6 +42,9 @@ func (q listQuery) filter(showLastLogin bool) listFilter {
 
 func (q listQuery) values(sort string, page int) url.Values {
 	values := url.Values{}
+	if q.Q != "" {
+		values.Set("q", q.Q)
+	}
 	if q.Name != "" {
 		values.Set("name", q.Name)
 	}
@@ -93,6 +100,7 @@ func readListQuery(r *http.Request) (listQuery, error) {
 		}
 	}
 	return listQuery{
+		Q:     strings.TrimSpace(values.Get("q")),
 		Name:  strings.TrimSpace(values.Get("name")),
 		Email: strings.TrimSpace(values.Get("email")),
 		Phone: strings.TrimSpace(values.Get("phone")),

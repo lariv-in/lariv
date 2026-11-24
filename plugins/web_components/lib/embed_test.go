@@ -148,6 +148,10 @@ func TestShadowStyles(t *testing.T) {
 	if !strings.Contains(modalForm, "class LarivButtonModalForm extends LarivButtonModal") {
 		t.Fatal("lariv-button-modal-form does not extend LarivButtonModal")
 	}
+	deleteButton := reg["lariv-button-delete"].Source
+	if !strings.Contains(deleteButton, `document.createElement("lariv-modal")`) || !strings.Contains(deleteButton, `setAttribute("confirmed", "")`) {
+		t.Fatal("lariv-button-delete does not confirm before sending DELETE")
+	}
 	header := reg["lariv-detail-header"].Source
 	if !strings.Contains(header, "flex-wrap: wrap") || !strings.Contains(header, "justify-content: flex-end") || !strings.Contains(header, "@media (max-width: 768px)") || !strings.Contains(header, "justify-content: flex-start") || !strings.Contains(header, `[part="title"]`) {
 		t.Fatal("lariv-detail-header does not show a title and align actions right on desktop, left on mobile, and wrap")
@@ -155,5 +159,74 @@ func TestShadowStyles(t *testing.T) {
 	menu := reg["lariv-sidebar-menu"].Source
 	if strings.Contains(menu, "margin-bottom: 0.25rem") {
 		t.Fatal("lariv-sidebar-menu still has the copied input stub")
+	}
+}
+
+func TestBreadcrumbsComponents(t *testing.T) {
+	t.Parallel()
+	app := newTestApp()
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+	reg, err := FromApp(app)
+	if err != nil {
+		t.Fatalf("FromApp: %v", err)
+	}
+
+	container, ok := reg["lariv-breadcrumbs"]
+	if !ok {
+		t.Fatal("expected lariv-breadcrumbs")
+	}
+	if !strings.Contains(container.Source, `customElements.define("lariv-breadcrumbs"`) {
+		t.Fatal("lariv-breadcrumbs missing define")
+	}
+	if !strings.Contains(container.Source, `--lariv-breadcrumbs-separator: "/"`) || !strings.Contains(container.Source, `part="list"`) {
+		t.Fatal("lariv-breadcrumbs does not expose a separator and list part")
+	}
+
+	item, ok := reg["lariv-breadcrumbs-item"]
+	if !ok {
+		t.Fatal("expected lariv-breadcrumbs-item")
+	}
+	if !strings.Contains(item.Source, `customElements.define("lariv-breadcrumbs-item"`) {
+		t.Fatal("lariv-breadcrumbs-item missing define")
+	}
+	if !strings.Contains(item.Source, `:host(:first-child) [part="separator"] { display: none; }`) {
+		t.Fatal("lariv-breadcrumbs-item does not hide the separator before the first item")
+	}
+	if !strings.Contains(item.Source, `setAttribute("aria-current", "page")`) {
+		t.Fatal("lariv-breadcrumbs-item does not mark the current item")
+	}
+}
+
+func TestEmbeddedFilterInput(t *testing.T) {
+	t.Parallel()
+	app := newTestApp()
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+	reg, err := FromApp(app)
+	if err != nil {
+		t.Fatalf("FromApp: %v", err)
+	}
+	filter, ok := reg["lariv-input-filter"]
+	if !ok {
+		t.Fatal("expected lariv-input-filter")
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /web-components/{name}", Handler(reg))
+	req := httptest.NewRequest(http.MethodGet, ScriptPath(filter), nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	body, _ := io.ReadAll(rec.Body)
+	src := string(body)
+	if !strings.Contains(src, `customElements.define("lariv-input-filter"`) {
+		t.Fatal("missing define")
+	}
+	if strings.Contains(src, `from "@codemirror`) || strings.Contains(src, `from '@codemirror`) || strings.Contains(src, "./lariv-") {
+		t.Fatal("bundle still has an external import")
 	}
 }

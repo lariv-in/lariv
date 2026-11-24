@@ -25,6 +25,7 @@ var (
 	ErrUnknownSqlType   = errors.New("pgdb: unknown sql type")
 	ErrInvalidOp        = errors.New("pgdb: invalid operator")
 	ErrInvalidFunc      = errors.New("pgdb: invalid function name")
+	ErrNotSelect        = errors.New("pgdb: EXISTS requires a SELECT")
 )
 
 type queryKind int
@@ -397,10 +398,7 @@ func (q *Query) SQL() (string, []any, error) {
 	}
 
 	b := &sqlBuilder{}
-	b.scopes = append(b.scopes, modelScope{model: q.model, alias: ""})
-	for _, j := range q.joins {
-		b.scopes = append(b.scopes, modelScope{model: j.model, alias: j.alias})
-	}
+	b.pushQueryScope(q)
 
 	var err error
 	switch q.kind {

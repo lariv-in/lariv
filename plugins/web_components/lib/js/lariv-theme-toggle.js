@@ -1,4 +1,5 @@
 import "./lariv-icon.js";
+import { applyStoredTheme, currentTheme, setTheme } from "./lariv-theme.js";
 
 {
   const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
@@ -18,9 +19,7 @@ class LarivThemeToggle extends HTMLElement {
   }
 
   connectedCallback() {
-    if (localStorage.getItem("lariv-theme") === "dark") {
-      document.documentElement.dataset.theme = "dark";
-    }
+    applyStoredTheme();
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
 :host { display: inline-block; font-family: Satoshi, sans-serif; }
@@ -30,10 +29,7 @@ button:hover { background: color-mix(in srgb, var(--lariv-base-content, #18181b)
 </style>
 <button type="button" aria-label="Theme"><lariv-icon name="sun"></lariv-icon></button>`;
     this.shadowRoot.querySelector("button").addEventListener("click", () => {
-      const dark = document.documentElement.dataset.theme === "dark";
-      if (dark) delete document.documentElement.dataset.theme;
-      else document.documentElement.dataset.theme = "dark";
-      localStorage.setItem("lariv-theme", dark ? "" : "dark");
+      setTheme(currentTheme() === "dark" ? "light" : "dark");
     });
   }
 }

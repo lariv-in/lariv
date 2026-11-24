@@ -1,0 +1,60 @@
+// Regenerate parser.js and parser.terms.js with:
+// npx --yes @lezer/generator@1.8.1 lucene.grammar -o parser.js
+
+@top Query { expression }
+
+@skip { space }
+
+expression { orExpr }
+
+orExpr { andExpr (Or andExpr)* }
+
+Or[@inline] { @specialize[@name=Or]<identifier, "OR" | "or"> }
+
+andExpr { notExpr (And? notExpr)* }
+
+And[@inline] { @specialize[@name=And]<identifier, "AND" | "and"> }
+
+notExpr { Not notExpr | Bang notExpr | atom }
+
+Not[@inline] { @specialize[@name=Not]<identifier, "NOT" | "not"> }
+
+Bang { "!" }
+
+atom { group | fieldClause | String | Number | bare }
+
+group { "(" expression ")" }
+
+fieldClause { FieldName Colon value }
+
+FieldName { identifier | Number }
+
+Colon { ":" }
+
+value { range | CompareOp? simple }
+
+simple { String | Number | group | bare | Star | Question }
+
+bare { identifier }
+
+range { ("[" | "{") rangeBound To rangeBound ("]" | "}") }
+
+To[@inline] { @specialize[@name=To]<identifier, "TO" | "to"> }
+
+rangeBound { String | Number | bare | Star | Question }
+
+Star { "*" }
+
+Question { "?" }
+
+@tokens {
+  space { @whitespace+ }
+
+  identifier { @asciiLetter (@asciiLetter | @digit | "_" | "." | "*" | "?")* }
+
+  String { "\"" (!["\n\\] | "\\" _)* "\"" }
+
+  Number { "-"? @digit+ ("." @digit+)? }
+
+  CompareOp { ">=" | "<=" | ">" | "<" }
+}

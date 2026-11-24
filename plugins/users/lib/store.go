@@ -2,6 +2,7 @@ package lib
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -17,7 +18,8 @@ import (
 const pageSize = 12
 
 var (
-	errNotFound = errors.New("user not found")
+	errNotFound      = errors.New("user not found")
+	errInvalidSearch = errors.New("invalid search query")
 
 	publicColumns = []string{
 		"id", "created_at", "updated_at", "name", "email", "phone", "role", "timezone", "last_login_time",
@@ -37,6 +39,8 @@ func (e *conflictError) Error() string {
 }
 
 type listFilter struct {
+	// Query is a Lucene expression over searchableColumns.
+	Query            string
 	Name             string
 	Email            string
 	Phone            string
@@ -156,28 +160,87 @@ func sortField(label string, showLastLogin bool) (string, bool) {
 	}
 }
 
-func orderBy(model *pgdb.Model, filter listFilter) (string, error) {
+// searchableColumns are the only user columns a Lucene query may reference.
+// password, password_salt, and role stay unreachable from the filter.
+var searchableColumns = []string{"name", "email", "phone"}
+
+// searchSchemaJSON describes searchableColumns for the Lucene editor's completion and linting.
+func searchSchemaJSON() string {
+	type field struct {
+		Name string `json:"name"`
+	}
+	schema := struct {
+		Fields []field `json:"fields"`
+	}{Fields: make([]field, 0, len(searchableColumns))}
+	for _, name := range searchableColumns {
+		schema.Fields = append(schema.Fields, field{Name: name})
+	}
+	raw, err := json.Marshal(schema)
+	if err != nil {
+		return `{"fields":[]}`
+	}
+	return string(raw)
+}
+
+// columnFields resolves model columns by name, in order.
+func columnFields(model *pgdb.Model, names []string) ([]pgdb.ModelField, error) {
+	out := make([]pgdb.ModelField, len(names))
+	for i, name := range names {
+		field, ok := model.Field(name)
+		if !ok || field == nil {
+			return nil, fmt.Errorf("user model has no column %q", name)
+		}
+		out[i] = field
+	}
+	return out, nil
+}
+
+// searchModel exposes only searchableColumns to the Lucene parser. It shares
+// the field values with model, so the predicates still bind to the users table.
+func searchModel(model *pgdb.Model) (*pgdb.Model, error) {
+	fields, err := columnFields(model, searchableColumns)
+	if err != nil {
+		return nil, err
+	}
+	return &pgdb.Model{
+		Schema:             model.Schema,
+		Table:              model.Table,
+		Fields:             fields,
+		DefaultSearchField: "name",
+	}, nil
+}
+
+func orderBy(model *pgdb.Model, filter listFilter) (pgdb.ModelField, pgdb.Direction, error) {
 	label, dir := splitSort(filter.Sort)
-	field := "id"
+	name := "id"
 	useDir := "DESC"
 	if label != "" {
 		if mapped, ok := sortField(label, filter.ShowLastLogin); ok {
-			field = mapped
+			name = mapped
 			useDir = dir
 		}
 	}
-	if useDir != "ASC" && useDir != "DESC" {
-		return "", errors.New("invalid sort direction")
+	var direction pgdb.Direction
+	switch useDir {
+	case "ASC":
+		direction = pgdb.Asc
+	case "DESC":
+		direction = pgdb.Desc
+	default:
+		return nil, "", errors.New("invalid sort direction")
 	}
-	column, err := quotedColumn(model, field)
+	fields, err := columnFields(model, []string{name})
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
-	return column + " " + useDir, nil
+	return fields[0], direction, nil
 }
 
-func applyFilters(b sq.SelectBuilder, model *pgdb.Model, filter listFilter) (sq.SelectBuilder, error) {
-	pairs := []struct {
+// listPredicates turns a filter into WHERE clauses. The Lucene query is parsed
+// against searchModel, so unknown or private fields fail with errInvalidSearch.
+func listPredicates(model *pgdb.Model, filter listFilter) ([]pgdb.Expr, error) {
+	var preds []pgdb.Expr
+	contains := []struct {
 		value string
 		name  string
 	}{
@@ -185,24 +248,47 @@ func applyFilters(b sq.SelectBuilder, model *pgdb.Model, filter listFilter) (sq.
 		{filter.Email, "email"},
 		{filter.Phone, "phone"},
 	}
-	for _, pair := range pairs {
-		if pair.value == "" {
+	for _, c := range contains {
+		if c.value == "" {
 			continue
 		}
-		column, err := quotedColumn(model, pair.name)
+		fields, err := columnFields(model, []string{c.name})
 		if err != nil {
-			return b, err
+			return nil, err
 		}
-		b = b.Where(sq.Expr(column+" ILIKE ? ESCAPE '\\'", containsPattern(pair.value)))
+		preds = append(preds, pgdb.ILike(fields[0], containsPattern(c.value)))
 	}
 	if filter.ExcludeSuperuser {
-		column, err := quotedColumn(model, "role")
+		fields, err := columnFields(model, []string{"role"})
 		if err != nil {
-			return b, err
+			return nil, err
 		}
-		b = b.Where(sq.Expr(column+" <> ?", RoleSuperuser))
+		preds = append(preds, pgdb.NotEq(fields[0], RoleSuperuser))
 	}
-	return b, nil
+	if filter.Query != "" {
+		search, err := searchModel(model)
+		if err != nil {
+			return nil, err
+		}
+		expr, err := search.EvaluateLucene(filter.Query)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s", errInvalidSearch, err)
+		}
+		preds = append(preds, expr)
+	}
+	return preds, nil
+}
+
+func filteredQuery(model *pgdb.Model, filter listFilter, cols []pgdb.ModelField) (*pgdb.Query, error) {
+	preds, err := listPredicates(model, filter)
+	if err != nil {
+		return nil, err
+	}
+	q := model.Select(cols...)
+	for _, p := range preds {
+		q = q.Where(p)
+	}
+	return q, nil
 }
 
 func buildListSQL(app *core.App, filter listFilter) (string, []any, error) {
@@ -210,15 +296,11 @@ func buildListSQL(app *core.App, filter listFilter) (string, []any, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	table, err := tableIdent(model)
+	cols, err := columnFields(model, publicColumns)
 	if err != nil {
 		return "", nil, err
 	}
-	columns, err := quotedColumns(model, publicColumns)
-	if err != nil {
-		return "", nil, err
-	}
-	order, err := orderBy(model, filter)
+	field, dir, err := orderBy(model, filter)
 	if err != nil {
 		return "", nil, err
 	}
@@ -226,12 +308,11 @@ func buildListSQL(app *core.App, filter listFilter) (string, []any, error) {
 	if page < 1 {
 		page = 1
 	}
-	builder := dollar().Select(columns...).From(table).OrderBy(order).Limit(pageSize).Offset(uint64(page-1) * pageSize)
-	builder, err = applyFilters(builder, model, filter)
+	q, err := filteredQuery(model, filter, cols)
 	if err != nil {
 		return "", nil, err
 	}
-	return builder.ToSql()
+	return q.OrderBy(field, dir).Limit(pageSize).Offset((page - 1) * pageSize).SQL()
 }
 
 func countQuery(app *core.App, filter listFilter) (string, []any, error) {
@@ -239,16 +320,19 @@ func countQuery(app *core.App, filter listFilter) (string, []any, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	table, err := tableIdent(model)
+	ids, err := columnFields(model, []string{"id"})
 	if err != nil {
 		return "", nil, err
 	}
-	builder := dollar().Select("count(*)").From(table)
-	builder, err = applyFilters(builder, model, filter)
+	q, err := filteredQuery(model, filter, ids)
 	if err != nil {
 		return "", nil, err
 	}
-	return builder.ToSql()
+	sql, args, err := q.SQL()
+	if err != nil {
+		return "", nil, err
+	}
+	return "SELECT count(*) FROM (" + sql + ") AS matched", args, nil
 }
 
 func deleteQuery(app *core.App, id int64) (string, []any, error) {

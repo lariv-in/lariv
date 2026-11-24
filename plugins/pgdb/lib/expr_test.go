@@ -89,6 +89,48 @@ func TestInvalidOpAndFuncRejected(t *testing.T) {
 	}
 }
 
+func TestExists(t *testing.T) {
+	postID := newField("id")
+	published := newField("published")
+	posts := &Model{Table: "posts", Fields: []ModelField{postID, published}}
+
+	commentID := newField("id")
+	commentPostID := newField("post_id")
+	author := newField("author")
+	comments := &Model{Table: "comments", Fields: []ModelField{commentID, commentPostID, author}}
+
+	sql, args := mustSQL(t, posts.Select(postID).Where(
+		Exists(comments.Select(commentID).Where(And(
+			Op(Col(commentPostID), "=", Col(postID)),
+			Eq(author, "ada"),
+		))),
+	).Where(Eq(published, true)))
+
+	want := `SELECT "posts"."id" FROM "posts" WHERE EXISTS (SELECT "comments"."id" FROM "comments" WHERE ("comments"."post_id" = "posts"."id" AND "comments"."author" = $1)) AND "posts"."published" = $2`
+	if sql != want {
+		t.Fatalf("sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 2 || args[0] != "ada" || args[1] != true {
+		t.Fatalf("args = %#v", args)
+	}
+}
+
+func TestExistsRequiresSelect(t *testing.T) {
+	id := newField("id", required())
+	posts := &Model{Table: "posts", Fields: []ModelField{id}}
+	comments := &Model{Table: "comments", Fields: []ModelField{id}}
+
+	_, _, err := posts.Select(id).Where(Exists(nil)).SQL()
+	if !errors.Is(err, ErrNilModel) {
+		t.Fatalf("err = %v, want ErrNilModel", err)
+	}
+
+	_, _, err = posts.Select(id).Where(Exists(comments.Delete().AllowAll())).SQL()
+	if !errors.Is(err, ErrNotSelect) {
+		t.Fatalf("err = %v, want ErrNotSelect", err)
+	}
+}
+
 func TestArgWithoutCast(t *testing.T) {
 	id := &Field[int]{Column: "id", Required: true}
 	posts := &Model{Table: "posts", Fields: []ModelField{id}}

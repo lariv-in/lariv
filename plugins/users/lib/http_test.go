@@ -244,6 +244,40 @@ func TestUsersTableTitle(t *testing.T) {
 	}
 }
 
+func TestDocumentBreadcrumbs(t *testing.T) {
+	user := User{ID: 3, Name: "Ada", Role: RoleAdmin, Timezone: "UTC"}
+	cases := []struct {
+		name   string
+		crumbs []fragments.Crumb
+		want   string
+	}{
+		{
+			name:   "list",
+			crumbs: documentCrumbs(pageState{Title: "Users", Crumbs: listCrumbs()}),
+			want:   `<lariv-breadcrumbs><lariv-breadcrumbs-item current>All Users</lariv-breadcrumbs-item></lariv-breadcrumbs>`,
+		},
+		{
+			name:   "detail",
+			crumbs: documentCrumbs(pageState{Title: user.Name, Crumbs: userCrumbs(user)}),
+			want:   `<lariv-breadcrumbs><lariv-breadcrumbs-item href="/users">All Users</lariv-breadcrumbs-item><lariv-breadcrumbs-item current>Ada</lariv-breadcrumbs-item></lariv-breadcrumbs>`,
+		},
+		{
+			name:   "fallback to title",
+			crumbs: documentCrumbs(pageState{Title: "Log in"}),
+			want:   `<lariv-breadcrumbs><lariv-breadcrumbs-item current>Log in</lariv-breadcrumbs-item></lariv-breadcrumbs>`,
+		},
+	}
+	for _, tc := range cases {
+		var buf bytes.Buffer
+		if err := fragments.Breadcrumbs(tc.crumbs).Render(context.Background(), &buf); err != nil {
+			t.Fatalf("%s: render: %v", tc.name, err)
+		}
+		if buf.String() != tc.want {
+			t.Fatalf("%s breadcrumbs:\n got %s\nwant %s", tc.name, buf.String(), tc.want)
+		}
+	}
+}
+
 func renderRegistered(t *testing.T, app *core.App, ctx context.Context, name string) string {
 	t.Helper()
 	component, err := fragmentComponent(app, ctx, name)

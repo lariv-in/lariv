@@ -16,6 +16,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/gomarkdown/markdown v0.0.0-20260417124207-7d523f7318df
 	github.com/google/uuid v1.6.0
+	github.com/grindlemire/go-lucene v0.3.1
 	github.com/jackc/pgx/v5 v5.9.2
 	github.com/nyaruka/phonenumbers v1.7.4
 	github.com/pressly/goose/v3 v3.27.1

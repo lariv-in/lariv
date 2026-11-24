@@ -1,6 +1,8 @@
 package lib
 
 import (
+	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -82,10 +84,10 @@ func TestListQueryUsesLoadedColumnName(t *testing.T) {
 	if !strings.Contains(sql, `"users"."users"`) {
 		t.Fatalf("sql table: %s", sql)
 	}
-	if !strings.Contains(sql, "ILIKE") || !strings.Contains(sql, "LIMIT 12") || !strings.Contains(sql, "OFFSET 12") {
+	if !strings.Contains(sql, "ILIKE") || !strings.Contains(sql, "LIMIT $") || !strings.Contains(sql, "OFFSET $") {
 		t.Fatalf("sql: %s", sql)
 	}
-	if len(args) != 1 || args[0] != "%Ada%" {
+	if len(args) != 3 || args[0] != "%Ada%" || args[1] != pageSize || args[2] != pageSize {
 		t.Fatalf("args = %#v", args)
 	}
 	if strings.Contains(sql, "deleted_at") || strings.Contains(sql, "role_id") {
@@ -115,6 +117,56 @@ func TestDeleteAndLoginSQL(t *testing.T) {
 	}
 	if len(args) != 1 || args[0] != int64(4) {
 		t.Fatalf("login args = %#v", args)
+	}
+}
+
+func TestListQueryLuceneFilter(t *testing.T) {
+	app := newTestApp(t)
+	sql, args, err := buildListSQL(app, listFilter{Query: "name:Ada AND email:*example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(sql, `"name"`) || !strings.Contains(sql, `"email"`) || !strings.Contains(sql, "AND") {
+		t.Fatalf("lucene sql: %s", sql)
+	}
+	if len(args) < 3 || args[0] != "Ada" {
+		t.Fatalf("lucene args = %#v", args)
+	}
+
+	countSQL, _, err := countQuery(app, listFilter{Query: "name:Ada"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(countSQL, "SELECT count(*) FROM (") {
+		t.Fatalf("count sql: %s", countSQL)
+	}
+}
+
+func TestListQueryLuceneRejectsPrivateColumns(t *testing.T) {
+	app := newTestApp(t)
+	for _, query := range []string{"password:secret", "password_salt:x", "role:superuser", "nope:1"} {
+		_, _, err := buildListSQL(app, listFilter{Query: query})
+		if !errors.Is(err, errInvalidSearch) {
+			t.Fatalf("Query(%q) err = %v, want errInvalidSearch", query, err)
+		}
+	}
+}
+
+func TestSearchSchemaJSON(t *testing.T) {
+	var schema struct {
+		Fields []struct {
+			Name string `json:"name"`
+		} `json:"fields"`
+	}
+	if err := json.Unmarshal([]byte(searchSchemaJSON()), &schema); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(schema.Fields))
+	for _, f := range schema.Fields {
+		got = append(got, f.Name)
+	}
+	if strings.Join(got, ",") != strings.Join(searchableColumns, ",") {
+		t.Fatalf("schema fields = %v", got)
 	}
 }
 

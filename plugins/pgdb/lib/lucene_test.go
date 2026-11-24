@@ -1,0 +1,435 @@
+package lib
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+func mustLucene(t *testing.T, m *Model, query string) Expr {
+	t.Helper()
+	ex, err := m.EvaluateLucene(query)
+	if err != nil {
+		t.Fatalf("EvaluateLucene(%q) unexpected error: %v", query, err)
+	}
+	return ex
+}
+
+func TestSearchField(t *testing.T) {
+	title := newField("title")
+	posts := &Model{
+		Table:              "posts",
+		Fields:             []ModelField{title, newField("id")},
+		DefaultSearchField: "title",
+	}
+	got, ok := posts.SearchField()
+	if !ok || got != title {
+		t.Fatalf("SearchField() = %#v, %v", got, ok)
+	}
+
+	posts.DefaultSearchField = "missing"
+	if _, ok := posts.SearchField(); ok {
+		t.Fatal("SearchField() found a missing field")
+	}
+	var nilModel *Model
+	if _, ok := nilModel.SearchField(); ok {
+		t.Fatal("nil SearchField() ok")
+	}
+}
+
+func TestEvaluateLuceneDefaultField(t *testing.T) {
+	color := newField("color")
+	posts := &Model{
+		Table:              "posts",
+		Fields:             []ModelField{color},
+		DefaultSearchField: "color",
+	}
+	if got, ok := posts.SearchField(); !ok || got != color {
+		t.Fatalf("SearchField() = %#v, %v", got, ok)
+	}
+
+	sql, args := mustSQL(t, posts.Select().Where(mustLucene(t, posts, "red OR green")))
+	want := `SELECT "posts"."color" FROM "posts" WHERE ((word_similarity($1::text, LOWER("posts"."color")) >= $2::real OR LOWER("posts"."color") LIKE $3::text) OR (word_similarity($4::text, LOWER("posts"."color")) >= $5::real OR LOWER("posts"."color") LIKE $6::text))`
+	if sql != want {
+		t.Fatalf("sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 6 || args[0] != "red" || args[2] != "%red%" || args[3] != "green" {
+		t.Fatalf("args = %#v", args)
+	}
+}
+
+func TestEvaluateLuceneColumn(t *testing.T) {
+	title := newField("title")
+	posts := &Model{Table: "posts", Fields: []ModelField{title}}
+
+	sql, args := mustSQL(t, posts.Select(title).Where(mustLucene(t, posts, "title:hello")))
+	want := `SELECT "posts"."title" FROM "posts" WHERE (word_similarity($1::text, LOWER("posts"."title")) >= $2::real OR LOWER("posts"."title") LIKE $3::text)`
+	if sql != want {
+		t.Fatalf("fuzzy sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 3 || args[0] != "hello" || args[1] != fuzzyThreshold || args[2] != "%hello%" {
+		t.Fatalf("fuzzy args = %#v", args)
+	}
+
+	sql, args = mustSQL(t, posts.Select(title).Where(mustLucene(t, posts, "title:hel*")))
+	want = `SELECT "posts"."title" FROM "posts" WHERE LOWER("posts"."title") LIKE $1::text`
+	if sql != want {
+		t.Fatalf("wildcard sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 1 || args[0] != "hel%" {
+		t.Fatalf("wildcard args = %#v", args)
+	}
+
+	sql, args = mustSQL(t, posts.Select(title).Where(mustLucene(t, posts, "title:H?LLO")))
+	if sql != want {
+		t.Fatalf("single-char wildcard sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 1 || args[0] != "h_llo" {
+		t.Fatalf("single-char wildcard args = %#v", args)
+	}
+
+	sql, args = mustSQL(t, posts.Select(title).Where(mustLucene(t, posts, `title:100\%*`)))
+	if sql != want {
+		t.Fatalf("escaped wildcard sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 1 || args[0] != `100\%%` {
+		t.Fatalf("escaped wildcard args = %#v", args)
+	}
+
+	sql, args = mustSQL(t, posts.Select(title).Where(mustLucene(t, posts, "title:/ab.*/")))
+	want = `SELECT "posts"."title" FROM "posts" WHERE "posts"."title" ~ $1`
+	if sql != want {
+		t.Fatalf("regexp sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 1 || args[0] != "ab.*" {
+		t.Fatalf("regexp args = %#v", args)
+	}
+}
+
+func TestEvaluateLuceneExact(t *testing.T) {
+	title := newField("title")
+	posts := &Model{Table: "posts", Fields: []ModelField{title}}
+	want := `SELECT "posts"."title" FROM "posts" WHERE LOWER("posts"."title") = LOWER($1::text)`
+
+	for _, query := range []string{"title:Hello~", "title:Hello~1"} {
+		sql, args := mustSQL(t, posts.Select(title).Where(mustLucene(t, posts, query)))
+		if sql != want {
+			t.Fatalf("%s sql\n got: %s\nwant: %s", query, sql, want)
+		}
+		if len(args) != 1 || args[0] != "Hello" {
+			t.Fatalf("%s args = %#v", query, args)
+		}
+	}
+}
+
+func TestEvaluateLuceneFuzzyDistance(t *testing.T) {
+	title := newField("title")
+	posts := &Model{Table: "posts", Fields: []ModelField{title}}
+
+	sql, args := mustSQL(t, posts.Select(title).Where(mustLucene(t, posts, "title:hello~2")))
+	want := `SELECT "posts"."title" FROM "posts" WHERE (word_similarity($1::text, LOWER("posts"."title")) >= $2::real OR LOWER("posts"."title") LIKE $3::text)`
+	if sql != want {
+		t.Fatalf("sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 3 || args[1] != fuzzyThreshold/2 {
+		t.Fatalf("args = %#v, want threshold %v", args, fuzzyThreshold/2)
+	}
+}
+
+func TestEvaluateLuceneQuotedPhrase(t *testing.T) {
+	title := newField("title")
+	posts := &Model{Table: "posts", Fields: []ModelField{title}}
+
+	_, args := mustSQL(t, posts.Select(title).Where(mustLucene(t, posts, `title:"hello world"`)))
+	if len(args) != 3 || args[0] != "hello world" || args[2] != "%hello world%" {
+		t.Fatalf("phrase args = %#v", args)
+	}
+}
+
+func TestEvaluateLuceneNumbersStayEqual(t *testing.T) {
+	count := newField("count", withSqlType("integer"))
+	posts := &Model{Table: "posts", Fields: []ModelField{count}}
+
+	sql, args := mustSQL(t, posts.Select(count).Where(mustLucene(t, posts, "count:5")))
+	want := `SELECT "posts"."count" FROM "posts" WHERE "posts"."count" = $1::integer`
+	if sql != want {
+		t.Fatalf("sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 1 || args[0] != 5 {
+		t.Fatalf("args = %#v", args)
+	}
+}
+
+func TestEvaluateLuceneInList(t *testing.T) {
+	title := newField("title")
+	count := newField("count", withSqlType("integer"))
+	posts := &Model{Table: "posts", Fields: []ModelField{title, count}}
+
+	sql, args := mustSQL(t, posts.Select(count).Where(mustLucene(t, posts, "count:(1 OR 2)")))
+	want := `SELECT "posts"."count" FROM "posts" WHERE "posts"."count" IN ($1::integer, $2::integer)`
+	if sql != want {
+		t.Fatalf("number IN sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 2 || args[0] != 1 || args[1] != 2 {
+		t.Fatalf("number IN args = %#v", args)
+	}
+
+	_, args = mustSQL(t, posts.Select(title).Where(mustLucene(t, posts, "title:(a OR b)")))
+	if len(args) != 6 || args[0] != "a" || args[3] != "b" {
+		t.Fatalf("text IN args = %#v", args)
+	}
+}
+
+func TestEvaluateLuceneJSONPath(t *testing.T) {
+	labels := newField("labels", withSqlType("jsonb"))
+	metadata := newField("metadata", withSqlType("jsonb"))
+	posts := &Model{Table: "posts", Fields: []ModelField{labels, metadata}}
+
+	sql, args := mustSQL(t, posts.Select(labels).Where(mustLucene(t, posts, "labels.category:fruit")))
+	want := `SELECT "posts"."labels" FROM "posts" WHERE "posts"."labels" @? $1::jsonpath`
+	if sql != want {
+		t.Fatalf("sql\n got: %s\nwant: %s", sql, want)
+	}
+	if strings.Contains(sql, "->>") || strings.Contains(sql, "->") {
+		t.Fatalf("json sql uses an accessor: %s", sql)
+	}
+	if len(args) != 1 || args[0] != `$.category ? (@ like_regex "fruit" flag "i")` {
+		t.Fatalf("args = %#v", args)
+	}
+
+	_, args = mustSQL(t, posts.Select(labels).Where(mustLucene(t, posts, "labels.category:fruit~")))
+	if len(args) != 1 || args[0] != `$.category ? (@ like_regex "^fruit$" flag "i")` {
+		t.Fatalf("exact args = %#v", args)
+	}
+
+	_, args = mustSQL(t, posts.Select(labels).Where(mustLucene(t, posts, "labels.category:fr*")))
+	if len(args) != 1 || args[0] != `$.category ? (@ like_regex "^fr.*$" flag "i")` {
+		t.Fatalf("wildcard args = %#v", args)
+	}
+
+	_, args = mustSQL(t, posts.Select(labels).Where(mustLucene(t, posts, "labels.category:fruit~2")))
+	if len(args) != 1 || args[0] != `$.category ? (@ like_regex "fruit" flag "i")` {
+		t.Fatalf("distance args = %#v", args)
+	}
+
+	sql, args = mustSQL(t, posts.Select(metadata).Where(mustLucene(t, posts, "metadata.address.city:Boston")))
+	want = `SELECT "posts"."metadata" FROM "posts" WHERE "posts"."metadata" @? $1::jsonpath`
+	if sql != want {
+		t.Fatalf("nested sql\n got: %s\nwant: %s", sql, want)
+	}
+	if strings.Contains(sql, "->>") {
+		t.Fatalf("nested json sql uses ->>: %s", sql)
+	}
+	if len(args) != 1 || args[0] != `$.address.city ? (@ like_regex "Boston" flag "i")` {
+		t.Fatalf("nested args = %#v", args)
+	}
+
+	_, args = mustSQL(t, posts.Select(labels).Where(mustLucene(t, posts, "labels.count:>5")))
+	if len(args) != 1 || args[0] != `$.count ? (@ > 5)` {
+		t.Fatalf("compare args = %#v", args)
+	}
+
+	sql, args = mustSQL(t, posts.Select(labels).Where(mustLucene(t, posts, "labels.category:null")))
+	want = `SELECT "posts"."labels" FROM "posts" WHERE NOT("posts"."labels" @? $1::jsonpath)`
+	if sql != want {
+		t.Fatalf("null sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 1 || args[0] != "$.category" {
+		t.Fatalf("null args = %#v", args)
+	}
+}
+
+func TestEvaluateLuceneManyToOne(t *testing.T) {
+	userID := newField("id", required())
+	userName := newField("name", required())
+	users := &Model{Schema: "blog", Table: "users", Fields: []ModelField{userID, userName}}
+
+	authorRel := ManyToOne{ConstraintName: "author", Remote: users, RemoteField: userID}
+	title := newField("title")
+	authorID := newField("author_id", withConstraints(authorRel))
+	posts := &Model{Schema: "blog", Table: "posts", Fields: []ModelField{title, authorID}}
+
+	sql, args := mustSQL(t, posts.Select(title).Where(mustLucene(t, posts, "author.name:Ada")))
+	want := `SELECT "blog"."posts"."title" FROM "blog"."posts" WHERE EXISTS (SELECT "blog"."users"."id" FROM "blog"."users" WHERE "blog"."posts"."author_id" = "blog"."users"."id" AND (word_similarity($1::text, LOWER("blog"."users"."name")) >= $2::real OR LOWER("blog"."users"."name") LIKE $3::text))`
+	if sql != want {
+		t.Fatalf("sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 3 || args[0] != "ada" {
+		t.Fatalf("args = %#v", args)
+	}
+}
+
+func TestEvaluateLuceneManyToMany(t *testing.T) {
+	tagID := newField("id", required())
+	tagName := newField("name", required())
+	tags := &Model{Schema: "blog", Table: "tags", Fields: []ModelField{tagID, tagName}}
+
+	title := newField("title")
+	throughPostID := newField("post_id", required())
+	throughTagID := newField("tag_id", required())
+	through := &Model{Schema: "blog", Table: "post_tags", Fields: []ModelField{throughPostID, throughTagID}}
+	tagsRel := ManyToMany{
+		ConstraintName: "tags",
+		Through:        through,
+		ThroughLocal:   throughPostID,
+		ThroughRemote:  throughTagID,
+		Remote:         tags,
+		RemoteField:    tagID,
+	}
+	postID := newField("id", required(), withConstraints(tagsRel))
+	posts := &Model{Schema: "blog", Table: "posts", Fields: []ModelField{postID, title}}
+
+	sql, args := mustSQL(t, posts.Select(title).Where(mustLucene(t, posts, "tags.name:go~")))
+	want := `SELECT "blog"."posts"."title" FROM "blog"."posts" WHERE EXISTS (SELECT "blog"."post_tags"."post_id" FROM "blog"."post_tags" JOIN "blog"."tags" AS "tags" ON "blog"."post_tags"."tag_id" = "tags"."id" WHERE "blog"."posts"."id" = "blog"."post_tags"."post_id" AND LOWER("tags"."name") = LOWER($1::text))`
+	if sql != want {
+		t.Fatalf("sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 1 || args[0] != "go" {
+		t.Fatalf("args = %#v", args)
+	}
+}
+
+func TestEvaluateLuceneNestedRelationAndJSON(t *testing.T) {
+	companyID := newField("id", required())
+	companyName := newField("name", required())
+	companies := &Model{Schema: "blog", Table: "companies", Fields: []ModelField{companyID, companyName}}
+
+	userID := newField("id", required())
+	userCompany := newField("company_id", withConstraints(ManyToOne{
+		ConstraintName: "company",
+		Remote:         companies,
+		RemoteField:    companyID,
+	}))
+	meta := newField("meta", withSqlType("jsonb"))
+	users := &Model{Schema: "blog", Table: "users", Fields: []ModelField{userID, userCompany, meta}}
+
+	title := newField("title")
+	authorID := newField("author_id", withConstraints(ManyToOne{
+		ConstraintName: "author",
+		Remote:         users,
+		RemoteField:    userID,
+	}))
+	posts := &Model{Schema: "blog", Table: "posts", Fields: []ModelField{title, authorID}}
+
+	sql, args := mustSQL(t, posts.Select(title).Where(mustLucene(t, posts, "author.company.name:Acme")))
+	want := `SELECT "blog"."posts"."title" FROM "blog"."posts" WHERE EXISTS (SELECT "blog"."users"."id" FROM "blog"."users" WHERE "blog"."posts"."author_id" = "blog"."users"."id" AND EXISTS (SELECT "blog"."companies"."id" FROM "blog"."companies" WHERE "blog"."users"."company_id" = "blog"."companies"."id" AND (word_similarity($1::text, LOWER("blog"."companies"."name")) >= $2::real OR LOWER("blog"."companies"."name") LIKE $3::text)))`
+	if sql != want {
+		t.Fatalf("nested sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 3 || args[0] != "acme" {
+		t.Fatalf("nested args = %#v", args)
+	}
+
+	sql, args = mustSQL(t, posts.Select(title).Where(mustLucene(t, posts, "author.meta.city:Pune")))
+	want = `SELECT "blog"."posts"."title" FROM "blog"."posts" WHERE EXISTS (SELECT "blog"."users"."id" FROM "blog"."users" WHERE "blog"."posts"."author_id" = "blog"."users"."id" AND "blog"."users"."meta" @? $1::jsonpath)`
+	if sql != want {
+		t.Fatalf("json sql\n got: %s\nwant: %s", sql, want)
+	}
+	if strings.Contains(sql, "->>") {
+		t.Fatalf("related json sql uses ->>: %s", sql)
+	}
+	if len(args) != 1 || args[0] != `$.city ? (@ like_regex "Pune" flag "i")` {
+		t.Fatalf("json args = %#v", args)
+	}
+}
+
+func TestEvaluateLuceneBoolean(t *testing.T) {
+	title := newField("title")
+	body := newField("body")
+	posts := &Model{Table: "posts", Fields: []ModelField{title, body}}
+
+	sql, args := mustSQL(t, posts.Select(title).Where(mustLucene(t, posts, "title:hello AND body:world")))
+	want := `SELECT "posts"."title" FROM "posts" WHERE ((word_similarity($1::text, LOWER("posts"."title")) >= $2::real OR LOWER("posts"."title") LIKE $3::text) AND (word_similarity($4::text, LOWER("posts"."body")) >= $5::real OR LOWER("posts"."body") LIKE $6::text))`
+	if sql != want {
+		t.Fatalf("and sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 6 || args[0] != "hello" || args[3] != "world" {
+		t.Fatalf("and args = %#v", args)
+	}
+
+	sql, args = mustSQL(t, posts.Select(title).Where(mustLucene(t, posts, "title:hello~ OR title:bye*")))
+	want = `SELECT "posts"."title" FROM "posts" WHERE (LOWER("posts"."title") = LOWER($1::text) OR LOWER("posts"."title") LIKE $2::text)`
+	if sql != want {
+		t.Fatalf("or sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 2 || args[0] != "hello" || args[1] != "bye%" {
+		t.Fatalf("or args = %#v", args)
+	}
+
+	sql, args = mustSQL(t, posts.Select(title).Where(mustLucene(t, posts, "NOT title:secret~")))
+	want = `SELECT "posts"."title" FROM "posts" WHERE NOT(LOWER("posts"."title") = LOWER($1::text))`
+	if sql != want {
+		t.Fatalf("not sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 1 || args[0] != "secret" {
+		t.Fatalf("not args = %#v", args)
+	}
+}
+
+func TestEvaluateLuceneDefaultFieldExact(t *testing.T) {
+	color := newField("color")
+	posts := &Model{Table: "posts", Fields: []ModelField{color}, DefaultSearchField: "color"}
+
+	sql, args := mustSQL(t, posts.Select().Where(mustLucene(t, posts, "red~")))
+	want := `SELECT "posts"."color" FROM "posts" WHERE LOWER("posts"."color") = LOWER($1::text)`
+	if sql != want {
+		t.Fatalf("sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 1 || args[0] != "red" {
+		t.Fatalf("args = %#v", args)
+	}
+}
+
+func TestEvaluateLuceneErrors(t *testing.T) {
+	title := newField("title")
+	posts := &Model{Table: "posts", Fields: []ModelField{title}}
+
+	_, err := posts.EvaluateLucene("missing:x")
+	if !errors.Is(err, ErrUnknownField) {
+		t.Fatalf("err = %v, want ErrUnknownField", err)
+	}
+
+	posts.DefaultSearchField = "missing"
+	_, err = posts.EvaluateLucene("hello")
+	if !errors.Is(err, ErrUnknownField) {
+		t.Fatalf("default err = %v, want ErrUnknownField", err)
+	}
+
+	// A bare ~ on a term with no field has nowhere to go.
+	posts.DefaultSearchField = ""
+	_, err = posts.EvaluateLucene("hello~")
+	if !errors.Is(err, ErrUnknownField) {
+		t.Fatalf("bare ~ err = %v, want ErrUnknownField", err)
+	}
+
+	// A wildcard cannot be exact or distance-scaled.
+	_, err = posts.EvaluateLucene("title:hel*~")
+	if err == nil {
+		t.Fatal("wildcard with ~ accepted")
+	}
+
+	var nilModel *Model
+	_, err = nilModel.EvaluateLucene("title:x")
+	if !errors.Is(err, ErrNilModel) {
+		t.Fatalf("nil err = %v, want ErrNilModel", err)
+	}
+
+	authorRel := ManyToOne{ConstraintName: "author", Remote: &Model{Table: "users"}, RemoteField: newField("id")}
+	otherRel := ManyToOne{ConstraintName: "author", Remote: &Model{Table: "people"}, RemoteField: newField("id")}
+	ambiguous := &Model{Table: "posts", Fields: []ModelField{
+		newField("author_id", withConstraints(authorRel)),
+		newField("editor_id", withConstraints(otherRel)),
+	}}
+	_, err = ambiguous.EvaluateLucene("author.name:Ada")
+	if !errors.Is(err, ErrAmbiguousField) {
+		t.Fatalf("ambiguous err = %v, want ErrAmbiguousField", err)
+	}
+
+	bare := &Model{Table: "posts", Fields: []ModelField{
+		newField("author_id", withConstraints(authorRel)),
+	}}
+	_, err = bare.EvaluateLucene("author:Ada")
+	if !errors.Is(err, ErrUnknownField) {
+		t.Fatalf("bare relation err = %v, want ErrUnknownField", err)
+	}
+}

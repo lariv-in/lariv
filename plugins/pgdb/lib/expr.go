@@ -391,6 +391,42 @@ func Not(expr Expr) Expr {
 	return unaryExpr{op: "NOT", expr: expr}
 }
 
+type existsExpr struct {
+	query *Query
+}
+
+func (e existsExpr) writeSQL(b *sqlBuilder) error {
+	q := e.query
+	if q == nil || q.model == nil {
+		return ErrNilModel
+	}
+	if q.err != nil {
+		return q.err
+	}
+	if q.kind != kindSelect {
+		return ErrNotSelect
+	}
+	if err := q.checkDuplicateFieldNames(); err != nil {
+		return err
+	}
+
+	b.write("EXISTS (")
+	b.pushQueryScope(q)
+	defer b.popScope()
+	if err := q.writeSelect(b); err != nil {
+		return err
+	}
+	b.write(")")
+	return nil
+}
+
+// Exists builds EXISTS (query). query must be a SELECT.
+// Placeholders continue the outer argument list, and outer columns stay
+// visible so the subquery can correlate.
+func Exists(query *Query) Expr {
+	return existsExpr{query: query}
+}
+
 // Direction is ASC or DESC for OrderBy.
 type Direction string
 
@@ -402,7 +438,7 @@ const (
 type sqlBuilder struct {
 	buf    strings.Builder
 	args   []any
-	scopes []modelScope
+	frames [][]modelScope // outermost first; the last frame is the current query
 }
 
 type modelScope struct {
@@ -423,42 +459,71 @@ func (b *sqlBuilder) writeArg(v any, sqlType SqlType) {
 	}
 }
 
+func (b *sqlBuilder) pushQueryScope(q *Query) {
+	frame := make([]modelScope, 0, 1+len(q.joins))
+	frame = append(frame, modelScope{model: q.model, alias: ""})
+	for _, j := range q.joins {
+		frame = append(frame, modelScope{model: j.model, alias: j.alias})
+	}
+	b.frames = append(b.frames, frame)
+}
+
+func (b *sqlBuilder) popScope() {
+	b.frames = b.frames[:len(b.frames)-1]
+}
+
 func (b *sqlBuilder) resolveColumn(c ColumnRef) (string, error) {
 	if c.field == nil {
 		return "", ErrUnknownField
 	}
+	for i := len(b.frames) - 1; i >= 0; i-- {
+		col, found, err := resolveInFrame(b.frames[i], c)
+		if err != nil {
+			return "", err
+		}
+		if found {
+			return col, nil
+		}
+	}
+	return "", ErrUnknownField
+}
+
+// resolveInFrame looks up c in one query's FROM/JOIN list.
+// An alias that exists in this frame is final: a missing field does not fall
+// through to an outer query that happens to reuse the alias.
+func resolveInFrame(scopes []modelScope, c ColumnRef) (string, bool, error) {
 	if c.alias != "" {
-		for _, s := range b.scopes {
+		for _, s := range scopes {
 			if s.alias == c.alias {
 				if !s.model.containsField(c.field) {
-					return "", ErrUnknownField
+					return "", false, ErrUnknownField
 				}
-				return pgx.Identifier{c.alias, c.field.Name()}.Sanitize(), nil
+				return pgx.Identifier{c.alias, c.field.Name()}.Sanitize(), true, nil
 			}
 		}
-		return "", ErrUnknownField
+		return "", false, nil
 	}
 
 	var match *modelScope
-	for i := range b.scopes {
-		s := &b.scopes[i]
+	for i := range scopes {
+		s := &scopes[i]
 		if s.model.containsField(c.field) {
 			if match != nil {
-				return "", ErrAmbiguousField
+				return "", false, ErrAmbiguousField
 			}
 			match = s
 		}
 	}
 	if match == nil {
-		return "", ErrUnknownField
+		return "", false, nil
 	}
 	if match.alias != "" {
-		return pgx.Identifier{match.alias, c.field.Name()}.Sanitize(), nil
+		return pgx.Identifier{match.alias, c.field.Name()}.Sanitize(), true, nil
 	}
 	if match.model.Schema != "" {
-		return pgx.Identifier{match.model.Schema, match.model.Table, c.field.Name()}.Sanitize(), nil
+		return pgx.Identifier{match.model.Schema, match.model.Table, c.field.Name()}.Sanitize(), true, nil
 	}
-	return pgx.Identifier{match.model.Table, c.field.Name()}.Sanitize(), nil
+	return pgx.Identifier{match.model.Table, c.field.Name()}.Sanitize(), true, nil
 }
 
 func (b *sqlBuilder) String() string {

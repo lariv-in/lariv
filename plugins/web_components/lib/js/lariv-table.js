@@ -1,3 +1,4 @@
+import "./lariv-icon.js";
 import "./lariv-input-select.js";
 import { fetchFragment } from "./lariv-runtime.js";
 
@@ -20,6 +21,8 @@ class LarivTable extends HTMLElement {
   }
 
   connectedCallback() {
+    document.addEventListener("click", this.#closeSearchOnOutsideClick);
+    document.addEventListener("keydown", this.#closeSearchOnEscape);
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
 :host { display: block; width: 100%; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
@@ -32,6 +35,15 @@ class LarivTable extends HTMLElement {
 [part="actions"] { display: flex; gap: 0.5rem; align-items: center; }
 [part="view"] { flex: none; width: 8rem; margin: 0; }
 [part="view"]::part(label) { display: none; }
+[part="search-menu"] { display: inline-block; flex: none; }
+[part="search-button"] { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; list-style: none; cursor: pointer; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #eeeeee); background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #18181b); }
+:host-context([data-theme="dark"]) [part="search-button"] { border-color: var(--lariv-base-300, #15191e); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
+[part="search-button"]::-webkit-details-marker { display: none; }
+[part="search-button"]::marker { content: ""; }
+[part="search-button"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #18181b) 8%, transparent); }
+[part="search-panel"] { display: none; position: fixed; z-index: 50; width: min(24rem, calc(100vw - 2rem)); box-sizing: border-box; background: var(--lariv-base-100, #fff); border: 1px solid var(--lariv-base-300, #eeeeee); border-radius: 0.5rem; padding: 0.75rem; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1); }
+[part="search-menu"][open] [part="search-panel"] { display: block; }
+:host-context([data-theme="dark"]) [part="search-panel"] { background: var(--lariv-base-100, #1d232a); border-color: var(--lariv-base-300, #15191e); }
 [part="body"] { position: relative; }
 </style>
 <div part="header">
@@ -41,6 +53,10 @@ class LarivTable extends HTMLElement {
   </div>
   <div part="actions">
     <lariv-input-select part="view" aria-label="View"></lariv-input-select>
+    <details part="search-menu">
+      <summary part="search-button" aria-label="Search"><lariv-icon name="search"></lariv-icon></summary>
+      <div part="search-panel"><slot name="search"></slot></div>
+    </details>
     <slot name="actions"></slot>
   </div>
 </div>
@@ -75,6 +91,18 @@ class LarivTable extends HTMLElement {
     if (views.length < 2) viewSelect.hidden = true;
     applyView();
 
+    const searchMenu = this.shadowRoot.querySelector('[part="search-menu"]');
+    const searchButton = this.shadowRoot.querySelector('[part="search-button"]');
+    const searchPanel = this.shadowRoot.querySelector('[part="search-panel"]');
+    searchMenu.addEventListener("toggle", () => {
+      if (!searchMenu.open) return;
+      const rect = searchButton.getBoundingClientRect();
+      const width = searchPanel.offsetWidth;
+      const left = Math.min(rect.right - width, window.innerWidth - width - 8);
+      searchPanel.style.top = `${Math.round(rect.bottom + 8)}px`;
+      searchPanel.style.left = `${Math.round(Math.max(8, left))}px`;
+    });
+
     this.addEventListener("click", (e) => {
       const a = e.target.closest("a[href]");
       if (!a || !this.contains(a)) return;
@@ -84,6 +112,24 @@ class LarivTable extends HTMLElement {
       }
     });
   }
+
+  disconnectedCallback() {
+    document.removeEventListener("click", this.#closeSearchOnOutsideClick);
+    document.removeEventListener("keydown", this.#closeSearchOnEscape);
+  }
+
+  #closeSearchOnOutsideClick = (e) => {
+    const menu = this.shadowRoot?.querySelector('[part="search-menu"]');
+    if (menu?.open && !e.composedPath().includes(menu)) menu.removeAttribute("open");
+  };
+
+  #closeSearchOnEscape = (e) => {
+    if (e.key !== "Escape") return;
+    const menu = this.shadowRoot?.querySelector('[part="search-menu"]');
+    if (!menu?.open) return;
+    menu.removeAttribute("open");
+    this.shadowRoot.querySelector('[part="search-button"]').focus();
+  };
 
   async #reload(href) {
     if (!href) return;

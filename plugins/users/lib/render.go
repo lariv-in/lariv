@@ -19,6 +19,7 @@ type pageKey struct{}
 
 type pageState struct {
 	Title         string
+	Crumbs        []fragments.Crumb
 	Main          string
 	Extra         string
 	Inner         string
@@ -117,7 +118,7 @@ func installFragments(app *core.App) error {
 		{fragments.FragPickerForm, httplib.HTMLFragFunc(renderPickerForm)},
 		{fragments.FragListTable, httplib.HTMLFragFunc(renderListTable)},
 		{fragments.FragColumnPicker, httplib.HTMLFragFunc(renderColumnPicker)},
-		{fragments.FragFilterPopover, httplib.HTMLFragFunc(renderFilterPopover)},
+		{fragments.FragFilterInput, httplib.HTMLFragFunc(renderFilterInput)},
 		{fragments.FragGridDisplay, httplib.HTMLFragFunc(renderGridDisplay)},
 		{fragments.FragSortLink, httplib.HTMLFragFunc(renderSortLink)},
 		{fragments.FragUserRow, httplib.HTMLFragFunc(renderUserRow)},
@@ -194,7 +195,7 @@ func renderDocument(app *core.App, ctx context.Context) templ.Component {
 	if err != nil {
 		return fragments.Fail(err)
 	}
-	return webcomponents.Document(reg, fragments.DocumentPage(app, ctx, state.Title, state.Main))
+	return webcomponents.Document(reg, fragments.DocumentPage(app, ctx, state.Title, documentCrumbs(state), state.Main))
 }
 
 func renderCard(app *core.App, ctx context.Context) templ.Component {
@@ -241,7 +242,17 @@ func renderUnauthenticated(_ *core.App, _ context.Context) templ.Component {
 }
 
 func renderModal(app *core.App, ctx context.Context) templ.Component {
-	return fragments.Modal(app, ctx, pageFrom(ctx).Inner)
+	return withComponents(app, fragments.Modal(app, ctx, pageFrom(ctx).Inner))
+}
+
+// withComponents emits the web component scripts used by a fragment, so the
+// client can register them when the fragment is inserted into a page.
+func withComponents(app *core.App, c templ.Component) templ.Component {
+	reg, err := webcomponents.FromApp(app)
+	if err != nil {
+		return fragments.Fail(err)
+	}
+	return webcomponents.Document(reg, c)
 }
 
 func renderMiniForm(_ *core.App, ctx context.Context) templ.Component {
@@ -410,13 +421,12 @@ func renderColumnPicker(_ *core.App, ctx context.Context) templ.Component {
 	return fragments.ColumnPicker(columns)
 }
 
-func renderFilterPopover(app *core.App, ctx context.Context) templ.Component {
+func renderFilterInput(app *core.App, ctx context.Context) templ.Component {
 	query := pageFrom(ctx).List.Query
-	return fragments.FilterPopover(app, ctx, fragments.FilterView{
-		Name:  query.Name,
-		Email: query.Email,
-		Phone: query.Phone,
-		Sort:  query.Sort,
+	return fragments.FilterInput(app, ctx, fragments.FilterView{
+		Query:  query.Q,
+		Schema: searchSchemaJSON(),
+		Sort:   query.Sort,
 	})
 }
 
@@ -472,7 +482,7 @@ func renderPagination(_ *core.App, ctx context.Context) templ.Component {
 }
 
 func renderPickerShell(app *core.App, ctx context.Context) templ.Component {
-	return fragments.PickerShell(app, ctx)
+	return withComponents(app, fragments.PickerShell(app, ctx))
 }
 
 func renderUserDetail(app *core.App, ctx context.Context) templ.Component {

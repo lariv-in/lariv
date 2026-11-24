@@ -2,8 +2,10 @@ package core
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 
+	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/ds"
 )
 
@@ -11,6 +13,11 @@ type PluginMeta struct {
 	Name            string
 	Version         string
 	CompilerVersion string
+
+	// Fingerprint is a hardcoded UUID v4 that identifies the plugin, similar to
+	// a Zig package fingerprint. It must be set once and never change. Dependencies
+	// must specify it too, and are matched on it.
+	Fingerprint uuid.UUID
 
 	// Can't use net/url here becuase pointers break go comparison
 	Url string
@@ -25,6 +32,11 @@ type Plugin struct {
 }
 
 func Run(plugins ...Plugin) (err error) {
+	err = ValidateFingerprints(plugins...)
+	if err != nil {
+		return err
+	}
+
 	plugins, err = TopoSortPlugins(plugins...)
 	if err != nil {
 		return err
@@ -54,6 +66,43 @@ func Run(plugins ...Plugin) (err error) {
 	}
 
 	return err
+}
+
+// ValidateFingerprints checks that every plugin and every dependency declares a
+// UUID v4 fingerprint, and that no two plugins share one.
+func ValidateFingerprints(plugins ...Plugin) error {
+	seen := make(map[uuid.UUID]string, len(plugins))
+
+	for _, plugin := range plugins {
+		err := validateFingerprint(plugin.PluginMeta)
+		if err != nil {
+			return err
+		}
+
+		if other, exists := seen[plugin.Fingerprint]; exists {
+			return fmt.Errorf("plugins %q and %q share fingerprint %s", other, plugin.Name, plugin.Fingerprint)
+		}
+		seen[plugin.Fingerprint] = plugin.Name
+
+		for _, dep := range plugin.Dependencies {
+			err = validateFingerprint(dep)
+			if err != nil {
+				return fmt.Errorf("plugin %q has invalid dependency: %w", plugin.Name, err)
+			}
+		}
+	}
+
+	return nil
+}
+
+func validateFingerprint(meta PluginMeta) error {
+	if meta.Fingerprint == uuid.Nil {
+		return fmt.Errorf("plugin %q has no fingerprint", meta.Name)
+	}
+	if meta.Fingerprint.Version() != 4 {
+		return fmt.Errorf("plugin %q fingerprint %s is not a UUID v4", meta.Name, meta.Fingerprint)
+	}
+	return nil
 }
 
 func ValidatePlugins(plugins ...Plugin) error {

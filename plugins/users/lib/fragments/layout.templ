@@ -7,7 +7,19 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
-templ DocumentPage(app *core.App, ctx context.Context, title string, main string) {
+templ Breadcrumbs(crumbs []Crumb) {
+	<lariv-breadcrumbs>
+		for i, crumb := range crumbs {
+			if i == len(crumbs)-1 {
+				<lariv-breadcrumbs-item current>{ crumb.Label }</lariv-breadcrumbs-item>
+			} else {
+				<lariv-breadcrumbs-item href={ crumb.Href }>{ crumb.Label }</lariv-breadcrumbs-item>
+			}
+		}
+	</lariv-breadcrumbs>
+}
+
+templ DocumentPage(app *core.App, ctx context.Context, title string, crumbs []Crumb, main string) {
 	<!DOCTYPE html>
 	<html>
 		<head><meta charset="utf-8"><title>{ title }</title></head>
@@ -20,7 +32,9 @@ templ DocumentPage(app *core.App, ctx context.Context, title string, main string
 					<div slot="sidebar">
 						@Child(app, ctx, FragSidebar)
 					</div>
-					<div slot="crumbs">{ title }</div>
+					<div slot="crumbs">
+						@Breadcrumbs(crumbs)
+					</div>
 					<div slot="main">
 						@Child(app, ctx, main)
 					</div>
@@ -48,12 +62,14 @@ templ Modal(app *core.App, ctx context.Context, inner string) {
 	<lariv-modal>
 		@Child(app, ctx, inner)
 	</lariv-modal>
+	@webcomponents.Slot()
 }
 
 templ PickerShell(app *core.App, ctx context.Context) {
 	<lariv-modal>
 		@Child(app, ctx, FragListForm)
 	</lariv-modal>
+	@webcomponents.Slot()
 }
 
 templ UnauthorizedPage(app *core.App, ctx context.Context, superuser bool, effectivePath string) {

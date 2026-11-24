@@ -18,6 +18,12 @@ type Option struct {
 	Selected    bool
 }
 
+// Crumb is one breadcrumb entry. The last crumb in a trail is the current page and renders without a link.
+type Crumb struct {
+	Label string
+	Href  string
+}
+
 // MenuItemData is one sidebar menu entry.
 type MenuItemData struct {
 	Href   string
@@ -124,12 +130,14 @@ type ListTableView struct {
 	SortLabels    []string
 }
 
-// FilterView is the table filter popover.
+// FilterView is the inline table filter input.
 type FilterView struct {
-	Name  string
-	Email string
-	Phone string
-	Sort  string
+	// Query is the current Lucene expression.
+	Query string
+	// Schema is the JSON schema the Lucene editor uses for completion and linting.
+	Schema string
+	// Sort keeps the active column sort when the filter is submitted.
+	Sort string
 }
 
 // Detail is the user detail header and fields.

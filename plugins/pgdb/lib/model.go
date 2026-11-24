@@ -12,6 +12,18 @@ type Model struct {
 	Schema string
 
 	Fields []ModelField
+
+	// DefaultSearchField is the column name used for Lucene terms that have
+	// no field prefix. EvaluateLucene looks it up with SearchField.
+	DefaultSearchField string
+}
+
+// SearchField returns the field named by DefaultSearchField.
+func (m *Model) SearchField() (ModelField, bool) {
+	if m == nil {
+		return nil, false
+	}
+	return m.Field(m.DefaultSearchField)
 }
 
 // Field returns the first field whose Name matches name.

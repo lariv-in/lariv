@@ -31,6 +31,10 @@ func listUsersPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	showLast := IsSuperuser(session.Effective.Role)
 	users, total, err := listUsers(r.Context(), pool, app, query.filter(showLast))
+	if errors.Is(err, errInvalidSearch) {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	if err != nil {
 		serverError(w, err)
 		return
@@ -43,7 +47,7 @@ func listUsersPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Timezone:      session.Effective.Timezone,
 		Path:          pathUsers,
 	}
-	state := pageState{Title: "Users", Main: fragments.FragListForm, List: view}
+	state := pageState{Title: "Users", Crumbs: listCrumbs(), Main: fragments.FragListForm, List: view}
 	switch {
 	case r.Method == httplib.MethodQuery:
 		renderPage(app, w, r, http.StatusOK, fragments.FragListForm, state)
@@ -66,7 +70,7 @@ func createUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	form := userForm{Timezone: defaultTimezone, Role: RoleUnassigned}
 	if r.Method == http.MethodGet {
-		state := userFormState(form, "POST", pathUsers, "New user", "Create", "")
+		state := userFormState(form, "POST", pathUsers, "New user", "Create", "").withCrumbs(newUserCrumbs())
 		if wantsDocument(r) {
 			state.Title = "New user"
 			renderPage(app, w, r, http.StatusOK, fragments.FragDocument, state)
@@ -84,7 +88,7 @@ func createUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	form = parsed
 	email := validateUserForm(app, &form, false, session.Actual.Role, "")
 	if !form.ok() {
-		formResponse(app, w, r, http.StatusUnprocessableEntity, "New user", userFormState(form, "POST", pathUsers, "New user", "Create", ""))
+		formResponse(app, w, r, http.StatusUnprocessableEntity, "New user", userFormState(form, "POST", pathUsers, "New user", "Create", "").withCrumbs(newUserCrumbs()))
 		return
 	}
 	pool, err := database(app)
@@ -99,7 +103,7 @@ func createUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Role:     form.Role,
 		Timezone: form.Timezone,
 	})
-	if writeConflict(app, w, r, &form, err, "POST", pathUsers, "New user", "Create", "") {
+	if writeConflict(app, w, r, &form, err, userFormState(form, "POST", pathUsers, "New user", "Create", "").withCrumbs(newUserCrumbs())) {
 		return
 	}
 	if err != nil {
@@ -115,7 +119,7 @@ func userDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	showLast := IsSuperuser(session.Effective.Role)
-	state := detailState(user, showLast, session.Effective.Timezone, userPath(user.ID, "/edit"), userPath(user.ID, "/password"), user.Name, fragments.FragDetailNav, userPath(user.ID, ""))
+	state := detailState(user, showLast, session.Effective.Timezone, userPath(user.ID, "/edit"), userPath(user.ID, "/password"), user.Name, fragments.FragDetailNav, userPath(user.ID, "")).withCrumbs(userCrumbs(user))
 	if wantsDocument(r) {
 		renderPage(app, w, r, http.StatusOK, fragments.FragDocument, state)
 		return
@@ -148,7 +152,7 @@ func editUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	form = parsed
 	email := validateUserForm(app, &form, false, session.Actual.Role, user.Role)
 	if !form.ok() {
-		formResponse(app, w, r, http.StatusUnprocessableEntity, "Edit", userFormState(form, "PUT", action, "Edit", "Save", action))
+		formResponse(app, w, r, http.StatusUnprocessableEntity, "Edit", userFormState(form, "PUT", action, "Edit", "Save", action).withCrumbs(editUserCrumbs(user)))
 		return
 	}
 	pool, err := database(app)
@@ -159,7 +163,7 @@ func editUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	err = updateUser(r.Context(), pool, app, user.ID, userPatch{
 		Name: form.Name, Email: email, Phone: form.Phone, Timezone: form.Timezone, Role: form.Role, SetRole: true,
 	})
-	if writeConflict(app, w, r, &form, err, "PUT", action, "Edit", "Save", action) {
+	if writeConflict(app, w, r, &form, err, userFormState(form, "PUT", action, "Edit", "Save", action).withCrumbs(editUserCrumbs(user))) {
 		return
 	}
 	if err != nil {
@@ -232,9 +236,11 @@ func changePassword(app *core.App, w http.ResponseWriter, r *http.Request, self 
 	}
 	action := pathSelfPassword
 	back := pathSelf
+	crumbs := selfPasswordCrumbs()
 	if !self {
 		action = userPath(target.ID, "/password")
 		back = userPath(target.ID, "")
+		crumbs = userPasswordCrumbs(target)
 	}
 	if r.Method == http.MethodGet {
 		if wantsDocument(r) {
@@ -253,7 +259,7 @@ func changePassword(app *core.App, w http.ResponseWriter, r *http.Request, self 
 	}
 	errs := validatePasswordForm(values.Get("new_password"), values.Get("confirm_password"))
 	if len(errs) > 0 {
-		formResponse(app, w, r, http.StatusUnprocessableEntity, "Change password", passwordState(action, errs))
+		formResponse(app, w, r, http.StatusUnprocessableEntity, "Change password", passwordState(action, errs).withCrumbs(crumbs))
 		return
 	}
 	hash, salt, err := newPassword(values.Get("new_password"))
@@ -301,7 +307,7 @@ func selfPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		form := parsed
 		email := validateUserForm(app, &form, true, session.Actual.Role, user.Role)
 		if !form.ok() {
-			formResponse(app, w, r, http.StatusUnprocessableEntity, "Profile", userFormState(form, "PUT", pathSelf, "Edit", "Save", ""))
+			formResponse(app, w, r, http.StatusUnprocessableEntity, "Profile", userFormState(form, "PUT", pathSelf, "Edit", "Save", "").withCrumbs(profileEditCrumbs()))
 			return
 		}
 		pool, err := database(app)
@@ -312,7 +318,7 @@ func selfPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		err = updateUser(r.Context(), pool, app, user.ID, userPatch{
 			Name: form.Name, Email: email, Phone: form.Phone, Timezone: form.Timezone,
 		})
-		if writeConflict(app, w, r, &form, err, "PUT", pathSelf, "Edit", "Save", "") {
+		if writeConflict(app, w, r, &form, err, userFormState(form, "PUT", pathSelf, "Edit", "Save", "").withCrumbs(profileEditCrumbs())) {
 			return
 		}
 		if err != nil {
@@ -323,7 +329,7 @@ func selfPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	showLast := IsSuperuser(session.Effective.Role)
-	state := detailState(user, showLast, session.Effective.Timezone, pathSelfEdit, pathSelfPassword, "Profile", fragments.FragSelfNav, pathSelf)
+	state := detailState(user, showLast, session.Effective.Timezone, pathSelfEdit, pathSelfPassword, "Profile", fragments.FragSelfNav, pathSelf).withCrumbs(profileCrumbs())
 	if wantsDocument(r) {
 		renderPage(app, w, r, http.StatusOK, fragments.FragDocument, state)
 		return
@@ -495,7 +501,7 @@ func renderPicker(app *core.App, w http.ResponseWriter, r *http.Request, path st
 		ShowMyself: effective,
 		MyselfID:   session.Actual.ID,
 	}
-	state := pageState{Title: "Users", Main: fragments.FragListForm, List: view}
+	state := pageState{Title: "Users", Crumbs: listCrumbs(), Main: fragments.FragListForm, List: view}
 	switch {
 	case r.Method == httplib.MethodQuery:
 		renderPage(app, w, r, http.StatusOK, fragments.FragListForm, state)
@@ -545,7 +551,7 @@ func formFromUser(user User) userForm {
 	}
 }
 
-func writeConflict(app *core.App, w http.ResponseWriter, r *http.Request, form *userForm, err error, method, action, title, submit, deleteAction string) bool {
+func writeConflict(app *core.App, w http.ResponseWriter, r *http.Request, form *userForm, err error, state pageState) bool {
 	var conflict *conflictError
 	if !errors.As(err, &conflict) {
 		return false
@@ -554,6 +560,7 @@ func writeConflict(app *core.App, w http.ResponseWriter, r *http.Request, form *
 		form.Errors = map[string]string{}
 	}
 	form.Errors[conflictField(conflict)] = "That value is already in use."
-	formResponse(app, w, r, http.StatusUnprocessableEntity, title, userFormState(*form, method, action, title, submit, deleteAction))
+	state.Form = *form
+	formResponse(app, w, r, http.StatusUnprocessableEntity, state.FormTitle, state)
 	return true
 }

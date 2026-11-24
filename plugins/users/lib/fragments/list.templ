@@ -48,7 +48,7 @@ templ ListTable(app *core.App, ctx context.Context, v ListTableView) {
 			view="List"
 		>
 			@Child(app, ctx, FragColumnPicker)
-			@Child(app, ctx, FragFilterPopover)
+			@Child(app, ctx, FragFilterInput)
 			<lariv-button-modal slot="actions" href={ v.NewPath } shape="square" size="sm" variant="plain" icon="plus" aria-label="New user"></lariv-button-modal>
 			@listTableDisplays(app, ctx, v)
 			@Child(app, ctx, FragGridDisplay)
@@ -86,17 +86,17 @@ templ ColumnPicker(columns []Column) {
 	</lariv-table-enabled-columns>
 }
 
-templ FilterPopover(app *core.App, ctx context.Context, v FilterView) {
-	<lariv-table-button-filter slot="actions">
-		<div slot="fields">
-			@Child(app, WithField(ctx, Field{Tag: "lariv-input-text", Name: "name", Label: "Name", Value: v.Name}), FragField)
-			@Child(app, WithField(ctx, Field{Tag: "lariv-input-email", Name: "email", Label: "Email", Value: v.Email}), FragField)
-			@Child(app, WithField(ctx, Field{Tag: "lariv-input-text", Name: "phone", Label: "Phone", Value: v.Phone}), FragField)
-			@Child(app, WithHidden(ctx, Hidden{Name: "sort", Value: v.Sort}), FragHiddenField)
-		</div>
-		<lariv-button-submit slot="buttons" fit label="Apply Filters"></lariv-button-submit>
-		<lariv-button-clear slot="buttons" fit label="Clear"></lariv-button-clear>
-	</lariv-table-button-filter>
+templ FilterInput(app *core.App, ctx context.Context, v FilterView) {
+	<lariv-input-filter
+		slot="search"
+		name="q"
+		language="lucene"
+		schema={ v.Schema }
+		value={ v.Query }
+		placeholder="Search, e.g. name:Ada OR email:*@example.com"
+		style="width: min(24rem, 100%)"
+	></lariv-input-filter>
+	@Child(app, WithHidden(ctx, Hidden{Name: "sort", Value: v.Sort, Slot: "search"}), FragHiddenField)
 }
 
 templ GridDisplay(links []Link) {

@@ -131,10 +131,10 @@ templ UserForm(app *core.App, ctx context.Context, method string, action string,
 			@Child(app, ctx, FragUserFields)
 		</div>
 		<lariv-container-row slot="actions">
+			<lariv-button-submit fit label={ submit }></lariv-button-submit>
 			if deleteAction != "" {
 				<lariv-button-delete fit action={ deleteAction } label="Delete"></lariv-button-delete>
 			}
-			<lariv-button-submit fit label={ submit }></lariv-button-submit>
 		</lariv-container-row>
 	</lariv-form>
 }
