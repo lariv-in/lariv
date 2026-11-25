@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
 const (
@@ -145,7 +146,7 @@ func RequireAuth(app *core.App, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		session, err := readSession(app, r)
 		if errors.Is(err, errUnauthenticated) {
-			redirect(w, pathLogin)
+			redirectToLogin(app, w)
 			return
 		}
 		if err != nil {
@@ -172,12 +173,12 @@ func OptionalAuth(app *core.App, next http.Handler) http.Handler {
 	})
 }
 
-// RequireRole allows a superuser, or a role named in the path's allowlist.
-// An empty allowlist allows only a superuser. The check runs at request time.
-func RequireRole(app *core.App, path string, next http.Handler) http.Handler {
+// RequireRole allows a superuser, or a role named in the allowlist for the route name. An empty
+// allowlist allows only a superuser. The check runs at request time.
+func RequireRole(app *core.App, name string, next http.Handler) http.Handler {
 	return RequireAuth(app, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		session, ok := sessionFrom(r.Context())
-		if !ok || !Allowed(app, path, session.Effective.Role) {
+		if !ok || !Allowed(app, name, session.Effective.Role) {
 			writeDenied(app, w, r)
 			return
 		}
@@ -189,7 +190,7 @@ func requireActualSuperuser(app *core.App, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		session, err := readSession(app, r)
 		if errors.Is(err, errUnauthenticated) {
-			redirect(w, pathLogin)
+			redirectToLogin(app, w)
 			return
 		}
 		if err != nil {
@@ -245,6 +246,26 @@ func clearCookie(w http.ResponseWriter, r *http.Request, name string) {
 func redirect(w http.ResponseWriter, location string) {
 	w.Header().Set("Location", location)
 	w.WriteHeader(http.StatusSeeOther)
+}
+
+// redirectToLogin sends the request to the login page.
+func redirectToLogin(app *core.App, w http.ResponseWriter) {
+	login, err := httplib.Path(app, routeOwner, nameLogin)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	redirect(w, login)
+}
+
+// redirectHome sends the request to the page users opens after login.
+func redirectHome(app *core.App, w http.ResponseWriter) {
+	home, err := homePath(app)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	redirect(w, home)
 }
 
 func serverError(w http.ResponseWriter, err error) {

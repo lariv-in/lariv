@@ -10,11 +10,11 @@ import (
 )
 
 func installMigration(app *core.App) error {
-	migrations, ok := app.GetItem[*map[string][]migration.Migration]("migrations")
+	registry, ok := app.GetItem[*migration.Registry]("migrations")
 	if !ok {
 		return errors.New("migrations not found in the app bus; is lariv.migration installed?")
 	}
-	(*migrations)["users"] = append((*migrations)["users"], migration.Migration{
+	registry.Add("users", migration.Migration{
 		Name:    "create_users",
 		Version: 1,
 		Up:      createUsersUp,

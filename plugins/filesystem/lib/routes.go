@@ -1,0 +1,174 @@
+package lib
+
+import (
+	"fmt"
+	"net/http"
+
+	"github.com/lariv-in/lariv/core"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
+)
+
+// routeOwner is the bus namespace under which filesystem mounts its routes. Pages resolve a route
+// by name with routePath or routePathFor. The raw paths appear only in routeSpecs.
+const routeOwner = "filesystem"
+
+// Route names. A name covers one method and path. A "...Submit" name is the POST for the form
+// that a GET name shows, and both share one path, so links use the GET name.
+const (
+	nameRoot                  = "root"
+	nameBrowse                = "browse"
+	nameCreate                = "create"
+	nameCreateSubmit          = "create_submit"
+	nameCreateIn              = "create_in"
+	nameCreateInSubmit        = "create_in_submit"
+	nameUpload                = "upload"
+	nameUploadSubmit          = "upload_submit"
+	nameUploadIn              = "upload_in"
+	nameUploadInSubmit        = "upload_in_submit"
+	nameZipUpload             = "zip_upload"
+	nameZipUploadSubmit       = "zip_upload_submit"
+	nameZipUploadIn           = "zip_upload_in"
+	nameZipUploadInSubmit     = "zip_upload_in_submit"
+	nameZipProgress           = "zip_progress"
+	nameSelect                = "select"
+	nameSelectIn              = "select_in"
+	nameFileSelect            = "file_select"
+	nameFileSelectIn          = "file_select_in"
+	nameNodeSelect            = "node_select"
+	nameNodeSelectIn          = "node_select_in"
+	nameMoveSelect            = "move_select"
+	nameMoveSelectIn          = "move_select_in"
+	nameDownloadRoot          = "download_root"
+	nameBulkDelete            = "bulk_delete"
+	nameBulkDeleteSubmit      = "bulk_delete_submit"
+	nameBulkMove              = "bulk_move"
+	nameBulkMoveSubmit        = "bulk_move_submit"
+	nameBulkDownload          = "bulk_download"
+	namePermissions           = "permissions"
+	namePermissionsSubmit     = "permissions_submit"
+	nameNode                  = "node"
+	nameEdit                  = "edit"
+	nameEditSubmit            = "edit_submit"
+	nameContent               = "content"
+	nameDelete                = "delete"
+	nameDeleteSubmit          = "delete_submit"
+	nameMove                  = "move"
+	nameMoveSubmit            = "move_submit"
+	nameNodePermissions       = "node_permissions"
+	nameNodePermissionsSubmit = "node_permissions_submit"
+	nameDownload              = "download"
+	namePDF                   = "pdf"
+)
+
+// adminRole is the users admin role name.
+const adminRole = usersLib.RoleAdmin
+
+type handlerFunc func(app *core.App, w http.ResponseWriter, r *http.Request)
+
+type routeSpec struct {
+	name   string
+	method string
+	path   string
+	handle handlerFunc
+	admin  bool
+}
+
+// routeSpecs is the only place the filesystem paths are written.
+func routeSpecs() []routeSpec {
+	get, post := httplib.MethodGet, httplib.MethodPost
+	const root = "/dashboard/filesystem"
+	return []routeSpec{
+		{nameRoot, get, root, listPage, false},
+		{nameBrowse, get, root + "/{parent_id}/browse", browsePage, false},
+		{nameCreate, get, root + "/create", createForm, false},
+		{nameCreateSubmit, post, root + "/create", createSubmit, false},
+		{nameCreateIn, get, root + "/create/in/{parent_id}", createForm, false},
+		{nameCreateInSubmit, post, root + "/create/in/{parent_id}", createSubmit, false},
+		{nameUpload, get, root + "/upload", uploadForm, false},
+		{nameUploadSubmit, post, root + "/upload", uploadSubmit, false},
+		{nameUploadIn, get, root + "/upload/in/{parent_id}", uploadForm, false},
+		{nameUploadInSubmit, post, root + "/upload/in/{parent_id}", uploadSubmit, false},
+		{nameZipUpload, get, root + "/zip-upload", zipUploadForm, false},
+		{nameZipUploadSubmit, post, root + "/zip-upload", zipUploadSubmit, false},
+		{nameZipUploadIn, get, root + "/zip-upload/in/{parent_id}", zipUploadForm, false},
+		{nameZipUploadInSubmit, post, root + "/zip-upload/in/{parent_id}", zipUploadSubmit, false},
+		{nameZipProgress, get, root + "/zip-upload/progress/{progress_id}", zipProgressStream, false},
+		{nameSelect, get, root + "/select", pickerHandler(pickFolders), false},
+		{nameSelectIn, get, root + "/select/in/{parent_id}", pickerHandler(pickFolders), false},
+		{nameFileSelect, get, root + "/file-select", pickerHandler(pickFiles), false},
+		{nameFileSelectIn, get, root + "/file-select/in/{parent_id}", pickerHandler(pickFiles), false},
+		{nameNodeSelect, get, root + "/node-select", pickerHandler(pickAny), false},
+		{nameNodeSelectIn, get, root + "/node-select/in/{parent_id}", pickerHandler(pickAny), false},
+		{nameMoveSelect, get, root + "/move-select", pickerHandler(pickFolders), false},
+		{nameMoveSelectIn, get, root + "/move-select/in/{parent_id}", pickerHandler(pickFolders), false},
+		{nameDownloadRoot, get, root + "/download", downloadRoot, false},
+		{nameBulkDelete, get, root + "/bulk-delete", bulkDeleteForm, false},
+		{nameBulkDeleteSubmit, post, root + "/bulk-delete", bulkDeleteSubmit, false},
+		{nameBulkMove, get, root + "/bulk-move", bulkMoveForm, false},
+		{nameBulkMoveSubmit, post, root + "/bulk-move", bulkMoveSubmit, false},
+		{nameBulkDownload, get, root + "/bulk-download", bulkDownload, false},
+		{namePermissions, get, root + "/permissions", rootPermissionsForm, true},
+		{namePermissionsSubmit, post, root + "/permissions", rootPermissionsSubmit, true},
+		{nameNode, get, root + "/{id}", detailPage, false},
+		{nameEdit, get, root + "/{id}/edit", editForm, false},
+		{nameEditSubmit, post, root + "/{id}/edit", editSubmit, false},
+		{nameContent, post, root + "/{id}/content", contentSubmit, false},
+		{nameDelete, get, root + "/{id}/delete", deleteForm, false},
+		{nameDeleteSubmit, post, root + "/{id}/delete", deleteSubmit, false},
+		{nameMove, get, root + "/{id}/move", moveForm, false},
+		{nameMoveSubmit, post, root + "/{id}/move", moveSubmit, false},
+		{nameNodePermissions, get, root + "/{id}/permissions", nodePermissionsForm, true},
+		{nameNodePermissionsSubmit, post, root + "/{id}/permissions", nodePermissionsSubmit, true},
+		{nameDownload, get, root + "/{id}/download", downloadNode, false},
+		{namePDF, get, root + "/{id}/pdf", pdfPage, false},
+	}
+}
+
+func installRoutes(app *core.App) error {
+	for _, spec := range routeSpecs() {
+		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guardedHandler(spec)); err != nil {
+			return fmt.Errorf("mount %s: %w", spec.name, err)
+		}
+	}
+	return nil
+}
+
+// guardedHandler wraps the handler in the users auth guard, and in an admin check for the
+// permission routes. The guard is fetched from the bus when the route is resolved.
+func guardedHandler(spec routeSpec) func(*core.App) (http.Handler, error) {
+	return func(a *core.App) (http.Handler, error) {
+		guard, err := usersGuard(a, "auth")
+		if err != nil {
+			return nil, err
+		}
+		var next http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			spec.handle(a, w, r)
+		})
+		if spec.admin {
+			next = requireAdmin(a, next)
+		}
+		return guard(a, next), nil
+	}
+}
+
+// usersGuard fetches a users guard by key ("auth" or "optional_auth").
+func usersGuard(app *core.App, key string) (func(*core.App, http.Handler) http.Handler, error) {
+	guard, ok := app.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", key)
+	if !ok || guard == nil {
+		return nil, fmt.Errorf("users guard %q not found in the app bus; is lariv.users installed?", key)
+	}
+	return guard, nil
+}
+
+// requireAdmin lets through admins and superusers, the same gate the Rust permission routes use.
+func requireAdmin(app *core.App, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		actor, ok := actorFromBus(app, r.Context())
+		if !ok || !canAdmin(actor) {
+			http.Error(w, "you do not have access to this page", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}

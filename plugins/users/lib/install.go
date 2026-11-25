@@ -5,7 +5,7 @@ import "github.com/lariv-in/lariv/core"
 // Install registers the user model, role catalog, routes, migration, and commands.
 func Install(app *core.App) error {
 	installKeys(app)
-	installHome(app)
+	installBus(app)
 	installModel(app)
 	if err := installCatalog(app); err != nil {
 		return err
@@ -18,6 +18,12 @@ func Install(app *core.App) error {
 		return err
 	}
 	if err := installRoutes(app); err != nil {
+		return err
+	}
+	if err := installHome(app); err != nil {
+		return err
+	}
+	if err := installAppTile(app); err != nil {
 		return err
 	}
 	if err := installFragments(app); err != nil {

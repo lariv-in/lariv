@@ -1,0 +1,77 @@
+package lib
+
+import (
+	"context"
+	"sort"
+
+	"github.com/lariv-in/lariv/core"
+)
+
+// installBus publishes the users entries other plugins read through core.App,
+// so they never import this package:
+//
+//	users.guards.auth                 RequireAuth: redirects guests to the login page.
+//	users.guards.optional_auth        OptionalAuth: attaches a session when one exists.
+//	users.current_role                currentRole: effective role for a request context.
+//	users.current_user                currentUser: effective user ID, role, and superuser flag
+//	                                  for a request context. ok is false without a session.
+//	users.services.find_by_identifier FindByIdentifierFunc: user by email or phone.
+//	users.services.set_password       SetPasswordFunc: replace a password, return the user.
+//	users.services.issue_session      IssueSessionFunc: record a login and set the cookie.
+//	users.login_links                 map[string]any of html fragment names (value: the name)
+//	                                  rendered under the login form, sorted by key.
+//
+// The guard values have the type func(*core.App, http.Handler) http.Handler. The service
+// values are the unnamed func types named by FindByIdentifierFunc and friends. Consumers
+// assert those unnamed types, so they need no import of this package for behavior.
+func installBus(app *core.App) {
+	app.SetItem(RequireAuth, "users", "guards", "auth")
+	app.SetItem(OptionalAuth, "users", "guards", "optional_auth")
+	app.SetItem(currentRole, "users", "current_role")
+	app.SetItem(currentUser, "users", "current_user")
+	app.SetItem(findByIdentifierService(app), "users", "services", "find_by_identifier")
+	app.SetItem(setPasswordService(app), "users", "services", "set_password")
+	app.SetItem(issueSessionService(app), "users", "services", "issue_session")
+	app.SetItem(&map[string]any{}, "users", "login_links")
+}
+
+// loginLinkFragments returns the html fragment names other plugins registered
+// under users.login_links, sorted by key.
+func loginLinkFragments(app *core.App) []string {
+	links, ok := app.GetItem[*map[string]any]("users", "login_links")
+	if !ok || links == nil {
+		return nil
+	}
+	keys := make([]string, 0, len(*links))
+	for key := range *links {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	names := make([]string, 0, len(keys))
+	for _, key := range keys {
+		if name, ok := (*links)[key].(string); ok && name != "" {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// currentRole reports the effective role for ctx. ok is false without a session.
+func currentRole(ctx context.Context) (role string, superuser bool, ok bool) {
+	session, ok := sessionFrom(ctx)
+	if !ok {
+		return "", false, false
+	}
+	role = session.Effective.Role
+	return role, IsSuperuser(role), true
+}
+
+// currentUser reports the effective user's ID, role, and superuser flag for ctx.
+// ok is false without a session. Consumers assert the unnamed func type.
+func currentUser(ctx context.Context) (id int64, role string, superuser bool, ok bool) {
+	session, ok := sessionFrom(ctx)
+	if !ok {
+		return 0, "", false, false
+	}
+	return session.Effective.ID, session.Effective.Role, IsSuperuser(session.Effective.Role), true
+}

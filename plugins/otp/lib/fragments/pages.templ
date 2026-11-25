@@ -1,0 +1,141 @@
+package fragments
+
+import (
+	"context"
+
+	"github.com/lariv-in/lariv/core"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+templ CardPage(app *core.App, ctx context.Context, title string, main string) {
+	<!DOCTYPE html>
+	<html>
+		<head><meta charset="utf-8"><title>{ title }</title></head>
+		<body>
+			<lariv-layout-card>
+				@Child(app, ctx, main)
+			</lariv-layout-card>
+			@webcomponents.Slot()
+		</body>
+	</html>
+}
+
+templ DocumentPage(app *core.App, ctx context.Context, title string, main string) {
+	<!DOCTYPE html>
+	<html>
+		<head><meta charset="utf-8"><title>{ title }</title></head>
+		<body>
+			<lariv-layout-topbar>
+				<div slot="topbar">
+					@Child(app, ctx, UsersTopbar)
+				</div>
+				<lariv-layout-sidebar slot="main">
+					<div slot="sidebar">
+						@Child(app, ctx, UsersSidebar)
+					</div>
+					<div slot="crumbs">
+						<lariv-breadcrumbs>
+							<lariv-breadcrumbs-item current>{ title }</lariv-breadcrumbs-item>
+						</lariv-breadcrumbs>
+					</div>
+					<div slot="main">
+						@Child(app, ctx, main)
+					</div>
+				</lariv-layout-sidebar>
+			</lariv-layout-topbar>
+			@webcomponents.Slot()
+		</body>
+	</html>
+}
+
+templ formError(msg string) {
+	if msg != "" {
+		<p>{ msg }</p>
+	}
+}
+
+templ ForgotPage(emailHref string, phoneHref string, loginHref string) {
+	<div>
+		<h1>Forgot Password</h1>
+		<lariv-button-link label="Reset password with email" href={ emailHref }></lariv-button-link>
+		<lariv-button-link label="Reset password with phone number" href={ phoneHref }></lariv-button-link>
+		<lariv-button-link label="Back to Login" href={ loginHref }></lariv-button-link>
+	</div>
+}
+
+templ PhoneRequest(action string, loginHref string, form Form) {
+	<lariv-form method="POST" action={ action } title="Login via SMS">
+		<div slot="inputs">
+			@formError(form.Error(""))
+			<lariv-input-phone name="identifier" label="Phone Number" value={ form.Value("identifier") } required?={ true }></lariv-input-phone>
+			@formError(form.Error("identifier"))
+		</div>
+		<lariv-button-submit slot="actions" label="Send OTP"></lariv-button-submit>
+		<lariv-button-link slot="actions" label="Back to Login" href={ loginHref }></lariv-button-link>
+	</lariv-form>
+}
+
+templ EmailRequest(action string, loginHref string, form Form) {
+	<lariv-form method="POST" action={ action } title="Login via Email">
+		<div slot="inputs">
+			@formError(form.Error(""))
+			<lariv-input-email name="identifier" label="Email Address" value={ form.Value("identifier") } required?={ true }></lariv-input-email>
+			@formError(form.Error("identifier"))
+		</div>
+		<lariv-button-submit slot="actions" label="Send OTP"></lariv-button-submit>
+		<lariv-button-link slot="actions" label="Back to Login" href={ loginHref }></lariv-button-link>
+	</lariv-form>
+}
+
+templ VerifyForm(action string, loginHref string, form Form) {
+	<lariv-form method="POST" action={ action } title="Verify OTP">
+		<div slot="inputs">
+			<p>Enter the code we sent to log in. Set a password only when resetting credentials.</p>
+			@formError(form.Error(""))
+			<lariv-input-text name="otp" label="OTP" value={ form.Value("otp") } required?={ true }></lariv-input-text>
+			@formError(form.Error("otp"))
+			<lariv-input-password name="new_password" label="New password (optional)"></lariv-input-password>
+			@formError(form.Error("new_password"))
+			<lariv-input-password name="new_password2" label="Confirm new password"></lariv-input-password>
+			@formError(form.Error("new_password2"))
+		</div>
+		<lariv-button-submit slot="actions" label="Verify &amp; Login"></lariv-button-submit>
+		<lariv-button-link slot="actions" label="Cancel" href={ loginHref }></lariv-button-link>
+	</lariv-form>
+}
+
+templ prefsInput(name string, label string, form Form) {
+	<lariv-input-text name={ name } label={ label } value={ form.Value(name) }></lariv-input-text>
+	@formError(form.Error(name))
+}
+
+templ PreferencesForm(action string, form Form) {
+	<lariv-form method="POST" action={ action } title="OTP Preferences">
+		<div slot="inputs">
+			<p>Configure OTP settings for SMS and Email</p>
+			@formError(form.Error(""))
+			<h2>SMS OTP Settings</h2>
+			@prefsInput("msg91_auth_key", "MSG91 Auth Key", form)
+			@prefsInput("sms_otp_template_id", "SMS OTP Template ID", form)
+			@prefsInput("otp_template_id", "General OTP Template ID (Fallback)", form)
+			@prefsInput("sms_otp_field_name", "SMS OTP Field Name", form)
+			@prefsInput("sms_otp_extra_fields", "SMS OTP Extra Fields (JSON)", form)
+			<h2>Email OTP Settings</h2>
+			@prefsInput("email_otp_template_string", "Email OTP Template String", form)
+			@prefsInput("smtp_host", "SMTP Host", form)
+			@prefsInput("smtp_port", "SMTP Port", form)
+			@prefsInput("smtp_username", "SMTP Username", form)
+			@prefsInput("smtp_password", "SMTP Password", form)
+			@prefsInput("smtp_from", "SMTP From Address", form)
+		</div>
+		<lariv-button-submit slot="actions" label="Save Preferences"></lariv-button-submit>
+	</lariv-form>
+}
+
+templ LoginLink(href string) {
+	<lariv-button-link label="Forgot password?" href={ href }></lariv-button-link>
+}
+
+templ Forbidden(msg string) {
+	<p>{ msg }</p>
+}

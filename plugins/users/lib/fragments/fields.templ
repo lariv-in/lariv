@@ -139,7 +139,7 @@ templ UserForm(app *core.App, ctx context.Context, method string, action string,
 	</lariv-form>
 }
 
-templ LoginForm(app *core.App, ctx context.Context, action string, email string, formError string, emailError string, passwordError string) {
+templ LoginForm(app *core.App, ctx context.Context, action string, email string, formError string, emailError string, passwordError string, links []string) {
 	<lariv-form method="POST" action={ action } title="Log in">
 		<div slot="inputs">
 			@Child(app, WithError(ctx, formError), FragErrorText)
@@ -150,6 +150,9 @@ templ LoginForm(app *core.App, ctx context.Context, action string, email string,
 		</div>
 		<lariv-button-submit slot="actions" label="Log in"></lariv-button-submit>
 	</lariv-form>
+	for _, name := range links {
+		@Child(app, ctx, name)
+	}
 }
 
 templ PasswordForm(app *core.App, ctx context.Context, action string, formError string, passwordError string, confirmError string) {

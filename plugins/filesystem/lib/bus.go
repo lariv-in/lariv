@@ -1,0 +1,78 @@
+package lib
+
+import (
+	"context"
+	"errors"
+
+	"github.com/lariv-in/lariv/core"
+)
+
+// The filesystem plugin reads and publishes these keys on core.App. Other plugins never
+// import its functions. They use the keys, route names, and html fragment names below.
+//
+// Consumed:
+//
+//	db.pg                             *pgxpool.Pool, set by lariv.pgdb.
+//	routes                            map of route name to getter, set by lariv.http_server.
+//	html_frags                        fragment registry, set by lariv.http_server.
+//	migrations                        *migration.Registry, set by lariv.migration. Migrations
+//	                                  are added with Registry.Add("filesystem", ...).
+//	config.filesystem                 *FilesystemConfig, read in the Run phase.
+//	dashboard.apps                    the launchpad tile collection.
+//	users.guards.auth                 RequireAuth. Unauthenticated requests are redirected.
+//	users.current_user                effective user ID, role, and superuser flag.
+//	users.login_links, users.home     not used by this plugin.
+//	users.RoleAdmin, users.RoleSuperuser (constants, read through the package import).
+//
+// Published:
+//
+//	routes                            "GET /dashboard/filesystem" and every other route in
+//	                                  routes.go, keyed by route name.
+//	html_frags                        "lariv.filesystem.<frag>" fragment names.
+//	dashboard.apps["lariv.filesystem"] the app tile.
+//	migrations["filesystem"]          the schema migration (via the migration registry).
+//	config.filesystem                 *FilesystemConfig, with defaults before config.toml is read.
+//	filesystem.store                  Filestore for the configured backend, set in Run.
+//	filesystem.sidebar_items          map[string]any of SidebarItem, keyed by Key. Seeded empty
+//	                                  in Provide. Other plugins add entries in Register.
+//	filesystem.detail_actions         map[string]any of DetailAction, keyed by Key. Seeded empty
+//	                                  in Provide. Other plugins add entries in Register.
+//
+// Any plugin that writes to filesystem.sidebar_items or filesystem.detail_actions must list
+// lariv.filesystem in its Dependencies, so the Provide phase runs first.
+const (
+	busNamespace    = "filesystem"
+	busStore        = "store"
+	busSidebarItems = "sidebar_items"
+	busDetailActs   = "detail_actions"
+	busProgress     = "zip_progress"
+)
+
+// StoreFromBus returns the blob store. The bus holds a storeHolder that builds the backend
+// on first use. A Filestore placed directly on the bus, as the tests do, is returned as is.
+func StoreFromBus(app *core.App) (Filestore, error) {
+	if store, ok := app.GetItem[Filestore](busNamespace, busStore); ok && store != nil {
+		return store, nil
+	}
+	holder, ok := app.GetItem[*storeHolder](busNamespace, busStore)
+	if !ok || holder == nil {
+		return nil, errors.New("filesystem store is not installed; is lariv.filesystem installed?")
+	}
+	return holder.get()
+}
+
+// currentUserFunc is the unnamed type users publishes as users.current_user.
+type currentUserFunc = func(context.Context) (int64, string, bool, bool)
+
+// actorFromBus resolves the effective principal for ctx. ok is false without a session.
+func actorFromBus(app *core.App, ctx context.Context) (Actor, bool) {
+	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
+	if !ok || fn == nil {
+		return Actor{}, false
+	}
+	id, role, superuser, ok := fn(ctx)
+	if !ok {
+		return Actor{}, false
+	}
+	return Actor{UserID: id, Role: role, Superuser: superuser}, true
+}

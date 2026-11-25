@@ -72,9 +72,9 @@ templ PickerShell(app *core.App, ctx context.Context) {
 	@webcomponents.Slot()
 }
 
-templ UnauthorizedPage(app *core.App, ctx context.Context, superuser bool, effectivePath string) {
+templ UnauthorizedPage(app *core.App, ctx context.Context, superuser bool, effectivePath, homeHref string) {
 	<p>You do not have access to this page.</p>
-	<p><a href="/">Home</a></p>
+	<p><a href={ homeHref }>Home</a></p>
 	if superuser {
 		@Child(app, WithMini(ctx, Mini{Method: "DELETE", Action: effectivePath, Label: "Switch back", Variant: "ghost"}), FragMiniForm)
 	}

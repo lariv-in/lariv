@@ -28,7 +28,7 @@ func TestRegisterAcceptsValidTag(t *testing.T) {
 	if c.Version != want {
 		t.Fatalf("Version = %q, want %q", c.Version, want)
 	}
-	path := ScriptPath(c)
+	path := mustScriptPath(t, routedApp(t), c)
 	if !strings.HasPrefix(path, "/web-components/user-card.js?v=") {
 		t.Fatalf("ScriptPath = %q", path)
 	}

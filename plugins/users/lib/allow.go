@@ -10,14 +10,14 @@ import (
 )
 
 type allowlists struct {
-	mu    sync.Mutex
-	paths map[string][]string
+	mu     sync.Mutex
+	byName map[string][]string
 }
 
 func installAllowlists(app *core.App) {
-	lists := &allowlists{paths: map[string][]string{}}
-	for _, path := range []string{pathUsers, pathNew, pathUser, pathEdit, pathSelect} {
-		lists.paths[path] = []string{}
+	lists := &allowlists{byName: map[string][]string{}}
+	for _, name := range []string{nameList, nameNew, nameUser, nameUserEdit, nameSelect} {
+		lists.byName[name] = []string{}
 	}
 	app.SetItem(lists, "users", "allowlists")
 }
@@ -30,25 +30,25 @@ func allowlistsFrom(app *core.App) (*allowlists, error) {
 	return lists, nil
 }
 
-// SetAllowlist replaces the role names allowed to call path.
+// SetAllowlist replaces the role names allowed to call the route named name.
 // An empty list means only a superuser is allowed. Superuser always passes.
-func SetAllowlist(app *core.App, path string, roles []string) error {
-	if path == "" {
-		return errors.New("allowlist path is empty")
+func SetAllowlist(app *core.App, name string, roles []string) error {
+	if name == "" {
+		return errors.New("allowlist name is empty")
 	}
 	lists, err := allowlistsFrom(app)
 	if err != nil {
 		return err
 	}
 	lists.mu.Lock()
-	lists.paths[path] = slices.Clone(roles)
+	lists.byName[name] = slices.Clone(roles)
 	lists.mu.Unlock()
 	return nil
 }
 
-// Allowed reports whether role may call path. A superuser always may.
+// Allowed reports whether role may call the route named name. A superuser always may.
 // A missing or empty list allows only a superuser.
-func Allowed(app *core.App, path, role string) bool {
+func Allowed(app *core.App, name, role string) bool {
 	if IsSuperuser(role) {
 		return true
 	}
@@ -58,14 +58,15 @@ func Allowed(app *core.App, path, role string) bool {
 	}
 	lists.mu.Lock()
 	defer lists.mu.Unlock()
-	return slices.Contains(lists.paths[path], role)
+	return slices.Contains(lists.byName[name], role)
 }
 
-// DetailLink is an extra sidebar entry on a user detail page.
+// DetailLink is an extra sidebar entry on a user detail page. URL resolves the link's href for a
+// user id, usually from a route name with userHref.
 type DetailLink struct {
 	Key   string
 	Title string
-	URL   func(int64) string
+	URL   func(app *core.App, id int64) (string, error)
 	Order uint16
 }
 
@@ -77,7 +78,7 @@ type detailLinks struct {
 func installDetailLinks(app *core.App) error {
 	app.SetItem(&detailLinks{}, "users", "detail_links")
 	links := []DetailLink{
-		{Key: "detail", Title: "Detail", Order: 0, URL: func(id int64) string { return userPath(id, "") }},
+		{Key: "detail", Title: "Detail", Order: 0, URL: userHref},
 	}
 	for _, link := range links {
 		if err := AppendDetailLink(app, link); err != nil {

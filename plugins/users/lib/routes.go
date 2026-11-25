@@ -1,7 +1,6 @@
 package lib
 
 import (
-	"errors"
 	"net/http"
 	"strconv"
 
@@ -9,112 +8,178 @@ import (
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
+// routeOwner is the bus namespace under which users mounts its routes. Pages resolve a route by
+// its name with httplib.Path or httplib.PathForKey. The raw paths appear only in routeTable.
+const routeOwner = "users"
+
+// Route names. Each one is unique per method and path, so it maps to exactly one route.
 const (
-	pathUsers           = "/users"
-	pathNew             = "/users/new"
-	pathUser            = "/users/{id}"
-	pathEdit            = "/users/{id}/edit"
-	pathPassword        = "/users/{id}/password"
-	pathSelf            = "/users/self"
-	pathSelfEdit        = "/users/self/edit"
-	pathSelfPassword    = "/users/self/password"
-	pathLogin           = "/users/login"
-	pathLogout          = "/users/logout"
-	pathUnauthenticated = "/users/unauthenticated"
-	pathSelect          = "/users/select"
-	pathEffective       = "/users/effective-user"
+	nameList            = "list"
+	nameListQuery       = "list_query"
+	nameNew             = "new"
+	nameCreate          = "create"
+	nameUser            = "user"
+	nameUserEdit        = "user_edit"
+	nameUserUpdate      = "user_update"
+	nameUserDelete      = "user_delete"
+	nameUserPassword    = "user_password"
+	nameUserPasswordPut = "user_password_put"
+	nameSelf            = "self"
+	nameSelfUpdate      = "self_update"
+	nameSelfEdit        = "self_edit"
+	nameSelfPassword    = "self_password"
+	nameSelfPasswordPut = "self_password_put"
+	nameLogin           = "login"
+	nameLoginPost       = "login_post"
+	nameLogout          = "logout"
+	nameUnauthenticated = "unauthenticated"
+	nameSelect          = "select"
+	nameSelectQuery     = "select_query"
+	nameEffective       = "effective"
+	nameEffectiveQuery  = "effective_query"
+	nameEffectivePost   = "effective_post"
+	nameEffectiveDelete = "effective_delete"
 )
-
-func userPath(id int64, suffix string) string {
-	return "/users/" + strconv.FormatInt(id, 10) + suffix
-}
-
-// installHome records the page opened after login and signup.
-// Another plugin can replace ("users", "home") with its own path.
-func installHome(app *core.App) {
-	app.SetItem(pathUsers, "users", "home")
-}
-
-func homePath(app *core.App) string {
-	path, ok := app.GetItem[string]("users", "home")
-	if !ok || path == "" {
-		return pathUsers
-	}
-	return path
-}
 
 type handlerFunc func(*core.App, http.ResponseWriter, *http.Request)
 
+type routeSpec struct {
+	name   string
+	method string
+	path   string
+	handle handlerFunc
+	// guard wraps the handler. Nil means no guard. roleGuard checks the allowlist named by the route.
+	guard func(*core.App, http.Handler) http.Handler
+}
+
+// routeTable is the only place the users paths are written.
+var routeTable = []routeSpec{
+	{nameListQuery, httplib.MethodQuery, "/users", listUsersPage, roleGuard(nameList)},
+	{nameList, http.MethodGet, "/users", listUsersPage, roleGuard(nameList)},
+	{nameNew, http.MethodGet, "/users/new", createUserPage, roleGuard(nameNew)},
+	{nameCreate, http.MethodPost, "/users", createUserPage, roleGuard(nameNew)},
+	{nameUser, http.MethodGet, "/users/{id}", userDetail, roleGuard(nameUser)},
+	{nameUserEdit, http.MethodGet, "/users/{id}/edit", editUserPage, roleGuard(nameUserEdit)},
+	{nameUserUpdate, http.MethodPut, "/users/{id}", editUserPage, roleGuard(nameUser)},
+	{nameUserDelete, http.MethodDelete, "/users/{id}", deleteUserPage, roleGuard(nameUser)},
+	{nameUserPassword, http.MethodGet, "/users/{id}/password", passwordPage, RequireAuth},
+	{nameUserPasswordPut, http.MethodPut, "/users/{id}/password", passwordPage, RequireAuth},
+	{nameSelf, http.MethodGet, "/users/self", selfPage, RequireAuth},
+	{nameSelfUpdate, http.MethodPut, "/users/self", selfPage, RequireAuth},
+	{nameSelfEdit, http.MethodGet, "/users/self/edit", selfPage, RequireAuth},
+	{nameSelfPassword, http.MethodGet, "/users/self/password", selfPasswordPage, RequireAuth},
+	{nameSelfPasswordPut, http.MethodPut, "/users/self/password", selfPasswordPage, RequireAuth},
+	{nameLogin, http.MethodGet, "/users/login", loginPage, nil},
+	{nameLoginPost, http.MethodPost, "/users/login", loginPage, nil},
+	{nameLogout, http.MethodDelete, "/users/logout", logoutPage, RequireAuth},
+	{nameUnauthenticated, http.MethodGet, "/users/unauthenticated", unauthenticatedPage, nil},
+	{nameSelectQuery, httplib.MethodQuery, "/users/select", selectPage, roleGuard(nameSelect)},
+	{nameSelect, http.MethodGet, "/users/select", selectPage, roleGuard(nameSelect)},
+	{nameEffectiveQuery, httplib.MethodQuery, "/users/effective-user", effectivePage, requireActualSuperuser},
+	{nameEffective, http.MethodGet, "/users/effective-user", effectivePage, requireActualSuperuser},
+	{nameEffectivePost, http.MethodPost, "/users/effective-user", effectivePage, requireActualSuperuser},
+	{nameEffectiveDelete, http.MethodDelete, "/users/effective-user", effectivePage, requireActualSuperuser},
+}
+
 func installRoutes(app *core.App) error {
-	routes := []struct {
-		method string
-		path   string
-		handle handlerFunc
-		guard  func(*core.App, http.Handler) http.Handler
-	}{
-		{httplib.MethodQuery, pathUsers, listUsersPage, roleGuard(pathUsers)},
-		{http.MethodGet, pathUsers, listUsersPage, roleGuard(pathUsers)},
-		{http.MethodGet, pathNew, createUserPage, roleGuard(pathNew)},
-		{http.MethodPost, pathUsers, createUserPage, roleGuard(pathNew)},
-		{http.MethodGet, pathUser, userDetail, roleGuard(pathUser)},
-		{http.MethodGet, pathEdit, editUserPage, roleGuard(pathEdit)},
-		{http.MethodPut, pathUser, editUserPage, roleGuard(pathUser)},
-		{http.MethodDelete, pathUser, deleteUserPage, roleGuard(pathUser)},
-		{http.MethodGet, pathPassword, passwordPage, RequireAuth},
-		{http.MethodPut, pathPassword, passwordPage, RequireAuth},
-		{http.MethodGet, pathSelf, selfPage, RequireAuth},
-		{http.MethodPut, pathSelf, selfPage, RequireAuth},
-		{http.MethodGet, pathSelfEdit, selfPage, RequireAuth},
-		{http.MethodGet, pathSelfPassword, selfPasswordPage, RequireAuth},
-		{http.MethodPut, pathSelfPassword, selfPasswordPage, RequireAuth},
-		{http.MethodGet, pathLogin, loginPage, nil},
-		{http.MethodPost, pathLogin, loginPage, nil},
-		{http.MethodDelete, pathLogout, logoutPage, RequireAuth},
-		{http.MethodGet, pathUnauthenticated, unauthenticatedPage, nil},
-		{httplib.MethodQuery, pathSelect, selectPage, roleGuard(pathSelect)},
-		{http.MethodGet, pathSelect, selectPage, roleGuard(pathSelect)},
-		{httplib.MethodQuery, pathEffective, effectivePage, requireActualSuperuser},
-		{http.MethodGet, pathEffective, effectivePage, requireActualSuperuser},
-		{http.MethodPost, pathEffective, effectivePage, requireActualSuperuser},
-		{http.MethodDelete, pathEffective, effectivePage, requireActualSuperuser},
-	}
-	for _, route := range routes {
-		if err := registerRoute(app, route.method, route.path, route.handle, route.guard); err != nil {
+	for _, spec := range routeTable {
+		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guardedHandler(spec.handle, spec.guard)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func roleGuard(path string) func(*core.App, http.Handler) http.Handler {
-	return func(app *core.App, next http.Handler) http.Handler {
-		return RequireRole(app, path, next)
-	}
-}
-
-func registerRoute(app *core.App, method, path string, handle handlerFunc, guard func(*core.App, http.Handler) http.Handler) error {
-	routes, ok := app.GetItem[*map[string]core.AppGetter[httplib.Route]]("routes")
-	if !ok {
-		return errors.New("routes not found in the app bus; is lariv.http_server installed?")
-	}
-	name := routeName(method, path)
-	if _, exists := (*routes)[name]; exists {
-		return errors.New("route " + name + " is already registered")
-	}
-	(*routes)[name] = func(a *core.App) (httplib.Route, error) {
+// guardedHandler builds the handler when the route is resolved, so a guard is fetched from the bus then.
+func guardedHandler(handle handlerFunc, guard func(*core.App, http.Handler) http.Handler) func(*core.App) (http.Handler, error) {
+	return func(a *core.App) (http.Handler, error) {
 		next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			handle(a, w, r)
 		})
-		handler := http.Handler(next)
-		if guard != nil {
-			handler = guard(a, next)
+		if guard == nil {
+			return next, nil
 		}
-		return httplib.Route{Method: method, Path: path, Handler: handler}, nil
+		return guard(a, next), nil
 	}
+}
+
+// roleGuard checks the allowlist named by name, which is the route name that the allowlist covers.
+func roleGuard(name string) func(*core.App, http.Handler) http.Handler {
+	return func(app *core.App, next http.Handler) http.Handler {
+		return RequireRole(app, name, next)
+	}
+}
+
+// installHome records the page opened after login and signup, as a route key. Another plugin can
+// replace ("users", "home") with its own key. It runs after installRoutes, which mounts the key.
+func installHome(app *core.App) error {
+	key, err := httplib.Key(app, routeOwner, nameList)
+	if err != nil {
+		return err
+	}
+	app.SetItem(key, "users", "home")
 	return nil
 }
 
-func routeName(method, path string) string {
-	route := httplib.Route{Method: method, Path: path}
-	return route.String()
+// homePath returns the path of the page users open after login.
+func homePath(app *core.App) (string, error) {
+	key, ok := app.GetItem[string]("users", "home")
+	if !ok || key == "" {
+		return httplib.Path(app, routeOwner, nameList)
+	}
+	return httplib.PathForKey(app, key)
+}
+
+// userHref is the detail page of the user with id.
+func userHref(app *core.App, id int64) (string, error) {
+	return httplib.Path(app, routeOwner, nameUser, strconv.FormatInt(id, 10))
+}
+
+// pageLinks are the hrefs a users page can point at. resolveLinks fills every field from the
+// routes map. The User fields are filled for the user id that resolveLinks was given.
+type pageLinks struct {
+	Home, Users, New, Login, Logout, Effective string
+	Self, SelfEdit, SelfPassword               string
+	User, UserEdit, UserPassword               string
+}
+
+func resolveLinks(app *core.App, userID int64) (pageLinks, error) {
+	var l pageLinks
+	var err error
+	if l.Home, err = homePath(app); err != nil {
+		return pageLinks{}, err
+	}
+	fixed := []struct {
+		dst  *string
+		name string
+	}{
+		{&l.Users, nameList},
+		{&l.New, nameNew},
+		{&l.Login, nameLogin},
+		{&l.Logout, nameLogout},
+		{&l.Effective, nameEffective},
+		{&l.Self, nameSelf},
+		{&l.SelfEdit, nameSelfEdit},
+		{&l.SelfPassword, nameSelfPassword},
+	}
+	for _, f := range fixed {
+		if *f.dst, err = httplib.Path(app, routeOwner, f.name); err != nil {
+			return pageLinks{}, err
+		}
+	}
+	id := strconv.FormatInt(userID, 10)
+	perUser := []struct {
+		dst  *string
+		name string
+	}{
+		{&l.User, nameUser},
+		{&l.UserEdit, nameUserEdit},
+		{&l.UserPassword, nameUserPassword},
+	}
+	for _, f := range perUser {
+		if *f.dst, err = httplib.Path(app, routeOwner, f.name, id); err != nil {
+			return pageLinks{}, err
+		}
+	}
+	return l, nil
 }

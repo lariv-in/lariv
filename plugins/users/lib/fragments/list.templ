@@ -87,7 +87,7 @@ templ ColumnPicker(columns []Column) {
 }
 
 templ FilterInput(app *core.App, ctx context.Context, v FilterView) {
-	<lariv-input-filter
+	<lariv-codemirror-singleline
 		slot="search"
 		name="q"
 		language="lucene"
@@ -95,7 +95,7 @@ templ FilterInput(app *core.App, ctx context.Context, v FilterView) {
 		value={ v.Query }
 		placeholder="Search, e.g. name:Ada OR email:*@example.com"
 		style="width: min(24rem, 100%)"
-	></lariv-input-filter>
+	></lariv-codemirror-singleline>
 	@Child(app, WithHidden(ctx, Hidden{Name: "sort", Value: v.Sort, Slot: "search"}), FragHiddenField)
 }
 

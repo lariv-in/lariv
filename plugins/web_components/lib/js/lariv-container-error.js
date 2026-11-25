@@ -27,6 +27,9 @@ class LarivContainerError extends HTMLElement {
 <div part="body"><slot></slot></div>
 <div part="error"></div>`;
 
+    const error = this.shadowRoot.querySelector('[part="error"]');
+    if (error) error.textContent = this.getAttribute("message") || "";
+
     const label = this.shadowRoot.querySelector('[part="label"]');
     if (label) label.textContent = this.getAttribute("label") || "";
     const control = this.shadowRoot.querySelector('[part="control"]');

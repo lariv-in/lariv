@@ -8,7 +8,7 @@ import (
 type ProvideMigrationPhase struct{}
 
 func (ProvideMigrationPhase) Begin(app *core.App) error {
-	app.SetItem(&map[string][]migration.Migration{}, "migrations")
+	app.SetItem(&migration.Registry{}, "migrations")
 	return nil
 }
 

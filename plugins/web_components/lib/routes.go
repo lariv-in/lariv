@@ -1,0 +1,61 @@
+package lib
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"github.com/lariv-in/lariv/core"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+)
+
+// routeOwner is the bus namespace under which web_components mounts its routes.
+const routeOwner = "web_components"
+
+// Names of the web_components routes on the bus.
+const (
+	nameComponent = "component"
+	nameIcon      = "icon"
+)
+
+// RegisterRoutes mounts the component script route and the icon route. The raw paths appear only
+// here. Other code resolves them with httplib.Path or httplib.Template under routeOwner.
+// A component route name ends in .js, so the route serves tag.js.
+func RegisterRoutes(app *core.App) error {
+	if _, err := httplib.Mount(app, routeOwner, nameComponent, http.MethodGet, "/web-components/{name}", func(a *core.App) (http.Handler, error) {
+		reg, err := FromApp(a)
+		if err != nil {
+			return nil, err
+		}
+		return Handler(reg), nil
+	}); err != nil {
+		return err
+	}
+	_, err := httplib.Mount(app, routeOwner, nameIcon, http.MethodGet, "/web-components/icons/{name}", func(*core.App) (http.Handler, error) {
+		return IconHandler(), nil
+	})
+	return err
+}
+
+// clientRoutes holds the route templates the browser fills in, such as the icon URL for a name.
+type clientRoutes struct {
+	Component string `json:"component"`
+	Icon      string `json:"icon"`
+}
+
+// routesScript writes the route templates into the page as a data block. The browser reads it
+// instead of hardcoding the paths. json.Marshal escapes <, > and &, so the block cannot close early.
+func routesScript(app *core.App) (string, error) {
+	component, err := httplib.Template(app, routeOwner, nameComponent)
+	if err != nil {
+		return "", err
+	}
+	icon, err := httplib.Template(app, routeOwner, nameIcon)
+	if err != nil {
+		return "", err
+	}
+	data, err := json.Marshal(clientRoutes{Component: component, Icon: icon})
+	if err != nil {
+		return "", err
+	}
+	return `<script type="application/json" data-lariv-routes>` + string(data) + `</script>`, nil
+}

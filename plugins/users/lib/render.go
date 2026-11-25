@@ -195,7 +195,7 @@ func renderDocument(app *core.App, ctx context.Context) templ.Component {
 	if err != nil {
 		return fragments.Fail(err)
 	}
-	return webcomponents.Document(reg, fragments.DocumentPage(app, ctx, state.Title, documentCrumbs(state), state.Main))
+	return webcomponents.Document(app, reg, fragments.DocumentPage(app, ctx, state.Title, documentCrumbs(state), state.Main))
 }
 
 func renderCard(app *core.App, ctx context.Context) templ.Component {
@@ -204,16 +204,20 @@ func renderCard(app *core.App, ctx context.Context) templ.Component {
 	if err != nil {
 		return fragments.Fail(err)
 	}
-	return webcomponents.Document(reg, fragments.CardPage(app, ctx, state.Title, state.Main))
+	return webcomponents.Document(app, reg, fragments.CardPage(app, ctx, state.Title, state.Main))
 }
 
 func renderTopbar(app *core.App, ctx context.Context) templ.Component {
 	session, ok := sessionFrom(ctx)
+	links, err := resolveLinks(app, 0)
+	if err != nil {
+		return fragments.Fail(err)
+	}
 	view := fragments.TopbarView{
 		LoggedIn:   ok,
-		LoginPath:  pathLogin,
-		LogoutPath: pathLogout,
-		SelfPath:   pathSelf,
+		LoginPath:  links.Login,
+		LogoutPath: links.Logout,
+		SelfPath:   links.Self,
 	}
 	if ok {
 		view.Name = session.Effective.Name
@@ -224,21 +228,33 @@ func renderTopbar(app *core.App, ctx context.Context) templ.Component {
 
 func renderSidebar(app *core.App, ctx context.Context) templ.Component {
 	session, ok := sessionFrom(ctx)
+	links, err := resolveLinks(app, 0)
+	if err != nil {
+		return fragments.Fail(err)
+	}
 	return fragments.Sidebar(app, ctx, fragments.SidebarView{
 		LoggedIn:  ok,
 		Superuser: ok && IsSuperuser(session.Effective.Role),
-		UsersPath: pathUsers,
+		UsersPath: links.Users,
 		Extra:     pageFrom(ctx).Extra,
 	})
 }
 
 func renderUnauthorized(app *core.App, ctx context.Context) templ.Component {
 	session, _ := sessionFrom(ctx)
-	return fragments.UnauthorizedPage(app, ctx, IsSuperuser(session.Actual.Role), pathEffective)
+	links, err := resolveLinks(app, 0)
+	if err != nil {
+		return fragments.Fail(err)
+	}
+	return fragments.UnauthorizedPage(app, ctx, IsSuperuser(session.Actual.Role), links.Effective, links.Home)
 }
 
-func renderUnauthenticated(_ *core.App, _ context.Context) templ.Component {
-	return fragments.UnauthenticatedPage(pathLogin)
+func renderUnauthenticated(app *core.App, _ context.Context) templ.Component {
+	links, err := resolveLinks(app, 0)
+	if err != nil {
+		return fragments.Fail(err)
+	}
+	return fragments.UnauthenticatedPage(links.Login)
 }
 
 func renderModal(app *core.App, ctx context.Context) templ.Component {
@@ -252,17 +268,21 @@ func withComponents(app *core.App, c templ.Component) templ.Component {
 	if err != nil {
 		return fragments.Fail(err)
 	}
-	return webcomponents.Document(reg, c)
+	return webcomponents.Document(app, reg, c)
 }
 
 func renderMiniForm(_ *core.App, ctx context.Context) templ.Component {
 	return fragments.MiniForm(fragments.MiniFrom(ctx))
 }
 
-func renderEffectiveSwitcher(_ *core.App, ctx context.Context) templ.Component {
+func renderEffectiveSwitcher(app *core.App, ctx context.Context) templ.Component {
 	session, _ := sessionFrom(ctx)
 	user := session.Effective
-	return fragments.EffectiveSwitcher(strconv.FormatInt(user.ID, 10), user.Name, pathEffective)
+	links, err := resolveLinks(app, 0)
+	if err != nil {
+		return fragments.Fail(err)
+	}
+	return fragments.EffectiveSwitcher(strconv.FormatInt(user.ID, 10), user.Name, links.Effective)
 }
 
 func renderMenuItem(_ *core.App, ctx context.Context) templ.Component {
@@ -273,7 +293,10 @@ func renderDetailNav(app *core.App, ctx context.Context) templ.Component {
 	state := pageFrom(ctx)
 	items := make([]fragments.MenuItemData, 0)
 	for _, link := range sortedDetailLinks(app) {
-		href := link.URL(state.NavID)
+		href, err := link.URL(app, state.NavID)
+		if err != nil {
+			return fragments.Fail(err)
+		}
 		items = append(items, fragments.MenuItemData{Href: href, Title: link.Title, Active: href == state.NavCurrent})
 	}
 	return fragments.DetailNav(app, ctx, items)
@@ -281,10 +304,14 @@ func renderDetailNav(app *core.App, ctx context.Context) templ.Component {
 
 func renderSelfNav(app *core.App, ctx context.Context) templ.Component {
 	current := pageFrom(ctx).NavCurrent
+	links, err := resolveLinks(app, 0)
+	if err != nil {
+		return fragments.Fail(err)
+	}
 	items := []fragments.MenuItemData{{
-		Href:   pathSelf,
+		Href:   links.Self,
 		Title:  "Profile",
-		Active: current == pathSelf,
+		Active: current == links.Self,
 	}}
 	return fragments.SelfNav(app, ctx, items)
 }
@@ -375,7 +402,11 @@ func renderUserForm(app *core.App, ctx context.Context) templ.Component {
 
 func renderLoginForm(app *core.App, ctx context.Context) templ.Component {
 	form := pageFrom(ctx).Form
-	return fragments.LoginForm(app, ctx, pathLogin, form.Email, fieldError(form.Errors, ""), fieldError(form.Errors, "email"), fieldError(form.Errors, "password"))
+	links, err := resolveLinks(app, 0)
+	if err != nil {
+		return fragments.Fail(err)
+	}
+	return fragments.LoginForm(app, ctx, links.Login, form.Email, fieldError(form.Errors, ""), fieldError(form.Errors, "email"), fieldError(form.Errors, "password"), loginLinkFragments(app))
 }
 
 func renderPasswordForm(app *core.App, ctx context.Context) templ.Component {
@@ -399,15 +430,23 @@ func renderListTable(app *core.App, ctx context.Context) templ.Component {
 	if view.Picker {
 		viewName = "list"
 	}
+	links, err := resolveLinks(app, 0)
+	if err != nil {
+		return fragments.Fail(err)
+	}
+	rows, err := tableRows(app, view)
+	if err != nil {
+		return fragments.Fail(err)
+	}
 	return fragments.ListTable(app, ctx, fragments.ListTableView{
 		Picker:        view.Picker,
 		Slot:          fragments.SlotFrom(ctx),
-		NewPath:       pathNew,
+		NewPath:       links.New,
 		ViewName:      viewName,
 		ShowLastLogin: view.ShowLastLogin,
 		ShowMyself:    view.ShowMyself,
 		Myself:        myselfRow(view),
-		Rows:          tableRows(view),
+		Rows:          rows,
 		SortLabels:    columnNames(view.ShowLastLogin),
 	})
 }
@@ -430,11 +469,15 @@ func renderFilterInput(app *core.App, ctx context.Context) templ.Component {
 	})
 }
 
-func renderGridDisplay(_ *core.App, ctx context.Context) templ.Component {
+func renderGridDisplay(app *core.App, ctx context.Context) templ.Component {
 	view := pageFrom(ctx).List
 	links := make([]fragments.Link, len(view.Users))
 	for i, user := range view.Users {
-		links[i] = fragments.Link{Href: userPath(user.ID, ""), Label: user.Name}
+		href, err := userHref(app, user.ID)
+		if err != nil {
+			return fragments.Fail(err)
+		}
+		links[i] = fragments.Link{Href: href, Label: user.Name}
 	}
 	return fragments.GridDisplay(links)
 }
@@ -520,22 +563,26 @@ func columnNames(showLastLogin bool) []string {
 	return names
 }
 
-func tableRows(view listView) []fragments.Row {
+func tableRows(app *core.App, view listView) ([]fragments.Row, error) {
 	rows := make([]fragments.Row, 0, len(view.Users))
 	for _, user := range view.Users {
+		href, err := userHref(app, user.ID)
+		if err != nil {
+			return nil, err
+		}
 		rows = append(rows, fragments.Row{
 			ID:            strconv.FormatInt(user.ID, 10),
 			Name:          user.Name,
 			Email:         emailText(user.Email),
 			Phone:         user.Phone,
-			Href:          userPath(user.ID, ""),
+			Href:          href,
 			For:           view.Query.For,
 			LastLogin:     formatWhen(user.LastLoginTime, view.Timezone),
 			Picker:        view.Picker,
 			ShowLastLogin: view.ShowLastLogin,
 		})
 	}
-	return rows
+	return rows, nil
 }
 
 func myselfRow(view listView) fragments.Row {

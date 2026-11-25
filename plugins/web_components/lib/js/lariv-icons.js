@@ -11,9 +11,20 @@
 
 const icons = new Map();
 
+// The route templates come from the data block Document writes into the page, so the icon path is
+// never hardcoded here. The {name} placeholder is filled per icon.
+let routes;
+function routeTemplates() {
+  if (!routes) {
+    routes = JSON.parse(document.querySelector("script[data-lariv-routes]").textContent);
+  }
+  return routes;
+}
+
 export function loadIcon(name) {
   if (!icons.has(name)) {
-    const pending = fetch(`/web-components/icons/${encodeURIComponent(name)}`).then((response) => {
+    const url = routeTemplates().icon.replace("{name}", encodeURIComponent(name));
+    const pending = fetch(url).then((response) => {
       if (!response.ok) {
         icons.delete(name);
         throw new Error(response.statusText);

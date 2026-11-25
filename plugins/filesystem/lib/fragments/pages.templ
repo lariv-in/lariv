@@ -1,0 +1,109 @@
+package fragments
+
+templ ListPage(v ListView) {
+	<lariv-form method="GET" action={ v.FilterAction }>
+		<lariv-table slot="body" views="list" view="list">
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ nameSearchSchema } value={ v.Query } placeholder="Search names"></lariv-codemirror-singleline>
+			if v.CanCreate {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="folder-plus" aria-label="New folder or file" shape="square" size="sm" variant="plain"></lariv-button-modal>
+				<lariv-button-modal slot="actions" href={ v.UploadHref } icon="upload" aria-label="Upload files" shape="square" size="sm" variant="plain"></lariv-button-modal>
+				<lariv-button-modal slot="actions" href={ v.ZipUploadHref } icon="file-zip" aria-label="Upload zip" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			if v.PermissionsHref != "" {
+				<lariv-button-modal slot="actions" href={ v.PermissionsHref } icon="shield-lock" aria-label="Root access" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			<lariv-selection id="fs-selection" slot="actions">
+				if v.CanBulk {
+					<lariv-selection-action mode="download" href={ v.BulkDownloadHref } icon="download" aria-label="Download selected" shape="square" size="sm" variant="plain"></lariv-selection-action>
+					<lariv-selection-action mode="modal" href={ v.BulkMoveHref } icon="arrows-move" aria-label="Move selected" shape="square" size="sm" variant="plain"></lariv-selection-action>
+					<lariv-selection-action mode="modal" href={ v.BulkDeleteHref } icon="trash" aria-label="Delete selected" shape="square" size="sm" variant="error"></lariv-selection-action>
+				}
+			</lariv-selection>
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						<span>Name</span>
+						<span>Type</span>
+						<span>Size</span>
+						<span>Owner</span>
+						<span>Modified</span>
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row multi for="fs-selection" value={ row.IDText } display={ row.Name }>
+							<a href={ row.Href }>{ row.Name }</a>
+							<span>{ row.Kind }</span>
+							<span>{ row.Size }</span>
+							<span>{ row.Owner }</span>
+							<span>{ row.Modified }</span>
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>Nothing here yet.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				<lariv-table-pagination slot="pagination">
+					if v.PrevHref != "" {
+						<a href={ v.PrevHref }>Previous</a>
+					}
+					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
+					if v.NextHref != "" {
+						<a href={ v.NextHref }>Next</a>
+					}
+				</lariv-table-pagination>
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+templ DetailPage(v DetailView) {
+	<lariv-detail-header title={ v.Name }>
+		<lariv-button-download href={ v.DownloadHref } label="Download" fit></lariv-button-download>
+		if v.EditHref != "" {
+			<lariv-button-modal href={ v.EditHref } label="Edit" fit></lariv-button-modal>
+		}
+		if v.MoveHref != "" {
+			<lariv-button-modal href={ v.MoveHref } label="Move" fit></lariv-button-modal>
+		}
+		if v.PermissionsHref != "" {
+			<lariv-button-modal href={ v.PermissionsHref } label="Permissions" fit></lariv-button-modal>
+		}
+		if v.PdfHref != "" {
+			<lariv-button-link href={ v.PdfHref } label="Preview PDF" fit></lariv-button-link>
+		}
+		if v.DeleteHref != "" {
+			<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
+		}
+		for _, action := range v.Actions {
+			<lariv-button-link href={ action.Href } label={ action.Label } fit></lariv-button-link>
+		}
+	</lariv-detail-header>
+	<lariv-detail>
+		<lariv-container-column>
+			<lariv-field-text label="Type">{ v.Kind }</lariv-field-text>
+			<lariv-field-text label="Size">{ v.Size }</lariv-field-text>
+			<lariv-field-text label="Owner">{ v.Owner }</lariv-field-text>
+			<lariv-field-text label="Role">{ v.Role }</lariv-field-text>
+			<lariv-field-text label="Access">{ v.Access }</lariv-field-text>
+			<lariv-field-text label="Modified">{ v.Modified }</lariv-field-text>
+		</lariv-container-column>
+	</lariv-detail>
+	for _, extra := range v.Extras {
+		@extra
+	}
+	if !v.IsDirectory {
+		if v.EditableText {
+			<lariv-form method="POST" action={ v.ContentHref }>
+				<lariv-container-column slot="inputs">
+					<lariv-input-code-textarea name="content" label="Contents" language={ v.Language } value={ v.Content }></lariv-input-code-textarea>
+				</lariv-container-column>
+				<lariv-container-row slot="actions">
+					<lariv-button-submit fit label="Save"></lariv-button-submit>
+				</lariv-container-row>
+			</lariv-form>
+		} else {
+			<lariv-field-subtitle>This file cannot be previewed as text.</lariv-field-subtitle>
+		}
+	}
+}

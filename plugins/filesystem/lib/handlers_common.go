@@ -1,0 +1,408 @@
+package lib
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log"
+	"mime"
+	"mime/multipart"
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/a-h/templ"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/lariv-in/lariv/core"
+	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
+)
+
+// MaxTextBytes is the largest file the text editor reads or writes.
+const MaxTextBytes = 1024 * 1024
+
+// pageSize is the number of rows on one listing page.
+const pageSize = 50
+
+var errNotFound = errors.New("item not found")
+
+// deps is what every handler needs from the bus and the request.
+type deps struct {
+	app      *core.App
+	pool     *pgxpool.Pool
+	store    Filestore
+	actor    Actor
+	progress *progressHub // nil when the hub is not installed; imports then run without progress
+}
+
+// loadDeps reads the pool, the store, and the effective principal. It writes the failure when
+// one is missing, and returns false.
+func loadDeps(app *core.App, w http.ResponseWriter, r *http.Request) (deps, bool) {
+	actor, ok := actorFromBus(app, r.Context())
+	if !ok {
+		http.Error(w, "unauthenticated", http.StatusUnauthorized)
+		return deps{}, false
+	}
+	pool, ok := app.GetItem[*pgxpool.Pool]("db", "pg")
+	if !ok || pool == nil {
+		serverError(w, errors.New("database pool not found; is lariv.pgdb installed?"))
+		return deps{}, false
+	}
+	store, err := StoreFromBus(app)
+	if err != nil {
+		serverError(w, err)
+		return deps{}, false
+	}
+	progress, _ := app.GetItem[*progressHub](busNamespace, busProgress)
+	return deps{app: app, pool: pool, store: store, actor: actor, progress: progress}, true
+}
+
+// fail renders an error page with the status that matches err.
+func (d deps) fail(w http.ResponseWriter, r *http.Request, err error) {
+	status := statusFor(err)
+	if status == http.StatusInternalServerError {
+		log.Printf("filesystem: %v", err)
+	}
+	page := d.page(r, "Filesystem", []fragments.Crumb{rootCrumb(d.app)}, nil,
+		fragments.ErrorPage("Could not complete that", messageFor(err)))
+	renderPage(d.app, w, r, status, page)
+}
+
+// page assembles the document state. folder selects the sidebar for a listing.
+func (d deps) page(r *http.Request, title string, crumbs []fragments.Crumb, folder *Node, main templ.Component) fragments.Page {
+	return fragments.Page{
+		Title:   title,
+		Crumbs:  crumbs,
+		Sidebar: sidebarFor(d.app, r.Context(), d.actor, folder),
+		Main:    main,
+	}
+}
+
+// nodeFromPath loads the node named by a path parameter.
+func (d deps) nodeFromPath(ctx context.Context, r *http.Request, param string) (Node, error) {
+	id, err := strconv.ParseInt(r.PathValue(param), 10, 64)
+	if err != nil || id <= 0 {
+		return Node{}, errNotFound
+	}
+	return d.nodeByID(ctx, id)
+}
+
+// nodeByID loads a node or returns errNotFound.
+func (d deps) nodeByID(ctx context.Context, id int64) (Node, error) {
+	n, ok, err := GetNode(ctx, d.pool, id)
+	if err != nil {
+		return Node{}, err
+	}
+	if !ok {
+		return Node{}, errNotFound
+	}
+	return n, nil
+}
+
+// parentFromPath returns the folder named by parent_id, or nil for the root.
+func (d deps) parentFromPath(ctx context.Context, r *http.Request) (*Node, error) {
+	raw := r.PathValue("parent_id")
+	if raw == "" {
+		return nil, nil
+	}
+	return d.parentFromID(ctx, raw)
+}
+
+// parentFromID parses a form or path value. "0" and "" mean the root.
+func (d deps) parentFromID(ctx context.Context, raw string) (*Node, error) {
+	id, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil {
+		return nil, validationf("choose a folder")
+	}
+	if id <= 0 {
+		return nil, nil
+	}
+	n, err := d.nodeByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return &n, nil
+}
+
+// fieldFor is the picker value for a folder, or the root when folder is nil.
+func (d deps) fieldFor(folder *Node, pickerHref string) fragments.FieldValue {
+	field := fragments.FieldValue{Display: "Filesystem root", Href: pickerHref}
+	if folder != nil {
+		field.ID = folder.ID
+		field.Display = folder.Name()
+	}
+	return field
+}
+
+// nodeHrefFor links a folder to its listing and a file to its detail page.
+func (d deps) nodeHrefFor(n Node) (string, error) {
+	if n.IsDirectory {
+		return folderHref(d.app, n)
+	}
+	return nodeHref(d.app, n)
+}
+
+// sendForm writes a form. A 422 keeps the form on screen with its error message.
+func (d deps) sendForm(w http.ResponseWriter, r *http.Request, status int, page fragments.Page) {
+	renderPage(d.app, w, r, status, page)
+}
+
+// ownerNames maps owner IDs to display names from the users table.
+func ownerNames(ctx context.Context, pool *pgxpool.Pool, owners []*int64) (map[int64]string, error) {
+	seen := map[int64]bool{}
+	var ids []int64
+	for _, owner := range owners {
+		if owner != nil && !seen[*owner] {
+			seen[*owner] = true
+			ids = append(ids, *owner)
+		}
+	}
+	names := map[int64]string{}
+	if len(ids) == 0 {
+		return names, nil
+	}
+	rows, err := pool.Query(ctx, `SELECT id, name FROM users.users WHERE id = ANY($1)`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			id   int64
+			name string
+		)
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		names[id] = name
+	}
+	return names, rows.Err()
+}
+
+// rows builds listing rows for nodes.
+func (d deps) rows(ctx context.Context, nodes []Node) ([]fragments.Row, error) {
+	owners := make([]*int64, len(nodes))
+	for i, n := range nodes {
+		owners[i] = n.OwnerID
+	}
+	names, err := ownerNames(ctx, d.pool, owners)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]fragments.Row, 0, len(nodes))
+	for _, n := range nodes {
+		href, err := d.nodeHrefFor(n)
+		if err != nil {
+			return nil, err
+		}
+		row := fragments.Row{
+			ID:          n.ID,
+			IDText:      itoa64(n.ID),
+			Name:        n.Name(),
+			Href:        href,
+			Kind:        "File",
+			Size:        "-",
+			Modified:    n.UpdatedAt.UTC().Format("2006-01-02 15:04"),
+			IsDirectory: n.IsDirectory,
+		}
+		if n.IsDirectory {
+			row.Kind = "Directory"
+		} else {
+			row.Size = d.sizeText(ctx, n)
+		}
+		if n.OwnerID != nil {
+			row.Owner = names[*n.OwnerID]
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}
+
+// sizeText is the human size of a file, or "-" when the blob is missing.
+func (d deps) sizeText(ctx context.Context, n Node) string {
+	if n.FilePath == "" {
+		return "0 B"
+	}
+	size, err := d.store.Size(ctx, n.FilePath)
+	if err != nil {
+		return "-"
+	}
+	return humanBytes(size)
+}
+
+func humanBytes(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return strconv.FormatInt(n, 10) + " B"
+	}
+	div, exp := int64(unit), 0
+	for m := n / unit; m >= unit; m /= unit {
+		div *= unit
+		exp++
+	}
+	units := []string{"KB", "MB", "GB", "TB"}
+	value := float64(n) / float64(div)
+	return strconv.FormatFloat(value, 'f', 1, 64) + " " + units[exp]
+}
+
+// readText returns a file's text and whether it can be shown as text. A folder is never text.
+// A file with no blob, or a blob that is missing, is empty text. A file over MaxTextBytes, or one
+// that is not UTF-8, is not text.
+func (d deps) readText(ctx context.Context, n Node) (string, bool, error) {
+	if n.IsDirectory {
+		return "", false, nil
+	}
+	if n.FilePath == "" {
+		return "", true, nil
+	}
+	body, size, err := d.store.Open(ctx, n.FilePath)
+	if err != nil {
+		if errors.Is(err, ErrMissingBlob) {
+			return "", true, nil
+		}
+		return "", false, err
+	}
+	defer body.Close()
+	if size > MaxTextBytes {
+		return "", false, nil
+	}
+	data, err := io.ReadAll(io.LimitReader(body, MaxTextBytes+1))
+	if err != nil {
+		return "", false, err
+	}
+	if len(data) > MaxTextBytes || !utf8.Valid(data) {
+		return "", false, nil
+	}
+	return string(data), true, nil
+}
+
+// parseIDs reads node IDs from repeated "id" values. It drops duplicates and non-positive values.
+func parseIDs(values []string) []int64 {
+	var ids []int64
+	for _, raw := range values {
+		for _, part := range strings.Split(raw, ",") {
+			id, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
+			if err == nil && id > 0 {
+				ids = append(ids, id)
+			}
+		}
+	}
+	slices.Sort(ids)
+	return slices.Compact(ids)
+}
+
+// idTexts converts IDs to form values.
+func idTexts(ids []int64) []string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = itoa64(id)
+	}
+	return out
+}
+
+// loadNodes loads every node in ids, or fails on the first missing one.
+func (d deps) loadNodes(ctx context.Context, ids []int64) ([]Node, error) {
+	if len(ids) == 0 {
+		return nil, validationf("select at least one item")
+	}
+	nodes := make([]Node, 0, len(ids))
+	for _, id := range ids {
+		n, err := d.nodeByID(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		nodes = append(nodes, n)
+	}
+	return nodes, nil
+}
+
+// formFile opens the first upload under name. ok is false when the field is absent or empty.
+func formFile(r *http.Request, name string) (multipart.File, string, bool, error) {
+	if r.MultipartForm == nil || r.MultipartForm.File == nil {
+		return nil, "", false, nil
+	}
+	headers := r.MultipartForm.File[name]
+	if len(headers) == 0 || headers[0].Filename == "" {
+		return nil, "", false, nil
+	}
+	file, err := headers[0].Open()
+	if err != nil {
+		return nil, "", false, err
+	}
+	return file, headers[0].Filename, true, nil
+}
+
+// formFiles opens every upload under name.
+func formFiles(r *http.Request, name string) ([]*multipart.FileHeader, error) {
+	if r.MultipartForm == nil || r.MultipartForm.File == nil {
+		return nil, nil
+	}
+	var out []*multipart.FileHeader
+	for _, header := range r.MultipartForm.File[name] {
+		if header.Filename != "" {
+			out = append(out, header)
+		}
+	}
+	return out, nil
+}
+
+// parseForm reads urlencoded and multipart bodies.
+func parseForm(r *http.Request) error {
+	if err := r.ParseMultipartForm(32 << 20); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+		return validationf("could not read the form: %v", err)
+	}
+	return nil
+}
+
+// optionalID is a form value as an ID. Empty, zero, and negative values are nil.
+func optionalID(raw string) *int64 {
+	id, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil || id <= 0 {
+		return nil
+	}
+	return &id
+}
+
+// ownerFor is the owner a new node gets: the creator.
+func (d deps) ownerFor() *int64 {
+	if d.actor.UserID == 0 {
+		return nil
+	}
+	id := d.actor.UserID
+	return &id
+}
+
+// browseURL is the listing for folder, or the root listing when folder is nil.
+func (d deps) browseURL(folder *Node) (string, error) {
+	if folder == nil {
+		return routePath(d.app, nameRoot)
+	}
+	return folderHref(d.app, *folder)
+}
+
+// redirectTo sends a successful form to a page.
+func redirectTo(w http.ResponseWriter, r *http.Request, path string) {
+	http.Redirect(w, r, path, http.StatusSeeOther)
+}
+
+// blobHeaders sets download headers for a file name.
+func blobHeaders(w http.ResponseWriter, name string, size int64) {
+	ctype := mime.TypeByExtension(filepath.Ext(name))
+	if ctype == "" {
+		ctype = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name))
+	if size >= 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	}
+}
+
+// zipHeaders sets download headers for an archive.
+func zipHeaders(w http.ResponseWriter, name string, size int) {
+	blobHeaders(w, name, int64(size))
+	w.Header().Set("Content-Type", "application/zip")
+}

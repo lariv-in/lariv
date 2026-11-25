@@ -31,16 +31,16 @@ func TestRolesAndAllowlist(t *testing.T) {
 	if !IsSuperuser(RoleSuperuser) || IsSuperuser(RoleAdmin) {
 		t.Fatal("superuser check")
 	}
-	if Allowed(app, pathUsers, RoleAdmin) {
+	if Allowed(app, nameList, RoleAdmin) {
 		t.Fatal("empty allowlist allowed admin")
 	}
-	if !Allowed(app, pathUsers, RoleSuperuser) {
+	if !Allowed(app, nameList, RoleSuperuser) {
 		t.Fatal("superuser was denied")
 	}
-	if err := SetAllowlist(app, pathUsers, []string{RoleAdmin}); err != nil {
+	if err := SetAllowlist(app, nameList, []string{RoleAdmin}); err != nil {
 		t.Fatal(err)
 	}
-	if !Allowed(app, pathUsers, RoleAdmin) || !Allowed(app, pathUsers, RoleSuperuser) {
+	if !Allowed(app, nameList, RoleAdmin) || !Allowed(app, nameList, RoleSuperuser) {
 		t.Fatal("admin allowlist")
 	}
 	if err := assignableRole(RoleAdmin, RoleSuperuser, ""); err == nil {
@@ -146,27 +146,24 @@ func TestRoutes(t *testing.T) {
 	if !ok {
 		t.Fatal("routes")
 	}
-	for _, route := range []struct{ method, path string }{
-		{http.MethodPut, pathUser},
-		{http.MethodPost, pathLogin},
-		{http.MethodDelete, pathLogout},
-		{httplib.MethodQuery, pathUsers},
-		{http.MethodGet, pathUsers},
-		{http.MethodDelete, pathUser},
-		{httplib.MethodQuery, pathSelect},
-		{http.MethodPost, pathEffective},
-		{http.MethodDelete, pathEffective},
+	for _, name := range []string{
+		nameUserUpdate,
+		nameLoginPost,
+		nameLogout,
+		nameListQuery,
+		nameList,
+		nameUserDelete,
+		nameSelectQuery,
+		nameEffectivePost,
+		nameEffectiveDelete,
 	} {
-		handlerFor(t, app, route.method, route.path)
+		handlerFor(t, app, name)
 	}
-	if _, ok := (*routes)[routeName(http.MethodGet, "/users/roles")]; ok {
-		t.Fatal("roles route registered")
-	}
-	if _, ok := (*routes)[routeName(http.MethodPost, pathUser)]; ok {
-		t.Fatal("edit is POST")
-	}
-	if _, ok := (*routes)[routeName(http.MethodGet, pathLogout)]; ok {
-		t.Fatal("logout is GET")
+	// The route table must not contain these keys.
+	for _, key := range []string{"GET /users/roles", "POST /users/{id}", "GET /users/logout"} {
+		if _, ok := (*routes)[key]; ok {
+			t.Fatalf("%s registered", key)
+		}
 	}
 }
 
@@ -175,8 +172,8 @@ func TestLoginForm(t *testing.T) {
 	if err := webcomponents.RegisterEmbedded(app); err != nil {
 		t.Fatal(err)
 	}
-	get := handlerFor(t, app, http.MethodGet, pathLogin)
-	req := httptest.NewRequest(http.MethodGet, pathLogin, nil)
+	get := handlerFor(t, app, nameLogin)
+	req := httptest.NewRequest(http.MethodGet, pathOf(t, app, nameLogin), nil)
 	rec := httptest.NewRecorder()
 	get.ServeHTTP(rec, req)
 	body := rec.Body.String()
@@ -184,9 +181,9 @@ func TestLoginForm(t *testing.T) {
 		t.Fatalf("login get status=%d body=%s", rec.Code, body)
 	}
 
-	post := handlerFor(t, app, http.MethodPost, pathLogin)
+	post := handlerFor(t, app, nameLoginPost)
 	form := strings.NewReader("email=ada@example.com&password=")
-	req = httptest.NewRequest(http.MethodPost, pathLogin, form)
+	req = httptest.NewRequest(http.MethodPost, pathOf(t, app, nameLogin), form)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec = httptest.NewRecorder()
 	post.ServeHTTP(rec, req)
@@ -199,7 +196,7 @@ func TestDetailAndProfileMarkup(t *testing.T) {
 	app := newTestApp(t)
 	email := "ada@example.com"
 	user := User{ID: 3, Name: "Ada", Email: &email, Phone: "+919876543210", Role: RoleAdmin, Timezone: "UTC"}
-	detailCtx := withPage(context.Background(), detailState(user, true, "UTC", "/users/3/edit", "/users/3/password", user.Name, fragments.FragDetailNav, userPath(user.ID, "")))
+	detailCtx := withPage(context.Background(), detailState(user, true, "UTC", "/users/3/edit", "/users/3/password", user.Name, fragments.FragDetailNav, "/users/3"))
 	body := renderRegistered(t, app, detailCtx, fragments.FragUserDetail)
 	for _, want := range []string{
 		`<lariv-detail-header title="Ada">`,
@@ -228,16 +225,16 @@ func TestDetailAndProfileMarkup(t *testing.T) {
 	if !strings.Contains(nav, `<lariv-sidebar-menu-item href="/users/3" active>Detail</lariv-sidebar-menu-item>`) || strings.Contains(nav, "/edit") || strings.Contains(nav, "<a ") {
 		t.Fatal(nav)
 	}
-	selfCtx := withPage(context.Background(), pageState{NavCurrent: pathSelf})
+	selfCtx := withPage(context.Background(), pageState{NavCurrent: pathOf(t, app, nameSelf)})
 	self := renderRegistered(t, app, selfCtx, fragments.FragSelfNav)
-	if !strings.Contains(self, `<lariv-sidebar-menu-item href="/users/self" active>Profile</lariv-sidebar-menu-item>`) || strings.Contains(self, pathSelfEdit) || strings.Contains(self, "<a ") {
+	if !strings.Contains(self, `<lariv-sidebar-menu-item href="/users/self" active>Profile</lariv-sidebar-menu-item>`) || strings.Contains(self, pathOf(t, app, nameSelfEdit)) || strings.Contains(self, "<a ") {
 		t.Fatal(self)
 	}
 }
 
 func TestUsersTableTitle(t *testing.T) {
 	app := newTestApp(t)
-	ctx := withPage(context.Background(), pageState{List: listView{Path: pathUsers}})
+	ctx := withPage(context.Background(), pageState{List: listView{Path: pathOf(t, app, nameList)}})
 	html := renderRegistered(t, app, ctx, fragments.FragListForm)
 	if !strings.Contains(html, `<lariv-table slot="body" title="All users"`) {
 		t.Fatalf("table title: %s", html)
@@ -245,7 +242,16 @@ func TestUsersTableTitle(t *testing.T) {
 }
 
 func TestDocumentBreadcrumbs(t *testing.T) {
+	app := newTestApp(t)
 	user := User{ID: 3, Name: "Ada", Role: RoleAdmin, Timezone: "UTC"}
+	listLinks, err := resolveLinks(app, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	userLinks, err := resolveLinks(app, user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		name   string
 		crumbs []fragments.Crumb
@@ -253,12 +259,12 @@ func TestDocumentBreadcrumbs(t *testing.T) {
 	}{
 		{
 			name:   "list",
-			crumbs: documentCrumbs(pageState{Title: "Users", Crumbs: listCrumbs()}),
+			crumbs: documentCrumbs(pageState{Title: "Users", Crumbs: listCrumbs(listLinks)}),
 			want:   `<lariv-breadcrumbs><lariv-breadcrumbs-item current>All Users</lariv-breadcrumbs-item></lariv-breadcrumbs>`,
 		},
 		{
 			name:   "detail",
-			crumbs: documentCrumbs(pageState{Title: user.Name, Crumbs: userCrumbs(user)}),
+			crumbs: documentCrumbs(pageState{Title: user.Name, Crumbs: userCrumbs(userLinks, user)}),
 			want:   `<lariv-breadcrumbs><lariv-breadcrumbs-item href="/users">All Users</lariv-breadcrumbs-item><lariv-breadcrumbs-item current>Ada</lariv-breadcrumbs-item></lariv-breadcrumbs>`,
 		},
 		{
@@ -293,13 +299,29 @@ func renderRegistered(t *testing.T, app *core.App, ctx context.Context, name str
 
 func TestHomePath(t *testing.T) {
 	app := newTestApp(t)
-	path, ok := app.GetItem[string]("users", "home")
-	if !ok || path != pathUsers || homePath(app) != pathUsers {
-		t.Fatalf("home = %q ok=%v", path, ok)
+	want, err := httplib.Key(app, routeOwner, nameList)
+	if err != nil {
+		t.Fatal(err)
 	}
-	app.SetItem("/apps", "users", "home")
-	if homePath(app) != "/apps" {
-		t.Fatalf("override = %q", homePath(app))
+	key, ok := app.GetItem[string]("users", "home")
+	if !ok || key != want {
+		t.Fatalf("home key = %q ok=%v", key, ok)
+	}
+	home, err := homePath(app)
+	if err != nil || home != pathOf(t, app, nameList) {
+		t.Fatalf("home = %q err=%v", home, err)
+	}
+	// A plugin overrides the home page by mounting its own route and storing its key.
+	appsKey, err := httplib.Mount(app, "stub", "apps", http.MethodGet, "/apps", func(*core.App) (http.Handler, error) {
+		return http.NotFoundHandler(), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.SetItem(appsKey, "users", "home")
+	home, err = homePath(app)
+	if err != nil || home != "/apps" {
+		t.Fatalf("override = %q err=%v", home, err)
 	}
 }
 
@@ -322,11 +344,16 @@ func TestCommandsAndMigration(t *testing.T) {
 			t.Fatalf("flag %s is not required", name)
 		}
 	}
-	migrations, ok := app.GetItem[*map[string][]migration.Migration]("migrations")
+	registry, ok := app.GetItem[*migration.Registry]("migrations")
 	if !ok {
 		t.Fatal("migrations")
 	}
-	list := (*migrations)["users"]
+	var list []migration.Migration
+	for _, pm := range *registry {
+		if pm.Plugin == "users" {
+			list = pm.Migrations
+		}
+	}
 	if len(list) != 1 || list[0].Version != 1 || list[0].Up == nil || list[0].Name != "create_users" {
 		t.Fatalf("migration = %#v", list)
 	}

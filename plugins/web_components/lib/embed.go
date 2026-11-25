@@ -50,3 +50,16 @@ func registerEmbeddedFiles(app *core.App) error {
 		return nil
 	})
 }
+
+// RepinVersions recomputes every component's version. Call it after components are
+// registered outside RegisterEmbedded, such as by a plugin in its Register phase. A
+// version covers the modules a component imports, so a dependency change must change the
+// URL of every component that imports it.
+func RepinVersions(app *core.App) error {
+	reg, err := FromApp(app)
+	if err != nil {
+		return err
+	}
+	pinVersions(reg)
+	return nil
+}

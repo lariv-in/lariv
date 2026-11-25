@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/lariv-in/lariv/core"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
 // Component is a registered custom-element script.
@@ -71,9 +72,13 @@ func FromApp(app *core.App) (Registry, error) {
 	return *reg, nil
 }
 
-// ScriptPath returns the cache-busted URL for c.
-func ScriptPath(c Component) string {
-	return fmt.Sprintf("/web-components/%s.js?v=%s", c.Tag, c.Version)
+// ScriptPath returns the cache-busted URL for c, built from the component route.
+func ScriptPath(app *core.App, c Component) (string, error) {
+	src, err := httplib.Path(app, routeOwner, nameComponent, c.Tag+".js")
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s?v=%s", src, c.Version), nil
 }
 
 func validateCustomElementName(tag string) error {

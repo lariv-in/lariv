@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/lariv-in/lariv/core"
 	"golang.org/x/net/html"
 )
 
@@ -137,7 +138,7 @@ func missingComponents(tags []string, reg Registry) error {
 	return &NotFoundError{Tags: missing}
 }
 
-func fillSlot(htmlBytes []byte, reg Registry, nonce string) ([]byte, error) {
+func fillSlot(app *core.App, htmlBytes []byte, reg Registry, nonce string) ([]byte, error) {
 	result, err := scanHTML(htmlBytes)
 	if err != nil {
 		return nil, err
@@ -155,26 +156,37 @@ func fillSlot(htmlBytes []byte, reg Registry, nonce string) ([]byte, error) {
 		return htmlBytes, nil
 	}
 
-	scripts := buildScriptTags(result.tags, reg, nonce)
-	out := bytes.Replace(htmlBytes, []byte(slotMarker), []byte(scripts), 1)
+	scripts, err := buildScriptTags(app, result.tags, reg, nonce)
+	if err != nil {
+		return nil, err
+	}
+	routes, err := routesScript(app)
+	if err != nil {
+		return nil, err
+	}
+	out := bytes.Replace(htmlBytes, []byte(slotMarker), []byte(routes+scripts), 1)
 	if result.slotCount > 0 && !bytes.Contains(htmlBytes, []byte(slotMarker)) {
 		return nil, &SlotError{Message: "web components slot comment is missing"}
 	}
 	return out, nil
 }
 
-func buildScriptTags(tags []string, reg Registry, nonce string) string {
+func buildScriptTags(app *core.App, tags []string, reg Registry, nonce string) (string, error) {
 	if len(tags) == 0 {
-		return ""
+		return "", nil
 	}
 	var b strings.Builder
 	for i, tag := range tags {
 		c := reg[tag]
+		src, err := ScriptPath(app, c)
+		if err != nil {
+			return "", err
+		}
 		if i > 0 {
 			b.WriteByte('\n')
 		}
 		b.WriteString(`<script type="module" src="`)
-		b.WriteString(ScriptPath(c))
+		b.WriteString(src)
 		b.WriteByte('"')
 		if nonce != "" {
 			b.WriteString(` nonce="`)
@@ -183,5 +195,5 @@ func buildScriptTags(tags []string, reg Registry, nonce string) string {
 		}
 		b.WriteString(`></script>`)
 	}
-	return b.String()
+	return b.String(), nil
 }

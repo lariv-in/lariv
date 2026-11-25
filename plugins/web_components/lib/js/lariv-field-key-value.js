@@ -1,74 +1,9 @@
-{
-  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
-  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = href;
-    link.dataset.larivFont = "satoshi";
-    document.head.appendChild(link);
-  }
-}
+import { LarivFieldText } from "./lariv-field-text.js";
 
-class LarivFieldKeyValue extends HTMLElement {
-  constructor() {
-    super();
-    this.attachShadow({ mode: "open" });
-  }
-
-  connectedCallback() {
-    if (this.shadowRoot.childElementCount > 0) return;
-    this.shadowRoot.innerHTML = `<style>
-:host { display: block; font-family: Satoshi, sans-serif; }
-:host([hidden]) { display: none; }
-[part="label"] { font-size: 0.875rem; font-weight: 500; color: color-mix(in srgb, var(--lariv-base-content, #1f2937) 70%, transparent); margin-bottom: 0.25rem; }
-:host-context([data-theme="dark"]) [part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 70%, transparent); }
-[part="label"]:empty { display: none; }
-[part="body"] { white-space: pre-wrap; margin-bottom: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--lariv-base-300, #e5e6e6); }
-:host-context([data-theme="dark"]) [part="body"] { border-bottom-color: var(--lariv-base-300, #15191e); color: var(--lariv-base-content, #a6adbb); }
-</style>
-<div part="label"></div>
-<div part="body"><slot></slot></div>`;
-
-    const label = this.shadowRoot.querySelector('[part="label"]');
-    if (label) label.textContent = this.getAttribute("label") || "";
-    const control = this.shadowRoot.querySelector('[part="control"]');
-    if (control) {
-      for (const a of ["name", "value", "placeholder", "type", "min", "max", "step", "autocomplete", "inputmode"]) {
-        if (this.hasAttribute(a)) control.setAttribute(a, this.getAttribute(a));
-      }
-      if (this.hasAttribute("required")) control.setAttribute("required", "");
-      if (this.hasAttribute("disabled")) control.setAttribute("disabled", "");
-      if (this.hasAttribute("checked") && control.type === "checkbox") control.checked = true;
-      if (this.hasAttribute("multiple")) control.setAttribute("multiple", "");
-      control.addEventListener("input", () => {
-        if (this.internals_) {
-          if (control.type === "checkbox") {
-            this.internals_.setFormValue(control.checked ? (control.value || "true") : null);
-          } else if (control.type === "file") {
-            const fd = new FormData();
-            for (const f of control.files) fd.append(this.getAttribute("name") || "file", f);
-            this.internals_.setFormValue(fd);
-          } else {
-            this.internals_.setFormValue(control.value);
-          }
-        }
-        if (this.hasAttribute("state") && control.type === "checkbox") {
-          this.dispatchEvent(new CustomEvent("lariv-state-change", {
-            bubbles: true,
-            detail: { field: this.getAttribute("state"), value: control.checked }
-          }));
-        }
-      });
-      if (this.internals_) {
-        if (control.type === "checkbox") {
-          this.internals_.setFormValue(control.checked ? (control.value || "true") : null);
-        } else if (control.type !== "file") {
-          this.internals_.setFormValue(control.value);
-        }
-      }
-    }
-    const title = this.shadowRoot.querySelector('[part="title"]');
-    if (title) title.textContent = this.getAttribute("title") || "";
+class LarivFieldKeyValue extends LarivFieldText {
+  fieldStyle() {
+    return `[part="body"] { white-space: pre-wrap; margin-bottom: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--lariv-base-300, #e5e6e6); }
+:host-context([data-theme="dark"]) [part="body"] { border-bottom-color: var(--lariv-base-300, #15191e); color: var(--lariv-base-content, #a6adbb); }`;
   }
 }
 

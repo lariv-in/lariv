@@ -15,7 +15,7 @@ import (
 type RunMigrationsPhase struct{}
 
 func (RunMigrationsPhase) Begin(app *core.App) error {
-	migrations, ok := app.PopItem[*map[string][]migration.Migration]("migrations")
+	registry, ok := app.PopItem[*migration.Registry]("migrations")
 	if !ok {
 		return errors.New("migrations entry from context was removed by some other plugins.")
 	}
@@ -26,8 +26,9 @@ func (RunMigrationsPhase) Begin(app *core.App) error {
 	}
 
 	ctx := context.Background()
-	for plugin, migrationList := range *migrations {
-		if err := runPluginMigrations(ctx, pool, plugin, migrationList); err != nil {
+	// Registry is ordered by plugin registration, so plugins migrate in install order.
+	for _, pm := range *registry {
+		if err := runPluginMigrations(ctx, pool, pm.Plugin, pm.Migrations); err != nil {
 			return err
 		}
 	}

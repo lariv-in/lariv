@@ -1,8 +1,12 @@
 package lib
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
+
+	"github.com/lariv-in/lariv/core"
 )
 
 type Route struct {
@@ -13,4 +17,103 @@ type Route struct {
 
 func (r *Route) String() string {
 	return fmt.Sprintf("%s %s", r.Method, r.Path)
+}
+
+// placeholder matches a {name} segment in a route path.
+var placeholder = regexp.MustCompile(`\{[^}]+\}`)
+
+// routeKeysNamespace is the bus branch holding mounted route keys, as route_keys/<owner>/<name>.
+// The branch is its own top-level key, so it never shares a path with another plugin's bus data.
+const routeKeysNamespace = "route_keys"
+
+// Mount adds a route to the routes map and stores its key on the app bus under (owner, name).
+// It returns the key. Call it once per route, in the owner's register code: path is the only
+// place a raw path appears. Everything else resolves the route through Key or Path, so no path
+// constant needs to exist outside the mount call.
+func Mount(app *core.App, owner, name, method, path string, handler func(*core.App) (http.Handler, error)) (string, error) {
+	routes, ok := app.GetItem[*map[string]core.AppGetter[Route]]("routes")
+	if !ok || routes == nil {
+		return "", errors.New("routes not found in the app bus; is lariv.http_server installed?")
+	}
+	route := Route{Method: method, Path: path}
+	key := route.String()
+	if _, exists := (*routes)[key]; exists {
+		return "", fmt.Errorf("route %s is already registered", key)
+	}
+	(*routes)[key] = func(a *core.App) (Route, error) {
+		h, err := handler(a)
+		if err != nil {
+			return Route{}, err
+		}
+		return Route{Method: method, Path: path, Handler: h}, nil
+	}
+	app.SetItem(key, routeKeysNamespace, owner, name)
+	return key, nil
+}
+
+// Key returns the routes-map key that owner mounted as name.
+func Key(app *core.App, owner, name string) (string, error) {
+	key, ok := app.GetItem[string](routeKeysNamespace, owner, name)
+	if !ok || key == "" {
+		return "", fmt.Errorf("route %s.%s is not mounted", owner, name)
+	}
+	return key, nil
+}
+
+// Path resolves owner's route name to its path at request time. Each {placeholder} in the path is
+// filled, in order, from values. The count must match.
+func Path(app *core.App, owner, name string, values ...string) (string, error) {
+	key, err := Key(app, owner, name)
+	if err != nil {
+		return "", err
+	}
+	return PathForKey(app, key, values...)
+}
+
+// PathForKey resolves a routes-map key such as "GET /users/login" to its path, filling placeholders
+// as Path does.
+func PathForKey(app *core.App, key string, values ...string) (string, error) {
+	template, err := templateForKey(app, key)
+	if err != nil {
+		return "", err
+	}
+	return fill(template, values)
+}
+
+// Template returns owner's route name as registered, with its {placeholders} still unfilled. Use it
+// when the caller fills the placeholders itself, such as a browser that substitutes a name.
+func Template(app *core.App, owner, name string) (string, error) {
+	key, err := Key(app, owner, name)
+	if err != nil {
+		return "", err
+	}
+	return templateForKey(app, key)
+}
+
+func templateForKey(app *core.App, key string) (string, error) {
+	routes, ok := app.GetItem[*map[string]core.AppGetter[Route]]("routes")
+	if !ok || routes == nil {
+		return "", errors.New("routes not found in the app bus; is lariv.http_server installed?")
+	}
+	getter, ok := (*routes)[key]
+	if !ok {
+		return "", fmt.Errorf("route %q is not in the routes map", key)
+	}
+	route, err := getter(app)
+	if err != nil {
+		return "", err
+	}
+	return route.Path, nil
+}
+
+func fill(path string, values []string) (string, error) {
+	marks := placeholder.FindAllStringIndex(path, -1)
+	if len(marks) != len(values) {
+		return "", fmt.Errorf("route %s takes %d values, got %d", path, len(marks), len(values))
+	}
+	out := path
+	for i := len(marks) - 1; i >= 0; i-- {
+		out = out[:marks[i][0]] + values[i] + out[marks[i][1]:]
+	}
+	return out, nil
 }

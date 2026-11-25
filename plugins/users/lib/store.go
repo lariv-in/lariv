@@ -515,6 +515,12 @@ func getByID(ctx context.Context, pool *pgxpool.Pool, app *core.App, id int64, n
 }
 
 func findByEmail(ctx context.Context, pool *pgxpool.Pool, app *core.App, email string) (User, error) {
+	return findAuthBy(ctx, pool, app, "email", email)
+}
+
+// findAuthBy loads one user with auth columns where column equals value.
+// column must be a model field name such as "email" or "phone".
+func findAuthBy(ctx context.Context, pool *pgxpool.Pool, app *core.App, column, value string) (User, error) {
 	model, err := Model(app)
 	if err != nil {
 		return User{}, err
@@ -527,11 +533,11 @@ func findByEmail(ctx context.Context, pool *pgxpool.Pool, app *core.App, email s
 	if err != nil {
 		return User{}, err
 	}
-	emailColumn, err := quotedColumn(model, "email")
+	valueColumn, err := quotedColumn(model, column)
 	if err != nil {
 		return User{}, err
 	}
-	sql, args, err := dollar().Select(columns...).From(table).Where(sq.Expr(emailColumn+" = ?", email)).ToSql()
+	sql, args, err := dollar().Select(columns...).From(table).Where(sq.Expr(valueColumn+" = ?", value)).ToSql()
 	if err != nil {
 		return User{}, err
 	}

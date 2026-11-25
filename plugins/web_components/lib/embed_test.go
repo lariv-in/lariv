@@ -57,7 +57,7 @@ func TestEmbeddedRuntimeAndInputTextServed(t *testing.T) {
 	}
 
 	input := reg["lariv-input-text"]
-	req = httptest.NewRequest(http.MethodGet, ScriptPath(input), nil)
+	req = httptest.NewRequest(http.MethodGet, mustScriptPath(t, routedApp(t), input), nil)
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -199,7 +199,7 @@ func TestBreadcrumbsComponents(t *testing.T) {
 	}
 }
 
-func TestEmbeddedFilterInput(t *testing.T) {
+func TestSelectionComponents(t *testing.T) {
 	t.Parallel()
 	app := newTestApp()
 	if err := RegisterEmbedded(app); err != nil {
@@ -209,24 +209,36 @@ func TestEmbeddedFilterInput(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FromApp: %v", err)
 	}
-	filter, ok := reg["lariv-input-filter"]
+
+	holder, ok := reg["lariv-selection"]
 	if !ok {
-		t.Fatal("expected lariv-input-filter")
+		t.Fatal("expected lariv-selection")
 	}
-	mux := http.NewServeMux()
-	mux.Handle("GET /web-components/{name}", Handler(reg))
-	req := httptest.NewRequest(http.MethodGet, ScriptPath(filter), nil)
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d", rec.Code)
+	if !strings.Contains(holder.Source, `customElements.define("lariv-selection"`) {
+		t.Fatal("lariv-selection missing define")
 	}
-	body, _ := io.ReadAll(rec.Body)
-	src := string(body)
-	if !strings.Contains(src, `customElements.define("lariv-input-filter"`) {
-		t.Fatal("missing define")
+	if !strings.Contains(holder.Source, `addEventListener("lariv-toggle"`) || !strings.Contains(holder.Source, `"lariv-selection-changed"`) {
+		t.Fatal("lariv-selection does not listen for lariv-toggle and emit lariv-selection-changed")
 	}
-	if strings.Contains(src, `from "@codemirror`) || strings.Contains(src, `from '@codemirror`) || strings.Contains(src, "./lariv-") {
-		t.Fatal("bundle still has an external import")
+
+	action, ok := reg["lariv-selection-action"]
+	if !ok {
+		t.Fatal("expected lariv-selection-action")
+	}
+	if !strings.Contains(action.Source, "class LarivSelectionAction extends LarivButtonSubmit") {
+		t.Fatal("lariv-selection-action does not extend LarivButtonSubmit")
+	}
+	for _, mode := range []string{`"download"`, `"modal"`, `"post"`} {
+		if !strings.Contains(action.Source, mode) {
+			t.Fatalf("lariv-selection-action missing mode %s", mode)
+		}
+	}
+	if !strings.Contains(action.Source, `[part="button"] { opacity: 0.5; pointer-events: none; }`) {
+		t.Fatal("lariv-selection-action does not look disabled without a selection")
+	}
+
+	errorBox := reg["lariv-container-error"].Source
+	if !strings.Contains(errorBox, `getAttribute("message")`) {
+		t.Fatal("lariv-container-error does not show a message attribute in its error part")
 	}
 }

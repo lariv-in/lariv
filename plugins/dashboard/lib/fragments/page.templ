@@ -1,0 +1,27 @@
+package fragments
+
+import (
+	"context"
+
+	"github.com/lariv-in/lariv/core"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+templ Page(app *core.App, ctx context.Context, v PageView) {
+	<!DOCTYPE html>
+	<html>
+		<head><meta charset="utf-8"><title>{ v.Title }</title></head>
+		<body>
+			<lariv-layout-topbar>
+				<div slot="topbar" style="display: flex; align-items: center; gap: 0.5rem;">
+					<lariv-button-link href={ v.LaunchpadHref } icon="layout-grid" aria-label="Apps" shape="square" size="sm" variant="plain"></lariv-button-link>
+					@Child(app, ctx, v.TopbarFrag)
+				</div>
+				<div slot="main">
+					@Child(app, ctx, v.AppsFrag)
+				</div>
+			</lariv-layout-topbar>
+			@webcomponents.Slot()
+		</body>
+	</html>
+}

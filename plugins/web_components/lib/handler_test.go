@@ -17,7 +17,7 @@ func TestHandlerServesCachedScript(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.Handle("GET /web-components/{name}", Handler(reg))
 
-	req := httptest.NewRequest(http.MethodGet, ScriptPath(c), nil)
+	req := httptest.NewRequest(http.MethodGet, mustScriptPath(t, routedApp(t), c), nil)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 
@@ -46,7 +46,7 @@ func TestHandlerNotModified(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.Handle("GET /web-components/{name}", Handler(reg))
 
-	req := httptest.NewRequest(http.MethodGet, ScriptPath(c), nil)
+	req := httptest.NewRequest(http.MethodGet, mustScriptPath(t, routedApp(t), c), nil)
 	req.Header.Set("If-None-Match", `"deadbeef"`)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
@@ -87,7 +87,7 @@ func TestHandlerPinsRelativeImports(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.Handle("GET /web-components/{name}", Handler(reg))
 
-	req := httptest.NewRequest(http.MethodGet, ScriptPath(email), nil)
+	req := httptest.NewRequest(http.MethodGet, mustScriptPath(t, routedApp(t), email), nil)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 

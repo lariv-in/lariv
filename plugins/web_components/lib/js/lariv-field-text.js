@@ -9,63 +9,38 @@
   }
 }
 
-class LarivFieldText extends HTMLElement {
+export class LarivFieldText extends HTMLElement {
+  static labelTag = "div";
+
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
   }
 
+  fieldStyle() {
+    return `:host { color: var(--lariv-base-content, #1f2937); }
+:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }`;
+  }
+
+  decorateLabel() {}
+
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
+    const tag = this.constructor.labelTag;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
+:host { display: block; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
+[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; padding: 0; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }
+:host-context([data-theme="dark"]) [part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
 [part="label"]:empty { display: none; }
+${this.fieldStyle()}
 </style>
-<div part="label"></div>
+<${tag} part="label"></${tag}>
 <div part="body"><slot></slot></div>`;
 
     const label = this.shadowRoot.querySelector('[part="label"]');
-    if (label) label.textContent = this.getAttribute("label") || "";
-    const control = this.shadowRoot.querySelector('[part="control"]');
-    if (control) {
-      for (const a of ["name", "value", "placeholder", "type", "min", "max", "step", "autocomplete", "inputmode"]) {
-        if (this.hasAttribute(a)) control.setAttribute(a, this.getAttribute(a));
-      }
-      if (this.hasAttribute("required")) control.setAttribute("required", "");
-      if (this.hasAttribute("disabled")) control.setAttribute("disabled", "");
-      if (this.hasAttribute("checked") && control.type === "checkbox") control.checked = true;
-      if (this.hasAttribute("multiple")) control.setAttribute("multiple", "");
-      control.addEventListener("input", () => {
-        if (this.internals_) {
-          if (control.type === "checkbox") {
-            this.internals_.setFormValue(control.checked ? (control.value || "true") : null);
-          } else if (control.type === "file") {
-            const fd = new FormData();
-            for (const f of control.files) fd.append(this.getAttribute("name") || "file", f);
-            this.internals_.setFormValue(fd);
-          } else {
-            this.internals_.setFormValue(control.value);
-          }
-        }
-        if (this.hasAttribute("state") && control.type === "checkbox") {
-          this.dispatchEvent(new CustomEvent("lariv-state-change", {
-            bubbles: true,
-            detail: { field: this.getAttribute("state"), value: control.checked }
-          }));
-        }
-      });
-      if (this.internals_) {
-        if (control.type === "checkbox") {
-          this.internals_.setFormValue(control.checked ? (control.value || "true") : null);
-        } else if (control.type !== "file") {
-          this.internals_.setFormValue(control.value);
-        }
-      }
-    }
-    const title = this.shadowRoot.querySelector('[part="title"]');
-    if (title) title.textContent = this.getAttribute("title") || "";
+    label.textContent = this.getAttribute("label") || "";
+    this.decorateLabel(label);
   }
 }
 

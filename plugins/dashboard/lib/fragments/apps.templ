@@ -1,0 +1,15 @@
+package fragments
+
+templ Apps(v AppsView) {
+	<lariv-app-grid>
+		for _, tile := range v.Tiles {
+			<a data-app-name={ tile.Name } href={ tile.Href }>
+				<lariv-icon name={ tile.Icon } style="width: 2rem; height: 2rem;"></lariv-icon>
+				{ tile.Name }
+			</a>
+		}
+		if len(v.Tiles) == 0 {
+			<p>No apps are available yet.</p>
+		}
+	</lariv-app-grid>
+}

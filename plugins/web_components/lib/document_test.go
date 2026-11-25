@@ -36,7 +36,7 @@ func TestDocumentFillsSlot(t *testing.T) {
 
 	var buf bytes.Buffer
 	ctx := templ.WithNonce(context.Background(), "n1")
-	if err := Document(reg, page).Render(ctx, &buf); err != nil {
+	if err := Document(routedApp(t), reg, page).Render(ctx, &buf); err != nil {
 		t.Fatalf("Document: %v", err)
 	}
 	out := buf.String()
@@ -44,7 +44,7 @@ func TestDocumentFillsSlot(t *testing.T) {
 		t.Fatal("slot marker still present")
 	}
 	c := reg["user-card"]
-	if !strings.Contains(out, ScriptPath(c)) {
+	if !strings.Contains(out, mustScriptPath(t, routedApp(t), c)) {
 		t.Fatalf("missing script path in %s", out)
 	}
 	if !strings.Contains(out, `nonce="n1"`) {
@@ -59,7 +59,7 @@ func TestDocumentNotFoundWritesNothing(t *testing.T) {
 		return err
 	})
 	var buf bytes.Buffer
-	err := Document(Registry{}, page).Render(context.Background(), &buf)
+	err := Document(routedApp(t), Registry{}, page).Render(context.Background(), &buf)
 	var notFound *NotFoundError
 	if !errors.As(err, &notFound) {
 		t.Fatalf("error = %v, want NotFoundError", err)

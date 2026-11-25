@@ -57,7 +57,7 @@ func TestFillSlotInjectsScripts(t *testing.T) {
 		"other-el":  {Tag: "other-el", Source: "y", Version: "def"},
 	}
 	in := `<html><head>` + slotMarker + `</head><body><other-el></other-el><user-card></user-card></body></html>`
-	out, err := fillSlot([]byte(in), reg, "nonce-1")
+	out, err := fillSlot(routedApp(t), []byte(in), reg, "nonce-1")
 	if err != nil {
 		t.Fatalf("fillSlot: %v", err)
 	}
@@ -87,18 +87,18 @@ func TestFillSlotErrors(t *testing.T) {
 		"user-card": {Tag: "user-card", Source: "x", Version: "abc"},
 	}
 
-	_, err := fillSlot([]byte(`<user-card></user-card>`), reg, "")
+	_, err := fillSlot(routedApp(t), []byte(`<user-card></user-card>`), reg, "")
 	var slotErr *SlotError
 	if !errors.As(err, &slotErr) {
 		t.Fatalf("missing slot: got %v", err)
 	}
 
-	_, err = fillSlot([]byte(slotMarker+slotMarker+`<user-card></user-card>`), reg, "")
+	_, err = fillSlot(routedApp(t), []byte(slotMarker+slotMarker+`<user-card></user-card>`), reg, "")
 	if !errors.As(err, &slotErr) {
 		t.Fatalf("duplicate slot: got %v", err)
 	}
 
-	_, err = fillSlot([]byte(slotMarker+`<missing-thing></missing-thing>`), reg, "")
+	_, err = fillSlot(routedApp(t), []byte(slotMarker+`<missing-thing></missing-thing>`), reg, "")
 	var notFound *NotFoundError
 	if !errors.As(err, &notFound) {
 		t.Fatalf("missing component: got %v", err)
@@ -108,7 +108,7 @@ func TestFillSlotErrors(t *testing.T) {
 func TestFillSlotRemovesUnusedSlot(t *testing.T) {
 	t.Parallel()
 	in := `<html><head>` + slotMarker + `</head><body><div></div></body></html>`
-	out, err := fillSlot([]byte(in), Registry{}, "")
+	out, err := fillSlot(routedApp(t), []byte(in), Registry{}, "")
 	if err != nil {
 		t.Fatalf("fillSlot: %v", err)
 	}

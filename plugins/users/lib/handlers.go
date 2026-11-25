@@ -21,7 +21,12 @@ func listUsersPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	session, ok := sessionFrom(r.Context())
 	if !ok {
-		redirect(w, pathLogin)
+		redirectToLogin(app, w)
+		return
+	}
+	links, err := resolveLinks(app, 0)
+	if err != nil {
+		serverError(w, err)
 		return
 	}
 	pool, err := database(app)
@@ -45,9 +50,9 @@ func listUsersPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Total:         total,
 		ShowLastLogin: showLast,
 		Timezone:      session.Effective.Timezone,
-		Path:          pathUsers,
+		Path:          links.Users,
 	}
-	state := pageState{Title: "Users", Crumbs: listCrumbs(), Main: fragments.FragListForm, List: view}
+	state := pageState{Title: "Users", Crumbs: listCrumbs(links), Main: fragments.FragListForm, List: view}
 	switch {
 	case r.Method == httplib.MethodQuery:
 		renderPage(app, w, r, http.StatusOK, fragments.FragListForm, state)
@@ -59,18 +64,23 @@ func listUsersPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 }
 
 func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
-	renderPicker(app, w, r, pathSelect, false)
+	renderPicker(app, w, r, nameSelect, false)
 }
 
 func createUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	session, ok := sessionFrom(r.Context())
 	if !ok {
-		redirect(w, pathLogin)
+		redirectToLogin(app, w)
+		return
+	}
+	links, err := resolveLinks(app, 0)
+	if err != nil {
+		serverError(w, err)
 		return
 	}
 	form := userForm{Timezone: defaultTimezone, Role: RoleUnassigned}
 	if r.Method == http.MethodGet {
-		state := userFormState(form, "POST", pathUsers, "New user", "Create", "").withCrumbs(newUserCrumbs())
+		state := userFormState(form, "POST", links.Users, "New user", "Create", "").withCrumbs(newUserCrumbs(links))
 		if wantsDocument(r) {
 			state.Title = "New user"
 			renderPage(app, w, r, http.StatusOK, fragments.FragDocument, state)
@@ -88,7 +98,7 @@ func createUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	form = parsed
 	email := validateUserForm(app, &form, false, session.Actual.Role, "")
 	if !form.ok() {
-		formResponse(app, w, r, http.StatusUnprocessableEntity, "New user", userFormState(form, "POST", pathUsers, "New user", "Create", "").withCrumbs(newUserCrumbs()))
+		formResponse(app, w, r, http.StatusUnprocessableEntity, "New user", userFormState(form, "POST", links.Users, "New user", "Create", "").withCrumbs(newUserCrumbs(links)))
 		return
 	}
 	pool, err := database(app)
@@ -103,14 +113,19 @@ func createUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Role:     form.Role,
 		Timezone: form.Timezone,
 	})
-	if writeConflict(app, w, r, &form, err, userFormState(form, "POST", pathUsers, "New user", "Create", "").withCrumbs(newUserCrumbs())) {
+	if writeConflict(app, w, r, &form, err, userFormState(form, "POST", links.Users, "New user", "Create", "").withCrumbs(newUserCrumbs(links))) {
 		return
 	}
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	redirect(w, userPath(id, ""))
+	created, err := userHref(app, id)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	redirect(w, created)
 }
 
 func userDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -118,8 +133,13 @@ func userDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	links, err := resolveLinks(app, user.ID)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
 	showLast := IsSuperuser(session.Effective.Role)
-	state := detailState(user, showLast, session.Effective.Timezone, userPath(user.ID, "/edit"), userPath(user.ID, "/password"), user.Name, fragments.FragDetailNav, userPath(user.ID, "")).withCrumbs(userCrumbs(user))
+	state := detailState(user, showLast, session.Effective.Timezone, links.UserEdit, links.UserPassword, user.Name, fragments.FragDetailNav, links.User).withCrumbs(userCrumbs(links, user))
 	if wantsDocument(r) {
 		renderPage(app, w, r, http.StatusOK, fragments.FragDocument, state)
 		return
@@ -132,8 +152,13 @@ func editUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	links, err := resolveLinks(app, user.ID)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
 	form := formFromUser(user)
-	action := userPath(user.ID, "")
+	action := links.User
 	if r.Method == http.MethodGet {
 		if wantsDocument(r) {
 			redirect(w, action)
@@ -152,7 +177,7 @@ func editUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	form = parsed
 	email := validateUserForm(app, &form, false, session.Actual.Role, user.Role)
 	if !form.ok() {
-		formResponse(app, w, r, http.StatusUnprocessableEntity, "Edit", userFormState(form, "PUT", action, "Edit", "Save", action).withCrumbs(editUserCrumbs(user)))
+		formResponse(app, w, r, http.StatusUnprocessableEntity, "Edit", userFormState(form, "PUT", action, "Edit", "Save", action).withCrumbs(editUserCrumbs(links, user)))
 		return
 	}
 	pool, err := database(app)
@@ -163,7 +188,7 @@ func editUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	err = updateUser(r.Context(), pool, app, user.ID, userPatch{
 		Name: form.Name, Email: email, Phone: form.Phone, Timezone: form.Timezone, Role: form.Role, SetRole: true,
 	})
-	if writeConflict(app, w, r, &form, err, userFormState(form, "PUT", action, "Edit", "Save", action).withCrumbs(editUserCrumbs(user))) {
+	if writeConflict(app, w, r, &form, err, userFormState(form, "PUT", action, "Edit", "Save", action).withCrumbs(editUserCrumbs(links, user))) {
 		return
 	}
 	if err != nil {
@@ -191,7 +216,12 @@ func deleteUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	redirect(w, pathUsers)
+	links, err := resolveLinks(app, 0)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	redirect(w, links.Users)
 }
 
 func passwordPage(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -205,7 +235,7 @@ func selfPasswordPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 func changePassword(app *core.App, w http.ResponseWriter, r *http.Request, self bool) {
 	session, ok := sessionFrom(r.Context())
 	if !ok {
-		redirect(w, pathLogin)
+		redirectToLogin(app, w)
 		return
 	}
 	target := session.Effective
@@ -234,13 +264,14 @@ func changePassword(app *core.App, w http.ResponseWriter, r *http.Request, self 
 			return
 		}
 	}
-	action := pathSelfPassword
-	back := pathSelf
-	crumbs := selfPasswordCrumbs()
+	links, err := resolveLinks(app, target.ID)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	action, back, crumbs := links.SelfPassword, links.Self, selfPasswordCrumbs(links)
 	if !self {
-		action = userPath(target.ID, "/password")
-		back = userPath(target.ID, "")
-		crumbs = userPasswordCrumbs(target)
+		action, back, crumbs = links.UserPassword, links.User, userPasswordCrumbs(links, target)
 	}
 	if r.Method == http.MethodGet {
 		if wantsDocument(r) {
@@ -282,18 +313,23 @@ func changePassword(app *core.App, w http.ResponseWriter, r *http.Request, self 
 func selfPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	session, ok := sessionFrom(r.Context())
 	if !ok {
-		redirect(w, pathLogin)
+		redirectToLogin(app, w)
 		return
 	}
 	user := session.Effective
-	if r.URL.Path == pathSelfEdit && r.Method == http.MethodGet {
+	links, err := resolveLinks(app, user.ID)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if r.URL.Path == links.SelfEdit && r.Method == http.MethodGet {
 		form := formFromUser(user)
 		form.Self = true
 		if wantsDocument(r) {
-			redirect(w, pathSelf)
+			redirect(w, links.Self)
 			return
 		}
-		state := userFormState(form, "PUT", pathSelf, "Edit", "Save", "")
+		state := userFormState(form, "PUT", links.Self, "Edit", "Save", "")
 		state.Inner = fragments.FragUserForm
 		renderPage(app, w, r, http.StatusOK, fragments.FragModal, state)
 		return
@@ -307,7 +343,7 @@ func selfPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		form := parsed
 		email := validateUserForm(app, &form, true, session.Actual.Role, user.Role)
 		if !form.ok() {
-			formResponse(app, w, r, http.StatusUnprocessableEntity, "Profile", userFormState(form, "PUT", pathSelf, "Edit", "Save", "").withCrumbs(profileEditCrumbs()))
+			formResponse(app, w, r, http.StatusUnprocessableEntity, "Profile", userFormState(form, "PUT", links.Self, "Edit", "Save", "").withCrumbs(profileEditCrumbs(links)))
 			return
 		}
 		pool, err := database(app)
@@ -318,18 +354,18 @@ func selfPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		err = updateUser(r.Context(), pool, app, user.ID, userPatch{
 			Name: form.Name, Email: email, Phone: form.Phone, Timezone: form.Timezone,
 		})
-		if writeConflict(app, w, r, &form, err, userFormState(form, "PUT", pathSelf, "Edit", "Save", "").withCrumbs(profileEditCrumbs())) {
+		if writeConflict(app, w, r, &form, err, userFormState(form, "PUT", links.Self, "Edit", "Save", "").withCrumbs(profileEditCrumbs(links))) {
 			return
 		}
 		if err != nil {
 			serverError(w, err)
 			return
 		}
-		redirect(w, pathSelf)
+		redirect(w, links.Self)
 		return
 	}
 	showLast := IsSuperuser(session.Effective.Role)
-	state := detailState(user, showLast, session.Effective.Timezone, pathSelfEdit, pathSelfPassword, "Profile", fragments.FragSelfNav, pathSelf).withCrumbs(profileCrumbs())
+	state := detailState(user, showLast, session.Effective.Timezone, links.SelfEdit, links.SelfPassword, "Profile", fragments.FragSelfNav, links.Self).withCrumbs(profileCrumbs(links))
 	if wantsDocument(r) {
 		renderPage(app, w, r, http.StatusOK, fragments.FragDocument, state)
 		return
@@ -395,13 +431,13 @@ func loginPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setCookie(w, r, authCookie, raw, expires)
-	redirect(w, homePath(app))
+	redirectHome(app, w)
 }
 
 func logoutPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	clearCookie(w, r, authCookie)
 	clearCookie(w, r, effectiveCookie)
-	redirect(w, pathLogin)
+	redirectToLogin(app, w)
 }
 
 func unauthenticatedPage(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -419,9 +455,9 @@ func effectivePage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		setEffective(app, w, r)
 	case http.MethodDelete:
 		clearCookie(w, r, effectiveCookie)
-		redirect(w, "/")
+		redirectHome(app, w)
 	default:
-		renderPicker(app, w, r, pathEffective, true)
+		renderPicker(app, w, r, nameEffective, true)
 	}
 }
 
@@ -439,7 +475,7 @@ func setEffective(app *core.App, w http.ResponseWriter, r *http.Request) {
 	raw := strings.TrimSpace(values.Get("effective_user"))
 	if raw == "" || raw == strconv.FormatInt(session.Actual.ID, 10) {
 		clearCookie(w, r, effectiveCookie)
-		redirect(w, "/")
+		redirectHome(app, w)
 		return
 	}
 	id, err := strconv.ParseInt(raw, 10, 64)
@@ -466,10 +502,11 @@ func setEffective(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setCookie(w, r, effectiveCookie, strconv.FormatInt(id, 10), time.Now().Add(tokenTTL))
-	redirect(w, "/")
+	redirectHome(app, w)
 }
 
-func renderPicker(app *core.App, w http.ResponseWriter, r *http.Request, path string, effective bool) {
+// renderPicker renders the user list as a picker. name is the route the picker posts to.
+func renderPicker(app *core.App, w http.ResponseWriter, r *http.Request, name string, effective bool) {
 	query, err := readListQuery(r)
 	if err != nil {
 		serverError(w, err)
@@ -477,7 +514,17 @@ func renderPicker(app *core.App, w http.ResponseWriter, r *http.Request, path st
 	}
 	session, ok := sessionFrom(r.Context())
 	if !ok {
-		redirect(w, pathLogin)
+		redirectToLogin(app, w)
+		return
+	}
+	path, err := httplib.Path(app, routeOwner, name)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	links, err := resolveLinks(app, 0)
+	if err != nil {
+		serverError(w, err)
 		return
 	}
 	pool, err := database(app)
@@ -501,7 +548,7 @@ func renderPicker(app *core.App, w http.ResponseWriter, r *http.Request, path st
 		ShowMyself: effective,
 		MyselfID:   session.Actual.ID,
 	}
-	state := pageState{Title: "Users", Crumbs: listCrumbs(), Main: fragments.FragListForm, List: view}
+	state := pageState{Title: "Users", Crumbs: listCrumbs(links), Main: fragments.FragListForm, List: view}
 	switch {
 	case r.Method == httplib.MethodQuery:
 		renderPage(app, w, r, http.StatusOK, fragments.FragListForm, state)
@@ -515,7 +562,7 @@ func renderPicker(app *core.App, w http.ResponseWriter, r *http.Request, path st
 func loadOwnedPage(app *core.App, w http.ResponseWriter, r *http.Request) (Session, User, bool) {
 	session, ok := sessionFrom(r.Context())
 	if !ok {
-		redirect(w, pathLogin)
+		redirectToLogin(app, w)
 		return Session{}, User{}, false
 	}
 	id, err := pathID(r)

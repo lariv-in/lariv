@@ -1,4 +1,4 @@
-import { fetchFragment } from "./lariv-runtime.js";
+import { fetchFragment, postFragment } from "./lariv-runtime.js";
 
 {
   const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
@@ -54,7 +54,7 @@ class LarivForm extends HTMLElement {
     this.shadowRoot.querySelector('[part="subtitle"]').textContent = this.getAttribute("subtitle") || "";
     if (this.hasAttribute("action")) form.setAttribute("action", this.getAttribute("action"));
     form.addEventListener("submit", (e) => this.#onSubmit(e));
-    this.addEventListener("lariv-filter-submit", () => {
+    this.addEventListener("lariv-codemirror-singleline-submit", () => {
       this.shadowRoot.querySelector('[part="form"]')?.requestSubmit();
     });
     if (this.hasAttribute("submit-on-selection")) {
@@ -87,6 +87,15 @@ class LarivForm extends HTMLElement {
     return fd;
   }
 
+  // The whole form is one request, so every file input in it reports the same request-body progress.
+  #reportUpload(loaded, total) {
+    for (const el of this.querySelectorAll("*")) {
+      if (el.files && el.files.length) {
+        el.dispatchEvent(new CustomEvent("lariv-upload-progress", { detail: { loaded, total } }));
+      }
+    }
+  }
+
   async #onSubmit(e) {
     e.preventDefault();
     if (this.dataset.larivPostPending) return;
@@ -95,15 +104,19 @@ class LarivForm extends HTMLElement {
       const method = (this.getAttribute("method") || "POST").toUpperCase();
       let action = this.getAttribute("action") || "";
       const fd = this.#collectFormData();
-      const init = { method, redirect: "follow" };
+      this.dispatchEvent(new CustomEvent("lariv-form-submitting"));
+      let result;
       if (method === "GET") {
         const u = new URL(action, location.href);
         for (const [k, v] of fd.entries()) u.searchParams.append(k, v);
-        action = u.toString();
+        result = await fetchFragment(u.toString(), { method, redirect: "follow" });
       } else {
-        init.body = fd;
+        // XHR rather than fetch, so the upload can report how many request bytes were sent.
+        result = await postFragment(action, fd, {
+          method,
+          onUploadProgress: (loaded, total) => this.#reportUpload(loaded, total),
+        });
       }
-      const result = await fetchFragment(action, init);
       if (!result) return;
       const { status, nodes } = result;
       if ((status >= 200 && status < 300) || status === 422) {

@@ -1,0 +1,85 @@
+package fragments
+
+import (
+	"context"
+
+	"github.com/lariv-in/lariv/core"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+templ Shell(app *core.App, ctx context.Context, page Page) {
+	<!DOCTYPE html>
+	<html>
+		<head><meta charset="utf-8"><title>{ page.Title } - Lariv</title></head>
+		<body>
+			<lariv-layout-topbar>
+				<div slot="topbar">
+					@Child(app, ctx, "lariv.users.topbar")
+				</div>
+				<lariv-layout-sidebar slot="main">
+					<div slot="sidebar">
+						if page.Sidebar != nil {
+							@page.Sidebar
+						}
+					</div>
+					<div slot="crumbs">
+						@Breadcrumbs(page.Crumbs)
+					</div>
+					<div slot="main">
+						if page.Main != nil {
+							@page.Main
+						}
+					</div>
+				</lariv-layout-sidebar>
+			</lariv-layout-topbar>
+			@webcomponents.Slot()
+		</body>
+	</html>
+}
+
+templ Body(page Page) {
+	if page.Modal {
+		<lariv-modal>
+			if page.Main != nil {
+				@page.Main
+			}
+		</lariv-modal>
+	} else if page.Main != nil {
+		@page.Main
+	}
+	@webcomponents.Slot()
+}
+
+templ Breadcrumbs(crumbs []Crumb) {
+	if len(crumbs) > 0 {
+		<lariv-breadcrumbs>
+			for i, crumb := range crumbs {
+				if i == len(crumbs)-1 {
+					<lariv-breadcrumbs-item current>{ crumb.Label }</lariv-breadcrumbs-item>
+				} else if crumb.Href != "" {
+					<lariv-breadcrumbs-item href={ crumb.Href }>{ crumb.Label }</lariv-breadcrumbs-item>
+				} else {
+					<lariv-breadcrumbs-item>{ crumb.Label }</lariv-breadcrumbs-item>
+				}
+			}
+		</lariv-breadcrumbs>
+	}
+}
+
+templ Sidebar(v SidebarView) {
+	<lariv-sidebar-menu>
+		<lariv-sidebar-menu-item href={ v.ListHref }>All files</lariv-sidebar-menu-item>
+		if v.ShowPermissions {
+			<lariv-sidebar-menu-item href={ v.PermissionsHref }>Root access</lariv-sidebar-menu-item>
+		}
+		for _, extra := range v.Extras {
+			@extra
+		}
+	</lariv-sidebar-menu>
+}
+
+templ ErrorPage(title string, message string) {
+	<lariv-container-error message={ message }>
+		<lariv-field-title label={ title }></lariv-field-title>
+	</lariv-container-error>
+}
