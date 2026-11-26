@@ -23,7 +23,7 @@ func (e *NotFoundError) Error() string {
 	return fmt.Sprintf("web components not registered: %s", strings.Join(e.Tags, ", "))
 }
 
-// SlotError reports a missing or duplicated loader slot.
+// SlotError reports a duplicated loader slot.
 type SlotError struct {
 	Message string
 }
@@ -33,8 +33,13 @@ func (e *SlotError) Error() string {
 }
 
 type scanResult struct {
-	tags      []string
-	slotCount int
+	tags         []string
+	slotCount    int
+	slotStart    int
+	slotEnd      int
+	slotInHead   bool
+	headClosePos int
+	htmlOpenEnd  int
 }
 
 // Check scans htmlBytes for custom elements and reports unregistered tags.
@@ -50,19 +55,28 @@ func Check(htmlBytes []byte, reg Registry) error {
 func scanHTML(htmlBytes []byte) (scanResult, error) {
 	z := html.NewTokenizer(bytes.NewReader(htmlBytes))
 	seen := make(map[string]struct{})
-	var tags []string
-	var slotCount int
+	result := scanResult{
+		slotStart:    -1,
+		slotEnd:      -1,
+		headClosePos: -1,
+		htmlOpenEnd:  -1,
+	}
 	var ignoreDepth int
+	var offset int
+	var inHead bool
 
 	for {
 		tt := z.Next()
-		switch tt {
-		case html.ErrorToken:
+		if tt == html.ErrorToken {
 			if z.Err() == io.EOF {
-				return scanResult{tags: tags, slotCount: slotCount}, nil
+				return result, nil
 			}
 			return scanResult{}, z.Err()
+		}
+		tokenStart := offset
+		offset += len(z.Raw())
 
+		switch tt {
 		case html.StartTagToken, html.SelfClosingTagToken:
 			name, hasAttr := z.TagName()
 			tag := string(name)
@@ -73,12 +87,20 @@ func scanHTML(htmlBytes []byte) (scanResult, error) {
 				}
 			}
 			if collecting {
-				collectTag(&tags, seen, tag)
+				if tt == html.StartTagToken {
+					if tag == "head" {
+						inHead = true
+					}
+					if tag == "html" && result.htmlOpenEnd < 0 {
+						result.htmlOpenEnd = offset
+					}
+				}
+				collectTag(&result.tags, seen, tag)
 				if hasAttr {
 					for {
 						key, val, more := z.TagAttr()
 						if string(key) == "is" {
-							collectTag(&tags, seen, string(val))
+							collectTag(&result.tags, seen, string(val))
 						}
 						if !more {
 							break
@@ -100,11 +122,21 @@ func scanHTML(htmlBytes []byte) (scanResult, error) {
 			tag := string(name)
 			if (tag == "script" || tag == "style") && ignoreDepth > 0 {
 				ignoreDepth--
+			} else if ignoreDepth == 0 && tag == "head" {
+				inHead = false
+				if result.headClosePos < 0 {
+					result.headClosePos = tokenStart
+				}
 			}
 
 		case html.CommentToken:
 			if string(z.Text()) == slotCommentText {
-				slotCount++
+				result.slotCount++
+				if result.slotCount == 1 {
+					result.slotStart = tokenStart
+					result.slotEnd = offset
+					result.slotInHead = inHead
+				}
 			}
 		}
 	}
@@ -138,6 +170,35 @@ func missingComponents(tags []string, reg Registry) error {
 	return &NotFoundError{Tags: missing}
 }
 
+func insertAndStrip(src []byte, insertPos int, insertion string, stripStart, stripEnd int) []byte {
+	var b bytes.Buffer
+	if stripStart < 0 {
+		b.Grow(len(src) + len(insertion))
+		b.Write(src[:insertPos])
+		b.WriteString(insertion)
+		b.Write(src[insertPos:])
+		return b.Bytes()
+	}
+
+	b.Grow(len(src) + len(insertion) - (stripEnd - stripStart))
+	if insertPos <= stripStart {
+		b.Write(src[:insertPos])
+		b.WriteString(insertion)
+		b.Write(src[insertPos:stripStart])
+		b.Write(src[stripEnd:])
+	} else if insertPos >= stripEnd {
+		b.Write(src[:stripStart])
+		b.Write(src[stripEnd:insertPos])
+		b.WriteString(insertion)
+		b.Write(src[insertPos:])
+	} else {
+		b.Write(src[:stripStart])
+		b.WriteString(insertion)
+		b.Write(src[stripEnd:])
+	}
+	return b.Bytes()
+}
+
 func fillSlot(app *core.App, htmlBytes []byte, reg Registry, nonce string) ([]byte, error) {
 	result, err := scanHTML(htmlBytes)
 	if err != nil {
@@ -149,11 +210,11 @@ func fillSlot(app *core.App, htmlBytes []byte, reg Registry, nonce string) ([]by
 	if result.slotCount > 1 {
 		return nil, &SlotError{Message: "web components slot comment appears more than once"}
 	}
-	if len(result.tags) > 0 && result.slotCount == 0 {
-		return nil, &SlotError{Message: "web components slot comment is missing"}
-	}
-	if result.slotCount == 0 {
-		return htmlBytes, nil
+	if len(result.tags) == 0 && result.headClosePos < 0 && result.htmlOpenEnd < 0 {
+		if result.slotCount == 0 {
+			return htmlBytes, nil
+		}
+		return insertAndStrip(htmlBytes, 0, "", result.slotStart, result.slotEnd), nil
 	}
 
 	scripts, err := buildScriptTags(app, result.tags, reg, nonce)
@@ -164,11 +225,18 @@ func fillSlot(app *core.App, htmlBytes []byte, reg Registry, nonce string) ([]by
 	if err != nil {
 		return nil, err
 	}
-	out := bytes.Replace(htmlBytes, []byte(slotMarker), []byte(routes+scripts), 1)
-	if result.slotCount > 0 && !bytes.Contains(htmlBytes, []byte(slotMarker)) {
-		return nil, &SlotError{Message: "web components slot comment is missing"}
+	payload := routes + scripts
+
+	switch {
+	case result.slotCount == 1 && result.slotInHead:
+		return insertAndStrip(htmlBytes, result.slotStart, payload, result.slotStart, result.slotEnd), nil
+	case result.headClosePos >= 0:
+		return insertAndStrip(htmlBytes, result.headClosePos, payload, result.slotStart, result.slotEnd), nil
+	case result.htmlOpenEnd >= 0:
+		return insertAndStrip(htmlBytes, result.htmlOpenEnd, "<head>"+payload+"</head>", result.slotStart, result.slotEnd), nil
+	default:
+		return insertAndStrip(htmlBytes, 0, payload, result.slotStart, result.slotEnd), nil
 	}
-	return out, nil
 }
 
 func buildScriptTags(app *core.App, tags []string, reg Registry, nonce string) (string, error) {

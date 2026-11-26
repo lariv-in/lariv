@@ -68,3 +68,43 @@ func TestDocumentNotFoundWritesNothing(t *testing.T) {
 		t.Fatalf("wrote %q, want empty", buf.String())
 	}
 }
+
+func TestDocumentInjectsHeadAndFragmentWithoutSlot(t *testing.T) {
+	t.Parallel()
+	app := newTestApp()
+	if err := Register(app, Component{Tag: "user-card", Source: "export class UserCard extends HTMLElement {}"}); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	reg, err := FromApp(app)
+	if err != nil {
+		t.Fatalf("FromApp: %v", err)
+	}
+	rApp := routedApp(t)
+	scriptPath := mustScriptPath(t, rApp, reg["user-card"])
+
+	fullPage := templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		_, err := io.WriteString(w, `<!DOCTYPE html><html><head><title>T</title></head><body><user-card></user-card></body></html>`)
+		return err
+	})
+	var fullBuf bytes.Buffer
+	if err := Document(rApp, reg, fullPage).Render(context.Background(), &fullBuf); err != nil {
+		t.Fatalf("Document fullPage: %v", err)
+	}
+	fullOut := fullBuf.String()
+	if idx, headClose := strings.Index(fullOut, scriptPath), strings.Index(fullOut, `</head>`); idx < 0 || headClose < 0 || idx > headClose {
+		t.Fatalf("expected script in <head>, got %s", fullOut)
+	}
+
+	frag := templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		_, err := io.WriteString(w, `<user-card></user-card>`)
+		return err
+	})
+	var fragBuf bytes.Buffer
+	if err := Document(rApp, reg, frag).Render(context.Background(), &fragBuf); err != nil {
+		t.Fatalf("Document frag: %v", err)
+	}
+	fragOut := fragBuf.String()
+	if idx, cardIdx := strings.Index(fragOut, scriptPath), strings.Index(fragOut, `<user-card>`); idx < 0 || cardIdx < 0 || idx > cardIdx {
+		t.Fatalf("expected script at top of fragment, got %s", fragOut)
+	}
+}

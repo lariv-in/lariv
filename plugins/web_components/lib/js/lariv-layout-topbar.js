@@ -9,6 +9,12 @@ import "./lariv-theme.js";
     link.dataset.larivFont = "satoshi";
     document.head.appendChild(link);
   }
+  if (!document.querySelector("style[data-lariv-page]")) {
+    const style = document.createElement("style");
+    style.dataset.larivPage = "";
+    style.textContent = "html, body { margin: 0; min-height: 100%; background: var(--lariv-base-100, #fff); }";
+    document.head.appendChild(style);
+  }
 }
 
 class LarivLayoutTopbar extends HTMLElement {

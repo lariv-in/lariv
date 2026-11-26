@@ -9,10 +9,10 @@ import "./lariv-icon.js";
     link.dataset.larivFont = "satoshi";
     document.head.appendChild(link);
   }
-  if (!document.querySelector("style[data-lariv-page]")) {
+  if (!document.querySelector("style[data-lariv-sidebar]")) {
     const style = document.createElement("style");
-    style.dataset.larivPage = "";
-    style.textContent = "html, body { margin: 0; min-height: 100%; background: var(--lariv-base-100, #fff); } lariv-layout-sidebar p { margin: 0.25rem 0.75rem; }";
+    style.dataset.larivSidebar = "";
+    style.textContent = "lariv-layout-sidebar p { margin: 0.25rem 0.75rem; }";
     document.head.appendChild(style);
   }
 }

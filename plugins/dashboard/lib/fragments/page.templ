@@ -10,7 +10,7 @@ import (
 templ Page(app *core.App, ctx context.Context, v PageView) {
 	<!DOCTYPE html>
 	<html>
-		<head><meta charset="utf-8"><title>{ v.Title }</title></head>
+		<head><meta charset="utf-8"><title>{ v.Title }</title>@webcomponents.Slot()</head>
 		<body>
 			<lariv-layout-topbar>
 				<div slot="topbar" style="display: flex; align-items: center; gap: 0.5rem;">
@@ -21,7 +21,6 @@ templ Page(app *core.App, ctx context.Context, v PageView) {
 					@Child(app, ctx, v.AppsFrag)
 				</div>
 			</lariv-layout-topbar>
-			@webcomponents.Slot()
 		</body>
 	</html>
 }

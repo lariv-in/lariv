@@ -76,8 +76,12 @@ func TestFillSlotInjectsScripts(t *testing.T) {
 	}
 	otherIdx := strings.Index(s, "other-el.js")
 	userIdx := strings.Index(s, "user-card.js")
+	headCloseIdx := strings.Index(s, "</head>")
 	if otherIdx < 0 || userIdx < 0 || otherIdx > userIdx {
 		t.Fatalf("expected first-seen order, got %s", s)
+	}
+	if headCloseIdx < 0 || userIdx > headCloseIdx {
+		t.Fatalf("expected scripts inside </head>, got %s", s)
 	}
 }
 
@@ -87,13 +91,8 @@ func TestFillSlotErrors(t *testing.T) {
 		"user-card": {Tag: "user-card", Source: "x", Version: "abc"},
 	}
 
-	_, err := fillSlot(routedApp(t), []byte(`<user-card></user-card>`), reg, "")
+	_, err := fillSlot(routedApp(t), []byte(slotMarker+slotMarker+`<user-card></user-card>`), reg, "")
 	var slotErr *SlotError
-	if !errors.As(err, &slotErr) {
-		t.Fatalf("missing slot: got %v", err)
-	}
-
-	_, err = fillSlot(routedApp(t), []byte(slotMarker+slotMarker+`<user-card></user-card>`), reg, "")
 	if !errors.As(err, &slotErr) {
 		t.Fatalf("duplicate slot: got %v", err)
 	}
@@ -117,5 +116,119 @@ func TestFillSlotRemovesUnusedSlot(t *testing.T) {
 	}
 	if !strings.Contains(string(out), "<div></div>") {
 		t.Fatalf("body changed: %s", out)
+	}
+}
+
+func TestFillSlotInjectsIntoHeadWithoutSlot(t *testing.T) {
+	t.Parallel()
+	reg := Registry{
+		"user-card": {Tag: "user-card", Source: "x", Version: "abc"},
+	}
+	in := `<!DOCTYPE html><html><head><title>Hi</title></head><body><user-card></user-card></body></html>`
+	out, err := fillSlot(routedApp(t), []byte(in), reg, "n1")
+	if err != nil {
+		t.Fatalf("fillSlot: %v", err)
+	}
+	s := string(out)
+	routesIdx := strings.Index(s, `data-lariv-routes`)
+	scriptIdx := strings.Index(s, `/web-components/user-card.js?v=abc`)
+	headCloseIdx := strings.Index(s, `</head>`)
+	if routesIdx < 0 || scriptIdx < 0 || headCloseIdx < 0 {
+		t.Fatalf("unexpected output: %s", s)
+	}
+	if !(routesIdx < scriptIdx && scriptIdx < headCloseIdx) {
+		t.Fatalf("expected routes and script before </head>: %s", s)
+	}
+}
+
+func TestFillSlotMovesBottomSlotToHead(t *testing.T) {
+	t.Parallel()
+	reg := Registry{
+		"user-card": {Tag: "user-card", Source: "x", Version: "abc"},
+	}
+	in := `<html><head><title>Hi</title></head><body><user-card></user-card>` + slotMarker + `</body></html>`
+	out, err := fillSlot(routedApp(t), []byte(in), reg, "")
+	if err != nil {
+		t.Fatalf("fillSlot: %v", err)
+	}
+	s := string(out)
+	if strings.Contains(s, slotMarker) {
+		t.Fatalf("bottom slot marker left in output: %s", s)
+	}
+	routesIdx := strings.Index(s, `data-lariv-routes`)
+	scriptIdx := strings.Index(s, `/web-components/user-card.js?v=abc`)
+	headCloseIdx := strings.Index(s, `</head>`)
+	if !(routesIdx >= 0 && routesIdx < scriptIdx && scriptIdx < headCloseIdx) {
+		t.Fatalf("expected routes and script moved into <head>: %s", s)
+	}
+}
+
+func TestFillSlotPrependsToPartialFragment(t *testing.T) {
+	t.Parallel()
+	reg := Registry{
+		"user-card": {Tag: "user-card", Source: "x", Version: "abc"},
+	}
+	for _, in := range []string{
+		`<user-card></user-card>`,
+		`<user-card></user-card>` + slotMarker,
+	} {
+		out, err := fillSlot(routedApp(t), []byte(in), reg, "")
+		if err != nil {
+			t.Fatalf("fillSlot(%q): %v", in, err)
+		}
+		s := string(out)
+		if strings.Contains(s, slotMarker) {
+			t.Fatalf("slot marker left in output: %s", s)
+		}
+		routesIdx := strings.Index(s, `data-lariv-routes`)
+		scriptIdx := strings.Index(s, `/web-components/user-card.js?v=abc`)
+		cardIdx := strings.Index(s, `<user-card>`)
+		if !strings.HasPrefix(s, `<script `) || !(routesIdx >= 0 && routesIdx < scriptIdx && scriptIdx < cardIdx) {
+			t.Fatalf("expected routes and script prepended before <user-card>: %s", s)
+		}
+	}
+}
+
+func TestFillSlotCreatesHeadAfterHTMLTag(t *testing.T) {
+	t.Parallel()
+	reg := Registry{
+		"user-card": {Tag: "user-card", Source: "x", Version: "abc"},
+	}
+	in := `<!DOCTYPE html><html><body><user-card></user-card></body></html>`
+	out, err := fillSlot(routedApp(t), []byte(in), reg, "")
+	if err != nil {
+		t.Fatalf("fillSlot: %v", err)
+	}
+	s := string(out)
+	if !strings.HasPrefix(s, `<!DOCTYPE html><html><head>`) {
+		t.Fatalf("expected <head> created right after <html>, got: %s", s)
+	}
+	headCloseIdx := strings.Index(s, `</head>`)
+	bodyIdx := strings.Index(s, `<body>`)
+	scriptIdx := strings.Index(s, `/web-components/user-card.js?v=abc`)
+	if !(scriptIdx > 0 && scriptIdx < headCloseIdx && headCloseIdx < bodyIdx) {
+		t.Fatalf("expected script inside created <head>: %s", s)
+	}
+}
+
+func TestFillSlotIgnoresHeadCloseInScriptOrComment(t *testing.T) {
+	t.Parallel()
+	reg := Registry{
+		"user-card": {Tag: "user-card", Source: "x", Version: "abc"},
+	}
+	in := `<html><head><script>const s = "</head>";</script><!-- </head> --></head><body><user-card></user-card></body></html>`
+	out, err := fillSlot(routedApp(t), []byte(in), reg, "")
+	if err != nil {
+		t.Fatalf("fillSlot: %v", err)
+	}
+	s := string(out)
+	scriptIdx := strings.Index(s, `/web-components/user-card.js?v=abc`)
+	realHeadClose := strings.Index(s, `</head><body>`)
+	if scriptIdx < 0 || realHeadClose < 0 || scriptIdx > realHeadClose {
+		t.Fatalf("expected script before real </head>, got: %s", s)
+	}
+	commentIdx := strings.Index(s, `<!-- </head> -->`)
+	if scriptIdx < commentIdx {
+		t.Fatalf("injected before fake </head> in comment: %s", s)
 	}
 }

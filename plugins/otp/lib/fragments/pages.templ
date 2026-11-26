@@ -10,12 +10,11 @@ import (
 templ CardPage(app *core.App, ctx context.Context, title string, main string) {
 	<!DOCTYPE html>
 	<html>
-		<head><meta charset="utf-8"><title>{ title }</title></head>
+		<head><meta charset="utf-8"><title>{ title }</title>@webcomponents.Slot()</head>
 		<body>
 			<lariv-layout-card>
 				@Child(app, ctx, main)
 			</lariv-layout-card>
-			@webcomponents.Slot()
 		</body>
 	</html>
 }
@@ -23,7 +22,7 @@ templ CardPage(app *core.App, ctx context.Context, title string, main string) {
 templ DocumentPage(app *core.App, ctx context.Context, title string, main string) {
 	<!DOCTYPE html>
 	<html>
-		<head><meta charset="utf-8"><title>{ title }</title></head>
+		<head><meta charset="utf-8"><title>{ title }</title>@webcomponents.Slot()</head>
 		<body>
 			<lariv-layout-topbar>
 				<div slot="topbar" style="display: flex; align-items: center; gap: 0.5rem;">
@@ -44,7 +43,6 @@ templ DocumentPage(app *core.App, ctx context.Context, title string, main string
 					</div>
 				</lariv-layout-sidebar>
 			</lariv-layout-topbar>
-			@webcomponents.Slot()
 		</body>
 	</html>
 }

@@ -9,7 +9,8 @@ import (
 	"github.com/lariv-in/lariv/core"
 )
 
-// Slot writes the loader placeholder comment that Document fills.
+// Slot writes the optional loader placeholder comment that Document replaces when
+// placed inside <head>.
 func Slot() templ.Component {
 	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
 		_, err := io.WriteString(w, slotMarker)
@@ -17,8 +18,10 @@ func Slot() templ.Component {
 	})
 }
 
-// Document renders inner, scans the HTML for custom elements, and replaces the
-// Slot marker with module script tags for each used component.
+// Document renders inner, scans the HTML for custom elements, and injects
+// routes and module script tags for each used component into <head> (at Slot
+// if placed inside <head>, otherwise before </head>, or at the top when there
+// is no <head>).
 func Document(app *core.App, reg Registry, inner templ.Component) templ.Component {
 	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
 		var buf bytes.Buffer

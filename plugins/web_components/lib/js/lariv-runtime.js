@@ -45,6 +45,11 @@ export function postFragment(url, body, { method = "POST", onUploadProgress } = 
 
 function fragmentFromResponse(status, text) {
   const doc = new DOMParser().parseFromString(text, "text/html");
+  for (const node of Array.from(doc.head.childNodes)) {
+    if (node instanceof HTMLScriptElement) {
+      loadScript(node);
+    }
+  }
   const nodes = [];
   for (const node of Array.from(doc.body.childNodes)) {
     if (node instanceof HTMLScriptElement) {

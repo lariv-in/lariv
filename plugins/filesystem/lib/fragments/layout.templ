@@ -10,7 +10,7 @@ import (
 templ Shell(app *core.App, ctx context.Context, page Page) {
 	<!DOCTYPE html>
 	<html>
-		<head><meta charset="utf-8"><title>{ page.Title } - Lariv</title></head>
+		<head><meta charset="utf-8"><title>{ page.Title } - Lariv</title>@webcomponents.Slot()</head>
 		<body>
 			<lariv-layout-topbar>
 				<div slot="topbar" style="display: flex; align-items: center; gap: 0.5rem;">
@@ -33,7 +33,6 @@ templ Shell(app *core.App, ctx context.Context, page Page) {
 					</div>
 				</lariv-layout-sidebar>
 			</lariv-layout-topbar>
-			@webcomponents.Slot()
 		</body>
 	</html>
 }
@@ -48,7 +47,6 @@ templ Body(page Page) {
 	} else if page.Main != nil {
 		@page.Main
 	}
-	@webcomponents.Slot()
 }
 
 templ Breadcrumbs(crumbs []Crumb) {
