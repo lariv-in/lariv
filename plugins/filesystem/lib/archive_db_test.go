@@ -16,7 +16,7 @@ import (
 // childrenByPath returns the descendants of parent keyed by their path relative to parent.
 func childrenByPath(t *testing.T, pool *pgxpool.Pool, parent Node) map[string]Node {
 	t.Helper()
-	nodes, err := Descendants(context.Background(), pool, parent)
+	nodes, err := Descendants(context.Background(), testModel(t), pool, parent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestArchiveImportAppliesOwnerModesAndTelemetry(t *testing.T) {
 	pool := setupDB(t)
 	ctx := context.Background()
 	_, store := newDBApp(t, pool)
-	parent, err := Create(ctx, pool, store, nil, NewNode{Name: "target", IsDirectory: true, Permissions: ForDirectory()})
+	parent, err := Create(ctx, testModel(t), pool, store, nil, NewNode{Name: "target", IsDirectory: true, Permissions: ForDirectory()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestArchiveImportAppliesOwnerModesAndTelemetry(t *testing.T) {
 
 	owner := int64(2) // Grace, from setupDB
 	var events []archiveProgress
-	result, err := ReplaceChildrenFromArchive(ctx, pool, store, &parent, "docs.zip", archive, &owner, nil,
+	result, err := ReplaceChildrenFromArchive(ctx, testModel(t), pool, store, &parent, "docs.zip", archive, &owner, nil,
 		func(ev archiveProgress) { events = append(events, ev) })
 	if err != nil {
 		t.Fatalf("import: %v", err)
@@ -100,7 +100,7 @@ func TestBareCompressedUploadKeepsItsName(t *testing.T) {
 	pool := setupDB(t)
 	ctx := context.Background()
 	_, store := newDBApp(t, pool)
-	parent, err := Create(ctx, pool, store, nil, NewNode{Name: "target", IsDirectory: true, Permissions: ForDirectory()})
+	parent, err := Create(ctx, testModel(t), pool, store, nil, NewNode{Name: "target", IsDirectory: true, Permissions: ForDirectory()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestBareCompressedUploadKeepsItsName(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := ReplaceChildrenFromArchive(ctx, pool, store, &parent, "notes.txt.gz", buf.Bytes(), nil, nil, nil); err != nil {
+	if _, err := ReplaceChildrenFromArchive(ctx, testModel(t), pool, store, &parent, "notes.txt.gz", buf.Bytes(), nil, nil, nil); err != nil {
 		t.Fatalf("import: %v", err)
 	}
 	kids := childrenByPath(t, pool, parent)
@@ -143,7 +143,7 @@ func TestFailedImportLeavesNoBlobsOrRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	folder, err := Create(ctx, pool, store, nil, NewNode{Name: "target", IsDirectory: true, Permissions: ForDirectory()})
+	folder, err := Create(ctx, testModel(t), pool, store, nil, NewNode{Name: "target", IsDirectory: true, Permissions: ForDirectory()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestFailedImportLeavesNoBlobsOrRows(t *testing.T) {
 		{name: "a.txt", body: "one"},
 		{name: "a.txt", body: "two"},
 	})
-	if _, err := ReplaceChildrenFromArchive(ctx, pool, store, &folder, "dup.zip", archive, nil, nil, nil); err == nil {
+	if _, err := ReplaceChildrenFromArchive(ctx, testModel(t), pool, store, &folder, "dup.zip", archive, nil, nil, nil); err == nil {
 		t.Fatal("duplicate names should fail the import")
 	}
 	if kids := childrenByPath(t, pool, folder); len(kids) != 0 {

@@ -103,7 +103,7 @@ func TestHandlerMoveIntoDescendantIsUnprocessable(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "descendants") {
 		t.Fatalf("error should explain the refusal: %s", rec.Body.String())
 	}
-	still, _, err := GetNode(context.Background(), pool, s.docs.ID)
+	still, _, err := GetNode(context.Background(), testModel(t), pool, s.docs.ID)
 	if err != nil || still.Path != "docs" {
 		t.Fatalf("docs moved despite the refusal: %+v %v", still, err)
 	}
@@ -123,7 +123,7 @@ func TestHandlerCreateFolderInsideNestedFolder(t *testing.T) {
 	if loc := rec.Header().Get("Location"); loc != "/dashboard/filesystem/"+itoa64(s.deep.ID)+"/browse" {
 		t.Fatalf("redirect = %q", loc)
 	}
-	created, ok, err := NodeAtPath(context.Background(), pool, "docs.sub.deep.more_20notes")
+	created, ok, err := NodeAtPath(context.Background(), testModel(t), pool, "docs.sub.deep.more_20notes")
 	if err != nil || !ok || !created.IsDirectory {
 		t.Fatalf("folder not created at the nested path: ok=%v err=%v", ok, err)
 	}
@@ -142,7 +142,7 @@ func TestHandlerUploadFilesIntoNestedFolder(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("upload: status %d: %s", rec.Code, rec.Body.String())
 	}
-	uploaded, ok, err := NodeAtPath(context.Background(), pool, "docs.sub.report_20final_2epdf")
+	uploaded, ok, err := NodeAtPath(context.Background(), testModel(t), pool, "docs.sub.report_20final_2epdf")
 	if err != nil || !ok {
 		t.Fatalf("uploaded file not at the nested path: ok=%v err=%v", ok, err)
 	}
@@ -219,15 +219,15 @@ func TestHiddenAncestorNeverReachesTheTrail(t *testing.T) {
 	ctx := context.Background()
 	_, store := newDBApp(t, pool)
 	owner := int64(1)
-	vault, err := Create(ctx, pool, store, nil, NewNode{Name: "vault", IsDirectory: true, Owner: &owner, Permissions: UserRead | UserWrite | UserExecute})
+	vault, err := Create(ctx, testModel(t), pool, store, nil, NewNode{Name: "vault", IsDirectory: true, Owner: &owner, Permissions: UserRead | UserWrite | UserExecute})
 	if err != nil {
 		t.Fatal(err)
 	}
-	inner, err := Create(ctx, pool, store, &vault, NewNode{Name: "inner", IsDirectory: true, Owner: &owner, Permissions: OtherRead | OtherExec})
+	inner, err := Create(ctx, testModel(t), pool, store, &vault, NewNode{Name: "inner", IsDirectory: true, Owner: &owner, Permissions: OtherRead | OtherExec})
 	if err != nil {
 		t.Fatal(err)
 	}
-	chain, err := Ancestors(ctx, pool, inner)
+	chain, err := Ancestors(ctx, testModel(t), pool, inner)
 	if err != nil {
 		t.Fatal(err)
 	}

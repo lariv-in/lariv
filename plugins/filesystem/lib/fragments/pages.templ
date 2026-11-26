@@ -2,21 +2,21 @@ package fragments
 
 templ ListPage(v ListView) {
 	<lariv-form method="GET" action={ v.FilterAction }>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
 		<lariv-table slot="body" views="list" view="list">
-			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ nameSearchSchema } value={ v.Query } placeholder="Search names"></lariv-codemirror-singleline>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search names"></lariv-codemirror-singleline>
 			if v.CanCreate {
 				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="folder-plus" aria-label="New folder or file" shape="square" size="sm" variant="plain"></lariv-button-modal>
-				<lariv-button-modal slot="actions" href={ v.UploadHref } icon="upload" aria-label="Upload files" shape="square" size="sm" variant="plain"></lariv-button-modal>
-				<lariv-button-modal slot="actions" href={ v.ZipUploadHref } icon="file-zip" aria-label="Upload zip" shape="square" size="sm" variant="plain"></lariv-button-modal>
-			}
-			if v.PermissionsHref != "" {
-				<lariv-button-modal slot="actions" href={ v.PermissionsHref } icon="shield-lock" aria-label="Root access" shape="square" size="sm" variant="plain"></lariv-button-modal>
 			}
 			<lariv-selection id="fs-selection" slot="actions">
 				if v.CanBulk {
-					<lariv-selection-action mode="download" href={ v.BulkDownloadHref } icon="download" aria-label="Download selected" shape="square" size="sm" variant="plain"></lariv-selection-action>
-					<lariv-selection-action mode="modal" href={ v.BulkMoveHref } icon="arrows-move" aria-label="Move selected" shape="square" size="sm" variant="plain"></lariv-selection-action>
-					<lariv-selection-action mode="modal" href={ v.BulkDeleteHref } icon="trash" aria-label="Delete selected" shape="square" size="sm" variant="error"></lariv-selection-action>
+					<lariv-action-menu label="Bulk actions" icon="dots-vertical">
+						<lariv-selection-action mode="download" href={ v.BulkDownloadHref } icon="download" label="Download" variant="ghost"></lariv-selection-action>
+						<lariv-selection-action mode="modal" href={ v.BulkMoveHref } icon="arrows-move" label="Move" variant="ghost"></lariv-selection-action>
+						<lariv-selection-action mode="modal" href={ v.BulkDeleteHref } icon="trash" label="Delete" variant="error"></lariv-selection-action>
+					</lariv-action-menu>
 				}
 			</lariv-selection>
 			<div slot="displays" data-view="list">

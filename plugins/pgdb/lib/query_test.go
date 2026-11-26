@@ -13,6 +13,8 @@ type testField struct {
 	hasDefault  bool
 	defaultVal  any
 	constraints []Constraint
+	computed    bool
+	expression  string
 }
 
 func (f *testField) Name() string              { return f.name }
@@ -23,6 +25,10 @@ func (f *testField) Constraints() []Constraint {
 }
 func (f *testField) Default() any     { return f.defaultVal }
 func (f *testField) HasDefault() bool { return f.hasDefault }
+func (f *testField) IsComputed() bool { return f.computed }
+func (f *testField) SQLExpression() string {
+	return f.expression
+}
 
 func newField(name string, opts ...func(*testField)) *testField {
 	f := &testField{name: name}

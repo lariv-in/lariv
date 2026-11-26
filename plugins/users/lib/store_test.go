@@ -144,7 +144,7 @@ func TestListQueryLuceneFilter(t *testing.T) {
 
 func TestListQueryLuceneRejectsPrivateColumns(t *testing.T) {
 	app := newTestApp(t)
-	for _, query := range []string{"password:secret", "password_salt:x", "role:superuser", "nope:1"} {
+	for _, query := range []string{"password:secret", "password_salt:x", "nope:1"} {
 		_, _, err := buildListSQL(app, listFilter{Query: query})
 		if !errors.Is(err, errInvalidSearch) {
 			t.Fatalf("Query(%q) err = %v, want errInvalidSearch", query, err)
@@ -153,20 +153,30 @@ func TestListQueryLuceneRejectsPrivateColumns(t *testing.T) {
 }
 
 func TestSearchSchemaJSON(t *testing.T) {
+	app := newTestApp(t)
+	model, err := Model(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := model.LuceneSchema()
+	if err != nil {
+		t.Fatal(err)
+	}
 	var schema struct {
 		Fields []struct {
 			Name string `json:"name"`
 		} `json:"fields"`
 	}
-	if err := json.Unmarshal([]byte(searchSchemaJSON()), &schema); err != nil {
+	if err := json.Unmarshal([]byte(raw), &schema); err != nil {
 		t.Fatal(err)
 	}
 	got := make([]string, 0, len(schema.Fields))
 	for _, f := range schema.Fields {
 		got = append(got, f.Name)
 	}
-	if strings.Join(got, ",") != strings.Join(searchableColumns, ",") {
-		t.Fatalf("schema fields = %v", got)
+	want := "id,created_at,updated_at,name,email,phone,role,timezone,last_login_time"
+	if strings.Join(got, ",") != want {
+		t.Fatalf("schema fields = %v, want %s", got, want)
 	}
 }
 

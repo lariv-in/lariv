@@ -10,6 +10,7 @@ templ Topbar(app *core.App, ctx context.Context, v TopbarView) {
 	if !v.LoggedIn {
 		<a href={ v.LoginPath }>Log in</a>
 	} else {
+		<lariv-theme-toggle></lariv-theme-toggle>
 		<lariv-account-menu name={ v.Name }>
 			if v.Superuser {
 				<div slot="extra">
@@ -19,7 +20,6 @@ templ Topbar(app *core.App, ctx context.Context, v TopbarView) {
 			<a slot="links" href={ v.SelfPath }>My Account</a>
 			@Child(app, WithMini(ctx, Mini{Method: "DELETE", Action: v.LogoutPath, Label: "Logout", Variant: "error", Slot: "links"}), FragMiniForm)
 		</lariv-account-menu>
-		<lariv-theme-toggle></lariv-theme-toggle>
 	}
 }
 

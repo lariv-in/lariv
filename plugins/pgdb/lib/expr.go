@@ -476,6 +476,9 @@ func (b *sqlBuilder) resolveColumn(c ColumnRef) (string, error) {
 	if c.field == nil {
 		return "", ErrUnknownField
 	}
+	if c.field.IsComputed() {
+		return "", fmt.Errorf("%w: %s", ErrComputedField, c.field.Name())
+	}
 	for i := len(b.frames) - 1; i >= 0; i-- {
 		col, found, err := resolveInFrame(b.frames[i], c)
 		if err != nil {
@@ -498,6 +501,9 @@ func resolveInFrame(scopes []modelScope, c ColumnRef) (string, bool, error) {
 				if !s.model.containsField(c.field) {
 					return "", false, ErrUnknownField
 				}
+				if c.field.SQLExpression() != "" {
+					return "", false, ErrExpressionJoin
+				}
 				return pgx.Identifier{c.alias, c.field.Name()}.Sanitize(), true, nil
 			}
 		}
@@ -516,6 +522,12 @@ func resolveInFrame(scopes []modelScope, c ColumnRef) (string, bool, error) {
 	}
 	if match == nil {
 		return "", false, nil
+	}
+	if expr := c.field.SQLExpression(); expr != "" {
+		if match.alias != "" {
+			return "", false, ErrExpressionJoin
+		}
+		return "(" + expr + ")", true, nil
 	}
 	if match.alias != "" {
 		return pgx.Identifier{match.alias, c.field.Name()}.Sanitize(), true, nil

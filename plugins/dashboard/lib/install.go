@@ -5,10 +5,13 @@ import (
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
-// Install points users at the launchpad, then registers the app grid component,
-// routes, and HTML fragments. Dashboard depends on users, so users has already
-// installed its home key when this runs.
+// Install moves users' routes under the launchpad, points users at the launchpad, then registers the
+// app grid component, routes, and HTML fragments. Dashboard depends on users, so users has already
+// mounted its routes and its home key when this runs.
 func Install(app *core.App) error {
+	if err := httplib.RelocateOwner(app, "users", "/dashboard"); err != nil {
+		return err
+	}
 	if err := installRoutes(app); err != nil {
 		return err
 	}
@@ -16,6 +19,9 @@ func Install(app *core.App) error {
 		return err
 	}
 	if err := installAppGrid(app); err != nil {
+		return err
+	}
+	if err := installTopbarButton(app); err != nil {
 		return err
 	}
 	return installFragments(app)

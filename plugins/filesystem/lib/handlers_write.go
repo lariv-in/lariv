@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
 // pickerURL is a picker route with the foreign-key element's id in the "for" query.
@@ -30,7 +31,7 @@ func (d deps) formPage(r *http.Request, folder *Node, label string, main templ.C
 	var chain []Node
 	if folder != nil {
 		var err error
-		if chain, err = Ancestors(r.Context(), d.pool, *folder); err != nil {
+		if chain, err = Ancestors(r.Context(), d.model, d.pool, *folder); err != nil {
 			return fragments.Page{}, err
 		}
 	}
@@ -46,7 +47,7 @@ func (d deps) formPage(r *http.Request, folder *Node, label string, main templ.C
 
 // nodePage builds the crumbs for a node-level form: the node's trail, then label.
 func (d deps) nodePage(r *http.Request, n Node, label string, main templ.Component) (fragments.Page, error) {
-	chain, err := Ancestors(r.Context(), d.pool, n)
+	chain, err := Ancestors(r.Context(), d.model, d.pool, n)
 	if err != nil {
 		return fragments.Page{}, err
 	}
@@ -77,7 +78,7 @@ func (d deps) parentNode(ctx context.Context, n Node) (*Node, error) {
 	if parentPath == "" {
 		return nil, nil
 	}
-	p, ok, err := NodeAtPath(ctx, d.pool, parentPath)
+	p, ok, err := NodeAtPath(ctx, d.model, d.pool, parentPath)
 	if err != nil || !ok {
 		return nil, err
 	}
@@ -215,7 +216,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	} else {
 		in.IsDirectory, in.Permissions = true, ForDirectory()
 	}
-	if _, err := Create(ctx, d.pool, d.store, parent, in); err != nil {
+	if _, err := Create(ctx, d.model, d.pool, d.store, parent, in); err != nil {
 		d.rerenderCreate(w, r, parent, in.Name, err)
 		return
 	}
@@ -353,7 +354,7 @@ func (d deps) storeUpload(ctx context.Context, parent *Node, header *multipart.F
 	if err := d.authorizeCreate(ctx, parent); err != nil {
 		return err
 	}
-	_, err = Create(ctx, d.pool, d.store, parent, NewNode{
+	_, err = Create(ctx, d.model, d.pool, d.store, parent, NewNode{
 		Filename:    header.Filename,
 		File:        file,
 		Owner:       d.ownerFor(),
@@ -445,7 +446,7 @@ func zipUploadSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	children, err := ListChildren(ctx, d.pool, parent, false, "")
+	children, err := ListChildren(ctx, d.model, d.pool, parent, false, "")
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -472,7 +473,7 @@ func zipUploadSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	publish := d.progress.publisher(progressIDFrom(r), d.actor.UserID)
-	result, err := ReplaceChildrenFromArchive(ctx, d.pool, d.store, parent, filename, data, d.ownerFor(), nil, publish)
+	result, err := ReplaceChildrenFromArchive(ctx, d.model, d.pool, d.store, parent, filename, data, d.ownerFor(), nil, publish)
 	if err != nil {
 		d.renderZipForm(w, r, parent, messageFor(err))
 		return
@@ -508,8 +509,8 @@ func archiveResultRows(result ArchiveResult) []fragments.ResultRow {
 	rows := []fragments.ResultRow{
 		{Label: "Files", Value: strconv.FormatInt(t.ExtractedFiles, 10)},
 		{Label: "Folders", Value: strconv.FormatInt(t.ExtractedDirs, 10)},
-		{Label: "Extracted size", Value: humanBytes(t.ExtractionSize)},
-		{Label: "Archive size", Value: humanBytes(t.InputSize)},
+		{Label: "Extracted size", Value: pgdb.BinarySize(t.ExtractionSize).String()},
+		{Label: "Archive size", Value: pgdb.BinarySize(t.InputSize).String()},
 		{Label: "Duration", Value: t.ExtractionDuration.Round(time.Millisecond).String()},
 	}
 	if t.UnsupportedFiles > 0 {
@@ -614,7 +615,7 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		defer file.Close()
 		body, filename = file, name
 	}
-	updated, err := Rename(ctx, d.pool, d.store, n, r.FormValue("name"), body, filename)
+	updated, err := Rename(ctx, d.model, d.pool, d.store, n, r.FormValue("name"), body, filename)
 	if err != nil {
 		d.renderEdit(w, r, n, messageFor(err))
 		return
@@ -656,7 +657,7 @@ func contentSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, validationf("content is %d bytes; text writes are limited to %d bytes", len(content), MaxTextBytes))
 		return
 	}
-	if _, err := Rename(ctx, d.pool, d.store, n, n.Name(), strings.NewReader(content), n.Name()); err != nil {
+	if _, err := Rename(ctx, d.model, d.pool, d.store, n, n.Name(), strings.NewReader(content), n.Name()); err != nil {
 		d.fail(w, r, err)
 		return
 	}
@@ -730,7 +731,7 @@ func deleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	if err := DeleteTree(ctx, d.pool, d.store, n); err != nil {
+	if err := DeleteTree(ctx, d.model, d.pool, d.store, n); err != nil {
 		d.fail(w, r, err)
 		return
 	}
@@ -852,7 +853,7 @@ func moveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	moved, err := Move(ctx, d.pool, n, dest)
+	moved, err := Move(ctx, d.model, d.pool, n, dest)
 	if err != nil {
 		d.renderMove(w, r, []Node{n}, dest, messageFor(err))
 		return
@@ -937,7 +938,7 @@ func bulkDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, n := range nodes {
-		if err := DeleteTree(ctx, d.pool, d.store, n); err != nil {
+		if err := DeleteTree(ctx, d.model, d.pool, d.store, n); err != nil {
 			d.fail(w, r, err)
 			return
 		}
@@ -1003,7 +1004,7 @@ func bulkMoveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, n := range nodes {
-		if _, err := Move(ctx, d.pool, n, dest); err != nil {
+		if _, err := Move(ctx, d.model, d.pool, n, dest); err != nil {
 			d.renderMove(w, r, nodes, dest, messageFor(err))
 			return
 		}

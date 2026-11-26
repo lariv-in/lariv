@@ -2,8 +2,7 @@ package fragments
 
 // PageView is the launchpad document shell.
 type PageView struct {
-	Title         string
-	LaunchpadHref string
+	Title string
 	// TopbarFrag and AppsFrag are html_frags names rendered inside the page.
 	TopbarFrag string
 	AppsFrag   string

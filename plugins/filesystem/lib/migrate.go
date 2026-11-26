@@ -24,12 +24,6 @@ func installMigration(app *core.App) error {
 		Up:      createFilesystemUp,
 		Down:    createFilesystemDown,
 	})
-	registry.Add("filesystem", migration.Migration{
-		Name:    "create_node_names",
-		Version: 2,
-		Up:      createNodeNamesUp,
-		Down:    createNodeNamesDown,
-	})
 	return nil
 }
 
@@ -109,17 +103,4 @@ func createFilesystemDown(ctx context.Context, tx pgx.Tx) error {
 		}
 	}
 	return nil
-}
-
-// createNodeNamesUp adds the view that Lucene name search reads. pgdb binds predicates to
-// real columns only, so the decoded name needs a column to live in.
-func createNodeNamesUp(ctx context.Context, tx pgx.Tx) error {
-	_, err := tx.Exec(ctx, `CREATE VIEW `+nodeNamesTable+` AS
-		SELECT id, decode_label(path) AS name FROM filesystem_nodes`)
-	return err
-}
-
-func createNodeNamesDown(ctx context.Context, tx pgx.Tx) error {
-	_, err := tx.Exec(ctx, `DROP VIEW IF EXISTS `+nodeNamesTable)
-	return err
 }

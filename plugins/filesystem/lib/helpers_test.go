@@ -10,6 +10,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
 // testActorKey carries the actor that the test guard reads from the X-Test-User header.
@@ -91,4 +92,16 @@ func mountRoutes(t *testing.T, app *core.App) *http.ServeMux {
 		mux.Handle(route.String(), route.Handler)
 	}
 	return mux
+}
+
+// testModel returns the VNode model that Install registers, built on a bare app.
+func testModel(t *testing.T) *pgdb.Model {
+	t.Helper()
+	app := &core.App{}
+	installModel(app)
+	m, err := Model(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
 // MaxTextBytes is the largest file the text editor reads or writes.
@@ -32,6 +33,7 @@ var errNotFound = errors.New("item not found")
 // deps is what every handler needs from the bus and the request.
 type deps struct {
 	app      *core.App
+	model    *pgdb.Model
 	pool     *pgxpool.Pool
 	store    Filestore
 	actor    Actor
@@ -56,8 +58,13 @@ func loadDeps(app *core.App, w http.ResponseWriter, r *http.Request) (deps, bool
 		serverError(w, err)
 		return deps{}, false
 	}
+	model, err := Model(app)
+	if err != nil {
+		serverError(w, err)
+		return deps{}, false
+	}
 	progress, _ := app.GetItem[*progressHub](busNamespace, busProgress)
-	return deps{app: app, pool: pool, store: store, actor: actor, progress: progress}, true
+	return deps{app: app, model: model, pool: pool, store: store, actor: actor, progress: progress}, true
 }
 
 // fail renders an error page with the status that matches err.
@@ -76,7 +83,7 @@ func (d deps) page(r *http.Request, title string, crumbs []fragments.Crumb, fold
 	return fragments.Page{
 		Title:   title,
 		Crumbs:  crumbs,
-		Sidebar: sidebarFor(d.app, r.Context(), d.actor, folder),
+		Sidebar: d.sidebarFor(r.Context(), folder, r.URL.Path),
 		Main:    main,
 	}
 }
@@ -92,7 +99,7 @@ func (d deps) nodeFromPath(ctx context.Context, r *http.Request, param string) (
 
 // nodeByID loads a node or returns errNotFound.
 func (d deps) nodeByID(ctx context.Context, id int64) (Node, error) {
-	n, ok, err := GetNode(ctx, d.pool, id)
+	n, ok, err := GetNode(ctx, d.model, d.pool, id)
 	if err != nil {
 		return Node{}, err
 	}
@@ -210,9 +217,8 @@ func (d deps) rows(ctx context.Context, nodes []Node) ([]fragments.Row, error) {
 		}
 		if n.IsDirectory {
 			row.Kind = "Directory"
-		} else {
-			row.Size = d.sizeText(ctx, n)
 		}
+		row.Size = d.nodeSizeText(ctx, n)
 		if n.OwnerID != nil {
 			row.Owner = names[*n.OwnerID]
 		}
@@ -221,8 +227,8 @@ func (d deps) rows(ctx context.Context, nodes []Node) ([]fragments.Row, error) {
 	return out, nil
 }
 
-// sizeText is the human size of a file, or "-" when the blob is missing.
-func (d deps) sizeText(ctx context.Context, n Node) string {
+// fileSizeText is the human size of a file, or "-" when the blob is missing.
+func (d deps) fileSizeText(ctx context.Context, n Node) string {
 	if n.FilePath == "" {
 		return "0 B"
 	}
@@ -230,22 +236,7 @@ func (d deps) sizeText(ctx context.Context, n Node) string {
 	if err != nil {
 		return "-"
 	}
-	return humanBytes(size)
-}
-
-func humanBytes(n int64) string {
-	const unit = 1024
-	if n < unit {
-		return strconv.FormatInt(n, 10) + " B"
-	}
-	div, exp := int64(unit), 0
-	for m := n / unit; m >= unit; m /= unit {
-		div *= unit
-		exp++
-	}
-	units := []string{"KB", "MB", "GB", "TB"}
-	value := float64(n) / float64(div)
-	return strconv.FormatFloat(value, 'f', 1, 64) + " " + units[exp]
+	return pgdb.BinarySize(size).String()
 }
 
 // readText returns a file's text and whether it can be shown as text. A folder is never text.

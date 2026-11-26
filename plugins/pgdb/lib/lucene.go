@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,17 +33,32 @@ const fuzzyThreshold = 0.25
 // Bare terms use DefaultSearchField. A relation path becomes EXISTS, and a JSON
 // path becomes column @? jsonpath. The Postgres driver is not used: it renders
 // JSON with ->> and its own placeholders.
+//
+// A query on a computed field needs the database, so EvaluateLucene rejects it with
+// ErrComputedQuery. Use EvaluateLuceneQuery for those.
 func (m *Model) EvaluateLucene(query string) (Expr, error) {
-	if m == nil {
-		return nil, ErrNilModel
+	return m.evaluateLucene(nil, query)
+}
+
+// EvaluateLuceneQuery is EvaluateLucene for a model whose computed fields have Compute. For a
+// computed field it reads the model's rows from q, evaluates the field in Go, and returns the
+// matching ids as an IN list. Compute must not query q.
+func (m *Model) EvaluateLuceneQuery(ctx context.Context, q DBTX, query string) (Expr, error) {
+	return m.evaluateLucene(&luceneEnv{ctx: ctx, q: q, model: m}, query)
+}
+
+func (m *Model) evaluateLucene(env *luceneEnv, query string) (Expr, error) {
+	view, err := m.luceneView()
+	if err != nil {
+		return nil, err
 	}
-	jsonCols, err := m.jsonColumnNames()
+	jsonCols, err := view.jsonColumnNames()
 	if err != nil {
 		return nil, err
 	}
 	var opts []lucene.Opt
-	if m.DefaultSearchField != "" {
-		opts = append(opts, lucene.WithDefaultField(m.DefaultSearchField))
+	if view.DefaultSearchField != "" {
+		opts = append(opts, lucene.WithDefaultField(view.DefaultSearchField))
 	}
 	if len(jsonCols) > 0 {
 		opts = append(opts, lucene.WithJSONFields(jsonCols...))
@@ -54,7 +70,7 @@ func (m *Model) EvaluateLucene(query string) (Expr, error) {
 	if ast == nil {
 		return nil, fmt.Errorf("%w: empty lucene expression", ErrUnknownField)
 	}
-	return m.rewrite(ast)
+	return view.rewrite(env, ast)
 }
 
 func (m *Model) jsonColumnNames() ([]string, error) {
@@ -89,7 +105,7 @@ func isJSONField(f ModelField) (bool, error) {
 	return t == "json" || t == "jsonb", nil
 }
 
-func (m *Model) rewrite(e *expr.Expression) (Expr, error) {
+func (m *Model) rewrite(env *luceneEnv, e *expr.Expression) (Expr, error) {
 	if e == nil {
 		return nil, fmt.Errorf("pgdb: malformed lucene expression")
 	}
@@ -103,11 +119,11 @@ func (m *Model) rewrite(e *expr.Expression) (Expr, error) {
 		if err != nil {
 			return nil, err
 		}
-		l, err := m.rewrite(left)
+		l, err := m.rewrite(env, left)
 		if err != nil {
 			return nil, err
 		}
-		r, err := m.rewrite(right)
+		r, err := m.rewrite(env, right)
 		if err != nil {
 			return nil, err
 		}
@@ -120,7 +136,7 @@ func (m *Model) rewrite(e *expr.Expression) (Expr, error) {
 		if err != nil {
 			return nil, err
 		}
-		rewritten, err := m.rewrite(inner)
+		rewritten, err := m.rewrite(env, inner)
 		if err != nil {
 			return nil, err
 		}
@@ -130,11 +146,11 @@ func (m *Model) rewrite(e *expr.Expression) (Expr, error) {
 		if err != nil {
 			return nil, err
 		}
-		return m.rewrite(inner)
+		return m.rewrite(env, inner)
 	case expr.Equals, expr.Like, expr.In, expr.Range, expr.Greater, expr.Less, expr.GreaterEq, expr.LessEq:
-		return m.compare(e)
+		return m.compare(env, e)
 	case expr.Fuzzy:
-		return m.rewriteFuzzy(e)
+		return m.rewriteFuzzy(env, e)
 	case expr.Literal, expr.Wild, expr.Regexp, expr.Null:
 		return nil, ErrUnknownField
 	default:
@@ -145,7 +161,7 @@ func (m *Model) rewrite(e *expr.Expression) (Expr, error) {
 // rewriteFuzzy handles the postfix ~. go-lucene may wrap the whole field
 // comparison in Fuzzy, so the distance is moved onto the term, where compare
 // reads it.
-func (m *Model) rewriteFuzzy(e *expr.Expression) (Expr, error) {
+func (m *Model) rewriteFuzzy(env *luceneEnv, e *expr.Expression) (Expr, error) {
 	inner, err := childExpr(e.Left)
 	if err != nil {
 		return nil, err
@@ -164,7 +180,7 @@ func (m *Model) rewriteFuzzy(e *expr.Expression) (Expr, error) {
 	}
 	cp := *inner
 	cp.Right = expr.FUZZY(inner.Right, d)
-	return m.compare(&cp)
+	return m.compare(env, &cp)
 }
 
 // fuzzyDistanceOf returns N for ~N, or 1 for a bare ~. go-lucene keeps the
@@ -221,7 +237,7 @@ const (
 	targetRelation
 )
 
-func (m *Model) compare(e *expr.Expression) (Expr, error) {
+func (m *Model) compare(env *luceneEnv, e *expr.Expression) (Expr, error) {
 	if e.Left == nil {
 		return nil, ErrUnknownField
 	}
@@ -231,6 +247,9 @@ func (m *Model) compare(e *expr.Expression) (Expr, error) {
 	}
 	switch target.kind {
 	case targetColumn:
+		if target.field.IsComputed() {
+			return computedCompare(env, target.field, e)
+		}
 		return plainCompare(target.field, e)
 	case targetJSON:
 		return jsonCompare(target.field, target.path, e)
@@ -239,7 +258,13 @@ func (m *Model) compare(e *expr.Expression) (Expr, error) {
 		if len(links) == 0 || links[len(links)-1].Model == nil {
 			return nil, ErrUnknownRelation
 		}
-		pred, err := links[len(links)-1].Model.compare(retarget(e, target.sub))
+		remote, err := links[len(links)-1].Model.luceneView()
+		if err != nil {
+			return nil, err
+		}
+		// A computed field on the related model has no id set on this model, so it cannot be
+		// evaluated here. The nil env makes that case fail with ErrComputedQuery.
+		pred, err := remote.compare(nil, retarget(e, target.sub))
 		if err != nil {
 			return nil, err
 		}
@@ -531,8 +556,22 @@ func plainCompare(field ModelField, e *expr.Expression) (Expr, error) {
 		if err != nil {
 			return nil, err
 		}
-		return plainTerm(field, e.Op, t)
+		return plainTerm(field, e.Op, binarySizeTerm(field, t))
 	}
+}
+
+// binarySizeTerm turns a literal compared with a BinarySize field into its byte
+// count, so the comparison runs on the bigint column. Other terms, and literals
+// that do not parse, are returned unchanged.
+func binarySizeTerm(field ModelField, t term) term {
+	if t.kind != expr.Literal || !isBinarySizeField(field) {
+		return t
+	}
+	n, ok := parseBinarySizeLiteral(t.val)
+	if !ok {
+		return t
+	}
+	return term{kind: expr.Literal, val: n}
 }
 
 func plainTerm(field ModelField, op expr.Operator, t term) (Expr, error) {
@@ -545,7 +584,7 @@ func plainTerm(field ModelField, op expr.Operator, t term) (Expr, error) {
 	case expr.Wild, expr.Regexp, expr.Fuzzy:
 		return textExpr(field, t)
 	case expr.Literal:
-		if s, isStr := t.val.(string); isStr && op == expr.Equals {
+		if s, isStr := t.val.(string); isStr && op == expr.Equals && isTextField(field) {
 			return textExpr(field, term{kind: expr.Literal, val: s})
 		}
 	}
@@ -565,6 +604,22 @@ func plainTerm(field ModelField, op expr.Operator, t term) (Expr, error) {
 	}
 }
 
+// isTextField reports whether field holds text, so a string term gets text matching. A field
+// with no known or empty type is treated as text, as before. Other types get a typed comparison,
+// so Postgres parses the string, as it does for true on a boolean or a date on a timestamptz.
+func isTextField(field ModelField) bool {
+	t, err := field.SqlType()
+	if err != nil || t == "" {
+		return true
+	}
+	switch s := strings.ToLower(string(t)); {
+	case s == "text", strings.HasPrefix(s, "varchar"), strings.HasPrefix(s, "character"), s == "citext":
+		return true
+	default:
+		return false
+	}
+}
+
 func plainIn(field ModelField, right any) (Expr, error) {
 	items, err := inItems(right)
 	if err != nil {
@@ -578,11 +633,12 @@ func plainIn(field ModelField, right any) (Expr, error) {
 		if err != nil {
 			return nil, err
 		}
+		t = binarySizeTerm(field, t)
 		switch t.kind {
 		case expr.Null:
 			nulls++
 		case expr.Literal:
-			if s, isStr := t.val.(string); isStr {
+			if s, isStr := t.val.(string); isStr && isTextField(field) {
 				p, err := textExpr(field, term{kind: expr.Literal, val: s})
 				if err != nil {
 					return nil, err
@@ -619,6 +675,8 @@ func plainRange(field ModelField, boundary *expr.RangeBoundary) (Expr, error) {
 	if err != nil {
 		return nil, err
 	}
+	lo = binarySizeTerm(field, lo)
+	hi = binarySizeTerm(field, hi)
 	if loOpen && hiOpen {
 		return Or(IsNull(field), IsNotNull(field)), nil
 	}

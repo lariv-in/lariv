@@ -462,9 +462,17 @@ func renderColumnPicker(_ *core.App, ctx context.Context) templ.Component {
 
 func renderFilterInput(app *core.App, ctx context.Context) templ.Component {
 	query := pageFrom(ctx).List.Query
+	model, err := Model(app)
+	if err != nil {
+		return fragments.Fail(err)
+	}
+	schema, err := model.LuceneSchema()
+	if err != nil {
+		return fragments.Fail(err)
+	}
 	return fragments.FilterInput(app, ctx, fragments.FilterView{
 		Query:  query.Q,
-		Schema: searchSchemaJSON(),
+		Schema: schema,
 		Sort:   query.Sort,
 	})
 }

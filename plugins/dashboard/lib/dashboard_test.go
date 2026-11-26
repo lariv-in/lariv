@@ -66,6 +66,7 @@ func newTestApp(t *testing.T) *core.App {
 		t.Fatal(err)
 	}
 	app.SetItem(&map[string]any{}, "dashboard", "apps")
+	webcomponents.SeedTopbarButtons(app)
 
 	app.SetItem(requireStub, "users", "guards", "auth")
 	app.SetItem(optionalStub, "users", "guards", "optional_auth")
@@ -276,8 +277,8 @@ func TestRootRedirectsByLogin(t *testing.T) {
 	handler := handlerFor(t, app, routeOwner, nameHome)
 
 	guest := doRequest(handler, http.MethodGet, "/", "")
-	if guest.Code != http.StatusSeeOther || guest.Header().Get("Location") != "/users/login" {
-		t.Fatalf("guest got %d to %q; want the login route", guest.Code, guest.Header().Get("Location"))
+	if guest.Code != http.StatusSeeOther || guest.Header().Get("Location") != "/dashboard/users/login" {
+		t.Fatalf("guest got %d to %q; want 303 to /dashboard/users/login", guest.Code, guest.Header().Get("Location"))
 	}
 
 	member := doRequest(handler, http.MethodGet, "/", "admin")

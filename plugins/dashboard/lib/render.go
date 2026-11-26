@@ -49,15 +49,10 @@ func renderDocument(app *core.App, ctx context.Context) templ.Component {
 	if err != nil {
 		return fragments.Fail(err)
 	}
-	launchpad, err := httplib.Path(app, routeOwner, nameLaunchpad)
-	if err != nil {
-		return fragments.Fail(err)
-	}
 	return webcomponents.Document(app, reg, fragments.Page(app, ctx, fragments.PageView{
-		Title:         "Lariv",
-		LaunchpadHref: launchpad,
-		TopbarFrag:    fragTopbar,
-		AppsFrag:      fragApps,
+		Title:      "Lariv",
+		TopbarFrag: fragTopbar,
+		AppsFrag:   fragApps,
 	}))
 }
 

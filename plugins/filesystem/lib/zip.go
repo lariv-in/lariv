@@ -12,6 +12,7 @@ import (
 
 	extract "github.com/hashicorp/go-extract"
 	"github.com/jackc/pgx/v5/pgxpool"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
 type zipEntry struct {
@@ -22,16 +23,16 @@ type zipEntry struct {
 
 // BuildZip archives everything under root (nil = the whole filesystem). Folders become
 // "name/" entries, so empty folders survive a round trip. Returns the archive file name and bytes.
-func BuildZip(ctx context.Context, q querier, store Filestore, root *Node) (string, []byte, error) {
+func BuildZip(ctx context.Context, m *pgdb.Model, q querier, store Filestore, root *Node) (string, []byte, error) {
 	var (
 		nodes []Node
 		err   error
 		base  int
 	)
 	if root == nil {
-		nodes, err = AllNodes(ctx, q)
+		nodes, err = AllNodes(ctx, m, q)
 	} else {
-		nodes, err = Descendants(ctx, q, *root)
+		nodes, err = Descendants(ctx, m, q, *root)
 		base = root.Depth()
 	}
 	if err != nil {
@@ -59,7 +60,7 @@ func BuildZip(ctx context.Context, q querier, store Filestore, root *Node) (stri
 
 // BuildZipFromNodes archives a selection. Each selected folder becomes a top-level folder, and
 // each selected file a top-level entry. Duplicate top-level names get a "-2" style suffix.
-func BuildZipFromNodes(ctx context.Context, q querier, store Filestore, nodes []Node) (string, []byte, error) {
+func BuildZipFromNodes(ctx context.Context, m *pgdb.Model, q querier, store Filestore, nodes []Node) (string, []byte, error) {
 	var entries []zipEntry
 	used := map[string]bool{}
 	for i := range nodes {
@@ -71,7 +72,7 @@ func BuildZipFromNodes(ctx context.Context, q querier, store Filestore, nodes []
 		}
 		stem := strings.TrimSuffix(name, "/")
 		entries = append(entries, zipEntry{name: name, isDir: true, node: top})
-		descendants, err := Descendants(ctx, q, *top)
+		descendants, err := Descendants(ctx, m, q, *top)
 		if err != nil {
 			return "", nil, err
 		}
@@ -187,14 +188,14 @@ type ArchiveResult struct {
 // Entries are staged, and their bytes written to the Filestore, before the node table changes.
 // A bad archive therefore leaves the folder unchanged. publish, when set, receives the progress
 // events for the import, ending with a done or failed event.
-func ReplaceChildrenFromArchive(ctx context.Context, pool *pgxpool.Pool, store Filestore, parent *Node, name string, archive []byte, owner *int64, role *string, publish func(archiveProgress)) (ArchiveResult, error) {
+func ReplaceChildrenFromArchive(ctx context.Context, m *pgdb.Model, pool *pgxpool.Pool, store Filestore, parent *Node, name string, archive []byte, owner *int64, role *string, publish func(archiveProgress)) (ArchiveResult, error) {
 	meter := newArchiveMeter(archive, publish)
 	meter.report(true)
 	target := newArchiveTarget(ctx, store, owner, role, meter)
 	result, err := unpackArchive(ctx, target, archive, meter)
 	if err == nil {
 		meter.phase(phaseCommitting)
-		err = target.commit(ctx, pool, parent, bareStreamName(name))
+		err = target.commit(ctx, m, pool, parent, bareStreamName(name))
 	}
 	if err != nil {
 		target.discard(ctx)

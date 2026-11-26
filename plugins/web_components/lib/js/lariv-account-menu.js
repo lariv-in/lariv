@@ -22,7 +22,7 @@ class LarivAccountMenu extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>
 :host { display: inline-block; font-family: Satoshi, sans-serif; }
 [part="menu"] { position: relative; }
-[part="button"] { display: inline-flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; padding: 0; border-radius: 9999px; border: 1px solid var(--lariv-base-300, #eeeeee); background: var(--lariv-base-200, #f8f8f8); color: var(--lariv-base-content, #18181b); font: inherit; font-size: 1.25rem; font-weight: 600; list-style: none; cursor: pointer; }
+[part="button"] { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 2rem; height: 2rem; padding: 0; border-radius: 9999px; border: 1px solid var(--lariv-base-300, #eeeeee); background: var(--lariv-base-200, #f8f8f8); color: var(--lariv-base-content, #18181b); font: inherit; font-size: 0.875rem; font-weight: 600; list-style: none; cursor: pointer; }
 :host-context([data-theme="dark"]) [part="button"] { border-color: var(--lariv-base-300, #15191e); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
 [part="button"]::-webkit-details-marker { display: none; }
 [part="button"]::marker { content: ""; }

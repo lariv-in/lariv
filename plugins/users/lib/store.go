@@ -2,7 +2,6 @@ package lib
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -39,7 +38,7 @@ func (e *conflictError) Error() string {
 }
 
 type listFilter struct {
-	// Query is a Lucene expression over searchableColumns.
+	// Query is a Lucene expression over the users model's non-excluded columns.
 	Query            string
 	Name             string
 	Email            string
@@ -160,28 +159,6 @@ func sortField(label string, showLastLogin bool) (string, bool) {
 	}
 }
 
-// searchableColumns are the only user columns a Lucene query may reference.
-// password, password_salt, and role stay unreachable from the filter.
-var searchableColumns = []string{"name", "email", "phone"}
-
-// searchSchemaJSON describes searchableColumns for the Lucene editor's completion and linting.
-func searchSchemaJSON() string {
-	type field struct {
-		Name string `json:"name"`
-	}
-	schema := struct {
-		Fields []field `json:"fields"`
-	}{Fields: make([]field, 0, len(searchableColumns))}
-	for _, name := range searchableColumns {
-		schema.Fields = append(schema.Fields, field{Name: name})
-	}
-	raw, err := json.Marshal(schema)
-	if err != nil {
-		return `{"fields":[]}`
-	}
-	return string(raw)
-}
-
 // columnFields resolves model columns by name, in order.
 func columnFields(model *pgdb.Model, names []string) ([]pgdb.ModelField, error) {
 	out := make([]pgdb.ModelField, len(names))
@@ -193,21 +170,6 @@ func columnFields(model *pgdb.Model, names []string) ([]pgdb.ModelField, error) 
 		out[i] = field
 	}
 	return out, nil
-}
-
-// searchModel exposes only searchableColumns to the Lucene parser. It shares
-// the field values with model, so the predicates still bind to the users table.
-func searchModel(model *pgdb.Model) (*pgdb.Model, error) {
-	fields, err := columnFields(model, searchableColumns)
-	if err != nil {
-		return nil, err
-	}
-	return &pgdb.Model{
-		Schema:             model.Schema,
-		Table:              model.Table,
-		Fields:             fields,
-		DefaultSearchField: "name",
-	}, nil
 }
 
 func orderBy(model *pgdb.Model, filter listFilter) (pgdb.ModelField, pgdb.Direction, error) {
@@ -236,8 +198,8 @@ func orderBy(model *pgdb.Model, filter listFilter) (pgdb.ModelField, pgdb.Direct
 	return fields[0], direction, nil
 }
 
-// listPredicates turns a filter into WHERE clauses. The Lucene query is parsed
-// against searchModel, so unknown or private fields fail with errInvalidSearch.
+// listPredicates turns a filter into WHERE clauses. The Lucene query is parsed by the model,
+// which hides LuceneExclude columns, so unknown or excluded fields fail with errInvalidSearch.
 func listPredicates(model *pgdb.Model, filter listFilter) ([]pgdb.Expr, error) {
 	var preds []pgdb.Expr
 	contains := []struct {
@@ -266,11 +228,7 @@ func listPredicates(model *pgdb.Model, filter listFilter) ([]pgdb.Expr, error) {
 		preds = append(preds, pgdb.NotEq(fields[0], RoleSuperuser))
 	}
 	if filter.Query != "" {
-		search, err := searchModel(model)
-		if err != nil {
-			return nil, err
-		}
-		expr, err := search.EvaluateLucene(filter.Query)
+		expr, err := model.EvaluateLucene(filter.Query)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %s", errInvalidSearch, err)
 		}

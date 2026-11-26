@@ -14,7 +14,7 @@ templ Page(app *core.App, ctx context.Context, v PageView) {
 		<body>
 			<lariv-layout-topbar>
 				<div slot="topbar" style="display: flex; align-items: center; gap: 0.5rem;">
-					<lariv-button-link href={ v.LaunchpadHref } icon="layout-grid" aria-label="Apps" shape="square" size="sm" variant="plain"></lariv-button-link>
+					@webcomponents.TopbarButtons(app)
 					@Child(app, ctx, v.TopbarFrag)
 				</div>
 				<div slot="main">
@@ -24,4 +24,8 @@ templ Page(app *core.App, ctx context.Context, v PageView) {
 			@webcomponents.Slot()
 		</body>
 	</html>
+}
+
+templ LaunchpadButton(href string) {
+	<lariv-button-link href={ href } icon="layout-grid" aria-label="Apps" shape="square" size="sm" variant="plain"></lariv-button-link>
 }

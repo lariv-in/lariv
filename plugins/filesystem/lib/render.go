@@ -125,15 +125,23 @@ func messageFor(err error) string {
 }
 
 // sidebarFor builds the sidebar. folder selects the folder's directory items; nil selects the root.
-func sidebarFor(app *core.App, ctx context.Context, actor Actor, folder *Node) templ.Component {
+// currentPath is the request path, which decides the active entry.
+func (d deps) sidebarFor(ctx context.Context, folder *Node, currentPath string) templ.Component {
+	app := d.app
 	view := fragments.SidebarView{
-		ShowPermissions: canAdmin(actor),
+		ShowPermissions: canAdmin(d.actor),
 	}
 	if href, err := routePath(app, nameRoot); err == nil {
 		view.ListHref = href
 	}
 	if href, err := routePath(app, namePermissions); err == nil {
 		view.PermissionsHref = href
+	}
+	view.PermissionsActive = view.PermissionsHref != "" && currentPath == view.PermissionsHref
+	view.ListActive = !view.PermissionsActive && view.ListHref != "" &&
+		(currentPath == view.ListHref || strings.HasPrefix(currentPath, view.ListHref+"/"))
+	if err := d.sidebarUploadLinks(ctx, folder, &view); err != nil {
+		log.Printf("filesystem: sidebar upload links: %v", err)
 	}
 	active := view.ListHref
 	if folder == nil {
@@ -150,6 +158,26 @@ func sidebarFor(app *core.App, ctx context.Context, actor Actor, folder *Node) t
 		}
 	}
 	return fragments.Sidebar(view)
+}
+
+// sidebarUploadLinks fills the upload links when the viewer may create in folder. Otherwise they stay empty.
+func (d deps) sidebarUploadLinks(ctx context.Context, folder *Node, view *fragments.SidebarView) error {
+	prefs, err := LoadPreferences(ctx, d.pool)
+	if err != nil {
+		return err
+	}
+	if AuthorizeCreateIn(folder, prefs, d.actor) != nil {
+		return nil
+	}
+	parentID := int64(0)
+	if folder != nil {
+		parentID = folder.ID
+	}
+	if view.UploadHref, err = d.childRoute(nameUpload, nameUploadIn, parentID); err != nil {
+		return err
+	}
+	view.ZipUploadHref, err = d.childRoute(nameZipUpload, nameZipUploadIn, parentID)
+	return err
 }
 
 // canAdmin is true for admins and superusers, the same gate as the permission routes.

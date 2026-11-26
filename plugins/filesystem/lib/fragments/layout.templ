@@ -13,7 +13,8 @@ templ Shell(app *core.App, ctx context.Context, page Page) {
 		<head><meta charset="utf-8"><title>{ page.Title } - Lariv</title></head>
 		<body>
 			<lariv-layout-topbar>
-				<div slot="topbar">
+				<div slot="topbar" style="display: flex; align-items: center; gap: 0.5rem;">
+					@webcomponents.TopbarButtons(app)
 					@Child(app, ctx, "lariv.users.topbar")
 				</div>
 				<lariv-layout-sidebar slot="main">
@@ -67,10 +68,16 @@ templ Breadcrumbs(crumbs []Crumb) {
 }
 
 templ Sidebar(v SidebarView) {
-	<lariv-sidebar-menu>
-		<lariv-sidebar-menu-item href={ v.ListHref }>All files</lariv-sidebar-menu-item>
+	<lariv-sidebar-menu title="Filesystem">
+		<lariv-sidebar-menu-item href={ v.ListHref } active?={ v.ListActive }>All files</lariv-sidebar-menu-item>
+		if v.UploadHref != "" {
+			<lariv-sidebar-menu-modal-item href={ v.UploadHref }>Upload files</lariv-sidebar-menu-modal-item>
+		}
+		if v.ZipUploadHref != "" {
+			<lariv-sidebar-menu-modal-item href={ v.ZipUploadHref }>Upload zip</lariv-sidebar-menu-modal-item>
+		}
 		if v.ShowPermissions {
-			<lariv-sidebar-menu-item href={ v.PermissionsHref }>Root access</lariv-sidebar-menu-item>
+			<lariv-sidebar-menu-item href={ v.PermissionsHref } active?={ v.PermissionsActive }>Permissions</lariv-sidebar-menu-item>
 		}
 		for _, extra := range v.Extras {
 			@extra

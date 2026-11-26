@@ -160,6 +160,77 @@ func TestEvaluateLuceneNumbersStayEqual(t *testing.T) {
 	}
 }
 
+func TestEvaluateLuceneBinarySize(t *testing.T) {
+	size := &Field[BinarySize]{Column: "size"}
+	posts := &Model{Table: "posts", Fields: []ModelField{size}}
+
+	sql, args := mustSQL(t, posts.Select(size).Where(mustLucene(t, posts, `size:"1.5 KiB"`)))
+	want := `SELECT "posts"."size" FROM "posts" WHERE "posts"."size" = $1::bigint`
+	if sql != want {
+		t.Fatalf("sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 1 || args[0] != BinarySize(1536) {
+		t.Fatalf("args = %#v", args)
+	}
+
+	cases := []struct {
+		query string
+		want  any
+	}{
+		{"size:1024", BinarySize(1024)},
+		{"size:-5", BinarySize(-5)},
+		{`size:"2048"`, BinarySize(2048)},
+		{`size:" 2048 "`, BinarySize(2048)},
+		{`size:"1 KiB"`, BinarySize(1024)},
+		{`size:"0.5 MiB"`, BinarySize(512 * 1024)},
+		{`size:"1.5 GiB"`, BinarySize(3 << 29)},
+		{`size:"2 TiB"`, BinarySize(2 << 40)},
+		{`size:"1 PiB"`, BinarySize(1 << 50)},
+		{`size:"1 EiB"`, BinarySize(1 << 60)},
+		{`size:"-1 KiB"`, BinarySize(-1024)},
+		{`size:"0.1 KiB"`, BinarySize(102)}, // 102.4 bytes, rounded to nearest
+		{`size:"0.001 KiB"`, BinarySize(1)}, // 1.024 bytes, rounded to nearest
+		{`size:"1.5KiB"`, BinarySize(1536)}, // unquoted form, no space
+		{`size:"1 kib"`, "1 kib"},           // units are matched as written
+		{`size:"1 B"`, "1 B"},               // B is not one of the six units
+		{`size:"1e3 KiB"`, "1e3 KiB"},       // exponent is not a decimal
+		{`size:"1.5 KB"`, "1.5 KB"},         // SI prefix is not supported
+		{`size:"9 EiB"`, "9 EiB"},           // 9 EiB does not fit in int64
+		{`size:"abc"`, "abc"},               // not a size: left for the database
+		{`size:1.5`, 1.5},                   // a float is not a byte count
+	}
+	for _, tc := range cases {
+		_, args := mustSQL(t, posts.Select(size).Where(mustLucene(t, posts, tc.query)))
+		if len(args) != 1 || args[0] != tc.want {
+			t.Fatalf("%s args = %#v, want %#v", tc.query, args, tc.want)
+		}
+	}
+
+	sql, args = mustSQL(t, posts.Select(size).Where(mustLucene(t, posts, `size:>"1.5 KiB"`)))
+	want = `SELECT "posts"."size" FROM "posts" WHERE "posts"."size" > $1::bigint`
+	if sql != want {
+		t.Fatalf("greater sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 1 || args[0] != BinarySize(1536) {
+		t.Fatalf("greater args = %#v", args)
+	}
+
+	_, args = mustSQL(t, posts.Select(size).Where(mustLucene(t, posts, `size:["1 KiB" TO "2 MiB"]`)))
+	if len(args) != 2 || args[0] != BinarySize(1024) || args[1] != BinarySize(2<<20) {
+		t.Fatalf("range args = %#v", args)
+	}
+
+	_, args = mustSQL(t, posts.Select(size).Where(mustLucene(t, posts, `size:[1 TO 2]`)))
+	if len(args) != 2 || args[0] != BinarySize(1) || args[1] != BinarySize(2) {
+		t.Fatalf("int range args = %#v", args)
+	}
+
+	_, args = mustSQL(t, posts.Select(size).Where(mustLucene(t, posts, `size:(1 OR "2 KiB")`)))
+	if len(args) != 2 || args[0] != BinarySize(1) || args[1] != BinarySize(2048) {
+		t.Fatalf("in args = %#v", args)
+	}
+}
+
 func TestEvaluateLuceneInList(t *testing.T) {
 	title := newField("title")
 	count := newField("count", withSqlType("integer"))

@@ -51,6 +51,41 @@ func Mount(app *core.App, owner, name, method, path string, handler func(*core.A
 	return key, nil
 }
 
+// RelocateOwner serves every route that owner mounted under prefix. For example, with prefix
+// "/dashboard", "/users/login" is served as "/dashboard/users/login". Each route keeps its key on
+// the routes map and the bus. Only the Path it resolves to changes, so Path, Template, PathForKey,
+// and the mux all see the new location. Call it after owner has mounted its routes.
+func RelocateOwner(app *core.App, owner, prefix string) error {
+	routes, ok := app.GetItem[*map[string]core.AppGetter[Route]]("routes")
+	if !ok || routes == nil {
+		return errors.New("routes not found in the app bus; is lariv.http_server installed?")
+	}
+	owned, ok := app.GetItem[*map[string]any](routeKeysNamespace, owner)
+	if !ok || owned == nil {
+		return fmt.Errorf("owner %s has no mounted routes", owner)
+	}
+	for name, value := range *owned {
+		key, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("route %s.%s has no key", owner, name)
+		}
+		getter, ok := (*routes)[key]
+		if !ok {
+			return fmt.Errorf("route %q is not in the routes map", key)
+		}
+		delete(*routes, key)
+		(*routes)[key] = func(a *core.App) (Route, error) {
+			route, err := getter(a)
+			if err != nil {
+				return Route{}, err
+			}
+			route.Path = prefix + route.Path
+			return route, nil
+		}
+	}
+	return nil
+}
+
 // Key returns the routes-map key that owner mounted as name.
 func Key(app *core.App, owner, name string) (string, error) {
 	key, ok := app.GetItem[string](routeKeysNamespace, owner, name)

@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"context"
 	"fmt"
 	"time"
 )
@@ -18,6 +19,34 @@ type Field[T any] struct {
 	DefaultVal     T
 	HasDef         bool
 	ConstraintList []Constraint
+
+	// Computed marks a field that has no column in the table. The application fills its value
+	// in Go. SELECT with no columns skips it, and any SQL that names it (predicates, ORDER BY,
+	// INSERT, UPDATE) fails with ErrComputedField.
+	Computed bool
+
+	// Compute, with Computed set, lets Lucene filter on the field. For a query on the field,
+	// EvaluateLuceneQuery calls Compute once with every row of the model. Each row holds the id
+	// column and ComputeNeeds. Compute returns one value per row, in order. A nil value is
+	// unknown and matches only IS NULL. Because Compute sees every row, a value can total the
+	// rows below it, as a folder size totals its files. Compute must not query the database.
+	// Without Compute, Lucene does not offer the field.
+	Compute      func(ctx context.Context, rows []Row) ([]any, error)
+	ComputeNeeds []ModelField
+
+	// Expression, when set, is SQL that stands in for the column wherever the field is read:
+	// select, predicates, ORDER BY, and Lucene. It is trusted SQL written in code, never user
+	// input, and it refers to the model's own table by bare column name, so it cannot be used
+	// through a join. Writes reject expression fields with ErrExpressionField.
+	Expression string
+}
+
+// SQLExpression returns the field's Expression, or "" for a plain column.
+func (f *Field[T]) SQLExpression() string {
+	if f == nil {
+		return ""
+	}
+	return f.Expression
 }
 
 func (f *Field[T]) Name() string {
@@ -25,6 +54,33 @@ func (f *Field[T]) Name() string {
 		return ""
 	}
 	return f.Column
+}
+
+// IsComputed reports whether the field has no column and must not appear in generated SQL.
+func (f *Field[T]) IsComputed() bool {
+	return f != nil && f.Computed
+}
+
+// Row holds one row's column values for a computed field, keyed by column name.
+type Row map[string]any
+
+// computeSource is the optional interface that Lucene uses to evaluate a computed field.
+type computeSource interface {
+	hasCompute() bool
+	computeNeeds() []ModelField
+	computeValues(ctx context.Context, rows []Row) ([]any, error)
+}
+
+func (f *Field[T]) hasCompute() bool {
+	return f != nil && f.Computed && f.Compute != nil
+}
+
+func (f *Field[T]) computeNeeds() []ModelField {
+	return f.ComputeNeeds
+}
+
+func (f *Field[T]) computeValues(ctx context.Context, rows []Row) ([]any, error) {
+	return f.Compute(ctx, rows)
 }
 
 func (f *Field[T]) SqlType() (SqlType, error) {
@@ -53,6 +109,8 @@ func sqlTypeOf[T any]() (SqlType, bool) {
 	case int16, *int16:
 		return "smallint", true
 	case int64, *int64:
+		return "bigint", true
+	case BinarySize, *BinarySize:
 		return "bigint", true
 	case float32, *float32:
 		return "real", true

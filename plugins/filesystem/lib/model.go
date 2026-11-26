@@ -2,19 +2,72 @@ package lib
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/lariv-in/lariv/core"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
 const (
-	nodesTable       = "filesystem.filesystem_nodes"
 	preferencesTable = "filesystem.filesystem_preferences"
-	nodeNamesTable   = "filesystem_node_names"
-	nodeColumns      = "id, created_at, updated_at, path::text, is_directory, file_path, owner_id, role, permissions"
 	rootPreferenceID = 1
 )
+
+// Model returns the VNode column catalog stored at models / filesystem / node.
+func Model(app *core.App) (*pgdb.Model, error) {
+	model, ok := app.GetItem[*pgdb.Model]("models", "filesystem", "node")
+	if !ok || model == nil {
+		return nil, errors.New("filesystem node model not found")
+	}
+	return model, nil
+}
+
+// installModel registers the VNode model on the app. Its fields are the columns of
+// filesystem_nodes, with two exceptions. name is an expression over path, because a name is the
+// decoded ltree label. size is computed: pgdb never selects it, and the value is read from the
+// Filestore when Lucene filters on it. path is read as text, because Lucene predicates need a text column.
+func installModel(app *core.App) {
+	id := &pgdb.Field[int64]{Column: "id", HasDef: true}
+	createdAt := &pgdb.Field[time.Time]{Column: "created_at", HasDef: true}
+	updatedAt := &pgdb.Field[time.Time]{Column: "updated_at", HasDef: true}
+	path := &pgdb.Field[string]{Column: "path", Expression: "path::text", Required: true}
+	name := &pgdb.Field[string]{Column: "name", Expression: "filesystem.decode_label(path)"}
+	isDirectory := &pgdb.Field[bool]{Column: "is_directory", Required: true}
+	filePath := &pgdb.Field[string]{Column: "file_path", HasDef: true}
+	ownerID := &pgdb.Field[*int64]{Column: "owner_id"}
+	role := &pgdb.Field[*string]{Column: "role"}
+	permissions := &pgdb.Field[int32]{Column: "permissions", Required: true}
+	size := &pgdb.Field[pgdb.BinarySize]{
+		Column:       "size",
+		Computed:     true,
+		ComputeNeeds: []pgdb.ModelField{path, isDirectory, filePath},
+		Compute:      sizeColumn(app, path, isDirectory, filePath),
+	}
+
+	app.SetItem(&pgdb.Model{
+		Schema:             "filesystem",
+		Table:              "filesystem_nodes",
+		DefaultSearchField: "name",
+		// file_path is the internal blob key. It stays out of Lucene, as it did before the model.
+		LuceneExclude: []string{"file_path"},
+		Fields: []pgdb.ModelField{
+			id,
+			createdAt,
+			updatedAt,
+			path,
+			name,
+			isDirectory,
+			filePath,
+			ownerID,
+			role,
+			permissions,
+			size,
+		},
+	}, "models", "filesystem", "node")
+}
 
 // Node is one VNode row. Its name is the decoded last label of Path. The hierarchy is
 // the ltree path, so there is no parent foreign key.

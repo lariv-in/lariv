@@ -155,7 +155,7 @@ func nodePermissionsSubmit(app *core.App, w http.ResponseWriter, r *http.Request
 	owner := optionalID(r.FormValue("owner_id"))
 	role := roleOrNil(r.FormValue("role"))
 	recursive := n.IsDirectory && r.FormValue("apply_inside") != ""
-	if err := SetAccess(ctx, d.pool, n, owner, role, bitsFromForm(r), recursive); err != nil {
+	if err := SetAccess(ctx, d.model, d.pool, n, owner, role, bitsFromForm(r), recursive); err != nil {
 		d.renderNodePermissions(w, r, n, messageFor(err))
 		return
 	}
@@ -264,7 +264,7 @@ func rootPermissionsSubmit(app *core.App, w http.ResponseWriter, r *http.Request
 		return
 	}
 	if r.FormValue("apply_all") != "" {
-		if err := SetAccessAll(ctx, d.pool, owner, role, bits); err != nil {
+		if err := SetAccessAll(ctx, d.model, d.pool, owner, role, bits); err != nil {
 			d.renderRootPermissions(w, r, prefs, messageFor(err))
 			return
 		}

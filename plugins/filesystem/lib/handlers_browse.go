@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -63,17 +64,24 @@ func browsePage(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 // ancestorsOf returns the folder's chain from the root down to the folder itself.
 func ancestorsOf(d deps, r *http.Request, folder Node) ([]Node, error) {
-	return Ancestors(r.Context(), d.pool, folder)
+	return Ancestors(r.Context(), d.model, d.pool, folder)
 }
 
 // renderListing writes a listing. folder is nil for the root.
 func (d deps) renderListing(w http.ResponseWriter, r *http.Request, folder *Node, chain []Node) {
 	ctx := r.Context()
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	children, err := ListChildren(ctx, d.pool, folder, false, query)
+	children, err := ListChildren(ctx, d.model, d.pool, folder, false, query)
+	// A bad search query shows in the filter form, with no rows. Other failures are real errors.
+	var searchErr error
 	if err != nil {
-		d.fail(w, r, err)
-		return
+		var validation ValidationError
+		if !errors.As(err, &validation) {
+			d.fail(w, r, err)
+			return
+		}
+		searchErr = err
+		children = nil
 	}
 	var visible []Node
 	for _, child := range children {
@@ -98,6 +106,11 @@ func (d deps) renderListing(w http.ResponseWriter, r *http.Request, folder *Node
 		d.fail(w, r, err)
 		return
 	}
+	status := http.StatusOK
+	if searchErr != nil {
+		view.Error = messageFor(searchErr)
+		status = http.StatusUnprocessableEntity
+	}
 	var crumbs []fragments.Crumb
 	if folder == nil {
 		crumbs, err = folderTrail(d.app, nil, d.actor)
@@ -112,7 +125,7 @@ func (d deps) renderListing(w http.ResponseWriter, r *http.Request, folder *Node
 	if folder != nil {
 		title = folder.Name()
 	}
-	renderPage(d.app, w, r, http.StatusOK, d.page(r, title, crumbs, folder, fragments.ListPage(view)))
+	renderPage(d.app, w, r, status, d.page(r, title, crumbs, folder, fragments.ListPage(view)))
 }
 
 // listView assembles the toolbar links, bulk actions, and paging for a listing.
@@ -123,8 +136,13 @@ func (d deps) listView(r *http.Request, folder *Node, base, query string, page, 
 		return fragments.ListView{}, err
 	}
 	canCreate := AuthorizeCreateIn(folder, prefs, d.actor) == nil
+	schema, err := d.model.LuceneSchema()
+	if err != nil {
+		return fragments.ListView{}, err
+	}
 	view := fragments.ListView{
 		Query:        query,
+		Schema:       schema,
 		FilterAction: base,
 		Rows:         rows,
 		Page:         page,
@@ -153,17 +171,6 @@ func (d deps) listView(r *http.Request, folder *Node, base, query string, page, 
 			parentID = folder.ID
 		}
 		if view.CreateHref, err = d.childRoute(nameCreate, nameCreateIn, parentID); err != nil {
-			return fragments.ListView{}, err
-		}
-		if view.UploadHref, err = d.childRoute(nameUpload, nameUploadIn, parentID); err != nil {
-			return fragments.ListView{}, err
-		}
-		if view.ZipUploadHref, err = d.childRoute(nameZipUpload, nameZipUploadIn, parentID); err != nil {
-			return fragments.ListView{}, err
-		}
-	}
-	if canAdmin(d.actor) {
-		if view.PermissionsHref, err = routePath(d.app, namePermissions); err != nil {
 			return fragments.ListView{}, err
 		}
 	}
@@ -226,7 +233,7 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	chain, err := Ancestors(ctx, d.pool, n)
+	chain, err := Ancestors(ctx, d.model, d.pool, n)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -260,7 +267,7 @@ func (d deps) detailView(r *http.Request, n Node) (fragments.DetailView, error) 
 		ID:          n.ID,
 		Name:        n.Name(),
 		Kind:        "File",
-		Size:        d.sizeText(ctx, n),
+		Size:        d.nodeSizeText(ctx, n),
 		Role:        derefString(n.Role),
 		Access:      n.Permissions.Summary(),
 		Modified:    n.UpdatedAt.UTC().Format("2006-01-02 15:04"),
@@ -271,7 +278,6 @@ func (d deps) detailView(r *http.Request, n Node) (fragments.DetailView, error) 
 	}
 	if n.IsDirectory {
 		view.Kind = "Directory"
-		view.Size = "-"
 	}
 	if view.DownloadHref, err = d.childRouteFor(nameDownload, n.ID); err != nil {
 		return fragments.DetailView{}, err
@@ -348,7 +354,7 @@ func downloadNode(app *core.App, w http.ResponseWriter, r *http.Request) {
 			d.fail(w, r, err)
 			return
 		}
-		descendants, err := Descendants(ctx, d.pool, n)
+		descendants, err := Descendants(ctx, d.model, d.pool, n)
 		if err != nil {
 			d.fail(w, r, err)
 			return
@@ -357,7 +363,7 @@ func downloadNode(app *core.App, w http.ResponseWriter, r *http.Request) {
 			d.fail(w, r, err)
 			return
 		}
-		name, data, err := BuildZip(ctx, d.pool, d.store, &n)
+		name, data, err := BuildZip(ctx, d.model, d.pool, d.store, &n)
 		if err != nil {
 			d.fail(w, r, err)
 			return
@@ -407,7 +413,7 @@ func downloadRoot(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	all, err := AllNodes(ctx, d.pool)
+	all, err := AllNodes(ctx, d.model, d.pool)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -416,7 +422,7 @@ func downloadRoot(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	name, data, err := BuildZip(ctx, d.pool, d.store, nil)
+	name, data, err := BuildZip(ctx, d.model, d.pool, d.store, nil)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -450,7 +456,7 @@ func bulkDownload(app *core.App, w http.ResponseWriter, r *http.Request) {
 			d.fail(w, r, err)
 			return
 		}
-		descendants, err := Descendants(ctx, d.pool, n)
+		descendants, err := Descendants(ctx, d.model, d.pool, n)
 		if err != nil {
 			d.fail(w, r, err)
 			return
@@ -460,7 +466,7 @@ func bulkDownload(app *core.App, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	name, data, err := BuildZipFromNodes(ctx, d.pool, d.store, nodes)
+	name, data, err := BuildZipFromNodes(ctx, d.model, d.pool, d.store, nodes)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -503,7 +509,7 @@ func pdfPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	chain, err := Ancestors(ctx, d.pool, n)
+	chain, err := Ancestors(ctx, d.model, d.pool, n)
 	if err != nil {
 		d.fail(w, r, err)
 		return

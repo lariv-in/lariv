@@ -26,6 +26,9 @@ var (
 	ErrInvalidOp        = errors.New("pgdb: invalid operator")
 	ErrInvalidFunc      = errors.New("pgdb: invalid function name")
 	ErrNotSelect        = errors.New("pgdb: EXISTS requires a SELECT")
+	ErrComputedField    = errors.New("pgdb: computed field has no column")
+	ErrExpressionField  = errors.New("pgdb: expression field is read-only")
+	ErrExpressionJoin   = errors.New("pgdb: expression field cannot be used through a join")
 )
 
 type queryKind int
@@ -452,6 +455,9 @@ func (q *Query) writeSelect(b *sqlBuilder) error {
 	cols := q.selects
 	if len(cols) == 0 {
 		for _, f := range q.model.Fields {
+			if f == nil || f.IsComputed() {
+				continue
+			}
 			cols = append(cols, ColumnRef{field: f})
 		}
 	}
@@ -560,6 +566,18 @@ func (q *Query) writeReturning(b *sqlBuilder) error {
 	return nil
 }
 
+// checkWritable rejects fields that have no column to write: computed fields and expression
+// fields.
+func checkWritable(f ModelField) error {
+	if f.IsComputed() {
+		return fmt.Errorf("%w: %s", ErrComputedField, f.Name())
+	}
+	if f.SQLExpression() != "" {
+		return fmt.Errorf("%w: %s", ErrExpressionField, f.Name())
+	}
+	return nil
+}
+
 func (q *Query) writeInsert(b *sqlBuilder) error {
 	if len(q.joins) > 0 {
 		return ErrJoinOnWrite
@@ -570,13 +588,16 @@ func (q *Query) writeInsert(b *sqlBuilder) error {
 		if v.Field == nil || !q.model.containsField(v.Field) {
 			return ErrUnknownField
 		}
+		if err := checkWritable(v.Field); err != nil {
+			return err
+		}
 		provided[v.Field] = v.Value
 	}
 
 	var cols []ModelField
 	var args []any
 	for _, f := range q.model.Fields {
-		if f == nil {
+		if f == nil || f.IsComputed() || f.SQLExpression() != "" {
 			continue
 		}
 		val, ok := provided[f]
@@ -638,6 +659,9 @@ func (q *Query) writeUpdate(b *sqlBuilder) error {
 	for i, v := range q.values {
 		if v.Field == nil || !q.model.containsField(v.Field) {
 			return ErrUnknownField
+		}
+		if err := checkWritable(v.Field); err != nil {
+			return err
 		}
 		if i > 0 {
 			b.write(", ")

@@ -3,6 +3,8 @@ package lib
 import (
 	"context"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -54,9 +56,6 @@ func setupDB(t *testing.T) *pgxpool.Pool {
 	if err := createFilesystemUp(ctx, tx); err != nil {
 		t.Fatalf("migration Up: %v", err)
 	}
-	if err := createNodeNamesUp(ctx, tx); err != nil {
-		t.Fatalf("migration Up: %v", err)
-	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatalf("commit migration: %v", err)
 	}
@@ -85,19 +84,19 @@ func seedTree(t *testing.T, pool *pgxpool.Pool, store Filestore) seedNodes {
 	t.Helper()
 	ctx := context.Background()
 	owner := int64(1)
-	docs, err := Create(ctx, pool, store, nil, NewNode{Name: "docs", IsDirectory: true, Owner: &owner, Permissions: ForDirectory()})
+	docs, err := Create(ctx, testModel(t), pool, store, nil, NewNode{Name: "docs", IsDirectory: true, Owner: &owner, Permissions: ForDirectory()})
 	if err != nil {
 		t.Fatalf("create docs: %v", err)
 	}
-	sub, err := Create(ctx, pool, store, &docs, NewNode{Name: "sub", IsDirectory: true, Owner: &owner, Permissions: ForDirectory()})
+	sub, err := Create(ctx, testModel(t), pool, store, &docs, NewNode{Name: "sub", IsDirectory: true, Owner: &owner, Permissions: ForDirectory()})
 	if err != nil {
 		t.Fatalf("create sub: %v", err)
 	}
-	deep, err := Create(ctx, pool, store, &sub, NewNode{Name: "deep", IsDirectory: true, Owner: &owner, Permissions: ForDirectory()})
+	deep, err := Create(ctx, testModel(t), pool, store, &sub, NewNode{Name: "deep", IsDirectory: true, Owner: &owner, Permissions: ForDirectory()})
 	if err != nil {
 		t.Fatalf("create deep: %v", err)
 	}
-	notes, err := Create(ctx, pool, store, &deep, NewNode{
+	notes, err := Create(ctx, testModel(t), pool, store, &deep, NewNode{
 		Name:        "notes.txt",
 		Filename:    "notes.txt",
 		File:        strings.NewReader("hello"),
@@ -108,6 +107,113 @@ func seedTree(t *testing.T, pool *pgxpool.Pool, store Filestore) seedNodes {
 		t.Fatalf("create notes: %v", err)
 	}
 	return seedNodes{docs: docs, sub: sub, deep: deep, notes: notes}
+}
+
+// A size query reads each blob's size from the Filestore. A folder's size totals the files below it,
+// and a file whose bytes are gone has no size, so it matches only IS NULL.
+func TestSizeQueryReadsBlobSizes(t *testing.T) {
+	pool := setupDB(t)
+	ctx := context.Background()
+	app, store := newDBApp(t, pool)
+	s := seedTree(t, pool, store)
+	m, err := Model(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := func(query string) []string {
+		t.Helper()
+		nodes, err := ListChildren(ctx, m, pool, nil, false, query)
+		if err != nil {
+			t.Fatalf("ListChildren(%q): %v", query, err)
+		}
+		var out []string
+		for _, n := range nodes {
+			out = append(out, n.Name())
+		}
+		slices.Sort(out)
+		return out
+	}
+
+	// notes.txt holds 5 bytes, and each folder above it totals those 5 bytes.
+	all := []string{"deep", "docs", "notes.txt", "sub"}
+	if got := names("size:5"); !slices.Equal(got, all) {
+		t.Fatalf("size:5 = %v, want %v", got, all)
+	}
+	if got := names("size:>0"); !slices.Equal(got, all) {
+		t.Fatalf("size:>0 = %v, want %v", got, all)
+	}
+	if got := names("size:0"); len(got) != 0 {
+		t.Fatalf("size:0 = %v, want none", got)
+	}
+	if got := names(`size:"1 KiB"`); len(got) != 0 {
+		t.Fatalf(`size:"1 KiB" = %v, want none`, got)
+	}
+
+	if err := store.Delete(ctx, s.notes.FilePath); err != nil {
+		t.Fatal(err)
+	}
+	if got := names("size:>0"); len(got) != 0 {
+		t.Fatalf("size:>0 after the blob is gone = %v, want none", got)
+	}
+	if got := names("size:0"); !slices.Equal(got, []string{"deep", "docs", "sub"}) {
+		t.Fatalf("size:0 after the blob is gone = %v, want the three folders", got)
+	}
+
+	if _, err := ListChildren(ctx, m, pool, nil, false, "size:>"); !isValidation(err, "invalid search") {
+		t.Fatalf("malformed size query err = %v, want a validation error", err)
+	}
+}
+
+// A folder's size is the total of every file below it, at any depth. The listing and the query
+// read the same total.
+func TestFolderSizeIsSumOfDescendants(t *testing.T) {
+	pool := setupDB(t)
+	ctx := context.Background()
+	app, store := newDBApp(t, pool)
+	s := seedTree(t, pool, store)
+	owner := int64(1)
+	// other.txt is 7 bytes and sits directly under docs. notes.txt (5 bytes) is under docs.sub.deep.
+	if _, err := Create(ctx, testModel(t), pool, store, &s.docs, NewNode{
+		Name:        "other.txt",
+		Filename:    "other.txt",
+		File:        strings.NewReader("1234567"),
+		Owner:       &owner,
+		Permissions: ForFile(),
+	}); err != nil {
+		t.Fatalf("create other.txt: %v", err)
+	}
+	m, err := Model(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := func(query string) []string {
+		t.Helper()
+		nodes, err := ListChildren(ctx, m, pool, nil, false, query)
+		if err != nil {
+			t.Fatalf("ListChildren(%q): %v", query, err)
+		}
+		var out []string
+		for _, n := range nodes {
+			out = append(out, n.Name())
+		}
+		slices.Sort(out)
+		return out
+	}
+
+	if got := names("size:12"); !slices.Equal(got, []string{"docs"}) {
+		t.Fatalf("size:12 = %v, want [docs]: docs holds 7 + 5 bytes", got)
+	}
+	if got := names("size:7"); !slices.Equal(got, []string{"other.txt"}) {
+		t.Fatalf("size:7 = %v, want [other.txt]", got)
+	}
+	if got := names("size:5"); !slices.Equal(got, []string{"deep", "notes.txt", "sub"}) {
+		t.Fatalf("size:5 = %v, want [deep notes.txt sub]", got)
+	}
+
+	d := deps{app: app, model: m, pool: pool, store: store}
+	if got := d.nodeSizeText(ctx, s.docs); got != "12 B" {
+		t.Fatalf("listed size of docs = %q, want 12 B", got)
+	}
 }
 
 func TestNestedPathsDescendantsAndAncestors(t *testing.T) {
@@ -123,7 +229,7 @@ func TestNestedPathsDescendantsAndAncestors(t *testing.T) {
 		t.Fatalf("notes name = %q", got)
 	}
 
-	desc, err := Descendants(ctx, pool, s.docs)
+	desc, err := Descendants(ctx, testModel(t), pool, s.docs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +237,7 @@ func TestNestedPathsDescendantsAndAncestors(t *testing.T) {
 		t.Fatalf("docs has %d descendants, want 3", len(desc))
 	}
 
-	chain, err := Ancestors(ctx, pool, s.notes)
+	chain, err := Ancestors(ctx, testModel(t), pool, s.notes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,20 +256,20 @@ func TestMoveRewritesSubtreeAndRefusesCycles(t *testing.T) {
 	_, store := newDBApp(t, pool)
 	s := seedTree(t, pool, store)
 
-	if _, err := Move(ctx, pool, s.docs, &s.deep); !isValidation(err, "descendants") {
+	if _, err := Move(ctx, testModel(t), pool, s.docs, &s.deep); !isValidation(err, "descendants") {
 		t.Fatalf("moving docs under its own descendant: %v", err)
 	}
-	if _, err := Move(ctx, pool, s.docs, &s.docs); !isValidation(err, "itself") {
+	if _, err := Move(ctx, testModel(t), pool, s.docs, &s.docs); !isValidation(err, "itself") {
 		t.Fatalf("moving docs into itself: %v", err)
 	}
-	moved, err := Move(ctx, pool, s.sub, nil)
+	moved, err := Move(ctx, testModel(t), pool, s.sub, nil)
 	if err != nil {
 		t.Fatalf("move sub to the root: %v", err)
 	}
 	if moved.Path != "sub" {
 		t.Fatalf("moved path = %q, want sub", moved.Path)
 	}
-	notes, ok, err := NodeAtPath(ctx, pool, "sub.deep.notes_2etxt")
+	notes, ok, err := NodeAtPath(ctx, testModel(t), pool, "sub.deep.notes_2etxt")
 	if err != nil || !ok {
 		t.Fatalf("descendant path not rewritten: %v %v", ok, err)
 	}
@@ -178,17 +284,17 @@ func TestMoveToSiblingNameIsConflict(t *testing.T) {
 	_, store := newDBApp(t, pool)
 	s := seedTree(t, pool, store)
 
-	if _, err := Create(ctx, pool, store, nil, NewNode{Name: "docs", IsDirectory: true, Permissions: ForDirectory()}); err != ErrConflict {
+	if _, err := Create(ctx, testModel(t), pool, store, nil, NewNode{Name: "docs", IsDirectory: true, Permissions: ForDirectory()}); err != ErrConflict {
 		t.Fatalf("creating a second root folder named docs: %v", err)
 	}
-	other, err := Create(ctx, pool, store, nil, NewNode{Name: "other", IsDirectory: true, Permissions: ForDirectory()})
+	other, err := Create(ctx, testModel(t), pool, store, nil, NewNode{Name: "other", IsDirectory: true, Permissions: ForDirectory()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Create(ctx, pool, store, &other, NewNode{Name: "sub", IsDirectory: true, Permissions: ForDirectory()}); err != nil {
+	if _, err := Create(ctx, testModel(t), pool, store, &other, NewNode{Name: "sub", IsDirectory: true, Permissions: ForDirectory()}); err != nil {
 		t.Fatalf("same name under another folder should be fine: %v", err)
 	}
-	if _, err := Move(ctx, pool, s.sub, &other); err != ErrConflict {
+	if _, err := Move(ctx, testModel(t), pool, s.sub, &other); err != ErrConflict {
 		t.Fatalf("moving sub into a folder that already has sub: %v", err)
 	}
 }
@@ -199,14 +305,14 @@ func TestRenameRewritesDescendants(t *testing.T) {
 	_, store := newDBApp(t, pool)
 	s := seedTree(t, pool, store)
 
-	renamed, err := Rename(ctx, pool, store, s.sub, "renamed folder", nil, "")
+	renamed, err := Rename(ctx, testModel(t), pool, store, s.sub, "renamed folder", nil, "")
 	if err != nil {
 		t.Fatalf("rename: %v", err)
 	}
 	if renamed.Name() != "renamed folder" {
 		t.Fatalf("renamed name = %q", renamed.Name())
 	}
-	notes, ok, err := NodeAtPath(ctx, pool, "docs.renamed_20folder.deep.notes_2etxt")
+	notes, ok, err := NodeAtPath(ctx, testModel(t), pool, "docs.renamed_20folder.deep.notes_2etxt")
 	if err != nil || !ok || notes.ID != s.notes.ID {
 		t.Fatalf("descendant after rename: ok=%v err=%v", ok, err)
 	}
@@ -221,10 +327,10 @@ func TestDeleteTreeRemovesRowsAndBlobs(t *testing.T) {
 	if _, err := store.Size(ctx, s.notes.FilePath); err != nil {
 		t.Fatalf("blob should exist before delete: %v", err)
 	}
-	if err := DeleteTree(ctx, pool, store, s.docs); err != nil {
+	if err := DeleteTree(ctx, testModel(t), pool, store, s.docs); err != nil {
 		t.Fatalf("DeleteTree: %v", err)
 	}
-	remaining, err := AllNodes(ctx, pool)
+	remaining, err := AllNodes(ctx, testModel(t), pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,10 +350,10 @@ func TestSetAccessRecursiveReachesDescendants(t *testing.T) {
 
 	owner := int64(2)
 	role := "editors"
-	if err := SetAccess(ctx, pool, s.docs, &owner, &role, ForFile(), true); err != nil {
+	if err := SetAccess(ctx, testModel(t), pool, s.docs, &owner, &role, ForFile(), true); err != nil {
 		t.Fatalf("SetAccess: %v", err)
 	}
-	notes, _, err := GetNode(ctx, pool, s.notes.ID)
+	notes, _, err := GetNode(ctx, testModel(t), pool, s.notes.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +368,7 @@ func TestZipRoundTripKeepsNestedTree(t *testing.T) {
 	_, store := newDBApp(t, pool)
 	s := seedTree(t, pool, store)
 
-	name, data, err := BuildZip(ctx, pool, store, &s.docs)
+	name, data, err := BuildZip(ctx, testModel(t), pool, store, &s.docs)
 	if err != nil {
 		t.Fatalf("BuildZip: %v", err)
 	}
@@ -270,14 +376,14 @@ func TestZipRoundTripKeepsNestedTree(t *testing.T) {
 		t.Fatalf("zip name = %q", name)
 	}
 
-	target, err := Create(ctx, pool, store, nil, NewNode{Name: "target", IsDirectory: true, Permissions: ForDirectory()})
+	target, err := Create(ctx, testModel(t), pool, store, nil, NewNode{Name: "target", IsDirectory: true, Permissions: ForDirectory()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ReplaceChildrenFromArchive(ctx, pool, store, &target, "docs.zip", data, nil, nil, nil); err != nil {
+	if _, err := ReplaceChildrenFromArchive(ctx, testModel(t), pool, store, &target, "docs.zip", data, nil, nil, nil); err != nil {
 		t.Fatalf("ReplaceChildrenFromArchive: %v", err)
 	}
-	restored, err := Descendants(ctx, pool, target)
+	restored, err := Descendants(ctx, testModel(t), pool, target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,10 +403,10 @@ func TestBadZipLeavesFolderUntouched(t *testing.T) {
 	_, store := newDBApp(t, pool)
 	s := seedTree(t, pool, store)
 
-	if _, err := ReplaceChildrenFromArchive(ctx, pool, store, &s.docs, "bad.zip", []byte("not a zip"), nil, nil, nil); err == nil {
+	if _, err := ReplaceChildrenFromArchive(ctx, testModel(t), pool, store, &s.docs, "bad.zip", []byte("not a zip"), nil, nil, nil); err == nil {
 		t.Fatal("a bad archive should fail")
 	}
-	kept, err := Descendants(ctx, pool, s.docs)
+	kept, err := Descendants(ctx, testModel(t), pool, s.docs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,7 +439,7 @@ func TestNameSearchFindsNestedNodes(t *testing.T) {
 	_, store := newDBApp(t, pool)
 	seedTree(t, pool, store)
 
-	found, err := ListChildren(ctx, pool, nil, false, "NOTES")
+	found, err := ListChildren(ctx, testModel(t), pool, nil, false, "NOTES")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +454,7 @@ func TestNameSearchLuceneFieldAndErrors(t *testing.T) {
 	_, store := newDBApp(t, pool)
 	seedTree(t, pool, store)
 
-	found, err := ListChildren(ctx, pool, nil, false, "name:notes.txt")
+	found, err := ListChildren(ctx, testModel(t), pool, nil, false, "name:notes.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,8 +462,41 @@ func TestNameSearchLuceneFieldAndErrors(t *testing.T) {
 		t.Fatalf("name field search found %d nodes", len(found))
 	}
 
-	if _, err := ListChildren(ctx, pool, nil, false, "(("); !isValidation(err, "invalid search") {
+	if _, err := ListChildren(ctx, testModel(t), pool, nil, false, "(("); !isValidation(err, "invalid search") {
 		t.Fatalf("malformed query error = %v, want a validation error", err)
+	}
+}
+
+func TestNameSearchExposedColumns(t *testing.T) {
+	pool := setupDB(t)
+	ctx := context.Background()
+	_, store := newDBApp(t, pool)
+	seedTree(t, pool, store)
+
+	cases := []struct {
+		query string
+		want  int
+	}{
+		{"is_directory:true", 3},
+		{"is_directory:false", 1},
+		{"owner_id:1", 4},
+		{"permissions:" + strconv.Itoa(int(ForFile())), 1},
+		{"path:docs.sub.deep.notes_2etxt~", 1},
+		{"created_at:>2000-01-01", 4},
+	}
+	for _, c := range cases {
+		found, err := ListChildren(ctx, testModel(t), pool, nil, false, c.query)
+		if err != nil {
+			t.Fatalf("%s: %v", c.query, err)
+		}
+		if len(found) != c.want {
+			t.Errorf("%s found %d nodes, want %d", c.query, len(found), c.want)
+		}
+	}
+
+	// Columns outside the view stay unreachable.
+	if _, err := ListChildren(ctx, testModel(t), pool, nil, false, "file_path:x"); !isValidation(err, "invalid search") {
+		t.Fatalf("file_path error = %v, want a validation error", err)
 	}
 }
 

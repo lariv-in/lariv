@@ -43,10 +43,14 @@ func PageFrom(ctx context.Context) Page {
 
 // SidebarView is the filesystem sidebar. Extras are addon entries from the bus.
 type SidebarView struct {
-	ListHref        string
-	PermissionsHref string
-	ShowPermissions bool
-	Extras          []templ.Component
+	ListHref          string
+	ListActive        bool
+	UploadHref        string
+	ZipUploadHref     string
+	PermissionsHref   string
+	PermissionsActive bool
+	ShowPermissions   bool
+	Extras            []templ.Component
 }
 
 // Row is one line of a folder listing.
@@ -64,12 +68,13 @@ type Row struct {
 
 // ListView is a folder listing. ParentID is 0 for the root.
 type ListView struct {
-	Query            string
+	Query string
+	// Error is why the search query was rejected. It shows in the filter form, and the rows are empty.
+	Error string
+	// Schema is the JSON schema the Lucene search editor uses for completion and linting.
+	Schema           string
 	FilterAction     string
 	CreateHref       string
-	UploadHref       string
-	ZipUploadHref    string
-	PermissionsHref  string
 	BulkDeleteHref   string
 	BulkMoveHref     string
 	BulkDownloadHref string

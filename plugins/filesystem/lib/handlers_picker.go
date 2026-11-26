@@ -87,9 +87,9 @@ func pickerHandler(kind pickKind) handlerFunc {
 // pickerNodes loads the candidates: the subtree under scope, or every node when scope is nil.
 func pickerNodes(ctx context.Context, d deps, scope *Node) ([]Node, error) {
 	if scope == nil {
-		return AllNodes(ctx, d.pool)
+		return AllNodes(ctx, d.model, d.pool)
 	}
-	return Descendants(ctx, d.pool, *scope)
+	return Descendants(ctx, d.model, d.pool, *scope)
 }
 
 // pickerRows keeps the nodes the viewer can see, of the kind the picker offers.

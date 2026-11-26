@@ -68,12 +68,27 @@ func sampleRows() []Row {
 	}
 }
 
+// A rejected search shows its error in the filter form's inputs slot, above the table.
+func TestListPageShowsSearchErrorInFilterForm(t *testing.T) {
+	t.Parallel()
+	markup := renderString(t, ListPage(ListView{
+		Query: "size > 2", Error: "invalid search: bad query", FilterAction: "/fs/browse", Page: 1, Pages: 1,
+	}))
+	errAt := strings.Index(markup, `<lariv-container-error slot="inputs"`)
+	tableAt := strings.Index(markup, "<lariv-table")
+	if errAt < 0 || !strings.Contains(markup, `message="invalid search: bad query"`) {
+		t.Fatalf("filter form does not show the search error: %s", markup)
+	}
+	if tableAt < 0 || errAt > tableAt {
+		t.Fatalf("search error is not above the table: %s", markup)
+	}
+}
+
 func TestFragmentsRenderWithoutRawHTML(t *testing.T) {
 	t.Parallel()
 	cases := map[string]templ.Component{
 		"list with bulk and pager": ListPage(ListView{
-			Query: "notes", FilterAction: "/fs/1/browse", CreateHref: "/fs/create", UploadHref: "/fs/upload",
-			ZipUploadHref: "/fs/zip", PermissionsHref: "/fs/permissions", BulkDownloadHref: "/fs/bulk-download",
+			Query: "notes", FilterAction: "/fs/1/browse", CreateHref: "/fs/create", BulkDownloadHref: "/fs/bulk-download",
 			BulkMoveHref: "/fs/bulk-move", BulkDeleteHref: "/fs/bulk-delete", Rows: sampleRows(),
 			Page: 2, Pages: 3, PrevHref: "/fs/1/browse?page=1", NextHref: "/fs/1/browse?page=3",
 			CanCreate: true, CanBulk: true,

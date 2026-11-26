@@ -48,8 +48,11 @@ func installModel(app *core.App) {
 	lastLogin := &pgdb.Field[*time.Time]{Column: "last_login_time"}
 
 	app.SetItem(&pgdb.Model{
-		Schema: "users",
-		Table:  "users",
+		Schema:             "users",
+		Table:              "users",
+		DefaultSearchField: "name",
+		// Secrets never reach the Lucene parser or its editor schema.
+		LuceneExclude: []string{"password", "password_salt"},
 		Fields: []pgdb.ModelField{
 			id,
 			createdAt,

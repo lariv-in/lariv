@@ -9,6 +9,7 @@ type ProvideWebComponentsPhase struct{}
 
 func (ProvideWebComponentsPhase) Begin(app *core.App) error {
 	app.SetItem(&map[string]webcomponents.Component{}, "web_components")
+	webcomponents.SeedTopbarButtons(app)
 	return webcomponents.RegisterEmbedded(app)
 }
 

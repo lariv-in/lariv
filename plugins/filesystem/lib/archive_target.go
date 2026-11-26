@@ -12,6 +12,7 @@ import (
 	extract "github.com/hashicorp/go-extract"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
 // Modes that stand in for an archive entry with no usable unix permission bits. Zips made by
@@ -339,20 +340,20 @@ func (t *archiveTarget) plan(parent *Node, bareName string) ([]planRow, error) {
 
 // commit replaces the children of parent with the staged entries in one transaction. The old
 // children's blobs are removed only after the transaction commits.
-func (t *archiveTarget) commit(ctx context.Context, pool *pgxpool.Pool, parent *Node, bareName string) error {
+func (t *archiveTarget) commit(ctx context.Context, m *pgdb.Model, pool *pgxpool.Pool, parent *Node, bareName string) error {
 	rows, err := t.plan(parent, bareName)
 	if err != nil {
 		return err
 	}
 	var replaced []string
 	err = withTx(ctx, pool, func(tx pgx.Tx) error {
-		keys, err := deleteChildrenKeys(ctx, tx, parent)
+		keys, err := deleteChildrenKeys(ctx, m, tx, parent)
 		if err != nil {
 			return err
 		}
 		replaced = keys
 		for _, row := range rows {
-			if _, err := tx.Exec(ctx, `INSERT INTO `+nodesTable+`
+			if _, err := tx.Exec(ctx, `INSERT INTO `+m.TableIdent()+`
 				(path, is_directory, file_path, owner_id, role, permissions)
 				VALUES ($1::public.ltree, $2, $3, $4, $5, $6)`,
 				row.path, row.isDir, row.blob, t.owner, t.role, int32(row.perms)); err != nil {
