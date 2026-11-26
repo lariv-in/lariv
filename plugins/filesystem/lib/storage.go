@@ -27,6 +27,14 @@ type Filestore interface {
 // ErrMissingBlob is returned when a key has no stored bytes.
 var ErrMissingBlob = errors.New("stored file is missing")
 
+// saveCounted saves r and returns its key and the number of bytes stored. Save reads r to the end,
+// so the count is the size of the stored blob, and the node can cache it without another read.
+func saveCounted(ctx context.Context, store Filestore, r io.Reader, ext string) (string, int64, error) {
+	counter := &byteCounter{r: r}
+	key, err := store.Save(ctx, counter, ext)
+	return key, counter.n, err
+}
+
 // storeHolder builds the Filestore on first use, from the config the config plugin fills in.
 //
 // It is lazy because the filesystem cannot rely on its own Run phase. The commands plugin

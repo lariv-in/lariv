@@ -47,11 +47,11 @@ templ ListTable(app *core.App, ctx context.Context, v ListTableView) {
 			views="Grid,List"
 			view="List"
 		>
+			<lariv-selection id="users-selection" slot="actions"></lariv-selection>
 			@Child(app, ctx, FragColumnPicker)
 			@Child(app, ctx, FragFilterInput)
 			<lariv-button-modal slot="actions" href={ v.NewPath } shape="square" size="sm" variant="plain" icon="plus" aria-label="New user"></lariv-button-modal>
 			@listTableDisplays(app, ctx, v)
-			@Child(app, ctx, FragGridDisplay)
 			@Child(app, ctx, FragPagination)
 		</lariv-table>
 	}
@@ -99,16 +99,6 @@ templ FilterInput(app *core.App, ctx context.Context, v FilterView) {
 	@Child(app, WithHidden(ctx, Hidden{Name: "sort", Value: v.Sort, Slot: "search"}), FragHiddenField)
 }
 
-templ GridDisplay(links []Link) {
-	<div slot="displays" data-view="Grid" hidden>
-		<lariv-table-grid-content>
-			for _, link := range links {
-				<a href={ link.Href }>{ link.Label }</a>
-			}
-		</lariv-table-grid-content>
-	</div>
-}
-
 templ SortLink(href string, label string, dir string) {
 	if dir == "desc" {
 		<a data-lariv-sort data-sort="desc" aria-sort="descending" href={ href }>{ label }<lariv-icon name="arrow-down"></lariv-icon></a>
@@ -132,7 +122,7 @@ templ UserRow(row Row) {
 			</span>
 		</lariv-table-row>
 	} else {
-		<lariv-table-row value={ row.ID } display={ row.Name } href={ row.Href }>
+		<lariv-table-row multi for="users-selection" value={ row.ID } display={ row.Name } href={ row.Href }>
 			<a href={ row.Href }>{ row.Name }</a>
 			<span>{ row.Email }</span>
 			<span>{ row.Phone }</span>

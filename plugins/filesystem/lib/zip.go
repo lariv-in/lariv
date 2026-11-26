@@ -54,7 +54,7 @@ func BuildZip(ctx context.Context, m *pgdb.Model, q querier, store Filestore, ro
 	if root != nil {
 		filename = root.Name() + ".zip"
 	}
-	data, err := writeArchive(ctx, store, entries)
+	data, err := writeArchive(ctx, m, q, store, entries)
 	return filename, data, err
 }
 
@@ -93,7 +93,7 @@ func BuildZipFromNodes(ctx context.Context, m *pgdb.Model, q querier, store File
 	if len(nodes) == 1 {
 		filename = nodes[0].Name() + ".zip"
 	}
-	data, err := writeArchive(ctx, store, entries)
+	data, err := writeArchive(ctx, m, q, store, entries)
 	return filename, data, err
 }
 
@@ -137,7 +137,7 @@ func allocateTopName(base string, isDirectory bool, used map[string]bool) string
 	}
 }
 
-func writeArchive(ctx context.Context, store Filestore, entries []zipEntry) ([]byte, error) {
+func writeArchive(ctx context.Context, m *pgdb.Model, q querier, store Filestore, entries []zipEntry) ([]byte, error) {
 	var buf bytes.Buffer
 	writer := zip.NewWriter(&buf)
 	for _, entry := range entries {
@@ -147,7 +147,7 @@ func writeArchive(ctx context.Context, store Filestore, entries []zipEntry) ([]b
 			}
 			continue
 		}
-		if err := writeFileEntry(ctx, store, writer, entry); err != nil {
+		if err := writeFileEntry(ctx, m, q, store, writer, entry); err != nil {
 			return nil, err
 		}
 	}
@@ -157,7 +157,7 @@ func writeArchive(ctx context.Context, store Filestore, entries []zipEntry) ([]b
 	return buf.Bytes(), nil
 }
 
-func writeFileEntry(ctx context.Context, store Filestore, writer *zip.Writer, entry zipEntry) error {
+func writeFileEntry(ctx context.Context, m *pgdb.Model, q querier, store Filestore, writer *zip.Writer, entry zipEntry) error {
 	dst, err := writer.Create(entry.name)
 	if err != nil {
 		return err
@@ -165,7 +165,7 @@ func writeFileEntry(ctx context.Context, store Filestore, writer *zip.Writer, en
 	if entry.node.FilePath == "" {
 		return nil
 	}
-	body, _, err := store.Open(ctx, entry.node.FilePath)
+	body, _, err := fetchFile(ctx, m, q, store, *entry.node)
 	if err != nil {
 		return err
 	}

@@ -124,60 +124,154 @@ func messageFor(err error) string {
 	return err.Error()
 }
 
-// sidebarFor builds the sidebar. folder selects the folder's directory items; nil selects the root.
-// currentPath is the request path, which decides the active entry.
-func (d deps) sidebarFor(ctx context.Context, folder *Node, currentPath string) templ.Component {
-	app := d.app
-	view := fragments.SidebarView{
-		ShowPermissions: canAdmin(d.actor),
+// sidebarFor builds the sidebar for the open item. current is the open item, and nil is the root.
+// currentPath is the request path, which marks the active entry.
+func (d deps) sidebarFor(ctx context.Context, current *Node, currentPath string) templ.Component {
+	sections, err := d.sidebarSections(ctx, current, currentPath)
+	if err != nil {
+		log.Printf("filesystem: sidebar: %v", err)
 	}
-	if href, err := routePath(app, nameRoot); err == nil {
-		view.ListHref = href
-	}
-	if href, err := routePath(app, namePermissions); err == nil {
-		view.PermissionsHref = href
-	}
-	view.PermissionsActive = view.PermissionsHref != "" && currentPath == view.PermissionsHref
-	view.ListActive = !view.PermissionsActive && view.ListHref != "" &&
-		(currentPath == view.ListHref || strings.HasPrefix(currentPath, view.ListHref+"/"))
-	if err := d.sidebarUploadLinks(ctx, folder, &view); err != nil {
-		log.Printf("filesystem: sidebar upload links: %v", err)
-	}
-	active := view.ListHref
-	if folder == nil {
-		for _, item := range SidebarItems(app) {
-			if item.Root != nil {
-				view.Extras = append(view.Extras, item.Root(app, ctx, active))
-			}
-		}
-	} else {
-		for _, item := range SidebarItems(app) {
-			if item.Directory != nil {
-				view.Extras = append(view.Extras, item.Directory(app, ctx, folder.ID, active))
-			}
-		}
-	}
-	return fragments.Sidebar(view)
+	return fragments.Sidebar(fragments.SidebarView{Sections: sections})
 }
 
-// sidebarUploadLinks fills the upload links when the viewer may create in folder. Otherwise they stay empty.
-func (d deps) sidebarUploadLinks(ctx context.Context, folder *Node, view *fragments.SidebarView) error {
+// sidebarSections is one menu for the open item, then one for each ancestor the viewer can see,
+// the parent first, then one for the root. Each menu lists that item's own entries. An ancestor
+// the viewer cannot see is left out, so its name never reaches the page.
+func (d deps) sidebarSections(ctx context.Context, current *Node, currentPath string) ([]fragments.SidebarSection, error) {
+	top, err := d.sidebarSection(ctx, current, currentPath)
+	if err != nil {
+		return nil, err
+	}
+	sections := []fragments.SidebarSection{top}
+	if current == nil {
+		return sections, nil
+	}
+	chain, err := Ancestors(ctx, d.model, d.pool, *current)
+	if err != nil {
+		return sections, err
+	}
+	for i := len(chain) - 2; i >= 0; i-- {
+		ancestor := chain[i]
+		if AuthorizeView(ancestor, d.actor) != nil {
+			continue
+		}
+		section, err := d.sidebarSection(ctx, &ancestor, currentPath)
+		if err != nil {
+			return sections, err
+		}
+		sections = append(sections, section)
+	}
 	prefs, err := LoadPreferences(ctx, d.pool)
 	if err != nil {
-		return err
+		return sections, err
 	}
-	if AuthorizeCreateIn(folder, prefs, d.actor) != nil {
-		return nil
+	if AuthorizeViewRoot(prefs, d.actor) == nil {
+		root, err := d.sidebarSection(ctx, nil, currentPath)
+		if err != nil {
+			return sections, err
+		}
+		sections = append(sections, root)
 	}
+	return sections, nil
+}
+
+// sidebarSection is the menu for one item: its title, its entries, and its addon entries. A nil
+// item is the root.
+func (d deps) sidebarSection(ctx context.Context, item *Node, currentPath string) (fragments.SidebarSection, error) {
+	title := filesystemCrumb
+	if item != nil {
+		title = item.Name()
+	}
+	entries, extras, err := d.sidebarEntries(ctx, item, currentPath)
+	return fragments.SidebarSection{Title: title, Items: entries, Extras: extras}, err
+}
+
+// sidebarEntries lists the entries for the open item: uploads when the viewer may create in it,
+// permissions when the viewer may change them, and the addon entries from the bus.
+func (d deps) sidebarEntries(ctx context.Context, current *Node, currentPath string) ([]fragments.MenuEntry, []templ.Component, error) {
+	app := d.app
+	var entries []fragments.MenuEntry
 	parentID := int64(0)
-	if folder != nil {
-		parentID = folder.ID
+	if current != nil {
+		parentID = current.ID
 	}
-	if view.UploadHref, err = d.childRoute(nameUpload, nameUploadIn, parentID); err != nil {
-		return err
+	// Every node's menu links to its own detail page, and the root's menu links to the root's.
+	if current != nil {
+		contents, err := nodeHref(app, *current)
+		if err != nil {
+			return nil, nil, err
+		}
+		entries = append(entries, fragments.MenuEntry{Href: contents, Title: "Contents", Active: contents == currentPath})
+	} else {
+		contents, err := routePath(app, nameRoot)
+		if err != nil {
+			return nil, nil, err
+		}
+		entries = append(entries, fragments.MenuEntry{Href: contents, Title: "Contents", Active: contents == currentPath})
 	}
-	view.ZipUploadHref, err = d.childRoute(nameZipUpload, nameZipUploadIn, parentID)
-	return err
+	if current == nil || current.IsDirectory {
+		prefs, err := LoadPreferences(ctx, d.pool)
+		if err != nil {
+			return nil, nil, err
+		}
+		if AuthorizeCreateIn(current, prefs, d.actor) == nil {
+			upload, err := d.childRoute(nameUpload, nameUploadIn, parentID)
+			if err != nil {
+				return nil, nil, err
+			}
+			zip, err := d.childRoute(nameZipUpload, nameZipUploadIn, parentID)
+			if err != nil {
+				return nil, nil, err
+			}
+			entries = append(entries,
+				fragments.MenuEntry{Href: upload, Title: "Upload files", Modal: true},
+				fragments.MenuEntry{Href: zip, Title: "Upload zip", Modal: true})
+		}
+	}
+	permissions, err := d.permissionsHref(ctx, current)
+	if err != nil {
+		return nil, nil, err
+	}
+	if permissions != "" {
+		entries = append(entries, fragments.MenuEntry{Href: permissions, Title: "Permissions", Active: permissions == currentPath})
+	}
+	var extras []templ.Component
+	if current == nil {
+		for _, item := range SidebarItems(app) {
+			if item.Root != nil {
+				extras = append(extras, item.Root(app, ctx, currentPath))
+			}
+		}
+	} else if current.IsDirectory {
+		for _, item := range SidebarItems(app) {
+			if item.Directory != nil {
+				extras = append(extras, item.Directory(app, ctx, current.ID, currentPath))
+			}
+		}
+	}
+	return entries, extras, nil
+}
+
+// permissionsHref is the access form for the open item, or "" when the viewer may not change it.
+// A nil item is the root, whose access only an admin may change.
+func (d deps) permissionsHref(ctx context.Context, current *Node) (string, error) {
+	if !canAdmin(d.actor) {
+		return "", nil
+	}
+	if current == nil {
+		prefs, err := LoadPreferences(ctx, d.pool)
+		if err != nil {
+			return "", err
+		}
+		if AuthorizeSetRootAccess(prefs, d.actor) != nil {
+			return "", nil
+		}
+		return routePath(d.app, namePermissions)
+	}
+	if AuthorizeSetAccess(*current, d.actor) != nil {
+		return "", nil
+	}
+	return d.childRouteFor(nameNodePermissions, current.ID)
 }
 
 // canAdmin is true for admins and superusers, the same gate as the permission routes.

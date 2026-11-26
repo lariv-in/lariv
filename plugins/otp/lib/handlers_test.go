@@ -37,6 +37,16 @@ func serveFragment(app *core.App, name string) *httptest.ResponseRecorder {
 	return rec
 }
 
+// The OTP sidebar has one menu, for the preferences page, and it does not reuse the users sidebar.
+func TestPreferencesSidebarHasOnlyPreferencesMenu(t *testing.T) {
+	app := newTestApp(t, testFakeUsers())
+	body := serveFragment(app, fragments.FragSidebar).Body.String()
+	want := `<lariv-sidebar-menu title="OTP Preferences"><lariv-sidebar-menu-item href="` + pathOf(t, app, namePrefsGet) + `" active>Preferences</lariv-sidebar-menu-item></lariv-sidebar-menu>`
+	if body != want {
+		t.Fatalf("OTP sidebar = %s, want %s", body, want)
+	}
+}
+
 func TestRoutesAreRegistered(t *testing.T) {
 	app := newTestApp(t, testFakeUsers())
 	routes, ok := app.GetItem[*map[string]core.AppGetter[httplib.Route]]("routes")

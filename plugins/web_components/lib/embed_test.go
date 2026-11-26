@@ -241,4 +241,22 @@ func TestSelectionComponents(t *testing.T) {
 	if !strings.Contains(errorBox, `getAttribute("message")`) {
 		t.Fatal("lariv-container-error does not show a message attribute in its error part")
 	}
+
+	row := reg["lariv-table-row"].Source
+	if strings.Contains(row, `document.querySelector("lariv-modal")`) {
+		t.Fatal("lariv-table-row should only close its closest lariv-modal, not an arbitrary outer modal")
+	}
+	if !strings.Contains(row, `closest("button, input, select, textarea, summary, a[href]")`) {
+		t.Fatal("lariv-table-row should let a[href] clicks handle their own navigation")
+	}
+
+	table := reg["lariv-table"].Source
+	if !strings.Contains(table, `if (!href && !forId) continue;`) {
+		t.Fatal("lariv-table should build grid cards for selectable rows even without an href")
+	}
+
+	fieldLink := reg["lariv-field-link"].Source
+	if !strings.Contains(fieldLink, `static bodyTag = "a"`) || !strings.Contains(fieldLink, `decorateBody(`) {
+		t.Fatal("lariv-field-link should render its body as an anchor")
+	}
 }

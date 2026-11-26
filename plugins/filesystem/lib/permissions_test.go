@@ -93,3 +93,35 @@ func TestSummaryShowsEachClass(t *testing.T) {
 		t.Fatalf("Summary() = %q, want %q", got, want)
 	}
 }
+
+func TestDescribeFormatsAllRightCombinations(t *testing.T) {
+	cases := []struct {
+		read, write, exec bool
+		want              string
+	}{
+		{false, false, false, "No Permissions Granted"},
+		{true, false, false, "Read only"},
+		{false, true, false, "Write only"},
+		{false, false, true, "Execute only"},
+		{true, true, false, "Read and Write"},
+		{true, false, true, "Read and Execute"},
+		{false, true, true, "Write and Execute"},
+		{true, true, true, "Read, Write and Execute"},
+	}
+	for _, c := range cases {
+		if got := formatRights(c.read, c.write, c.exec); got != c.want {
+			t.Errorf("formatRights(%v,%v,%v) = %q, want %q", c.read, c.write, c.exec, got, c.want)
+		}
+	}
+
+	got := (UserRead | UserWrite | UserExecute | RoleRead | RoleWrite | OtherRead).Describe()
+	want := AccessSummary{
+		Owner:  "Read, Write and Execute",
+		Role:   "Read and Write",
+		Others: "Read only",
+		All:    "No Permissions Granted",
+	}
+	if got != want {
+		t.Fatalf("Describe() = %+v, want %+v", got, want)
+	}
+}

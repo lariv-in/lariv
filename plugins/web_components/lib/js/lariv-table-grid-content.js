@@ -21,7 +21,7 @@ class LarivTableGridContent extends HTMLElement {
 :host { display: block; width: 100%; container-type: inline-size; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
 [part="body"] { display: grid; grid-template-columns: 1fr; gap: 1rem; }
-::slotted(*) { display: block; box-sizing: border-box; min-height: 5rem; padding: 1rem; border: 1px solid var(--lariv-base-300, #eeeeee); border-radius: 0.5rem; background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #18181b); text-decoration: none; font-weight: 600; }
+::slotted(*) { display: block; }
 @container (min-width: 28rem) {
   [part="body"] { grid-template-columns: 1fr 1fr; }
 }

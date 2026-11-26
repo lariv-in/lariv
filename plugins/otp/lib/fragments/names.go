@@ -11,10 +11,10 @@ const (
 	FragPreferences  = "lariv.otp.preferences"
 	FragLoginLink    = "lariv.otp.login_link"
 	FragForbidden    = "lariv.otp.forbidden"
+	FragSidebar      = "lariv.otp.sidebar"
 )
 
 // Users fragments reused as page chrome. They are referenced by name only.
 const (
-	UsersTopbar  = "lariv.users.topbar"
-	UsersSidebar = "lariv.users.sidebar"
+	UsersTopbar = "lariv.users.topbar"
 )

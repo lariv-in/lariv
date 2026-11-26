@@ -58,15 +58,16 @@ func TestEveryRouteNameIsUniqueAndMountable(t *testing.T) {
 	}
 }
 
-func TestBrowseRouteShapeAvoidsPatternConflicts(t *testing.T) {
+// A folder's link is its detail page, the same route as a file's detail page.
+func TestFolderHrefIsDetailPage(t *testing.T) {
 	app := newTestApp(t)
 	mountRoutes(t, app)
-	href, err := routePathFor(app, nameBrowse, 42)
+	href, err := folderHref(app, Node{ID: 42, IsDirectory: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "/dashboard/filesystem/42/browse"; href != want {
-		t.Fatalf("browse href = %q, want %q", href, want)
+	if want := "/dashboard/filesystem/42"; href != want {
+		t.Fatalf("folder href = %q, want %q", href, want)
 	}
 }
 
@@ -138,7 +139,7 @@ func TestCollapsedCrumbsKeepReadableAncestors(t *testing.T) {
 	if len(crumbs) != 4 || crumbs[1].Label != "a" || crumbs[3].Label != "c" {
 		t.Fatalf("crumbs = %+v", crumbs)
 	}
-	if crumbs[2].Href != "/dashboard/filesystem/"+itoa64(b.ID)+"/browse" {
+	if crumbs[2].Href != "/dashboard/filesystem/"+itoa64(b.ID) {
 		t.Fatalf("ancestor link = %q", crumbs[2].Href)
 	}
 }

@@ -38,7 +38,7 @@ func ParentPath(path string) string {
 // selectNodes returns the SELECT that scanNode reads. The columns come from the model, in the
 // order scanNode expects.
 func selectNodes(m *pgdb.Model) (string, error) {
-	names := []string{"id", "created_at", "updated_at", "path", "is_directory", "file_path", "owner_id", "role", "permissions"}
+	names := []string{"id", "created_at", "updated_at", "path", "is_directory", "file_path", "size_bytes", "owner_id", "role", "permissions"}
 	cols := make([]pgdb.ModelField, 0, len(names))
 	for _, name := range names {
 		f, ok := m.Field(name)
@@ -82,20 +82,48 @@ func found(n Node, err error) (Node, bool, error) {
 }
 
 // ListChildren returns the direct children of parent (nil = root), folders first, then by
-// name. A non-empty nameFilter matches case-insensitively anywhere in the name, and it searches
-// every level, as the Rust list does, so the parent is ignored when a filter is set.
-func ListChildren(ctx context.Context, m *pgdb.Model, q querier, parent *Node, onlyDirectories bool, nameFilter string) ([]Node, error) {
-	sel, err := selectNodes(m)
+// name. A non-empty nameFilter searches every level inside parent (or the whole tree when parent
+// is nil), excluding parent itself. A filter reads sizes, so it caches any size still missing,
+// through store.
+func ListChildren(ctx context.Context, m *pgdb.Model, q querier, store Filestore, parent *Node, onlyDirectories bool, nameFilter string) ([]Node, error) {
+	var (
+		sub     string
+		subArgs []any
+	)
+	if nameFilter != "" {
+		var err error
+		sub, subArgs, err = nameMatchSubquery(ctx, q, store, m, nameFilter)
+		if err != nil {
+			return nil, err
+		}
+	}
+	query, args, err := listChildrenSQL(m, parent, onlyDirectories, sub, subArgs)
 	if err != nil {
 		return nil, err
+	}
+	return queryNodes(ctx, q, query, args...)
+}
+
+// listChildrenSQL builds the SELECT query and arguments for ListChildren. When sub is non-empty,
+// its placeholders start at $1, so subArgs must precede any argument added here.
+func listChildrenSQL(m *pgdb.Model, parent *Node, onlyDirectories bool, sub string, subArgs []any) (string, []any, error) {
+	sel, err := selectNodes(m)
+	if err != nil {
+		return "", nil, err
 	}
 	var (
 		where []string
 		args  []any
 	)
 	switch {
-	case nameFilter != "":
-		// no parent restriction: search the whole tree
+	case sub != "":
+		args = append(args, subArgs...)
+		where = append(where, "id IN ("+sub+")")
+		if parent != nil {
+			args = append(args, parent.Path)
+			p := fmt.Sprintf("$%d::public.ltree", len(args))
+			where = append(where, "path <@ "+p, "path <> "+p)
+		}
 	case parent == nil:
 		where = append(where, "public.nlevel(path) = 1")
 	default:
@@ -105,21 +133,12 @@ func ListChildren(ctx context.Context, m *pgdb.Model, q querier, parent *Node, o
 	if onlyDirectories {
 		where = append(where, "is_directory")
 	}
-	if nameFilter != "" {
-		// The subquery's placeholders start at $1, which holds because it is the only argument here.
-		sub, subArgs, err := nameMatchSubquery(ctx, q, m, nameFilter)
-		if err != nil {
-			return nil, err
-		}
-		args = append(args, subArgs...)
-		where = append(where, "id IN ("+sub+")")
-	}
 	query := sel
 	if len(where) > 0 {
 		query += " WHERE " + strings.Join(where, " AND ")
 	}
 	query += " ORDER BY is_directory DESC, filesystem.decode_label(path)"
-	return queryNodes(ctx, q, query, args...)
+	return query, args, nil
 }
 
 // Ancestors returns the path from the root down to n, including n. The order is root first.
@@ -193,18 +212,23 @@ func Create(ctx context.Context, m *pgdb.Model, pool *pgxpool.Pool, store Filest
 		return Node{}, ErrConflict
 	}
 
-	var key string
+	var (
+		key  string
+		size *int64 // the stored blob's size, cached on the row; nil for a folder
+	)
 	if !in.IsDirectory {
-		key, err = store.Save(ctx, in.File, filepath.Ext(in.Filename))
+		var stored int64
+		key, stored, err = saveCounted(ctx, store, in.File, filepath.Ext(in.Filename))
 		if err != nil {
 			return Node{}, err
 		}
+		size = &stored
 	}
 	var id int64
 	err = pool.QueryRow(ctx, `INSERT INTO `+m.TableIdent()+`
-		(path, is_directory, file_path, owner_id, role, permissions)
-		VALUES ($1::public.ltree, $2, $3, $4, $5, $6) RETURNING id`,
-		path, in.IsDirectory, key, in.Owner, in.Role, int32(in.Permissions)).Scan(&id)
+		(path, is_directory, file_path, size_bytes, owner_id, role, permissions)
+		VALUES ($1::public.ltree, $2, $3, $4, $5, $6, $7) RETURNING id`,
+		path, in.IsDirectory, key, size, in.Owner, in.Role, int32(in.Permissions)).Scan(&id)
 	if err != nil {
 		removeBlob(ctx, store, key)
 		if isUniqueViolation(err) {
@@ -249,12 +273,17 @@ func Rename(ctx context.Context, m *pgdb.Model, pool *pgxpool.Pool, store Filest
 			return Node{}, ErrConflict
 		}
 	}
-	var newKey string
+	var (
+		newKey  string
+		newSize *int64 // the new blob's size, cached with it; nil when the bytes are kept
+	)
 	if file != nil {
-		newKey, err = store.Save(ctx, file, filepath.Ext(filename))
+		var stored int64
+		newKey, stored, err = saveCounted(ctx, store, file, filepath.Ext(filename))
 		if err != nil {
 			return Node{}, err
 		}
+		newSize = &stored
 	}
 	err = withTx(ctx, pool, func(tx pgx.Tx) error {
 		if newPath != n.Path {
@@ -263,7 +292,7 @@ func Rename(ctx context.Context, m *pgdb.Model, pool *pgxpool.Pool, store Filest
 			}
 		}
 		if file != nil {
-			_, err := tx.Exec(ctx, "UPDATE "+m.TableIdent()+" SET file_path = $2, updated_at = now() WHERE id = $1", n.ID, newKey)
+			_, err := tx.Exec(ctx, "UPDATE "+m.TableIdent()+" SET file_path = $2, size_bytes = $3, updated_at = now() WHERE id = $1", n.ID, newKey, newSize)
 			return err
 		}
 		return nil
@@ -459,7 +488,7 @@ func EnsureDirectoryPath(ctx context.Context, m *pgdb.Model, pool *pgxpool.Pool,
 
 // LoadPreferences returns the root row, creating the open default if it is missing.
 func LoadPreferences(ctx context.Context, q querier) (Preferences, error) {
-	const selectPrefs = `SELECT id, updated_at, owner_id, role, permissions FROM ` + preferencesTable + ` WHERE id = $1`
+	const selectPrefs = `SELECT id, created_at, updated_at, owner_id, role, permissions FROM ` + preferencesTable + ` WHERE id = $1`
 	prefs, err := scanPreferences(q.QueryRow(ctx, selectPrefs, rootPreferenceID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		if _, err := q.Exec(ctx, `INSERT INTO `+preferencesTable+` (id, owner_id, role, permissions)
@@ -486,7 +515,7 @@ func scanPreferences(row scanner) (Preferences, error) {
 		p    Preferences
 		bits int32
 	)
-	err := row.Scan(&p.ID, &p.UpdatedAt, &p.OwnerID, &p.Role, &bits)
+	err := row.Scan(&p.ID, &p.CreatedAt, &p.UpdatedAt, &p.OwnerID, &p.Role, &bits)
 	p.Permissions = Permissions(bits)
 	return p, err
 }

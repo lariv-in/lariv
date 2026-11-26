@@ -50,6 +50,7 @@ func installFragments(app *core.App) error {
 	}{
 		{fragments.FragCard, httplib.HTMLFragFunc(renderCard)},
 		{fragments.FragDocument, httplib.HTMLFragFunc(renderDocument)},
+		{fragments.FragSidebar, httplib.HTMLFragFunc(renderSidebar)},
 		{fragments.FragForgot, httplib.HTMLFragFunc(renderForgot)},
 		{fragments.FragPhoneRequest, httplib.HTMLFragFunc(renderPhoneRequest)},
 		{fragments.FragEmailRequest, httplib.HTMLFragFunc(renderEmailRequest)},
@@ -147,6 +148,15 @@ func renderCard(app *core.App, ctx context.Context) templ.Component {
 func renderDocument(app *core.App, ctx context.Context) templ.Component {
 	state := pageFrom(ctx)
 	return withComponents(app, fragments.DocumentPage(app, ctx, state.Title, state.Main))
+}
+
+// renderSidebar is the OTP sidebar, with the preferences page as its only menu.
+func renderSidebar(app *core.App, _ context.Context) templ.Component {
+	preferences, err := routePath(app, namePrefsGet)
+	if err != nil {
+		return fragments.Fail(err)
+	}
+	return fragments.PreferencesSidebar(preferences)
 }
 
 func renderForgot(app *core.App, ctx context.Context) templ.Component {

@@ -114,6 +114,7 @@ type stagedEntry struct {
 	isDir  bool
 	mode   fs.FileMode
 	blob   string
+	size   *int64 // the blob's size, cached on the row; nil for a folder
 }
 
 func newArchiveTarget(ctx context.Context, store Filestore, owner *int64, role *string, meter *archiveMeter) *archiveTarget {
@@ -216,7 +217,7 @@ func (t *archiveTarget) CreateFile(name string, src io.Reader, mode fs.FileMode,
 	if err != nil {
 		return n, err
 	}
-	t.add(&stagedEntry{key: key, labels: labels, mode: normalizeMode(mode, false), blob: blob})
+	t.add(&stagedEntry{key: key, labels: labels, mode: normalizeMode(mode, false), blob: blob, size: &n})
 	t.meter.entryStaged(key, n)
 	return n, nil
 }
@@ -301,6 +302,7 @@ type planRow struct {
 	isDir bool
 	perms Permissions
 	blob  string
+	size  *int64
 }
 
 // plan turns the staged entries into rows under parent. A lone bare compressed file takes the
@@ -333,6 +335,7 @@ func (t *archiveTarget) plan(parent *Node, bareName string) ([]planRow, error) {
 			isDir: e.isDir,
 			perms: permissionsFromMode(e.mode),
 			blob:  e.blob,
+			size:  e.size,
 		})
 	}
 	return rows, nil
@@ -354,9 +357,9 @@ func (t *archiveTarget) commit(ctx context.Context, m *pgdb.Model, pool *pgxpool
 		replaced = keys
 		for _, row := range rows {
 			if _, err := tx.Exec(ctx, `INSERT INTO `+m.TableIdent()+`
-				(path, is_directory, file_path, owner_id, role, permissions)
-				VALUES ($1::public.ltree, $2, $3, $4, $5, $6)`,
-				row.path, row.isDir, row.blob, t.owner, t.role, int32(row.perms)); err != nil {
+				(path, is_directory, file_path, size_bytes, owner_id, role, permissions)
+				VALUES ($1::public.ltree, $2, $3, $4, $5, $6, $7)`,
+				row.path, row.isDir, row.blob, row.size, t.owner, t.role, int32(row.perms)); err != nil {
 				if isUniqueViolation(err) {
 					return ErrConflict
 				}

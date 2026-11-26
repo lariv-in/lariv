@@ -32,9 +32,9 @@ func rootCrumb(app *core.App) fragments.Crumb {
 	return fragments.Crumb{Label: filesystemCrumb, Href: href}
 }
 
-// folderHref links to a folder listing.
+// folderHref links to a folder's detail page, which shows its fields and its contents.
 func folderHref(app *core.App, n Node) (string, error) {
-	return routePathFor(app, nameBrowse, n.ID)
+	return routePathFor(app, nameNode, n.ID)
 }
 
 // nodeHref links to a node's detail page.

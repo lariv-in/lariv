@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log"
@@ -11,10 +12,11 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
-// listPage is the root listing: the top-level children that the viewer can see.
-func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
+// rootPage is the root's detail page: the filesystem's fields and its top-level contents.
+func rootPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	d, ok := loadDeps(app, w, r)
 	if !ok {
 		return
@@ -28,57 +30,57 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	d.renderListing(w, r, nil, nil)
+	d.renderFolder(w, r, nil, nil)
 }
 
-// browsePage is a folder listing. chain is the folder's ancestors, root first.
-func browsePage(app *core.App, w http.ResponseWriter, r *http.Request) {
-	d, ok := loadDeps(app, w, r)
-	if !ok {
-		return
-	}
-	folder, err := d.nodeFromPath(r.Context(), r, "parent_id")
+// renderFolder writes the detail page of a folder, or of the root when folder is nil. The page
+// shows the folder's fields and its contents. chain is the folder's ancestors, root first, ending
+// with the folder itself. A QUERY replaces only the contents form in place.
+func (d deps) renderFolder(w http.ResponseWriter, r *http.Request, folder *Node, chain []Node) {
+	contents, status, err := d.folderContents(r, folder)
 	if err != nil {
 		d.fail(w, r, err)
 		return
 	}
-	if !folder.IsDirectory {
-		d.fail(w, r, validationf("%q is not a folder", folder.Name()))
+	list := fragments.ListContents(contents)
+	if r.Method == httplib.MethodQuery {
+		renderPage(d.app, w, r, status, fragments.Page{Title: filesystemCrumb, Main: list})
 		return
 	}
-	if err := AuthorizeOpen(folder, d.actor); err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	if err := AuthorizeView(folder, d.actor); err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	chain, err := ancestorsOf(d, r, folder)
+	view, err := d.folderView(r, folder)
 	if err != nil {
 		d.fail(w, r, err)
 		return
 	}
-	d.renderListing(w, r, &folder, chain)
+	view.Contents = list
+	crumbs, err := folderTrail(d.app, chain, d.actor)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	title := filesystemCrumb
+	if folder != nil {
+		title = folder.Name()
+	}
+	renderPage(d.app, w, r, status, d.page(r, title, crumbs, folder, fragments.DetailPage(view)))
 }
 
-// ancestorsOf returns the folder's chain from the root down to the folder itself.
-func ancestorsOf(d deps, r *http.Request, folder Node) ([]Node, error) {
-	return Ancestors(r.Context(), d.model, d.pool, folder)
-}
-
-// renderListing writes a listing. folder is nil for the root.
-func (d deps) renderListing(w http.ResponseWriter, r *http.Request, folder *Node, chain []Node) {
+// folderContents builds the contents of a folder, or of the root when folder is nil: the rows the
+// viewer can see, with the search and the paging. A bad search query keeps the page and returns 422.
+func (d deps) folderContents(r *http.Request, folder *Node) (fragments.ListView, int, error) {
 	ctx := r.Context()
-	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	children, err := ListChildren(ctx, d.model, d.pool, folder, false, query)
+	values, err := requestValues(r)
+	if err != nil {
+		return fragments.ListView{}, 0, err
+	}
+	query := strings.TrimSpace(values.Get("q"))
+	children, err := ListChildren(ctx, d.model, d.pool, d.store, folder, false, query)
 	// A bad search query shows in the filter form, with no rows. Other failures are real errors.
 	var searchErr error
 	if err != nil {
 		var validation ValidationError
 		if !errors.As(err, &validation) {
-			d.fail(w, r, err)
-			return
+			return fragments.ListView{}, 0, err
 		}
 		searchErr = err
 		children = nil
@@ -89,43 +91,75 @@ func (d deps) renderListing(w http.ResponseWriter, r *http.Request, folder *Node
 			visible = append(visible, child)
 		}
 	}
-	page, pages := pageOf(r, len(visible))
+	page, pages := pageOf(values, len(visible))
 	slice := visible[(page-1)*pageSize : min(page*pageSize, len(visible))]
 	rows, err := d.rows(ctx, slice)
 	if err != nil {
-		d.fail(w, r, err)
-		return
+		return fragments.ListView{}, 0, err
 	}
 	base, err := d.browseURL(folder)
 	if err != nil {
-		d.fail(w, r, err)
-		return
+		return fragments.ListView{}, 0, err
 	}
 	view, err := d.listView(r, folder, base, query, page, pages, rows)
 	if err != nil {
-		d.fail(w, r, err)
-		return
+		return fragments.ListView{}, 0, err
 	}
 	status := http.StatusOK
 	if searchErr != nil {
 		view.Error = messageFor(searchErr)
 		status = http.StatusUnprocessableEntity
 	}
-	var crumbs []fragments.Crumb
-	if folder == nil {
-		crumbs, err = folderTrail(d.app, nil, d.actor)
-	} else {
-		crumbs, err = folderTrail(d.app, chain, d.actor)
-	}
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	title := "Filesystem"
+	return view, status, nil
+}
+
+// folderView builds the fields of a folder's detail page. A nil folder is the root.
+func (d deps) folderView(r *http.Request, folder *Node) (fragments.DetailView, error) {
 	if folder != nil {
-		title = folder.Name()
+		return d.detailView(r, *folder)
 	}
-	renderPage(d.app, w, r, status, d.page(r, title, crumbs, folder, fragments.ListPage(view)))
+	return d.rootView(r)
+}
+
+// rootView builds the fields of the root's detail page, with the links the viewer may use.
+func (d deps) rootView(r *http.Request) (fragments.DetailView, error) {
+	ctx := r.Context()
+	prefs, err := LoadPreferences(ctx, d.pool)
+	if err != nil {
+		return fragments.DetailView{}, err
+	}
+	idx, err := d.loadSizes(ctx)
+	if err != nil {
+		return fragments.DetailView{}, err
+	}
+	ownerName, ownerHref, err := d.ownerDetail(ctx, prefs.OwnerID)
+	if err != nil {
+		return fragments.DetailView{}, err
+	}
+	access := prefs.Permissions.Describe()
+	view := fragments.DetailView{
+		Name:             filesystemCrumb,
+		Kind:             "Directory",
+		Size:             idx.total.String(),
+		Owner:            ownerName,
+		OwnerHref:        ownerHref,
+		Role:             derefString(prefs.Role),
+		UserPermissions:  access.Owner,
+		RolePermissions:  access.Role,
+		OtherPermissions: access.Others,
+		AllPermissions:   access.All,
+		Created:          timeText(prefs.CreatedAt),
+		IsDirectory:      true,
+	}
+	if view.DownloadHref, err = routePath(d.app, nameDownloadRoot); err != nil {
+		return fragments.DetailView{}, err
+	}
+	if canAdmin(d.actor) && AuthorizeSetRootAccess(prefs, d.actor) == nil {
+		if view.PermissionsHref, err = routePath(d.app, namePermissions); err != nil {
+			return fragments.DetailView{}, err
+		}
+	}
+	return view, nil
 }
 
 // listView assembles the toolbar links, bulk actions, and paging for a listing.
@@ -192,12 +226,12 @@ func (d deps) childRoute(plain, within string, parentID int64) (string, error) {
 }
 
 // pageOf reads ?page= and returns the clamped page and the page count.
-func pageOf(r *http.Request, total int) (int, int) {
+func pageOf(values url.Values, total int) (int, int) {
 	pages := (total + pageSize - 1) / pageSize
 	if pages < 1 {
 		pages = 1
 	}
-	page, err := strconv.Atoi(r.URL.Query().Get("page"))
+	page, err := strconv.Atoi(values.Get("page"))
 	if err != nil || page < 1 {
 		page = 1
 	}
@@ -217,7 +251,7 @@ func pageHref(base, query string, page int) string {
 	return base + "?" + values.Encode()
 }
 
-// detailPage is the page for one node.
+// detailPage is the page for one node. A folder shows its fields and its contents.
 func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	d, ok := loadDeps(app, w, r)
 	if !ok {
@@ -238,6 +272,18 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
+	if n.IsDirectory {
+		if err := AuthorizeOpen(n, d.actor); err != nil {
+			d.fail(w, r, err)
+			return
+		}
+		d.renderFolder(w, r, &n, chain)
+		return
+	}
+	if r.Method == httplib.MethodQuery {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	view, err := d.detailView(r, n)
 	if err != nil {
 		d.fail(w, r, err)
@@ -248,33 +294,50 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	var folder *Node
-	if n.IsDirectory {
-		folder = &n
+	renderPage(app, w, r, http.StatusOK, d.page(r, n.Name(), crumbs, &n, fragments.DetailPage(view)))
+}
+
+// ownerDetail returns the owner's display name and detail URL when ownerID is set.
+func (d deps) ownerDetail(ctx context.Context, ownerID *int64) (string, string, error) {
+	if ownerID == nil {
+		return "", "", nil
 	}
-	renderPage(app, w, r, http.StatusOK, d.page(r, n.Name(), crumbs, folder, fragments.DetailPage(view)))
+	names, err := ownerNames(ctx, d.pool, []*int64{ownerID})
+	if err != nil {
+		return "", "", err
+	}
+	href, err := httplib.Path(d.app, "users", "user", itoa64(*ownerID))
+	if err != nil {
+		// If the users detail route is not mounted, still show the owner's name as plain text.
+		href = ""
+	}
+	return names[*ownerID], href, nil
 }
 
 // detailView builds the detail page. Write links appear only for viewers who can change the node.
 func (d deps) detailView(r *http.Request, n Node) (fragments.DetailView, error) {
 	ctx := r.Context()
-	names, err := ownerNames(ctx, d.pool, []*int64{n.OwnerID})
+	ownerName, ownerHref, err := d.ownerDetail(ctx, n.OwnerID)
 	if err != nil {
 		return fragments.DetailView{}, err
 	}
+	access := n.Permissions.Describe()
 	canWrite := AuthorizeChange(n, d.actor) == nil
 	view := fragments.DetailView{
-		ID:          n.ID,
-		Name:        n.Name(),
-		Kind:        "File",
-		Size:        d.nodeSizeText(ctx, n),
-		Role:        derefString(n.Role),
-		Access:      n.Permissions.Summary(),
-		Modified:    n.UpdatedAt.UTC().Format("2006-01-02 15:04"),
-		IsDirectory: n.IsDirectory,
-	}
-	if n.OwnerID != nil {
-		view.Owner = names[*n.OwnerID]
+		ID:               n.ID,
+		Name:             n.Name(),
+		Kind:             "File",
+		Size:             d.nodeSizeText(ctx, n),
+		Owner:            ownerName,
+		OwnerHref:        ownerHref,
+		Role:             derefString(n.Role),
+		UserPermissions:  access.Owner,
+		RolePermissions:  access.Role,
+		OtherPermissions: access.Others,
+		AllPermissions:   access.All,
+		Created:          timeText(n.CreatedAt),
+		Modified:         timeText(n.UpdatedAt),
+		IsDirectory:      n.IsDirectory,
 	}
 	if n.IsDirectory {
 		view.Kind = "Directory"
@@ -385,7 +448,7 @@ func (d deps) streamFile(w http.ResponseWriter, r *http.Request, n Node) {
 		blobHeaders(w, n.Name(), 0)
 		return
 	}
-	body, size, err := d.store.Open(r.Context(), n.FilePath)
+	body, size, err := fetchFile(r.Context(), d.model, d.pool, d.store, n)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -520,5 +583,5 @@ func pdfPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view := fragments.PDFView{Title: n.Name() + " PDF", Source: source, Back: back, Args: "{}"}
-	renderPage(app, w, r, http.StatusOK, d.page(r, view.Title, crumbs, nil, fragments.PDFPage(view)))
+	renderPage(app, w, r, http.StatusOK, d.page(r, view.Title, crumbs, &n, fragments.PDFPage(view)))
 }

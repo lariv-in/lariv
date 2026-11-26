@@ -1,11 +1,12 @@
 package fragments
 
-templ ListPage(v ListView) {
-	<lariv-form method="GET" action={ v.FilterAction }>
+// ListContents is the contents of a folder: the search, the actions, and the rows.
+templ ListContents(v ListView) {
+	<lariv-form method="QUERY" action={ v.FilterAction }>
 		if v.Error != "" {
 			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 		}
-		<lariv-table slot="body" views="list" view="list">
+		<lariv-table slot="body" views="Grid,list" view="list">
 			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search names"></lariv-codemirror-singleline>
 			if v.CanCreate {
 				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="folder-plus" aria-label="New folder or file" shape="square" size="sm" variant="plain"></lariv-button-modal>
@@ -59,21 +60,18 @@ templ ListPage(v ListView) {
 
 templ DetailPage(v DetailView) {
 	<lariv-detail-header title={ v.Name }>
-		<lariv-button-download href={ v.DownloadHref } label="Download" fit></lariv-button-download>
+		<lariv-button-download href={ v.DownloadHref } icon="download" aria-label="Download" title="Download" shape="square" variant="plain"></lariv-button-download>
 		if v.EditHref != "" {
-			<lariv-button-modal href={ v.EditHref } label="Edit" fit></lariv-button-modal>
+			<lariv-button-modal href={ v.EditHref } icon="pencil" aria-label="Edit" title="Edit" shape="square" variant="plain"></lariv-button-modal>
 		}
 		if v.MoveHref != "" {
-			<lariv-button-modal href={ v.MoveHref } label="Move" fit></lariv-button-modal>
+			<lariv-button-modal href={ v.MoveHref } icon="arrows-move" aria-label="Move" title="Move" shape="square" variant="plain"></lariv-button-modal>
 		}
 		if v.PermissionsHref != "" {
-			<lariv-button-modal href={ v.PermissionsHref } label="Permissions" fit></lariv-button-modal>
+			<lariv-button-modal href={ v.PermissionsHref } icon="shield-lock" aria-label="Permissions" title="Permissions" shape="square" variant="plain"></lariv-button-modal>
 		}
 		if v.PdfHref != "" {
 			<lariv-button-link href={ v.PdfHref } label="Preview PDF" fit></lariv-button-link>
-		}
-		if v.DeleteHref != "" {
-			<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
 		}
 		for _, action := range v.Actions {
 			<lariv-button-link href={ action.Href } label={ action.Label } fit></lariv-button-link>
@@ -81,18 +79,38 @@ templ DetailPage(v DetailView) {
 	</lariv-detail-header>
 	<lariv-detail>
 		<lariv-container-column>
-			<lariv-field-text label="Type">{ v.Kind }</lariv-field-text>
-			<lariv-field-text label="Size">{ v.Size }</lariv-field-text>
-			<lariv-field-text label="Owner">{ v.Owner }</lariv-field-text>
-			<lariv-field-text label="Role">{ v.Role }</lariv-field-text>
-			<lariv-field-text label="Access">{ v.Access }</lariv-field-text>
-			<lariv-field-text label="Modified">{ v.Modified }</lariv-field-text>
+			if v.IsDirectory {
+				<lariv-field-text label="Created at">{ v.Created }</lariv-field-text>
+				<lariv-field-text label="Total size">{ v.Size }</lariv-field-text>
+			} else {
+				<lariv-field-text label="Type">{ v.Kind }</lariv-field-text>
+				<lariv-field-text label="Size">{ v.Size }</lariv-field-text>
+				<lariv-field-text label="Modified">{ v.Modified }</lariv-field-text>
+			}
+			if v.Owner != "" && v.OwnerHref != "" {
+				<lariv-field-link label="Owner" href={ v.OwnerHref }>{ v.Owner }</lariv-field-link>
+			} else if v.Owner != "" {
+				<lariv-field-text label="Owner">{ v.Owner }</lariv-field-text>
+			} else {
+				<lariv-field-text label="Owner">None</lariv-field-text>
+			}
+			if v.Role != "" {
+				<lariv-field-text label="Role">{ v.Role }</lariv-field-text>
+			}
+			<lariv-field-text label="Permissions for Users">{ v.UserPermissions }</lariv-field-text>
+			<lariv-field-text label="Permissions for Role">{ v.RolePermissions }</lariv-field-text>
+			<lariv-field-text label="Permissions for Others">{ v.OtherPermissions }</lariv-field-text>
+			<lariv-field-text label="Permissions for All">{ v.AllPermissions }</lariv-field-text>
 		</lariv-container-column>
 	</lariv-detail>
 	for _, extra := range v.Extras {
 		@extra
 	}
-	if !v.IsDirectory {
+	if v.IsDirectory {
+		if v.Contents != nil {
+			@v.Contents
+		}
+	} else {
 		if v.EditableText {
 			<lariv-form method="POST" action={ v.ContentHref }>
 				<lariv-container-column slot="inputs">

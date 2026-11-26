@@ -1,22 +1,108 @@
 package fragments
 
-templ PickerPage(v PickerView) {
-	<lariv-modal>
-		<lariv-container-column>
-			<lariv-field-title label={ v.Title }></lariv-field-title>
-			<lariv-table-list-content>
-				if v.Root {
-					<lariv-table-row for={ v.ForID } value="0" display={ v.RootName }>{ v.RootName }</lariv-table-row>
-				}
-				for _, row := range v.Rows {
-					<lariv-table-row for={ v.ForID } value={ row.IDText } display={ row.Display }>{ row.Name }</lariv-table-row>
-				}
-			</lariv-table-list-content>
-			if len(v.Rows) == 0 {
-				<lariv-field-subtitle>{ v.Empty }</lariv-field-subtitle>
+// PickerForm is the nested, Lucene-searchable folder/file picker. A QUERY submits the search and
+// replaces this form in place. Each selectable row reports its value to the foreign-key element
+// named by ForID, while folder links reload the picker in place at that folder.
+templ PickerForm(v PickerView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		if v.ForID != "" {
+			<lariv-input-text slot="inputs" name="for" value={ v.ForID } hidden></lariv-input-text>
+		}
+		if v.Exclude != "" {
+			<lariv-input-text slot="inputs" name="exclude" value={ v.Exclude } hidden></lariv-input-text>
+		}
+		if v.Multi {
+			<lariv-input-text slot="inputs" name="multi" value="1" hidden></lariv-input-text>
+		}
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-fs-picker
+			slot="body"
+			for={ v.ForID }
+			up-href={ v.UpHref }
+			current-id={ v.CurrentID }
+			current-display={ v.CurrentDisplay }
+			select-label={ v.SelectCurrentLabel }
+			multi?={ v.Multi }
+		>
+			if len(v.Crumbs) > 0 {
+				<div slot="crumbs">
+					@Breadcrumbs(v.Crumbs)
+				</div>
 			}
-		</lariv-container-column>
-	</lariv-modal>
+			<lariv-table title={ v.Title } views="Grid,list" view="list">
+				<lariv-codemirror-singleline
+					slot="search"
+					name="q"
+					language="lucene"
+					schema={ v.Schema }
+					value={ v.Query }
+					placeholder="Search names"
+				></lariv-codemirror-singleline>
+				if v.CanCreate {
+					<lariv-button-modal slot="actions" href={ v.CreateHref } icon="folder-plus" aria-label="New folder or file" shape="square" size="sm" variant="plain"></lariv-button-modal>
+				}
+				<div slot="displays" data-view="list">
+					<lariv-table-list-content>
+						<lariv-table-row header>
+							<span>Name</span>
+							<span>Type</span>
+							<span>Size</span>
+							<span>Owner</span>
+							<span>Modified</span>
+						</lariv-table-row>
+						for _, row := range v.Rows {
+							if row.Selectable {
+								<lariv-table-row multi?={ v.Multi } for={ v.ForID } value={ row.IDText } display={ row.Display }>
+									if row.Href != "" {
+										<a href={ row.Href } data-lariv-reload>{ row.Name }</a>
+									} else {
+										<span>{ row.Name }</span>
+									}
+									<span>{ row.Kind }</span>
+									<span>{ row.Size }</span>
+									<span>{ row.Owner }</span>
+									<span>{ row.Modified }</span>
+								</lariv-table-row>
+							} else {
+								<lariv-table-row href={ row.Href }>
+									<a href={ row.Href } data-lariv-reload>{ row.Name }</a>
+									<span>{ row.Kind }</span>
+									<span>{ row.Size }</span>
+									<span>{ row.Owner }</span>
+									<span>{ row.Modified }</span>
+								</lariv-table-row>
+							}
+						}
+					</lariv-table-list-content>
+					if len(v.Rows) == 0 {
+						if v.Empty != "" {
+							<lariv-field-subtitle>{ v.Empty }</lariv-field-subtitle>
+						} else {
+							<lariv-field-subtitle>Nothing here yet.</lariv-field-subtitle>
+						}
+					}
+				</div>
+				if v.Pages > 1 {
+					<lariv-table-pagination slot="pagination">
+						if v.PrevHref != "" {
+							<a href={ v.PrevHref }>Previous</a>
+						}
+						<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
+						if v.NextHref != "" {
+							<a href={ v.NextHref }>Next</a>
+						}
+					</lariv-table-pagination>
+				}
+			</lariv-table>
+		</lariv-fs-picker>
+	</lariv-form>
+}
+
+// PickerRefresh closes the in-picker create modal and tells the open picker to reload its folder.
+templ PickerRefresh() {
+	<lariv-fs-picker refresh></lariv-fs-picker>
 }
 
 templ PDFPage(v PDFView) {

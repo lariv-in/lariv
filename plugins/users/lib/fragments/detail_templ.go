@@ -58,7 +58,7 @@ func UserDetail(app *core.App, ctx context.Context, detail Detail) templ.Compone
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "\" label=\"Edit\" fit></lariv-button-modal> <lariv-button-modal href=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "\" icon=\"pencil\" aria-label=\"Edit\" shape=\"square\" variant=\"plain\"></lariv-button-modal> <lariv-button-modal href=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -71,7 +71,7 @@ func UserDetail(app *core.App, ctx context.Context, detail Detail) templ.Compone
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "\" label=\"Change password\" fit></lariv-button-modal></lariv-detail-header> <lariv-detail><lariv-container-column><lariv-field-subtitle>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "\" icon=\"key\" aria-label=\"Change password\" shape=\"square\" variant=\"plain\"></lariv-button-modal></lariv-detail-header> <lariv-detail><lariv-container-column><lariv-field-subtitle>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

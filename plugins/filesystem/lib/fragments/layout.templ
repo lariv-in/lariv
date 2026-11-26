@@ -67,22 +67,23 @@ templ Breadcrumbs(crumbs []Crumb) {
 	}
 }
 
+// Sidebar lists the entries for the open item first, then a details section for each ancestor,
+// the parent first and the root last.
 templ Sidebar(v SidebarView) {
-	<lariv-sidebar-menu title="Filesystem">
-		<lariv-sidebar-menu-item href={ v.ListHref } active?={ v.ListActive }>All files</lariv-sidebar-menu-item>
-		if v.UploadHref != "" {
-			<lariv-sidebar-menu-modal-item href={ v.UploadHref }>Upload files</lariv-sidebar-menu-modal-item>
-		}
-		if v.ZipUploadHref != "" {
-			<lariv-sidebar-menu-modal-item href={ v.ZipUploadHref }>Upload zip</lariv-sidebar-menu-modal-item>
-		}
-		if v.ShowPermissions {
-			<lariv-sidebar-menu-item href={ v.PermissionsHref } active?={ v.PermissionsActive }>Permissions</lariv-sidebar-menu-item>
-		}
-		for _, extra := range v.Extras {
-			@extra
-		}
-	</lariv-sidebar-menu>
+	for _, section := range v.Sections {
+		<lariv-sidebar-menu title={ section.Title }>
+			for _, item := range section.Items {
+				if item.Modal {
+					<lariv-sidebar-menu-modal-item href={ item.Href }>{ item.Title }</lariv-sidebar-menu-modal-item>
+				} else {
+					<lariv-sidebar-menu-item href={ item.Href } active?={ item.Active }>{ item.Title }</lariv-sidebar-menu-item>
+				}
+			}
+			for _, extra := range section.Extras {
+				@extra
+			}
+		</lariv-sidebar-menu>
+	}
 }
 
 templ ErrorPage(title string, message string) {

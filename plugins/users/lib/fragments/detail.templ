@@ -8,8 +8,8 @@ import (
 
 templ UserDetail(app *core.App, ctx context.Context, detail Detail) {
 	<lariv-detail-header title={ detail.Name }>
-		<lariv-button-modal href={ detail.EditHref } label="Edit" fit></lariv-button-modal>
-		<lariv-button-modal href={ detail.PasswordHref } label="Change password" fit></lariv-button-modal>
+		<lariv-button-modal href={ detail.EditHref } icon="pencil" aria-label="Edit" shape="square" variant="plain"></lariv-button-modal>
+		<lariv-button-modal href={ detail.PasswordHref } icon="key" aria-label="Change password" shape="square" variant="plain"></lariv-button-modal>
 	</lariv-detail-header>
 	<lariv-detail><lariv-container-column>
 		<lariv-field-subtitle>{ detail.Email }</lariv-field-subtitle>

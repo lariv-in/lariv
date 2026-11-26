@@ -24,6 +24,12 @@ func installMigration(app *core.App) error {
 		Up:      createFilesystemUp,
 		Down:    createFilesystemDown,
 	})
+	registry.Add("filesystem", migration.Migration{
+		Name:    "add_size_bytes",
+		Version: 2,
+		Up:      addSizeBytesUp,
+		Down:    addSizeBytesDown,
+	})
 	return nil
 }
 
@@ -96,6 +102,34 @@ func createFilesystemDown(ctx context.Context, tx pgx.Tx) error {
 		`DROP TABLE IF EXISTS filesystem_preferences`,
 		`DROP TABLE IF EXISTS filesystem_nodes`,
 		`DROP FUNCTION IF EXISTS decode_label(public.ltree)`,
+	}
+	for _, statement := range statements {
+		if _, err := tx.Exec(ctx, statement); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// addSizeBytesUp adds the size cache to filesystem_nodes. Existing rows start uncached, and each
+// one is filled from the Filestore on first read. The migration itself never reads the Filestore.
+func addSizeBytesUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE filesystem_nodes ADD COLUMN size_bytes bigint`,
+		`CREATE INDEX filesystem_nodes_size_uncached ON filesystem_nodes (id) WHERE NOT is_directory AND size_bytes IS NULL`,
+	}
+	for _, statement := range statements {
+		if _, err := tx.Exec(ctx, statement); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addSizeBytesDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`DROP INDEX IF EXISTS filesystem_nodes_size_uncached`,
+		`ALTER TABLE filesystem_nodes DROP COLUMN IF EXISTS size_bytes`,
 	}
 	for _, statement := range statements {
 		if _, err := tx.Exec(ctx, statement); err != nil {

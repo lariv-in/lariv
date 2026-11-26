@@ -69,9 +69,9 @@ func sampleRows() []Row {
 }
 
 // A rejected search shows its error in the filter form's inputs slot, above the table.
-func TestListPageShowsSearchErrorInFilterForm(t *testing.T) {
+func TestListContentsShowsSearchErrorInFilterForm(t *testing.T) {
 	t.Parallel()
-	markup := renderString(t, ListPage(ListView{
+	markup := renderString(t, ListContents(ListView{
 		Query: "size > 2", Error: "invalid search: bad query", FilterAction: "/fs/browse", Page: 1, Pages: 1,
 	}))
 	errAt := strings.Index(markup, `<lariv-container-error slot="inputs"`)
@@ -87,21 +87,25 @@ func TestListPageShowsSearchErrorInFilterForm(t *testing.T) {
 func TestFragmentsRenderWithoutRawHTML(t *testing.T) {
 	t.Parallel()
 	cases := map[string]templ.Component{
-		"list with bulk and pager": ListPage(ListView{
+		"list with bulk and pager": ListContents(ListView{
 			Query: "notes", FilterAction: "/fs/1/browse", CreateHref: "/fs/create", BulkDownloadHref: "/fs/bulk-download",
 			BulkMoveHref: "/fs/bulk-move", BulkDeleteHref: "/fs/bulk-delete", Rows: sampleRows(),
 			Page: 2, Pages: 3, PrevHref: "/fs/1/browse?page=1", NextHref: "/fs/1/browse?page=3",
 			CanCreate: true, CanBulk: true,
 		}),
-		"empty list": ListPage(ListView{FilterAction: "/fs/browse", Page: 1, Pages: 1}),
+		"empty list": ListContents(ListView{FilterAction: "/fs/browse", Page: 1, Pages: 1}),
 		"file detail with editor": DetailPage(DetailView{
-			Name: "notes.txt", Kind: "File", Size: "5 B", Owner: "Ada", Role: "owner", Access: "private",
+			Name: "notes.txt", Kind: "File", Size: "5 B", Owner: "Ada", OwnerHref: "/users/1", Role: "owner",
+			UserPermissions: "Read and Write", RolePermissions: "Read only", OtherPermissions: "Read only", AllPermissions: "No Permissions Granted",
 			Modified: "today", DownloadHref: "/fs/2/download", EditHref: "/fs/2/edit", MoveHref: "/fs/2/move",
 			PermissionsHref: "/fs/2/permissions", DeleteHref: "/fs/2/delete", PdfHref: "/fs/2/pdf",
 			EditableText: true, Content: "hello", ContentHref: "/fs/2/content",
 			Actions: []ActionLink{{Label: "Open", Href: "/x"}},
 		}),
-		"folder detail": DetailPage(DetailView{Name: "docs", Kind: "Folder", IsDirectory: true, DownloadHref: "/fs/1/download"}),
+		"folder detail": DetailPage(DetailView{
+			Name: "docs", Kind: "Directory", IsDirectory: true, DownloadHref: "/fs/1/download",
+			UserPermissions: "Read, Write and Execute", RolePermissions: "Read and Execute", OtherPermissions: "Read and Execute", AllPermissions: "No Permissions Granted",
+		}),
 		"node form": NodeForm(FormView{
 			Title: "New folder or file", Action: "/fs/create", Submit: "Create", Error: "name taken", Cancel: "/fs",
 			ShowName: true, ShowParent: true, Parent: FieldValue{ID: 1, Display: "docs", Href: "/pick"},
@@ -115,13 +119,32 @@ func TestFragmentsRenderWithoutRawHTML(t *testing.T) {
 			Title: "Permissions", Action: "/fs/permissions", Cancel: "/fs", Owner: FieldValue{ID: 1, Display: "Ada", Href: "/pick"},
 			Role: "staff", OwnerView: true, RoleOpen: true, ShowInside: true, ApplyInside: true, ShowAll: true,
 		}),
-		"picker":       PickerPage(PickerView{ForID: "destination", Title: "Pick a folder", Root: true, RootName: "Root", Rows: []PickRow{{IDText: "1", Name: "docs", Display: "docs"}}, Empty: "Nothing"}),
-		"empty picker": PickerPage(PickerView{ForID: "destination", Title: "Pick a folder", RootName: "Root", Empty: "Nothing here"}),
-		"pdf preview":  PDFPage(PDFView{Title: "a.typ", Source: "= Hello", Back: "/fs/3", Args: "{}"}),
-		"error page":   ErrorPage("Could not complete that", "Something went wrong. Try again."),
-		"sidebar": Sidebar(SidebarView{
-			ListHref: "/fs/browse", PermissionsHref: "/fs/permissions", ShowPermissions: true,
+		"picker": PickerForm(PickerView{
+			ForID: "destination", Title: "Choose a folder", Action: "/fs/move-select",
+			UpHref:             "/fs/move-select?for=destination",
+			Crumbs:             []Crumb{{Label: "Filesystem", Href: "/fs/move-select"}, {Label: "docs"}},
+			CanSelectCurrent:   true,
+			CurrentID:          "1",
+			CurrentDisplay:     "docs",
+			SelectCurrentLabel: "Use docs",
+			CanCreate:          true,
+			CreateHref:         "/fs/create/in/1?picker=1",
+			Rows: []PickRow{{
+				Row:        Row{ID: 2, IDText: "2", Name: "sub", Href: "/fs/move-select/in/2", Kind: "Directory", Size: "0 B", Owner: "Ada", Modified: "today", IsDirectory: true},
+				Display:    "docs/sub",
+				Selectable: true,
+			}},
+			Page: 1, Pages: 2, NextHref: "/fs/move-select/in/1?page=2",
+			Empty: "Nothing here yet.",
 		}),
+		"empty picker":   PickerForm(PickerView{ForID: "destination", Title: "Choose a folder", Action: "/fs/move-select", Empty: "Nothing here"}),
+		"picker refresh": PickerRefresh(),
+		"pdf preview":    PDFPage(PDFView{Title: "a.typ", Source: "= Hello", Back: "/fs/3", Args: "{}"}),
+		"error page":     ErrorPage("Could not complete that", "Something went wrong. Try again."),
+		"sidebar": Sidebar(SidebarView{Sections: []SidebarSection{
+			{Title: "docs", Items: []MenuEntry{{Href: "/fs/1/upload", Title: "Upload files", Modal: true}, {Href: "/fs/1/permissions", Title: "Permissions", Active: true}}},
+			{Title: "Filesystem", Items: []MenuEntry{{Href: "/fs/permissions", Title: "Permissions"}}},
+		}}),
 	}
 	for name, component := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -151,15 +174,15 @@ func TestFileDetailEditorUsesCodeTextarea(t *testing.T) {
 	}
 }
 
-func TestListPageRendersSelectionAndModalActions(t *testing.T) {
+func TestListContentsRendersSelectionAndModalActions(t *testing.T) {
 	t.Parallel()
-	markup := renderString(t, ListPage(ListView{
+	markup := renderString(t, ListContents(ListView{
 		FilterAction: "/fs/browse", CreateHref: "/fs/create", BulkDownloadHref: "/fs/bulk-download",
 		BulkMoveHref: "/fs/bulk-move", BulkDeleteHref: "/fs/bulk-delete", Rows: sampleRows(), Pages: 1, Page: 1,
 		CanCreate: true, CanBulk: true,
 	}))
 	for _, want := range []string{
-		`<lariv-form method="GET" action="/fs/browse">`,
+		`<lariv-form method="QUERY" action="/fs/browse">`,
 		`<lariv-selection id="fs-selection"`,
 		`<lariv-table-row multi for="fs-selection" value="1" display="docs">`,
 		`<lariv-selection-action mode="download" href="/fs/bulk-download"`,
@@ -178,10 +201,11 @@ func TestListPageRendersSelectionAndModalActions(t *testing.T) {
 func TestFormChildrenAreSlotted(t *testing.T) {
 	t.Parallel()
 	cases := map[string]templ.Component{
-		"list":        ListPage(ListView{FilterAction: "/fs/browse", Pages: 1, Page: 1}),
+		"list":        ListContents(ListView{FilterAction: "/fs/browse", Pages: 1, Page: 1}),
 		"node form":   NodeForm(FormView{Action: "/fs/create", Submit: "Create", Cancel: "/fs", ShowName: true}),
 		"delete":      DeleteConfirm(FormView{Action: "/fs/2/delete", Cancel: "/fs/2"}),
 		"permissions": PermissionsForm(PermissionsView{Action: "/fs/permissions", Cancel: "/fs"}),
+		"picker":      PickerForm(PickerView{ForID: "destination", Title: "Choose a folder", Action: "/fs/move-select", Exclude: "5", Multi: true, Error: "bad query"}),
 		"detail":      DetailPage(DetailView{Name: "notes.txt", EditableText: true, ContentHref: "/fs/2/content"}),
 	}
 	for name, component := range cases {
@@ -261,5 +285,122 @@ func TestBodyWrapsModalPagesOnly(t *testing.T) {
 	plain := renderString(t, Body(Page{Main: inner}))
 	if strings.Contains(plain, "<lariv-modal>") {
 		t.Fatalf("plain page should not be wrapped: %s", plain)
+	}
+}
+
+func TestPickerFormFeatureParityAndRowSemantics(t *testing.T) {
+	t.Parallel()
+	markup := renderString(t, PickerForm(PickerView{
+		ForID:              "file_id",
+		Title:              "Choose a file",
+		Action:             "/fs/file-select/in/1?for=file_id",
+		UpHref:             "/fs/file-select?for=file_id",
+		Query:              "notes",
+		Error:              "invalid search: bad query",
+		Crumbs:             []Crumb{{Label: "Filesystem", Href: "/fs/file-select?for=file_id"}, {Label: "docs"}},
+		CanCreate:          true,
+		CreateHref:         "/fs/create/in/1?picker=1",
+		CanSelectCurrent:   false,
+		CurrentID:          "1",
+		CurrentDisplay:     "docs",
+		SelectCurrentLabel: "",
+		Rows: []PickRow{
+			{
+				Row:        Row{ID: 2, IDText: "2", Name: "sub", Href: "/fs/file-select/in/2?for=file_id", Kind: "Directory", Size: "5 B", Owner: "Ada", Modified: "2026-01-01 00:00", IsDirectory: true},
+				Display:    "docs/sub",
+				Selectable: false,
+			},
+			{
+				Row:        Row{ID: 3, IDText: "3", Name: "notes.txt", Kind: "File", Size: "5 B", Owner: "Ada", Modified: "2026-01-01 00:00"},
+				Display:    "docs/notes.txt",
+				Selectable: true,
+			},
+		},
+		Page:     1,
+		Pages:    2,
+		NextHref: "/fs/file-select/in/1?for=file_id&page=2",
+	}))
+	for _, want := range []string{
+		`<lariv-container-error slot="inputs" message="invalid search: bad query">`,
+		`<lariv-fs-picker slot="body"`,
+		`up-href="/fs/file-select?for=file_id"`,
+		`<lariv-breadcrumbs>`,
+		`views="Grid,list" view="list"`,
+		`<lariv-codemirror-singleline slot="search"`,
+		`<lariv-button-modal slot="actions" href="/fs/create/in/1?picker=1" icon="folder-plus"`,
+		`<span>Name</span> <span>Type</span> <span>Size</span> <span>Owner</span> <span>Modified</span>`,
+		`<lariv-table-row href="/fs/file-select/in/2?for=file_id"><a href="/fs/file-select/in/2?for=file_id" data-lariv-reload>sub</a>`,
+		`<lariv-table-row for="file_id" value="3" display="docs/notes.txt"><span>notes.txt</span>`,
+		`<lariv-table-pagination slot="pagination">`,
+		`<a href="/fs/file-select/in/1?for=file_id&amp;page=2">Next</a>`,
+	} {
+		if !strings.Contains(markup, want) {
+			t.Errorf("picker missing %s: %s", want, markup)
+		}
+	}
+
+	folderMarkup := renderString(t, PickerForm(PickerView{
+		ForID:              "destination",
+		Title:              "Choose a folder",
+		Action:             "/fs/move-select",
+		SelectCurrentLabel: "Use Filesystem root",
+		CurrentID:          "0",
+		CurrentDisplay:     "Filesystem root",
+		Rows: []PickRow{{
+			Row:        Row{ID: 1, IDText: "1", Name: "docs", Href: "/fs/move-select/in/1?for=destination", Kind: "Directory", Size: "5 B", Owner: "Ada", Modified: "2026-01-01 00:00", IsDirectory: true},
+			Display:    "docs",
+			Selectable: true,
+		}},
+		Page: 1, Pages: 1,
+	}))
+	if !strings.Contains(folderMarkup, `select-label="Use Filesystem root"`) {
+		t.Errorf("folder picker missing current folder select label: %s", folderMarkup)
+	}
+	if !strings.Contains(folderMarkup, `<lariv-table-row for="destination" value="1" display="docs"><a href="/fs/move-select/in/1?for=destination" data-lariv-reload>docs</a>`) {
+		t.Errorf("folder picker row should be both selectable and navigable: %s", folderMarkup)
+	}
+}
+
+func TestDetailPageShowsOwnerLinkAndReadablePermissions(t *testing.T) {
+	t.Parallel()
+	dirMarkup := renderString(t, DetailPage(DetailView{
+		Name:             "docs",
+		Kind:             "Directory",
+		IsDirectory:      true,
+		Created:          "2026-01-01 00:00",
+		Size:             "12 B",
+		Owner:            "Ada",
+		OwnerHref:        "/users/1",
+		Role:             "staff",
+		UserPermissions:  "Read, Write and Execute",
+		RolePermissions:  "Read and Write",
+		OtherPermissions: "Read only",
+		AllPermissions:   "No Permissions Granted",
+	}))
+	for _, want := range []string{
+		`<lariv-field-link label="Owner" href="/users/1">Ada</lariv-field-link>`,
+		`<lariv-field-text label="Role">staff</lariv-field-text>`,
+		`<lariv-field-text label="Permissions for Users">Read, Write and Execute</lariv-field-text>`,
+		`<lariv-field-text label="Permissions for Role">Read and Write</lariv-field-text>`,
+		`<lariv-field-text label="Permissions for Others">Read only</lariv-field-text>`,
+		`<lariv-field-text label="Permissions for All">No Permissions Granted</lariv-field-text>`,
+	} {
+		if !strings.Contains(dirMarkup, want) {
+			t.Errorf("directory detail missing %s: %s", want, dirMarkup)
+		}
+	}
+
+	noOwner := renderString(t, DetailPage(DetailView{
+		Name:             "notes.txt",
+		Kind:             "File",
+		Size:             "5 B",
+		Modified:         "2026-01-01 00:00",
+		UserPermissions:  "No Permissions Granted",
+		RolePermissions:  "No Permissions Granted",
+		OtherPermissions: "No Permissions Granted",
+		AllPermissions:   "No Permissions Granted",
+	}))
+	if !strings.Contains(noOwner, `<lariv-field-text label="Owner">None</lariv-field-text>`) {
+		t.Errorf("file detail without owner should render None: %s", noOwner)
 	}
 }

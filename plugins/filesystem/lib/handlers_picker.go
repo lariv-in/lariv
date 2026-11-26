@@ -2,8 +2,12 @@ package lib
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
+	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/lariv-in/lariv/core"
@@ -19,7 +23,7 @@ const (
 	pickAny
 )
 
-// pickerLimit caps the rows in one picker.
+// pickerLimit caps the choices in the flat searchable dropdown.
 const pickerLimit = 500
 
 var forIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -35,10 +39,38 @@ func (k pickKind) accepts(n Node) bool {
 	}
 }
 
-// pickerHandler serves a picker fragment. It lists every node under the path's folder (or the
-// whole filesystem), flattened to paths, so a nested folder can be chosen in one step. The
-// "exclude" query drops a node and its subtree, which keeps a folder from moving into itself.
-func pickerHandler(kind pickKind) handlerFunc {
+// pickerRoutes names the root and in-folder routes of one picker, so navigation and QUERY
+// submits stay on the same picker kind.
+type pickerRoutes struct {
+	plain  string
+	within string
+}
+
+// pickerParams carries the foreign-key wiring parameters preserved across picker navigation,
+// search, and pagination.
+type pickerParams struct {
+	forID   string
+	exclude string
+	multi   bool
+}
+
+func parsePickerBool(raw string) bool {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "1", "true", "yes":
+		return true
+	default:
+		return false
+	}
+}
+
+func isExcluded(n Node, excluded *Node) bool {
+	return excluded != nil && (n.Path == excluded.Path || strings.HasPrefix(n.Path, excluded.Path+"."))
+}
+
+// pickerHandler serves a nested picker table fragment. It lists the direct children of the path's
+// folder (or the root) with breadcrumbs, columns, views, pagination, create action, and Lucene
+// search matching the regular listing table. The "exclude" query drops a node and its subtree.
+func pickerHandler(kind pickKind, routes pickerRoutes) handlerFunc {
 	return func(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d, ok := loadDeps(app, w, r)
 		if !ok {
@@ -50,68 +82,279 @@ func pickerHandler(kind pickKind) handlerFunc {
 			d.fail(w, r, err)
 			return
 		}
+		prefs, err := LoadPreferences(ctx, d.pool)
+		if err != nil {
+			d.fail(w, r, err)
+			return
+		}
+		if scope == nil {
+			if err := AuthorizeViewRoot(prefs, d.actor); err != nil {
+				d.fail(w, r, err)
+				return
+			}
+		} else {
+			if !scope.IsDirectory {
+				d.fail(w, r, validationf("%q is not a directory", scope.Name()))
+				return
+			}
+			if err := AuthorizeView(*scope, d.actor); err != nil {
+				d.fail(w, r, err)
+				return
+			}
+			if err := AuthorizeOpen(*scope, d.actor); err != nil {
+				d.fail(w, r, err)
+				return
+			}
+		}
+
+		values, err := requestValues(r)
+		if err != nil {
+			d.fail(w, r, err)
+			return
+		}
+		params := pickerParams{
+			forID:   pickerForID(values.Get("for")),
+			exclude: strings.TrimSpace(values.Get("exclude")),
+			multi:   parsePickerBool(values.Get("multi")),
+		}
 		var excluded *Node
-		if raw := r.URL.Query().Get("exclude"); raw != "" {
-			ex, err := d.parentFromID(ctx, raw)
+		if params.exclude != "" {
+			ex, err := d.parentFromID(ctx, params.exclude)
 			if err != nil {
 				d.fail(w, r, err)
 				return
 			}
 			excluded = ex
 		}
-		nodes, err := pickerNodes(ctx, d, scope)
+		if scope != nil && isExcluded(*scope, excluded) {
+			d.fail(w, r, validationf("cannot choose inside the excluded folder"))
+			return
+		}
+
+		query := strings.TrimSpace(values.Get("q"))
+		children, err := ListChildren(ctx, d.model, d.pool, d.store, scope, kind == pickFolders, query)
+		var searchErr error
+		if err != nil {
+			var validation ValidationError
+			if !errors.As(err, &validation) {
+				d.fail(w, r, err)
+				return
+			}
+			searchErr = err
+			children = nil
+		}
+
+		var visible []Node
+		for _, child := range children {
+			if AuthorizeView(child, d.actor) == nil && !isExcluded(child, excluded) {
+				visible = append(visible, child)
+			}
+		}
+
+		page, pages := pageOf(values, len(visible))
+		slice := visible[(page-1)*pageSize : min(page*pageSize, len(visible))]
+		rows, err := d.pickerPickRows(ctx, slice, kind, routes, params)
 		if err != nil {
 			d.fail(w, r, err)
 			return
 		}
-		rows, err := pickerRows(d, nodes, kind, excluded)
-		if err != nil {
-			d.fail(w, r, err)
-			return
-		}
-		view := fragments.PickerView{
-			ForID:    pickerForID(r.URL.Query().Get("for")),
-			Title:    pickerTitle(kind),
-			Root:     kind != pickFiles,
-			RootName: "Filesystem root",
-			Rows:     rows,
-			Empty:    "Nothing to choose here.",
-		}
-		renderPage(app, w, r, http.StatusOK, fragments.Page{
-			Title: view.Title,
-			Main:  fragments.PickerPage(view),
-		})
+		d.renderPicker(w, r, kind, routes, scope, prefs, params, query, page, pages, rows, searchErr)
 	}
 }
 
-// pickerNodes loads the candidates: the subtree under scope, or every node when scope is nil.
-func pickerNodes(ctx context.Context, d deps, scope *Node) ([]Node, error) {
-	if scope == nil {
-		return AllNodes(ctx, d.model, d.pool)
+func (d deps) pickerPickRows(ctx context.Context, nodes []Node, kind pickKind, routes pickerRoutes, params pickerParams) ([]fragments.PickRow, error) {
+	baseRows, err := d.buildRows(ctx, nodes, func(n Node) (string, error) {
+		if !n.IsDirectory {
+			return "", nil
+		}
+		return d.pickerHref(routes, &n, params, "", 0)
+	})
+	if err != nil {
+		return nil, err
 	}
-	return Descendants(ctx, d.model, d.pool, *scope)
-}
-
-// pickerRows keeps the nodes the viewer can see, of the kind the picker offers.
-func pickerRows(d deps, nodes []Node, kind pickKind, excluded *Node) ([]fragments.PickRow, error) {
-	var rows []fragments.PickRow
-	for _, n := range nodes {
-		if !kind.accepts(n) || AuthorizeView(n, d.actor) != nil {
-			continue
-		}
-		if excluded != nil && (n.Path == excluded.Path || strings.HasPrefix(n.Path, excluded.Path+".")) {
-			continue
-		}
-		label, err := pathSuffix(n.Path, 0)
+	out := make([]fragments.PickRow, len(nodes))
+	for i, n := range nodes {
+		display, err := pathSuffix(n.Path, 0)
 		if err != nil {
 			return nil, err
 		}
-		rows = append(rows, fragments.PickRow{IDText: itoa64(n.ID), Name: label, Display: label})
-		if len(rows) >= pickerLimit {
-			break
+		out[i] = fragments.PickRow{
+			Row:        baseRows[i],
+			Display:    display,
+			Selectable: kind.accepts(n),
 		}
 	}
-	return rows, nil
+	return out, nil
+}
+
+// pickerTrail builds the breadcrumb trail inside the picker, collapsing unreadable ancestors.
+func (d deps) pickerTrail(routes pickerRoutes, chain []Node, prefs Preferences, params pickerParams) ([]fragments.Crumb, error) {
+	root := fragments.Crumb{Label: filesystemCrumb}
+	if AuthorizeViewRoot(prefs, d.actor) == nil {
+		href, err := d.pickerHref(routes, nil, params, "", 0)
+		if err != nil {
+			return nil, err
+		}
+		root.Href = href
+	}
+	crumbs := []fragments.Crumb{root}
+	if len(chain) == 0 {
+		return crumbs, nil
+	}
+	rest, err := collapsedCrumbs(chain, d.actor, func(n Node) (string, error) {
+		return d.pickerHref(routes, &n, params, "", 0)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return append(crumbs, rest...), nil
+}
+
+// pickerUpHref returns the picker URL for the nearest readable and openable ancestor of scope,
+// falling back to the filesystem root when readable, or "" when already at root or no parent is accessible.
+func (d deps) pickerUpHref(routes pickerRoutes, scope *Node, chain []Node, prefs Preferences, params pickerParams) (string, error) {
+	if scope == nil {
+		return "", nil
+	}
+	for i := len(chain) - 2; i >= 0; i-- {
+		anc := chain[i]
+		if AuthorizeView(anc, d.actor) == nil && AuthorizeOpen(anc, d.actor) == nil {
+			return d.pickerHref(routes, &anc, params, "", 0)
+		}
+	}
+	if AuthorizeViewRoot(prefs, d.actor) == nil {
+		return d.pickerHref(routes, nil, params, "", 0)
+	}
+	return "", nil
+}
+
+// renderPicker writes the picker form. A GET wraps it in a dialog; a QUERY replaces the form.
+func (d deps) renderPicker(w http.ResponseWriter, r *http.Request, kind pickKind, routes pickerRoutes, scope *Node, prefs Preferences, params pickerParams, query string, page, pages int, rows []fragments.PickRow, searchErr error) {
+	ctx := r.Context()
+	action, err := d.pickerHref(routes, scope, params, "", 0)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	schema, err := d.model.LuceneSchema()
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	var chain []Node
+	if scope != nil {
+		chain, err = Ancestors(ctx, d.model, d.pool, *scope)
+		if err != nil {
+			d.fail(w, r, err)
+			return
+		}
+	}
+	crumbs, err := d.pickerTrail(routes, chain, prefs, params)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	upHref, err := d.pickerUpHref(routes, scope, chain, prefs, params)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+
+	view := fragments.PickerView{
+		ForID:   params.forID,
+		Title:   pickerTitle(kind),
+		Action:  action,
+		Schema:  schema,
+		Query:   query,
+		Exclude: params.exclude,
+		Multi:   params.multi,
+		UpHref:  upHref,
+		Crumbs:  crumbs,
+		Rows:    rows,
+		Page:    page,
+		Pages:   pages,
+		Empty:   "Nothing here yet.",
+	}
+	if kind != pickFiles {
+		view.CanSelectCurrent = true
+		if scope == nil {
+			view.CurrentID = "0"
+			view.CurrentDisplay = "Filesystem root"
+			view.SelectCurrentLabel = "Use Filesystem root"
+		} else {
+			display, err := pathSuffix(scope.Path, 0)
+			if err != nil {
+				d.fail(w, r, err)
+				return
+			}
+			view.CurrentID = itoa64(scope.ID)
+			view.CurrentDisplay = display
+			view.SelectCurrentLabel = "Use " + scope.Name()
+		}
+	}
+	if AuthorizeCreateIn(scope, prefs, d.actor) == nil {
+		createHref, err := d.childRoute(nameCreate, nameCreateIn, parentIDOf(scope))
+		if err != nil {
+			d.fail(w, r, err)
+			return
+		}
+		view.CanCreate = true
+		view.CreateHref = createHref + "?picker=1"
+	}
+	if page > 1 {
+		if view.PrevHref, err = d.pickerHref(routes, scope, params, query, page-1); err != nil {
+			d.fail(w, r, err)
+			return
+		}
+	}
+	if page < pages {
+		if view.NextHref, err = d.pickerHref(routes, scope, params, query, page+1); err != nil {
+			d.fail(w, r, err)
+			return
+		}
+	}
+
+	status := http.StatusOK
+	if searchErr != nil {
+		view.Error = messageFor(searchErr)
+		status = http.StatusUnprocessableEntity
+	}
+	renderPage(d.app, w, r, status, fragments.Page{
+		Title: view.Title,
+		Main:  fragments.PickerForm(view),
+		Modal: r.Method == http.MethodGet,
+	})
+}
+
+// pickerHref builds a picker URL for folder (nil = root), preserving for, exclude, multi, and
+// optional search query and page number.
+func (d deps) pickerHref(routes pickerRoutes, folder *Node, params pickerParams, query string, page int) (string, error) {
+	href, err := d.childRoute(routes.plain, routes.within, parentIDOf(folder))
+	if err != nil {
+		return "", err
+	}
+	u, err := url.Parse(href)
+	if err != nil {
+		return "", err
+	}
+	q := u.Query()
+	if params.forID != "" {
+		q.Set("for", params.forID)
+	}
+	if params.exclude != "" {
+		q.Set("exclude", params.exclude)
+	}
+	if params.multi {
+		q.Set("multi", "1")
+	}
+	if query != "" {
+		q.Set("q", query)
+	}
+	if page > 0 {
+		q.Set("page", strconv.Itoa(page))
+	}
+	u.RawQuery = q.Encode()
+	return u.String(), nil
 }
 
 func pickerTitle(kind pickKind) string {
@@ -132,4 +375,33 @@ func pickerForID(raw string) string {
 		return raw
 	}
 	return "destination"
+}
+
+// folderChoicesJSON is the choices attribute for a folder foreign-key: the root, then every
+// visible folder as [value, label]. exclude drops a node and its subtree.
+func (d deps) folderChoicesJSON(ctx context.Context, exclude *Node) (string, error) {
+	nodes, err := AllNodes(ctx, d.model, d.pool)
+	if err != nil {
+		return "", err
+	}
+	items := make([][2]string, 0, len(nodes)+1)
+	items = append(items, [2]string{"0", "Filesystem root"})
+	for _, n := range nodes {
+		if !n.IsDirectory || AuthorizeView(n, d.actor) != nil || isExcluded(n, exclude) {
+			continue
+		}
+		label, err := pathSuffix(n.Path, 0)
+		if err != nil {
+			return "", err
+		}
+		items = append(items, [2]string{itoa64(n.ID), label})
+		if len(items)-1 >= pickerLimit {
+			break
+		}
+	}
+	raw, err := json.Marshal(items)
+	if err != nil {
+		return "", err
+	}
+	return string(raw), nil
 }

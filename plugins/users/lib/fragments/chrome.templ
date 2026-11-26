@@ -23,20 +23,22 @@ templ Topbar(app *core.App, ctx context.Context, v TopbarView) {
 	}
 }
 
+// Sidebar stacks the open item's menu on top and its parent's menu below, so the Users list sits
+// under the item the user is looking at.
 templ Sidebar(app *core.App, ctx context.Context, v SidebarView) {
 	if !v.LoggedIn {
 		if v.Extra != "" {
 			@Child(app, ctx, v.Extra)
 		}
 	} else {
+		if v.Extra != "" {
+			@Child(app, ctx, v.Extra)
+		}
 		<lariv-sidebar-menu title="Users">
 			if v.Superuser {
 				@Child(app, WithMenu(ctx, MenuItemData{Href: v.UsersPath, Title: "All Users", Active: true}), FragMenuItem)
 			}
 		</lariv-sidebar-menu>
-		if v.Extra != "" {
-			@Child(app, ctx, v.Extra)
-		}
 	}
 }
 
@@ -64,8 +66,8 @@ templ MenuItemLink(item MenuItemData) {
 	<lariv-sidebar-menu-item href={ item.Href } active?={ item.Active }>{ item.Title }</lariv-sidebar-menu-item>
 }
 
-templ DetailNav(app *core.App, ctx context.Context, items []MenuItemData) {
-	<lariv-sidebar-menu title="User">
+templ DetailNav(app *core.App, ctx context.Context, title string, items []MenuItemData) {
+	<lariv-sidebar-menu title={ title }>
 		for _, item := range items {
 			@Child(app, WithMenu(ctx, item), FragMenuItem)
 		}

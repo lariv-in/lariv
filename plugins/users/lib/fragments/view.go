@@ -68,12 +68,6 @@ type Row struct {
 	Myself        bool
 }
 
-// Link is a grid cell.
-type Link struct {
-	Href  string
-	Label string
-}
-
 // PageLink is one pagination anchor.
 type PageLink struct {
 	Href    string

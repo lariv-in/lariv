@@ -9,11 +9,11 @@ export class LarivInputSelect extends LarivInputText {
 
   listStyle() {
     return `:host { position: relative; }
-[part="list"] { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 0.25rem 0 0; padding: 0.25rem; list-style: none; max-height: 15rem; overflow: auto; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); border-radius: 0.5rem; background: var(--lariv-base-100, #fff); box-shadow: 0 8px 16px rgb(0 0 0 / 0.08); }
+[part="list"] { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 0.25rem 0 0; padding: 0.25rem; list-style: none; max-height: 15rem; overflow: auto; font-size: 0.875rem; font-weight: 700; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); border-radius: 0.5rem; background: var(--lariv-base-100, #fff); box-shadow: 0 8px 16px rgb(0 0 0 / 0.08); }
 :host-context([data-theme="dark"]) [part="list"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); background: var(--lariv-base-100, #1d232a); }
 [part="list"][hidden] { display: none; }
 [part="option"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.125rem; width: 100%; text-align: start; border: 0; background: transparent; color: inherit; font: inherit; padding: 0.5rem 0.75rem; border-radius: 0.25rem; cursor: pointer; }
-[part="option-description"] { font-size: 0.75rem; line-height: 1.25; opacity: 0.65; }
+[part="option-description"] { font-size: 0.75rem; font-weight: 400; line-height: 1.25; opacity: 0.65; }
 [part="option"][data-active], [part="option"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, transparent); }`;
   }
 
@@ -59,8 +59,8 @@ export class LarivInputSelect extends LarivInputText {
       : this.#labelFor("");
     if (initial) control.value = initial;
     this.toggleAttribute("data-has-value", !!this.#selected);
-    control.addEventListener("pointerdown", () => this.#renderList(true));
-    control.addEventListener("focus", () => this.#renderList(true));
+    control.addEventListener("pointerdown", () => this.#openList());
+    control.addEventListener("focus", () => this.#openList());
     control.addEventListener("input", () => this.#syncQuery(), true);
     control.addEventListener("keydown", (e) => this.#onKey(e));
     this.#onDoc = (e) => {
@@ -156,6 +156,16 @@ export class LarivInputSelect extends LarivInputText {
       this.removeAttribute("value");
       this.toggleAttribute("data-has-value", false);
     }
+    // Typing narrows the choices, so the first match is the one to highlight.
+    this.#highlight = 0;
+    this.#renderList(true);
+  }
+
+  // Opens the list with the highlight on the current selection, or the first choice when nothing is selected.
+  #openList() {
+    const matches = this.matchingChoices();
+    const index = matches.findIndex((choice) => choice.value === this.#selected);
+    this.#highlight = index >= 0 ? index : 0;
     this.#renderList(true);
   }
 
@@ -213,7 +223,11 @@ export class LarivInputSelect extends LarivInputText {
 
   #onKey(e) {
     const matches = this.matchingChoices();
-    if (e.key === "ArrowDown") {
+    const isOpen = !this.shadowRoot.querySelector('[part="list"]').hidden;
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !isOpen) {
+      e.preventDefault();
+      this.#openList();
+    } else if (e.key === "ArrowDown") {
       e.preventDefault();
       this.#highlight = matches.length ? (this.#highlight + 1) % matches.length : 0;
       this.#renderList(true);
@@ -221,7 +235,7 @@ export class LarivInputSelect extends LarivInputText {
       e.preventDefault();
       this.#highlight = matches.length ? (this.#highlight - 1 + matches.length) % matches.length : 0;
       this.#renderList(true);
-    } else if (e.key === "Enter" && !this.shadowRoot.querySelector('[part="list"]').hidden && matches.length) {
+    } else if (e.key === "Enter" && isOpen && matches.length) {
       e.preventDefault();
       this.#choose(matches[Math.min(this.#highlight, matches.length - 1)]);
     } else if (e.key === "Escape") {

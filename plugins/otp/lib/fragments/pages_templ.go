@@ -116,7 +116,7 @@ func DocumentPage(app *core.App, ctx context.Context, title string, main string)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = Child(app, ctx, UsersSidebar).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = Child(app, ctx, FragSidebar).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

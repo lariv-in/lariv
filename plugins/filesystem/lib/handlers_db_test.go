@@ -18,9 +18,18 @@ import (
 // do sends a request through the mounted routes as the given actor ("id:role:superuser").
 // Sec-Fetch-Dest is empty, so handlers answer with the body fragment and need no web components.
 func do(mux http.Handler, actor, method, target string, body io.Reader, contentType string) *httptest.ResponseRecorder {
+	return serve(mux, actor, "empty", method, target, body, contentType)
+}
+
+// doPage sends a browser navigation, so the handler answers with the full page and its sidebar.
+func doPage(mux http.Handler, actor, target string) *httptest.ResponseRecorder {
+	return serve(mux, actor, "document", http.MethodGet, target, nil, "")
+}
+
+func serve(mux http.Handler, actor, dest, method, target string, body io.Reader, contentType string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, target, body)
 	req.Header.Set("X-Test-User", actor)
-	req.Header.Set("Sec-Fetch-Dest", "empty")
+	req.Header.Set("Sec-Fetch-Dest", dest)
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
@@ -59,18 +68,191 @@ func multipartBody(t *testing.T, fields map[string]string, files map[string]map[
 	return &buf, writer.FormDataContentType()
 }
 
-func TestHandlerBrowseNestedFolder(t *testing.T) {
+// A folder's detail page shows its fields and its contents.
+func TestHandlerFolderDetailShowsFieldsAndContents(t *testing.T) {
 	pool := setupDB(t)
 	app, store := newDBApp(t, pool)
 	s := seedTree(t, pool, store)
 	mux := mountRoutes(t, app)
 
-	rec := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/"+itoa64(s.deep.ID)+"/browse", nil, "")
+	rec := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/"+itoa64(s.deep.ID), nil, "")
 	if rec.Code != http.StatusOK {
-		t.Fatalf("browse deep: status %d: %s", rec.Code, rec.Body.String())
+		t.Fatalf("folder detail: status %d: %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "notes.txt") {
-		t.Fatalf("listing of deep should show notes.txt: %s", rec.Body.String())
+	body := rec.Body.String()
+	for _, want := range []string{
+		`label="Created at"`,
+		`label="Total size"`,
+		`<lariv-field-link label="Owner" href="/users/1">Ada</lariv-field-link>`,
+		`<lariv-field-text label="Permissions for Users">Read, Write and Execute</lariv-field-text>`,
+		`<lariv-field-text label="Permissions for Role">Read and Execute</lariv-field-text>`,
+		`<lariv-field-text label="Permissions for Others">Read and Execute</lariv-field-text>`,
+		`<lariv-field-text label="Permissions for All">No Permissions Granted</lariv-field-text>`,
+		"notes.txt",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("folder detail missing %s", want)
+		}
+	}
+}
+
+// The edit form links to the delete confirmation, and the detail header has no text delete button.
+func TestHandlerEditFormLinksDelete(t *testing.T) {
+	pool := setupDB(t)
+	app, store := newDBApp(t, pool)
+	s := seedTree(t, pool, store)
+	mux := mountRoutes(t, app)
+	id := itoa64(s.notes.ID)
+
+	edit := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/"+id+"/edit", nil, "")
+	if edit.Code != http.StatusOK {
+		t.Fatalf("edit form: status %d: %s", edit.Code, edit.Body.String())
+	}
+	if !strings.Contains(edit.Body.String(), `href="/dashboard/filesystem/`+id+`/delete" label="Delete"`) {
+		t.Fatalf("edit form should link to delete: %s", edit.Body.String())
+	}
+
+	detail := doPage(mux, "1:unassigned:0", "/dashboard/filesystem/"+id)
+	if detail.Code != http.StatusOK {
+		t.Fatalf("detail: status %d: %s", detail.Code, detail.Body.String())
+	}
+	if strings.Contains(detail.Body.String(), ` label="Delete"`) {
+		t.Fatalf("detail header should not have a text delete button: %s", detail.Body.String())
+	}
+}
+
+// The root's sidebar has a Contents entry, active on the root page.
+func TestHandlerRootSidebarHasContents(t *testing.T) {
+	pool := setupDB(t)
+	app, store := newDBApp(t, pool)
+	seedTree(t, pool, store)
+	mux := mountRoutes(t, app)
+
+	rec := doPage(mux, "1:unassigned:0", "/dashboard/filesystem")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("root page: status %d: %s", rec.Code, rec.Body.String())
+	}
+	want := `<lariv-sidebar-menu title="Filesystem">`
+	rest := rec.Body.String()
+	at := strings.Index(rest, want)
+	if at < 0 {
+		t.Fatalf("root sidebar missing: %s", rest)
+	}
+	rest = rest[at:]
+	if !strings.Contains(rest, `href="/dashboard/filesystem" active>Contents</lariv-sidebar-menu-item>`) {
+		t.Fatalf("root sidebar should have an active Contents entry: %s", rest)
+	}
+}
+
+// The root's detail page lists the top-level folders.
+func TestHandlerRootPageListsTopFolders(t *testing.T) {
+	pool := setupDB(t)
+	app, store := newDBApp(t, pool)
+	seedTree(t, pool, store)
+	mux := mountRoutes(t, app)
+
+	rec := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem", nil, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("root: status %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "docs") || !strings.Contains(rec.Body.String(), `label="Total size"`) {
+		t.Fatalf("root page should show the docs folder and the total size: %s", rec.Body.String())
+	}
+}
+
+// Each node's menu holds a Contents entry that links to that node's detail page. The open item's
+// entry is active.
+func TestHandlerSidebarLinksEachNodeContents(t *testing.T) {
+	pool := setupDB(t)
+	app, store := newDBApp(t, pool)
+	s := seedTree(t, pool, store)
+	mux := mountRoutes(t, app)
+
+	rec := doPage(mux, "1:unassigned:0", "/dashboard/filesystem/"+itoa64(s.notes.ID))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("file detail: status %d: %s", rec.Code, rec.Body.String())
+	}
+	detailOf := func(n Node) string { return `href="/dashboard/filesystem/` + itoa64(n.ID) + `"` }
+	rest := rec.Body.String()
+	order := []string{
+		`<lariv-sidebar-menu title="notes.txt">`,
+		detailOf(s.notes) + ` active>Contents</lariv-sidebar-menu-item>`,
+		`<lariv-sidebar-menu title="deep">`,
+		detailOf(s.deep) + `>Contents</lariv-sidebar-menu-item>`,
+		`<lariv-sidebar-menu title="sub">`,
+		detailOf(s.sub) + `>Contents</lariv-sidebar-menu-item>`,
+		`<lariv-sidebar-menu title="docs">`,
+		detailOf(s.docs) + `>Contents</lariv-sidebar-menu-item>`,
+		`<lariv-sidebar-menu title="Filesystem">`,
+	}
+	for _, want := range order {
+		at := strings.Index(rest, want)
+		if at < 0 {
+			t.Fatalf("sidebar missing %s after the previous menu", want)
+		}
+		rest = rest[at+len(want):]
+	}
+}
+
+// The sidebar stacks one menu per item: the open file, then each ancestor with its own entries,
+// the parent first, then the root. The owner can upload into each folder, so each folder's menu
+// holds its upload entry.
+func TestHandlerSidebarStacksAncestorMenusInOrder(t *testing.T) {
+	pool := setupDB(t)
+	app, store := newDBApp(t, pool)
+	s := seedTree(t, pool, store)
+	mux := mountRoutes(t, app)
+
+	rec := doPage(mux, "1:unassigned:0", "/dashboard/filesystem/"+itoa64(s.notes.ID))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("file detail: status %d: %s", rec.Code, rec.Body.String())
+	}
+	// Each string must appear after the one before it, so the search moves forward from each match.
+	rest := rec.Body.String()
+	order := []string{
+		`<lariv-sidebar-menu title="notes.txt">`,
+		`<lariv-sidebar-menu title="deep">`,
+		`Upload files`,
+		`<lariv-sidebar-menu title="sub">`,
+		`Upload files`,
+		`<lariv-sidebar-menu title="docs">`,
+		`Upload files`,
+		`<lariv-sidebar-menu title="Filesystem">`,
+	}
+	for _, want := range order {
+		at := strings.Index(rest, want)
+		if at < 0 {
+			t.Fatalf("sidebar missing %s after the previous menu", want)
+		}
+		rest = rest[at+len(want):]
+	}
+}
+
+// A hidden ancestor's name and details stay out of the sidebar of a folder the viewer can open.
+func TestHandlerSidebarHidesInaccessibleAncestors(t *testing.T) {
+	pool := setupDB(t)
+	app, store := newDBApp(t, pool)
+	owner := int64(1)
+	ctx := context.Background()
+	vault, err := Create(ctx, testModel(t), pool, store, nil, NewNode{Name: "vault", IsDirectory: true, Owner: &owner, Permissions: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	open, err := Create(ctx, testModel(t), pool, store, &vault, NewNode{Name: "open", IsDirectory: true, Owner: &owner, Permissions: ForDirectory()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := mountRoutes(t, app)
+
+	rec := doPage(mux, "2:unassigned:0", "/dashboard/filesystem/"+itoa64(open.ID))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("open folder: status %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `<lariv-sidebar-menu title="open">`) {
+		t.Fatalf("document page should render the sidebar: %s", rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "vault") {
+		t.Fatalf("hidden ancestor name reached the page: %s", rec.Body.String())
 	}
 }
 
@@ -84,7 +266,7 @@ func TestHandlerDetailShowsContentEditor(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("detail: status %d: %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "hello") || !strings.Contains(rec.Body.String(), "lariv-input-textarea") {
+	if !strings.Contains(rec.Body.String(), "hello") || !strings.Contains(rec.Body.String(), "lariv-input-code-textarea") {
 		t.Fatalf("owner should get the text editor with the file contents")
 	}
 }
@@ -120,7 +302,7 @@ func TestHandlerCreateFolderInsideNestedFolder(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("create: status %d: %s", rec.Code, rec.Body.String())
 	}
-	if loc := rec.Header().Get("Location"); loc != "/dashboard/filesystem/"+itoa64(s.deep.ID)+"/browse" {
+	if loc := rec.Header().Get("Location"); loc != "/dashboard/filesystem/"+itoa64(s.deep.ID) {
 		t.Fatalf("redirect = %q", loc)
 	}
 	created, ok, err := NodeAtPath(context.Background(), testModel(t), pool, "docs.sub.deep.more_20notes")
@@ -176,23 +358,258 @@ func TestHandlerDownloadFolderAsZip(t *testing.T) {
 	}
 }
 
-func TestHandlerPickerFlattensAndExcludes(t *testing.T) {
+func TestHandlerPickerBrowsesNestedFoldersAndExcludes(t *testing.T) {
 	pool := setupDB(t)
 	app, store := newDBApp(t, pool)
 	s := seedTree(t, pool, store)
 	mux := mountRoutes(t, app)
 
 	rec := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/move-select?for=destination", nil, "")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "docs/sub/deep") {
-		t.Fatalf("picker should list nested folders by path: %d %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("root picker: status %d: %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), `for="destination"`) {
-		t.Fatalf("picker rows should report to the foreign-key id")
+	body := rec.Body.String()
+	for _, want := range []string{
+		`views="Grid,list"`,
+		`up-href=""`,
+		`select-label="Use Filesystem root"`,
+		`href="/dashboard/filesystem/create?picker=1"`,
+		`for="destination" value="` + itoa64(s.docs.ID) + `" display="docs"`,
+		`<a href="/dashboard/filesystem/move-select/in/` + itoa64(s.docs.ID) + `?for=destination" data-lariv-reload>docs</a>`,
+		`<span>Directory</span>`,
+		`<span>5 B</span>`,
+		`<span>Ada</span>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("root picker missing %s: %s", want, body)
+		}
+	}
+	// Root picker only lists direct children, not flattened nested folders.
+	if strings.Contains(body, "docs/sub") || strings.Contains(body, ">deep<") {
+		t.Fatalf("root picker should not flatten nested folders: %s", body)
 	}
 
-	rec = do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/move-select?for=destination&exclude="+itoa64(s.sub.ID), nil, "")
-	if strings.Contains(rec.Body.String(), "docs/sub") {
-		t.Fatalf("excluded subtree still offered: %s", rec.Body.String())
+	// Navigating into docs lists sub and shows breadcrumbs and current-folder select.
+	inDocs := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/move-select/in/"+itoa64(s.docs.ID)+"?for=destination", nil, "")
+	if inDocs.Code != http.StatusOK {
+		t.Fatalf("docs picker: status %d: %s", inDocs.Code, inDocs.Body.String())
+	}
+	docsBody := inDocs.Body.String()
+	for _, want := range []string{
+		`up-href="/dashboard/filesystem/move-select?for=destination"`,
+		`select-label="Use docs"`,
+		`current-id="` + itoa64(s.docs.ID) + `"`,
+		`current-display="docs"`,
+		`<lariv-breadcrumbs-item href="/dashboard/filesystem/move-select?for=destination">Filesystem</lariv-breadcrumbs-item>`,
+		`<lariv-breadcrumbs-item current>docs</lariv-breadcrumbs-item>`,
+		`href="/dashboard/filesystem/create/in/` + itoa64(s.docs.ID) + `?picker=1"`,
+		`<a href="/dashboard/filesystem/move-select/in/` + itoa64(s.sub.ID) + `?for=destination" data-lariv-reload>sub</a>`,
+	} {
+		if !strings.Contains(docsBody, want) {
+			t.Errorf("docs picker missing %s: %s", want, docsBody)
+		}
+	}
+
+	// Exclude drops sub (and its descendants) from folder listing, search, and direct open.
+	exDocs := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/move-select/in/"+itoa64(s.docs.ID)+"?for=destination&exclude="+itoa64(s.sub.ID), nil, "")
+	if strings.Contains(exDocs.Body.String(), ">sub<") {
+		t.Fatalf("excluded folder still offered: %s", exDocs.Body.String())
+	}
+	exSearch := do(mux, "1:unassigned:0", "QUERY", "/dashboard/filesystem/move-select?for=destination&exclude="+itoa64(s.sub.ID), strings.NewReader("q=deep"), "application/x-www-form-urlencoded")
+	if strings.Contains(exSearch.Body.String(), ">deep<") {
+		t.Fatalf("excluded descendant returned by Lucene search: %s", exSearch.Body.String())
+	}
+	exOpen := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/move-select/in/"+itoa64(s.sub.ID)+"?for=destination&exclude="+itoa64(s.sub.ID), nil, "")
+	if exOpen.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("opening excluded folder: status %d, want 422", exOpen.Code)
+	}
+}
+
+func TestHandlerFilePickerShowsDirectoriesToNavigateAndFilesToSelect(t *testing.T) {
+	pool := setupDB(t)
+	app, store := newDBApp(t, pool)
+	s := seedTree(t, pool, store)
+	mux := mountRoutes(t, app)
+
+	rootRec := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/file-select?for=file_id", nil, "")
+	if rootRec.Code != http.StatusOK {
+		t.Fatalf("file picker root: status %d: %s", rootRec.Code, rootRec.Body.String())
+	}
+	rootBody := rootRec.Body.String()
+	if strings.Contains(rootBody, `select-label=`) && !strings.Contains(rootBody, `select-label=""`) {
+		t.Fatalf("file picker should not offer selecting the current directory: %s", rootBody)
+	}
+	if strings.Contains(rootBody, `for="file_id" value="`+itoa64(s.docs.ID)+`"`) {
+		t.Fatalf("directory row in file picker must not be selectable: %s", rootBody)
+	}
+	if !strings.Contains(rootBody, `<lariv-table-row href="/dashboard/filesystem/file-select/in/`+itoa64(s.docs.ID)+`?for=file_id"><a href="/dashboard/filesystem/file-select/in/`+itoa64(s.docs.ID)+`?for=file_id" data-lariv-reload>docs</a>`) {
+		t.Fatalf("directory row in file picker should navigate in place: %s", rootBody)
+	}
+
+	deepRec := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/file-select/in/"+itoa64(s.deep.ID)+"?for=file_id", nil, "")
+	if deepRec.Code != http.StatusOK {
+		t.Fatalf("file picker deep: status %d: %s", deepRec.Code, deepRec.Body.String())
+	}
+	deepBody := deepRec.Body.String()
+	if !strings.Contains(deepBody, `up-href="/dashboard/filesystem/file-select/in/`+itoa64(s.sub.ID)+`?for=file_id"`) {
+		t.Fatalf("file picker deep missing up-href to parent folder: %s", deepBody)
+	}
+	if !strings.Contains(deepBody, `for="file_id" value="`+itoa64(s.notes.ID)+`" display="docs/sub/deep/notes.txt"`) {
+		t.Fatalf("file row in file picker missing selectable attrs: %s", deepBody)
+	}
+	if !strings.Contains(deepBody, `<span>notes.txt</span>`) {
+		t.Fatalf("file row in file picker should show file name: %s", deepBody)
+	}
+}
+
+func TestHandlerPickerSearchAndInvalidLucene(t *testing.T) {
+	pool := setupDB(t)
+	app, store := newDBApp(t, pool)
+	seedTree(t, pool, store)
+	mux := mountRoutes(t, app)
+
+	qBody, ct := formBody(url.Values{"q": {"notes"}})
+	rec := do(mux, "1:unassigned:0", "QUERY", "/dashboard/filesystem/file-select?for=file_id&multi=1", qBody, ct)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("picker search: status %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "notes.txt") || !strings.Contains(rec.Body.String(), `name="multi" value="1"`) {
+		t.Fatalf("picker search should find nested file and preserve multi: %s", rec.Body.String())
+	}
+
+	badBody, ct := formBody(url.Values{"q": {"(("}})
+	bad := do(mux, "1:unassigned:0", "QUERY", "/dashboard/filesystem/file-select?for=file_id", badBody, ct)
+	if bad.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("bad lucene query: status %d, want 422", bad.Code)
+	}
+	if !strings.Contains(bad.Body.String(), `<lariv-container-error slot="inputs"`) {
+		t.Fatalf("bad lucene query should render error container: %s", bad.Body.String())
+	}
+}
+
+func TestHandlerDirectorySearchStaysInsideDirectory(t *testing.T) {
+	pool := setupDB(t)
+	app, store := newDBApp(t, pool)
+	s := seedTree(t, pool, store)
+	ctx := context.Background()
+	owner := int64(1)
+	other, err := Create(ctx, testModel(t), pool, store, nil, NewNode{Name: "other", IsDirectory: true, Owner: &owner, Permissions: ForDirectory()})
+	if err != nil {
+		t.Fatalf("create other: %v", err)
+	}
+	for _, name := range []string{"outside.txt", "notes_outside.txt"} {
+		if _, err := Create(ctx, testModel(t), pool, store, &other, NewNode{
+			Name:        name,
+			Filename:    name,
+			File:        strings.NewReader("outside"),
+			Owner:       &owner,
+			Permissions: ForFile(),
+		}); err != nil {
+			t.Fatalf("create %s: %v", name, err)
+		}
+	}
+	mux := mountRoutes(t, app)
+
+	qBody, ct := formBody(url.Values{"q": {"notes"}})
+	rec := do(mux, "1:unassigned:0", "QUERY", "/dashboard/filesystem/"+itoa64(s.docs.ID), qBody, ct)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("folder search: status %d: %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "notes.txt") || strings.Contains(body, "notes_outside.txt") {
+		t.Fatalf("folder search should only include inside matches: %s", body)
+	}
+
+	selfBody, ct := formBody(url.Values{"q": {"docs"}})
+	selfRec := do(mux, "1:unassigned:0", "QUERY", "/dashboard/filesystem/"+itoa64(s.docs.ID), selfBody, ct)
+	if selfRec.Code != http.StatusOK {
+		t.Fatalf("folder self search: status %d: %s", selfRec.Code, selfRec.Body.String())
+	}
+	if strings.Contains(selfRec.Body.String(), `value="`+itoa64(s.docs.ID)+`"`) {
+		t.Fatalf("folder search should not return the folder itself: %s", selfRec.Body.String())
+	}
+
+	pickBody, ct := formBody(url.Values{"q": {"notes"}})
+	pickRec := do(mux, "1:unassigned:0", "QUERY", "/dashboard/filesystem/file-select/in/"+itoa64(s.docs.ID)+"?for=file_id", pickBody, ct)
+	if pickRec.Code != http.StatusOK {
+		t.Fatalf("picker folder search: status %d: %s", pickRec.Code, pickRec.Body.String())
+	}
+	pickResp := pickRec.Body.String()
+	if !strings.Contains(pickResp, "notes.txt") || strings.Contains(pickResp, "notes_outside.txt") {
+		t.Fatalf("picker folder search should only include inside matches: %s", pickResp)
+	}
+}
+
+func TestHandlerPickerHidesUnreadableAncestorsInBreadcrumbs(t *testing.T) {
+	pool := setupDB(t)
+	app, store := newDBApp(t, pool)
+	owner := int64(1)
+	ctx := context.Background()
+	vault, err := Create(ctx, testModel(t), pool, store, nil, NewNode{Name: "vault", IsDirectory: true, Owner: &owner, Permissions: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	open, err := Create(ctx, testModel(t), pool, store, &vault, NewNode{Name: "open", IsDirectory: true, Owner: &owner, Permissions: ForDirectory()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := mountRoutes(t, app)
+
+	rec := do(mux, "2:unassigned:0", http.MethodGet, "/dashboard/filesystem/select/in/"+itoa64(open.ID)+"?for=parent", nil, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("picker in open: status %d: %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if strings.Contains(body, "vault") || !strings.Contains(body, "<lariv-breadcrumbs-item>...</lariv-breadcrumbs-item>") {
+		t.Fatalf("picker breadcrumbs leak or omit collapsed ancestor: %s", body)
+	}
+	if !strings.Contains(body, `up-href="/dashboard/filesystem/select?for=parent"`) {
+		t.Fatalf("picker up-href should skip hidden parent and link to root: %s", body)
+	}
+}
+
+func TestHandlerPickerCreateFromModalReturnsRefresh(t *testing.T) {
+	pool := setupDB(t)
+	app, store := newDBApp(t, pool)
+	s := seedTree(t, pool, store)
+	mux := mountRoutes(t, app)
+
+	body, ct := formBody(url.Values{"name": {"added"}})
+	rec := do(mux, "1:unassigned:0", http.MethodPost, "/dashboard/filesystem/create/in/"+itoa64(s.deep.ID)+"?picker=1", body, ct)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create in picker: status %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "<lariv-fs-picker refresh></lariv-fs-picker>") {
+		t.Fatalf("create in picker should return refresh element: %s", rec.Body.String())
+	}
+}
+
+func TestFolderChoicesJSONFlattensAndExcludes(t *testing.T) {
+	pool := setupDB(t)
+	app, store := newDBApp(t, pool)
+	s := seedTree(t, pool, store)
+	m, err := Model(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := deps{app: app, model: m, pool: pool, store: store, actor: Actor{UserID: 1}}
+
+	allJSON, err := d.folderChoicesJSON(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`["0","Filesystem root"]`, `"docs/sub/deep"`} {
+		if !strings.Contains(allJSON, want) {
+			t.Fatalf("folderChoicesJSON missing %s: %s", want, allJSON)
+		}
+	}
+
+	excludedJSON, err := d.folderChoicesJSON(context.Background(), &s.sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(excludedJSON, "docs/sub") {
+		t.Fatalf("folderChoicesJSON kept excluded subtree: %s", excludedJSON)
 	}
 }
 

@@ -17,7 +17,7 @@ const routeOwner = "filesystem"
 // that a GET name shows, and both share one path, so links use the GET name.
 const (
 	nameRoot                  = "root"
-	nameBrowse                = "browse"
+	nameRootQuery             = "root_query"
 	nameCreate                = "create"
 	nameCreateSubmit          = "create_submit"
 	nameCreateIn              = "create_in"
@@ -32,13 +32,21 @@ const (
 	nameZipUploadInSubmit     = "zip_upload_in_submit"
 	nameZipProgress           = "zip_progress"
 	nameSelect                = "select"
+	nameSelectQuery           = "select_query"
 	nameSelectIn              = "select_in"
+	nameSelectInQuery         = "select_in_query"
 	nameFileSelect            = "file_select"
+	nameFileSelectQuery       = "file_select_query"
 	nameFileSelectIn          = "file_select_in"
+	nameFileSelectInQuery     = "file_select_in_query"
 	nameNodeSelect            = "node_select"
+	nameNodeSelectQuery       = "node_select_query"
 	nameNodeSelectIn          = "node_select_in"
+	nameNodeSelectInQuery     = "node_select_in_query"
 	nameMoveSelect            = "move_select"
+	nameMoveSelectQuery       = "move_select_query"
 	nameMoveSelectIn          = "move_select_in"
+	nameMoveSelectInQuery     = "move_select_in_query"
 	nameDownloadRoot          = "download_root"
 	nameBulkDelete            = "bulk_delete"
 	nameBulkDeleteSubmit      = "bulk_delete_submit"
@@ -48,6 +56,7 @@ const (
 	namePermissions           = "permissions"
 	namePermissionsSubmit     = "permissions_submit"
 	nameNode                  = "node"
+	nameNodeQuery             = "node_query"
 	nameEdit                  = "edit"
 	nameEditSubmit            = "edit_submit"
 	nameContent               = "content"
@@ -79,8 +88,8 @@ func routeSpecs() []routeSpec {
 	get, post := httplib.MethodGet, httplib.MethodPost
 	const root = "/dashboard/filesystem"
 	return []routeSpec{
-		{nameRoot, get, root, listPage, false},
-		{nameBrowse, get, root + "/{parent_id}/browse", browsePage, false},
+		{nameRoot, get, root, rootPage, false},
+		{nameRootQuery, httplib.MethodQuery, root, rootPage, false},
 		{nameCreate, get, root + "/create", createForm, false},
 		{nameCreateSubmit, post, root + "/create", createSubmit, false},
 		{nameCreateIn, get, root + "/create/in/{parent_id}", createForm, false},
@@ -94,14 +103,22 @@ func routeSpecs() []routeSpec {
 		{nameZipUploadIn, get, root + "/zip-upload/in/{parent_id}", zipUploadForm, false},
 		{nameZipUploadInSubmit, post, root + "/zip-upload/in/{parent_id}", zipUploadSubmit, false},
 		{nameZipProgress, get, root + "/zip-upload/progress/{progress_id}", zipProgressStream, false},
-		{nameSelect, get, root + "/select", pickerHandler(pickFolders), false},
-		{nameSelectIn, get, root + "/select/in/{parent_id}", pickerHandler(pickFolders), false},
-		{nameFileSelect, get, root + "/file-select", pickerHandler(pickFiles), false},
-		{nameFileSelectIn, get, root + "/file-select/in/{parent_id}", pickerHandler(pickFiles), false},
-		{nameNodeSelect, get, root + "/node-select", pickerHandler(pickAny), false},
-		{nameNodeSelectIn, get, root + "/node-select/in/{parent_id}", pickerHandler(pickAny), false},
-		{nameMoveSelect, get, root + "/move-select", pickerHandler(pickFolders), false},
-		{nameMoveSelectIn, get, root + "/move-select/in/{parent_id}", pickerHandler(pickFolders), false},
+		{nameSelect, get, root + "/select", pickerHandler(pickFolders, pickerRoutes{nameSelect, nameSelectIn}), false},
+		{nameSelectQuery, httplib.MethodQuery, root + "/select", pickerHandler(pickFolders, pickerRoutes{nameSelect, nameSelectIn}), false},
+		{nameSelectIn, get, root + "/select/in/{parent_id}", pickerHandler(pickFolders, pickerRoutes{nameSelect, nameSelectIn}), false},
+		{nameSelectInQuery, httplib.MethodQuery, root + "/select/in/{parent_id}", pickerHandler(pickFolders, pickerRoutes{nameSelect, nameSelectIn}), false},
+		{nameFileSelect, get, root + "/file-select", pickerHandler(pickFiles, pickerRoutes{nameFileSelect, nameFileSelectIn}), false},
+		{nameFileSelectQuery, httplib.MethodQuery, root + "/file-select", pickerHandler(pickFiles, pickerRoutes{nameFileSelect, nameFileSelectIn}), false},
+		{nameFileSelectIn, get, root + "/file-select/in/{parent_id}", pickerHandler(pickFiles, pickerRoutes{nameFileSelect, nameFileSelectIn}), false},
+		{nameFileSelectInQuery, httplib.MethodQuery, root + "/file-select/in/{parent_id}", pickerHandler(pickFiles, pickerRoutes{nameFileSelect, nameFileSelectIn}), false},
+		{nameNodeSelect, get, root + "/node-select", pickerHandler(pickAny, pickerRoutes{nameNodeSelect, nameNodeSelectIn}), false},
+		{nameNodeSelectQuery, httplib.MethodQuery, root + "/node-select", pickerHandler(pickAny, pickerRoutes{nameNodeSelect, nameNodeSelectIn}), false},
+		{nameNodeSelectIn, get, root + "/node-select/in/{parent_id}", pickerHandler(pickAny, pickerRoutes{nameNodeSelect, nameNodeSelectIn}), false},
+		{nameNodeSelectInQuery, httplib.MethodQuery, root + "/node-select/in/{parent_id}", pickerHandler(pickAny, pickerRoutes{nameNodeSelect, nameNodeSelectIn}), false},
+		{nameMoveSelect, get, root + "/move-select", pickerHandler(pickFolders, pickerRoutes{nameMoveSelect, nameMoveSelectIn}), false},
+		{nameMoveSelectQuery, httplib.MethodQuery, root + "/move-select", pickerHandler(pickFolders, pickerRoutes{nameMoveSelect, nameMoveSelectIn}), false},
+		{nameMoveSelectIn, get, root + "/move-select/in/{parent_id}", pickerHandler(pickFolders, pickerRoutes{nameMoveSelect, nameMoveSelectIn}), false},
+		{nameMoveSelectInQuery, httplib.MethodQuery, root + "/move-select/in/{parent_id}", pickerHandler(pickFolders, pickerRoutes{nameMoveSelect, nameMoveSelectIn}), false},
 		{nameDownloadRoot, get, root + "/download", downloadRoot, false},
 		{nameBulkDelete, get, root + "/bulk-delete", bulkDeleteForm, false},
 		{nameBulkDeleteSubmit, post, root + "/bulk-delete", bulkDeleteSubmit, false},
@@ -111,6 +128,7 @@ func routeSpecs() []routeSpec {
 		{namePermissions, get, root + "/permissions", rootPermissionsForm, true},
 		{namePermissionsSubmit, post, root + "/permissions", rootPermissionsSubmit, true},
 		{nameNode, get, root + "/{id}", detailPage, false},
+		{nameNodeQuery, httplib.MethodQuery, root + "/{id}", detailPage, false},
 		{nameEdit, get, root + "/{id}/edit", editForm, false},
 		{nameEditSubmit, post, root + "/{id}/edit", editSubmit, false},
 		{nameContent, post, root + "/{id}/content", contentSubmit, false},

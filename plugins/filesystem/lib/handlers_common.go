@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/a-h/templ"
@@ -38,6 +39,7 @@ type deps struct {
 	store    Filestore
 	actor    Actor
 	progress *progressHub // nil when the hub is not installed; imports then run without progress
+	sizes    *sizeCache   // nil in tests that build deps directly; sizes are then computed each time
 }
 
 // loadDeps reads the pool, the store, and the effective principal. It writes the failure when
@@ -64,7 +66,7 @@ func loadDeps(app *core.App, w http.ResponseWriter, r *http.Request) (deps, bool
 		return deps{}, false
 	}
 	progress, _ := app.GetItem[*progressHub](busNamespace, busProgress)
-	return deps{app: app, model: model, pool: pool, store: store, actor: actor, progress: progress}, true
+	return deps{app: app, model: model, pool: pool, store: store, actor: actor, progress: progress, sizes: &sizeCache{}}, true
 }
 
 // fail renders an error page with the status that matches err.
@@ -78,14 +80,20 @@ func (d deps) fail(w http.ResponseWriter, r *http.Request, err error) {
 	renderPage(d.app, w, r, status, page)
 }
 
-// page assembles the document state. folder selects the sidebar for a listing.
-func (d deps) page(r *http.Request, title string, crumbs []fragments.Crumb, folder *Node, main templ.Component) fragments.Page {
+// page assembles the document state. current is the open item, which the sidebar is built for.
+// It is nil for the root.
+func (d deps) page(r *http.Request, title string, crumbs []fragments.Crumb, current *Node, main templ.Component) fragments.Page {
 	return fragments.Page{
 		Title:   title,
 		Crumbs:  crumbs,
-		Sidebar: d.sidebarFor(r.Context(), folder, r.URL.Path),
+		Sidebar: d.sidebarFor(r.Context(), current, r.URL.Path),
 		Main:    main,
 	}
+}
+
+// timeText formats a timestamp the way the detail pages show it.
+func timeText(t time.Time) string {
+	return t.UTC().Format("2006-01-02 15:04")
 }
 
 // nodeFromPath loads the node named by a path parameter.
@@ -189,8 +197,13 @@ func ownerNames(ctx context.Context, pool *pgxpool.Pool, owners []*int64) (map[i
 	return names, rows.Err()
 }
 
-// rows builds listing rows for nodes.
+// rows builds listing rows for nodes, linking each row to its detail or folder page.
 func (d deps) rows(ctx context.Context, nodes []Node) ([]fragments.Row, error) {
+	return d.buildRows(ctx, nodes, d.nodeHrefFor)
+}
+
+// buildRows formats listing rows for nodes using hrefOf for each row's link.
+func (d deps) buildRows(ctx context.Context, nodes []Node, hrefOf func(Node) (string, error)) ([]fragments.Row, error) {
 	owners := make([]*int64, len(nodes))
 	for i, n := range nodes {
 		owners[i] = n.OwnerID
@@ -201,9 +214,12 @@ func (d deps) rows(ctx context.Context, nodes []Node) ([]fragments.Row, error) {
 	}
 	out := make([]fragments.Row, 0, len(nodes))
 	for _, n := range nodes {
-		href, err := d.nodeHrefFor(n)
-		if err != nil {
-			return nil, err
+		var href string
+		if hrefOf != nil {
+			href, err = hrefOf(n)
+			if err != nil {
+				return nil, err
+			}
 		}
 		row := fragments.Row{
 			ID:          n.ID,
@@ -229,11 +245,8 @@ func (d deps) rows(ctx context.Context, nodes []Node) ([]fragments.Row, error) {
 
 // fileSizeText is the human size of a file, or "-" when the blob is missing.
 func (d deps) fileSizeText(ctx context.Context, n Node) string {
-	if n.FilePath == "" {
-		return "0 B"
-	}
-	size, err := d.store.Size(ctx, n.FilePath)
-	if err != nil {
+	size, ok, err := d.fileSize(ctx, n)
+	if err != nil || !ok {
 		return "-"
 	}
 	return pgdb.BinarySize(size).String()
@@ -249,7 +262,7 @@ func (d deps) readText(ctx context.Context, n Node) (string, bool, error) {
 	if n.FilePath == "" {
 		return "", true, nil
 	}
-	body, size, err := d.store.Open(ctx, n.FilePath)
+	body, size, err := fetchFile(ctx, d.model, d.pool, d.store, n)
 	if err != nil {
 		if errors.Is(err, ErrMissingBlob) {
 			return "", true, nil
@@ -366,7 +379,7 @@ func (d deps) ownerFor() *int64 {
 	return &id
 }
 
-// browseURL is the listing for folder, or the root listing when folder is nil.
+// browseURL is the detail page of folder, or the root page when folder is nil.
 func (d deps) browseURL(folder *Node) (string, error) {
 	if folder == nil {
 		return routePath(d.app, nameRoot)

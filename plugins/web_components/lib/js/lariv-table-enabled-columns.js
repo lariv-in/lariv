@@ -53,6 +53,7 @@ class LarivTableEnabledColumns extends HTMLElement {
       const input = e.target.closest("input[data-column]");
       if (!input) return;
       this.#applyColumn(Number(input.dataset.column), input.checked);
+      this.#columnsChanged();
     });
     this.addEventListener("click", (e) => {
       const reset = e.target.closest("[data-reset]");
@@ -61,6 +62,7 @@ class LarivTableEnabledColumns extends HTMLElement {
         input.checked = true;
         this.#applyColumn(Number(input.dataset.column), true);
       }
+      this.#columnsChanged();
     });
     document.addEventListener("click", (e) => {
       if (!this.contains(e.target) && !e.target.closest?.("lariv-modal")) {
@@ -76,6 +78,11 @@ class LarivTableEnabledColumns extends HTMLElement {
       const cell = row.children[index];
       if (cell) cell.toggleAttribute("hidden", !visible);
     }
+  }
+
+  // Lets the table rebuild its grid cards with the same columns.
+  #columnsChanged() {
+    this.closest("lariv-table")?.dispatchEvent(new CustomEvent("lariv-columns-changed"));
   }
 }
 

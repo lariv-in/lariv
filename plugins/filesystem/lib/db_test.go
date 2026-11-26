@@ -56,6 +56,9 @@ func setupDB(t *testing.T) *pgxpool.Pool {
 	if err := createFilesystemUp(ctx, tx); err != nil {
 		t.Fatalf("migration Up: %v", err)
 	}
+	if err := addSizeBytesUp(ctx, tx); err != nil {
+		t.Fatalf("migration Up v2: %v", err)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatalf("commit migration: %v", err)
 	}
@@ -109,8 +112,9 @@ func seedTree(t *testing.T, pool *pgxpool.Pool, store Filestore) seedNodes {
 	return seedNodes{docs: docs, sub: sub, deep: deep, notes: notes}
 }
 
-// A size query reads each blob's size from the Filestore. A folder's size totals the files below it,
-// and a file whose bytes are gone has no size, so it matches only IS NULL.
+// A size query reads each file's cached size, and fills in a size that is not cached yet from the
+// Filestore. A folder's size totals the files below it. A file that has no cached size and whose
+// bytes are gone has no size, so it matches only IS NULL.
 func TestSizeQueryReadsBlobSizes(t *testing.T) {
 	pool := setupDB(t)
 	ctx := context.Background()
@@ -122,7 +126,7 @@ func TestSizeQueryReadsBlobSizes(t *testing.T) {
 	}
 	names := func(query string) []string {
 		t.Helper()
-		nodes, err := ListChildren(ctx, m, pool, nil, false, query)
+		nodes, err := ListChildren(ctx, m, pool, store, nil, false, query)
 		if err != nil {
 			t.Fatalf("ListChildren(%q): %v", query, err)
 		}
@@ -149,17 +153,26 @@ func TestSizeQueryReadsBlobSizes(t *testing.T) {
 		t.Fatalf(`size:"1 KiB" = %v, want none`, got)
 	}
 
+	// The size is cached on the row, so a size that is already known survives the blob's removal.
 	if err := store.Delete(ctx, s.notes.FilePath); err != nil {
 		t.Fatal(err)
 	}
-	if got := names("size:>0"); len(got) != 0 {
-		t.Fatalf("size:>0 after the blob is gone = %v, want none", got)
-	}
-	if got := names("size:0"); !slices.Equal(got, []string{"deep", "docs", "sub"}) {
-		t.Fatalf("size:0 after the blob is gone = %v, want the three folders", got)
+	if got := names("size:>0"); !slices.Equal(got, all) {
+		t.Fatalf("size:>0 after the blob is gone = %v, want the cached %v", got, all)
 	}
 
-	if _, err := ListChildren(ctx, m, pool, nil, false, "size:>"); !isValidation(err, "invalid search") {
+	// With no cached size and no blob, notes.txt has no size at all.
+	if _, err := pool.Exec(ctx, `UPDATE filesystem.filesystem_nodes SET size_bytes = NULL WHERE id = $1`, s.notes.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := names("size:>0"); len(got) != 0 {
+		t.Fatalf("size:>0 with no cached size and no blob = %v, want none", got)
+	}
+	if got := names("size:0"); !slices.Equal(got, []string{"deep", "docs", "sub"}) {
+		t.Fatalf("size:0 with no cached size and no blob = %v, want the three folders", got)
+	}
+
+	if _, err := ListChildren(ctx, m, pool, store, nil, false, "size:>"); !isValidation(err, "invalid search") {
 		t.Fatalf("malformed size query err = %v, want a validation error", err)
 	}
 }
@@ -188,7 +201,7 @@ func TestFolderSizeIsSumOfDescendants(t *testing.T) {
 	}
 	names := func(query string) []string {
 		t.Helper()
-		nodes, err := ListChildren(ctx, m, pool, nil, false, query)
+		nodes, err := ListChildren(ctx, m, pool, store, nil, false, query)
 		if err != nil {
 			t.Fatalf("ListChildren(%q): %v", query, err)
 		}
@@ -213,6 +226,159 @@ func TestFolderSizeIsSumOfDescendants(t *testing.T) {
 	d := deps{app: app, model: m, pool: pool, store: store}
 	if got := d.nodeSizeText(ctx, s.docs); got != "12 B" {
 		t.Fatalf("listed size of docs = %q, want 12 B", got)
+	}
+}
+
+// A file's size is cached on its row when it is written, and read from the Filestore only when no
+// size is cached. A rename that replaces the bytes caches the new size.
+func TestSizeIsCachedOnTheRow(t *testing.T) {
+	pool := setupDB(t)
+	ctx := context.Background()
+	app, store := newDBApp(t, pool)
+	s := seedTree(t, pool, store)
+	m, err := Model(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cachedOf := func(id int64) *int64 {
+		t.Helper()
+		var size *int64
+		if err := pool.QueryRow(ctx, `SELECT size_bytes FROM filesystem.filesystem_nodes WHERE id = $1`, id).Scan(&size); err != nil {
+			t.Fatal(err)
+		}
+		return size
+	}
+	if got := cachedOf(s.notes.ID); got == nil || *got != 5 {
+		t.Fatalf("notes cached size = %v, want 5 from the write", got)
+	}
+	if got := cachedOf(s.docs.ID); got != nil {
+		t.Fatalf("folder cached size = %d, want none", *got)
+	}
+
+	renamed, err := Rename(ctx, m, pool, store, s.notes, "notes.txt", strings.NewReader("1234567890"), "notes.txt")
+	if err != nil {
+		t.Fatalf("rename with new bytes: %v", err)
+	}
+	if got := cachedOf(renamed.ID); got == nil || *got != 10 {
+		t.Fatalf("replaced cached size = %v, want 10", got)
+	}
+
+	// A row with no cached size is read from the Filestore once, and that read is cached.
+	if _, err := pool.Exec(ctx, `UPDATE filesystem.filesystem_nodes SET size_bytes = NULL WHERE id = $1`, renamed.ID); err != nil {
+		t.Fatal(err)
+	}
+	d := deps{app: app, model: m, pool: pool, store: store}
+	uncached, _, err := GetNode(ctx, m, pool, renamed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.nodeSizeText(ctx, uncached); got != "10 B" {
+		t.Fatalf("uncached size = %q, want 10 B read from the Filestore", got)
+	}
+	if got := cachedOf(renamed.ID); got == nil || *got != 10 {
+		t.Fatalf("size read from the Filestore was not cached: %v", got)
+	}
+
+	// Once cached, the size comes from the row, so the blob is not read again.
+	if err := store.Delete(ctx, renamed.FilePath); err != nil {
+		t.Fatal(err)
+	}
+	cached, _, err := GetNode(ctx, m, pool, renamed.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.nodeSizeText(ctx, cached); got != "10 B" {
+		t.Fatalf("cached size after the blob is gone = %q, want 10 B", got)
+	}
+}
+
+// Fetching a file's bytes refreshes its cached size to the size of the bytes it reads. A stale cached
+// value is corrected by a direct fetch, a text read, and a zip of the file's folder.
+func TestFetchRefreshesCachedSize(t *testing.T) {
+	pool := setupDB(t)
+	ctx := context.Background()
+	app, store := newDBApp(t, pool)
+	s := seedTree(t, pool, store)
+	m, err := Model(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cachedOf := func() int64 {
+		t.Helper()
+		var size int64
+		if err := pool.QueryRow(ctx, `SELECT size_bytes FROM filesystem.filesystem_nodes WHERE id = $1`, s.notes.ID).Scan(&size); err != nil {
+			t.Fatal(err)
+		}
+		return size
+	}
+	stale := func() {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE filesystem.filesystem_nodes SET size_bytes = 99 WHERE id = $1`, s.notes.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stale()
+	body, size, err := fetchFile(ctx, m, pool, store, s.notes)
+	if err != nil {
+		t.Fatalf("fetchFile: %v", err)
+	}
+	body.Close()
+	if size != 5 || cachedOf() != 5 {
+		t.Fatalf("fetch: returned %d, cached %d; want 5 and 5", size, cachedOf())
+	}
+
+	stale()
+	d := deps{app: app, model: m, pool: pool, store: store}
+	if text, ok, err := d.readText(ctx, s.notes); err != nil || !ok || text != "hello" {
+		t.Fatalf("readText = %q, %v, %v", text, ok, err)
+	}
+	if cachedOf() != 5 {
+		t.Fatalf("text read left cached size %d, want 5", cachedOf())
+	}
+
+	stale()
+	if _, _, err := BuildZip(ctx, m, pool, store, &s.docs); err != nil {
+		t.Fatalf("BuildZip: %v", err)
+	}
+	if cachedOf() != 5 {
+		t.Fatalf("zip left cached size %d, want 5", cachedOf())
+	}
+}
+
+// Rows that predate the size cache have no size. A size search or a folder listing fills those in
+// from the Filestore, and the rows keep the sizes they read.
+func TestUncachedSizesAreFilledBySearchAndListing(t *testing.T) {
+	pool := setupDB(t)
+	ctx := context.Background()
+	app, store := newDBApp(t, pool)
+	s := seedTree(t, pool, store)
+	m, err := Model(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE filesystem.filesystem_nodes SET size_bytes = NULL`); err != nil {
+		t.Fatal(err)
+	}
+
+	found, err := ListChildren(ctx, m, pool, store, nil, false, "size:5")
+	if err != nil {
+		t.Fatalf("size:5 search: %v", err)
+	}
+	if len(found) != 4 {
+		t.Fatalf("size:5 found %d nodes, want the file and its three folders", len(found))
+	}
+	var cached int64
+	if err := pool.QueryRow(ctx, `SELECT size_bytes FROM filesystem.filesystem_nodes WHERE id = $1`, s.notes.ID).Scan(&cached); err != nil || cached != 5 {
+		t.Fatalf("search did not cache notes.txt: size %d, err %v", cached, err)
+	}
+
+	if _, err := pool.Exec(ctx, `UPDATE filesystem.filesystem_nodes SET size_bytes = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	d := deps{app: app, model: m, pool: pool, store: store}
+	if got := d.nodeSizeText(ctx, s.docs); got != "5 B" {
+		t.Fatalf("listed size of docs = %q, want 5 B after the listing fills the cache", got)
 	}
 }
 
@@ -395,6 +561,11 @@ func TestZipRoundTripKeepsNestedTree(t *testing.T) {
 	if !containsAll(paths, "sub", "sub/deep", "sub/deep/notes.txt") {
 		t.Fatalf("restored paths = %v", paths)
 	}
+	for _, n := range restored {
+		if n.Name() == "notes.txt" && (n.SizeBytes == nil || *n.SizeBytes != 5) {
+			t.Fatalf("restored notes.txt has cached size %v, want 5", n.SizeBytes)
+		}
+	}
 }
 
 func TestBadZipLeavesFolderUntouched(t *testing.T) {
@@ -439,12 +610,78 @@ func TestNameSearchFindsNestedNodes(t *testing.T) {
 	_, store := newDBApp(t, pool)
 	seedTree(t, pool, store)
 
-	found, err := ListChildren(ctx, testModel(t), pool, nil, false, "NOTES")
+	found, err := ListChildren(ctx, testModel(t), pool, store, nil, false, "NOTES")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(found) != 1 || found[0].Name() != "notes.txt" {
 		t.Fatalf("search across the tree found %d nodes", len(found))
+	}
+}
+
+func TestNameSearchInsideDirectoryIsScopedToSubtree(t *testing.T) {
+	pool := setupDB(t)
+	ctx := context.Background()
+	_, store := newDBApp(t, pool)
+	m := testModel(t)
+	s := seedTree(t, pool, store)
+	owner := int64(1)
+
+	other, err := Create(ctx, m, pool, store, nil, NewNode{Name: "other", IsDirectory: true, Owner: &owner, Permissions: ForDirectory()})
+	if err != nil {
+		t.Fatalf("create other: %v", err)
+	}
+	if _, err := Create(ctx, m, pool, store, &other, NewNode{
+		Name:        "notes.txt",
+		Filename:    "notes.txt",
+		File:        strings.NewReader("other notes"),
+		Owner:       &owner,
+		Permissions: ForFile(),
+	}); err != nil {
+		t.Fatalf("create other/notes.txt: %v", err)
+	}
+	otherSub, err := Create(ctx, m, pool, store, &other, NewNode{Name: "other_sub", IsDirectory: true, Owner: &owner, Permissions: ForDirectory()})
+	if err != nil {
+		t.Fatalf("create other_sub: %v", err)
+	}
+	if _, err := Create(ctx, m, pool, store, &otherSub, NewNode{
+		Name:        "sub_notes.txt",
+		Filename:    "sub_notes.txt",
+		File:        strings.NewReader("sub notes"),
+		Owner:       &owner,
+		Permissions: ForFile(),
+	}); err != nil {
+		t.Fatalf("create other/other_sub/sub_notes.txt: %v", err)
+	}
+
+	pathsOf := func(parent *Node, query string) []string {
+		t.Helper()
+		nodes, err := ListChildren(ctx, m, pool, store, parent, false, query)
+		if err != nil {
+			t.Fatalf("ListChildren(%v, %q): %v", parent, query, err)
+		}
+		var out []string
+		for _, n := range nodes {
+			out = append(out, n.Path)
+		}
+		slices.Sort(out)
+		return out
+	}
+
+	if got := pathsOf(&s.docs, "notes"); !slices.Equal(got, []string{s.notes.Path}) {
+		t.Fatalf("search inside docs for notes = %v, want [%s]", got, s.notes.Path)
+	}
+	if got := pathsOf(&s.docs, "docs"); len(got) != 0 {
+		t.Fatalf("search inside docs for docs = %v, want none", got)
+	}
+	if got := pathsOf(&s.sub, "sub"); len(got) != 0 {
+		t.Fatalf("search inside sub for sub = %v, want none", got)
+	}
+	if got := pathsOf(&s.sub, "notes"); !slices.Equal(got, []string{s.notes.Path}) {
+		t.Fatalf("search inside sub for notes = %v, want [%s]", got, s.notes.Path)
+	}
+	if got := pathsOf(nil, "notes"); len(got) != 3 {
+		t.Fatalf("search from root for notes = %v, want 3 matches across trees", got)
 	}
 }
 
@@ -454,7 +691,7 @@ func TestNameSearchLuceneFieldAndErrors(t *testing.T) {
 	_, store := newDBApp(t, pool)
 	seedTree(t, pool, store)
 
-	found, err := ListChildren(ctx, testModel(t), pool, nil, false, "name:notes.txt")
+	found, err := ListChildren(ctx, testModel(t), pool, store, nil, false, "name:notes.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -462,7 +699,7 @@ func TestNameSearchLuceneFieldAndErrors(t *testing.T) {
 		t.Fatalf("name field search found %d nodes", len(found))
 	}
 
-	if _, err := ListChildren(ctx, testModel(t), pool, nil, false, "(("); !isValidation(err, "invalid search") {
+	if _, err := ListChildren(ctx, testModel(t), pool, store, nil, false, "(("); !isValidation(err, "invalid search") {
 		t.Fatalf("malformed query error = %v, want a validation error", err)
 	}
 }
@@ -485,7 +722,7 @@ func TestNameSearchExposedColumns(t *testing.T) {
 		{"created_at:>2000-01-01", 4},
 	}
 	for _, c := range cases {
-		found, err := ListChildren(ctx, testModel(t), pool, nil, false, c.query)
+		found, err := ListChildren(ctx, testModel(t), pool, store, nil, false, c.query)
 		if err != nil {
 			t.Fatalf("%s: %v", c.query, err)
 		}
@@ -495,7 +732,7 @@ func TestNameSearchExposedColumns(t *testing.T) {
 	}
 
 	// Columns outside the view stay unreachable.
-	if _, err := ListChildren(ctx, testModel(t), pool, nil, false, "file_path:x"); !isValidation(err, "invalid search") {
+	if _, err := ListChildren(ctx, testModel(t), pool, store, nil, false, "file_path:x"); !isValidation(err, "invalid search") {
 		t.Fatalf("file_path error = %v, want a validation error", err)
 	}
 }

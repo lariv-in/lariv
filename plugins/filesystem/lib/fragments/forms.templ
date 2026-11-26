@@ -8,7 +8,7 @@ templ NodeForm(v FormView) {
 				<lariv-input-text name="name" label="Name" value={ v.Name } required?={ true }></lariv-input-text>
 			}
 			if v.ShowParent {
-				<lariv-input-foreign-key id="parent" name="parent_id" label="Parent folder" value={ v.Parent.Value() } display={ v.Parent.Display } href={ v.Parent.Href }></lariv-input-foreign-key>
+				<lariv-input-foreign-key id="parent" name="parent_id" label="Parent folder" value={ v.Parent.Value() } display={ v.Parent.Display } href={ v.Parent.Href } choices={ v.Parent.Choices }></lariv-input-foreign-key>
 			}
 			if v.ShowFile {
 				<lariv-input-file name={ v.FileName } label={ v.FileLabel } required?={ v.FileRequired } multiple?={ v.MultiFile } accept={ v.FileAccept }></lariv-input-file>
@@ -18,7 +18,7 @@ templ NodeForm(v FormView) {
 				<lariv-zip-progress progress-url={ v.ProgressURL } hidden></lariv-zip-progress>
 			}
 			if v.ShowMove {
-				<lariv-input-foreign-key id="destination" name="destination_id" label="Destination folder" value={ v.Destination.Value() } display={ v.Destination.Display } href={ v.Destination.Href }></lariv-input-foreign-key>
+				<lariv-input-foreign-key id="destination" name="destination_id" label="Destination folder" value={ v.Destination.Value() } display={ v.Destination.Display } href={ v.Destination.Href } choices={ v.Destination.Choices }></lariv-input-foreign-key>
 			}
 			for _, id := range v.IDs {
 				<lariv-input-text name="id" value={ id } hidden></lariv-input-text>
@@ -27,6 +27,9 @@ templ NodeForm(v FormView) {
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
 			<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
+			if v.DeleteHref != "" {
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
+			}
 		</lariv-container-row>
 	</lariv-form>
 }

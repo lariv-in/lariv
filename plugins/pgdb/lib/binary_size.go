@@ -28,8 +28,27 @@ var binarySizeUnits = []struct {
 	{suffix: "EiB", shift: 60},
 }
 
+// binarySizeParseUnits maps lowercased unit suffixes to their byte multipliers:
+// B (1), IEC binary prefixes (KiB..EiB, powers of 1024), and SI decimal
+// prefixes (KB..EB, powers of 1000).
+var binarySizeParseUnits = map[string]float64{
+	"b":   1,
+	"kib": 1 << 10,
+	"mib": 1 << 20,
+	"gib": 1 << 30,
+	"tib": 1 << 40,
+	"pib": 1 << 50,
+	"eib": 1 << 60,
+	"kb":  1e3,
+	"mb":  1e6,
+	"gb":  1e9,
+	"tb":  1e12,
+	"pb":  1e15,
+	"eb":  1e18,
+}
+
 // binarySizeLiteralRe matches "<decimal> <unit>" such as "1.5 KiB". The decimal
-// may have a sign and a fraction. The unit is looked up in binarySizeUnits.
+// may have a sign and a fraction. The unit is looked up in binarySizeParseUnits.
 var binarySizeLiteralRe = regexp.MustCompile(`^([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))\s*([A-Za-z]+)$`)
 
 // isBinarySize reports whether the field's Go type is BinarySize or *BinarySize.
@@ -55,8 +74,10 @@ func isBinarySizeField(f ModelField) bool {
 // parseBinarySizeLiteral returns the byte count for a lucene literal compared
 // with a BinarySize field. An int is a byte count. A string is either an integer
 // byte count, or "<decimal> <unit>" scaled by the unit and rounded to the nearest
-// byte. ok is false for any other value, and for a string that matches neither
-// form or does not fit in an int64.
+// byte. The unit is matched case-insensitively against B, IEC binary prefixes
+// (KiB..EiB, powers of 1024), and SI decimal prefixes (KB..EB, powers of 1000).
+// ok is false for any other value, and for a string that matches neither form
+// or does not fit in an int64.
 func parseBinarySizeLiteral(v any) (size BinarySize, ok bool) {
 	switch x := v.(type) {
 	case int:
@@ -70,21 +91,19 @@ func parseBinarySizeLiteral(v any) (size BinarySize, ok bool) {
 		if m == nil {
 			return 0, false
 		}
-		for _, u := range binarySizeUnits {
-			if m[2] != u.suffix {
-				continue
-			}
-			f, err := strconv.ParseFloat(m[1], 64)
-			if err != nil {
-				return 0, false
-			}
-			bytes := math.Round(f * float64(uint64(1)<<u.shift))
-			if bytes < -(1<<63) || bytes >= 1<<63 {
-				return 0, false
-			}
-			return BinarySize(bytes), true
+		mult, ok := binarySizeParseUnits[strings.ToLower(m[2])]
+		if !ok {
+			return 0, false
 		}
-		return 0, false
+		f, err := strconv.ParseFloat(m[1], 64)
+		if err != nil {
+			return 0, false
+		}
+		bytes := math.Round(f * mult)
+		if bytes < -(1<<63) || bytes >= 1<<63 {
+			return 0, false
+		}
+		return BinarySize(bytes), true
 	default:
 		return 0, false
 	}

@@ -200,8 +200,8 @@ func TestDetailAndProfileMarkup(t *testing.T) {
 	body := renderRegistered(t, app, detailCtx, fragments.FragUserDetail)
 	for _, want := range []string{
 		`<lariv-detail-header title="Ada">`,
-		`<lariv-button-modal href="/users/3/edit" label="Edit" fit></lariv-button-modal>`,
-		`<lariv-button-modal href="/users/3/password" label="Change password" fit></lariv-button-modal>`,
+		`<lariv-button-modal href="/users/3/edit" icon="pencil" aria-label="Edit" shape="square" variant="plain"></lariv-button-modal>`,
+		`<lariv-button-modal href="/users/3/password" icon="key" aria-label="Change password" shape="square" variant="plain"></lariv-button-modal>`,
 		"<lariv-detail>",
 		"<lariv-field-subtitle>ada@example.com</lariv-field-subtitle>",
 		`<lariv-field-phone label="Phone">+919876543210</lariv-field-phone>`,
@@ -222,13 +222,27 @@ func TestDetailAndProfileMarkup(t *testing.T) {
 		t.Fatal(form)
 	}
 	nav := renderRegistered(t, app, detailCtx, fragments.FragDetailNav)
-	if !strings.Contains(nav, `<lariv-sidebar-menu-item href="/users/3" active>Detail</lariv-sidebar-menu-item>`) || strings.Contains(nav, "/edit") || strings.Contains(nav, "<a ") {
+	if !strings.Contains(nav, `<lariv-sidebar-menu title="Ada">`) || !strings.Contains(nav, `<lariv-sidebar-menu-item href="/users/3" active>Detail</lariv-sidebar-menu-item>`) || strings.Contains(nav, "/edit") || strings.Contains(nav, "<a ") {
 		t.Fatal(nav)
 	}
 	selfCtx := withPage(context.Background(), pageState{NavCurrent: pathOf(t, app, nameSelf)})
 	self := renderRegistered(t, app, selfCtx, fragments.FragSelfNav)
 	if !strings.Contains(self, `<lariv-sidebar-menu-item href="/users/self" active>Profile</lariv-sidebar-menu-item>`) || strings.Contains(self, pathOf(t, app, nameSelfEdit)) || strings.Contains(self, "<a ") {
 		t.Fatal(self)
+	}
+}
+
+// The open item's menu sits above the Users menu, so the Users list is the parent below it.
+func TestSidebarStacksOpenItemAboveUsersMenu(t *testing.T) {
+	app := newTestApp(t)
+	user := User{ID: 3, Name: "Ada", Role: RoleAdmin, Timezone: "UTC"}
+	ctx := withSession(context.Background(), Session{Effective: User{ID: 1, Name: "Root", Role: RoleSuperuser}})
+	ctx = withPage(ctx, detailState(user, true, "UTC", "/users/3/edit", "/users/3/password", user.Name, fragments.FragDetailNav, "/users/3"))
+	body := renderRegistered(t, app, ctx, fragments.FragSidebar)
+	ada := strings.Index(body, `<lariv-sidebar-menu title="Ada">`)
+	users := strings.Index(body, `<lariv-sidebar-menu title="Users">`)
+	if ada < 0 || users < 0 || ada > users {
+		t.Fatalf("open item's menu should come before the Users menu: %s", body)
 	}
 }
 

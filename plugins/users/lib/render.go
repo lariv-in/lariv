@@ -119,7 +119,6 @@ func installFragments(app *core.App) error {
 		{fragments.FragListTable, httplib.HTMLFragFunc(renderListTable)},
 		{fragments.FragColumnPicker, httplib.HTMLFragFunc(renderColumnPicker)},
 		{fragments.FragFilterInput, httplib.HTMLFragFunc(renderFilterInput)},
-		{fragments.FragGridDisplay, httplib.HTMLFragFunc(renderGridDisplay)},
 		{fragments.FragSortLink, httplib.HTMLFragFunc(renderSortLink)},
 		{fragments.FragUserRow, httplib.HTMLFragFunc(renderUserRow)},
 		{fragments.FragPagination, httplib.HTMLFragFunc(renderPagination)},
@@ -299,7 +298,7 @@ func renderDetailNav(app *core.App, ctx context.Context) templ.Component {
 		}
 		items = append(items, fragments.MenuItemData{Href: href, Title: link.Title, Active: href == state.NavCurrent})
 	}
-	return fragments.DetailNav(app, ctx, items)
+	return fragments.DetailNav(app, ctx, state.User.Name, items)
 }
 
 func renderSelfNav(app *core.App, ctx context.Context) templ.Component {
@@ -475,19 +474,6 @@ func renderFilterInput(app *core.App, ctx context.Context) templ.Component {
 		Schema: schema,
 		Sort:   query.Sort,
 	})
-}
-
-func renderGridDisplay(app *core.App, ctx context.Context) templ.Component {
-	view := pageFrom(ctx).List
-	links := make([]fragments.Link, len(view.Users))
-	for i, user := range view.Users {
-		href, err := userHref(app, user.ID)
-		if err != nil {
-			return fragments.Fail(err)
-		}
-		links[i] = fragments.Link{Href: href, Label: user.Name}
-	}
-	return fragments.GridDisplay(links)
 }
 
 func renderSortLink(_ *core.App, ctx context.Context) templ.Component {

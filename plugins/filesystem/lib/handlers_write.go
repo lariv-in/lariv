@@ -55,11 +55,7 @@ func (d deps) nodePage(r *http.Request, n Node, label string, main templ.Compone
 	if err != nil {
 		return fragments.Page{}, err
 	}
-	var folder *Node
-	if n.IsDirectory {
-		folder = &n
-	}
-	page := d.page(r, label, crumbs, folder, main)
+	page := d.page(r, label, crumbs, &n, main)
 	page.Modal = true
 	return page, nil
 }
@@ -116,17 +112,23 @@ func (d deps) authorizeCreate(ctx context.Context, folder *Node) error {
 }
 
 // createRoutes returns the form action and the cancel link for create under parent.
-func (d deps) createRoutes(parent *Node) (string, string, error) {
+func (d deps) createRoutes(parent *Node, fromPicker bool) (string, string, error) {
 	cancel, err := d.browseURL(parent)
 	if err != nil {
 		return "", "", err
 	}
 	action, err := d.childRoute(nameCreate, nameCreateIn, parentIDOf(parent))
-	return action, cancel, err
+	if err != nil {
+		return "", "", err
+	}
+	if fromPicker {
+		action += "?picker=1"
+	}
+	return action, cancel, nil
 }
 
 // createFormView is the form for a folder or an optional file, inside parent (nil = root).
-func (d deps) createFormView(parent *Node, showParent bool, action, cancel, name, errMsg string) (fragments.FormView, error) {
+func (d deps) createFormView(ctx context.Context, parent *Node, showParent bool, action, cancel, name, errMsg string) (fragments.FormView, error) {
 	view := fragments.FormView{
 		Title:      "New folder or file",
 		Action:     action,
@@ -146,6 +148,11 @@ func (d deps) createFormView(parent *Node, showParent bool, action, cancel, name
 			return fragments.FormView{}, err
 		}
 		view.Parent = d.fieldFor(parent, href)
+		choices, err := d.folderChoicesJSON(ctx, nil)
+		if err != nil {
+			return fragments.FormView{}, err
+		}
+		view.Parent.Choices = choices
 	}
 	return view, nil
 }
@@ -166,12 +173,12 @@ func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	action, cancel, err := d.createRoutes(parent)
+	action, cancel, err := d.createRoutes(parent, r.URL.Query().Get("picker") == "1")
 	if err != nil {
 		d.fail(w, r, err)
 		return
 	}
-	view, err := d.createFormView(parent, parent == nil, action, cancel, "", "")
+	view, err := d.createFormView(r.Context(), parent, parent == nil, action, cancel, "", "")
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -220,6 +227,13 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d.rerenderCreate(w, r, parent, in.Name, err)
 		return
 	}
+	if r.URL.Query().Get("picker") == "1" && !wantsDocument(r) {
+		renderPage(app, w, r, http.StatusOK, fragments.Page{
+			Title: "New folder or file",
+			Main:  fragments.PickerRefresh(),
+		})
+		return
+	}
 	target, err := d.browseURL(parent)
 	if err != nil {
 		d.fail(w, r, err)
@@ -230,12 +244,12 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 // rerenderCreate shows the create form again with err.
 func (d deps) rerenderCreate(w http.ResponseWriter, r *http.Request, parent *Node, name string, err error) {
-	action, cancel, routeErr := d.createRoutes(parent)
+	action, cancel, routeErr := d.createRoutes(parent, r.URL.Query().Get("picker") == "1")
 	if routeErr != nil {
 		d.fail(w, r, routeErr)
 		return
 	}
-	view, viewErr := d.createFormView(parent, r.PathValue("parent_id") == "", action, cancel, name, messageFor(err))
+	view, viewErr := d.createFormView(r.Context(), parent, r.PathValue("parent_id") == "", action, cancel, name, messageFor(err))
 	if viewErr != nil {
 		d.fail(w, r, viewErr)
 		return
@@ -446,7 +460,7 @@ func zipUploadSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	children, err := ListChildren(ctx, d.model, d.pool, parent, false, "")
+	children, err := ListChildren(ctx, d.model, d.pool, d.store, parent, false, "")
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -562,17 +576,25 @@ func (d deps) renderEdit(w http.ResponseWriter, r *http.Request, n Node, errMsg 
 		d.fail(w, r, err)
 		return
 	}
+	// The edit form is only reached by a viewer who may change the node, and that same viewer may
+	// delete it, so the delete link is always offered here.
+	deleteHref, err := d.childRouteFor(nameDelete, n.ID)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
 	view := fragments.FormView{
-		Title:     "Edit",
-		Action:    action,
-		Submit:    "Save",
-		Error:     errMsg,
-		Name:      n.Name(),
-		Cancel:    cancel,
-		ShowName:  true,
-		ShowFile:  !n.IsDirectory,
-		FileName:  "file",
-		FileLabel: "Replace the file (optional)",
+		Title:      "Edit",
+		Action:     action,
+		Submit:     "Save",
+		Error:      errMsg,
+		Name:       n.Name(),
+		Cancel:     cancel,
+		DeleteHref: deleteHref,
+		ShowName:   true,
+		ShowFile:   !n.IsDirectory,
+		FileName:   "file",
+		FileLabel:  "Replace the file (optional)",
 	}
 	page, err := d.nodePage(r, n, "Edit", fragments.NodeForm(view))
 	if err != nil {
@@ -774,6 +796,11 @@ func (d deps) renderMove(w http.ResponseWriter, r *http.Request, nodes []Node, c
 		d.fail(w, r, err)
 		return
 	}
+	var exclude *Node
+	if len(nodes) == 1 && nodes[0].IsDirectory {
+		exclude = &nodes[0]
+		pickHref += "&exclude=" + itoa64(nodes[0].ID)
+	}
 	ids := make([]int64, len(nodes))
 	for i, n := range nodes {
 		ids[i] = n.ID
@@ -783,6 +810,13 @@ func (d deps) renderMove(w http.ResponseWriter, r *http.Request, nodes []Node, c
 		d.fail(w, r, err)
 		return
 	}
+	dest := d.fieldFor(current, pickHref)
+	choices, err := d.folderChoicesJSON(r.Context(), exclude)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	dest.Choices = choices
 	view := fragments.FormView{
 		Title:       title,
 		Action:      action,
@@ -790,7 +824,7 @@ func (d deps) renderMove(w http.ResponseWriter, r *http.Request, nodes []Node, c
 		Error:       errMsg,
 		Cancel:      cancel,
 		ShowMove:    true,
-		Destination: d.fieldFor(current, pickHref),
+		Destination: dest,
 		IDs:         idTexts(ids),
 	}
 	var page fragments.Page

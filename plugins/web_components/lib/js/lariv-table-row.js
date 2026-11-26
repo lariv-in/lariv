@@ -23,8 +23,13 @@ class LarivTableRow extends HTMLElement {
     this.addEventListener("dblclick", (e) => {
       // Multi-select rows use a single click to select, so a double click opens the row's detail page.
       if (!this.hasAttribute("multi") || this.hasAttribute("header")) return;
-      if (e.target.closest("button, input, select, textarea, summary")) return;
-      const href = this.getAttribute("href") || this.querySelector("a[href]:not([data-lariv-sort])")?.getAttribute("href");
+      if (e.target.closest("button, input, select, textarea, summary, a[href]")) return;
+      const rowLink = this.querySelector("a[href]:not([data-lariv-sort])");
+      if (rowLink) {
+        rowLink.click();
+        return;
+      }
+      const href = this.getAttribute("href");
       if (href) location.assign(href);
     });
     this.shadowRoot.innerHTML = `<style>
@@ -40,7 +45,7 @@ class LarivTableRow extends HTMLElement {
 :host([header]) ::slotted(*:hover) { background: var(--lariv-base-200, #f2f2f2); cursor: pointer; }
 :host([header]):host-context([data-theme="dark"]) ::slotted(*:hover) { background: var(--lariv-base-200, #191e24); }
 ::slotted(*) { flex: 1 1 0; min-width: 0; box-sizing: border-box; padding: 12px 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; }
-::slotted([hidden]) { display: none; }
+::slotted([hidden]) { display: none !important; }
 ::slotted(a) { color: var(--lariv-primary, #422ad5); text-decoration: none; }
 :host-context([data-theme="dark"]) ::slotted(a) { color: var(--lariv-primary, #661ae6); }
 ::slotted(a:hover) { text-decoration: underline; }
@@ -49,15 +54,17 @@ class LarivTableRow extends HTMLElement {
 :host([header]) ::slotted(a) { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 700; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); text-decoration: none; }
 :host([header]):host-context([data-theme="dark"]) ::slotted(*),
 :host([header]):host-context([data-theme="dark"]) ::slotted(a) { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
+:host([card]) { display: block; max-width: min(100%, 24rem); overflow: hidden; border: 1px solid var(--lariv-base-300, #e5e6e6); border-radius: 0.5rem; background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #18181b); }
+:host([card]):host-context([data-theme="dark"]) { border-color: var(--lariv-base-300, #15191e); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
+:host([card]) [part="row"] { display: grid; gap: 0.5rem; padding: 1rem; }
+:host([card]) ::slotted(*) { flex: none; padding: 0; white-space: normal; }
 </style>
 <div part="row"><slot></slot></div>`;
 
     this.addEventListener("click", (e) => {
       if (this.hasAttribute("header")) return;
-      if (e.target.closest("button, input, select, textarea, summary")) return;
+      if (e.target.closest("button, input, select, textarea, summary, a[href]")) return;
       const multi = this.hasAttribute("multi");
-      // A link in a multi-select row opens its page. It must not toggle the row.
-      if (multi && e.target.closest("a[href]")) return;
       const forId = this.getAttribute("for");
       const value = this.getAttribute("value");
       const display = this.getAttribute("display") || this.textContent.trim();
@@ -74,11 +81,18 @@ class LarivTableRow extends HTMLElement {
         if (!target) this.toggleAttribute("data-selected");
         return;
       }
+      if (forId) {
+        this.closest("lariv-modal")?.remove();
+        return;
+      }
       this.closest("lariv-modal")?.remove();
-      document.querySelector("lariv-modal")?.remove();
-      const href = this.getAttribute("href") || this.querySelector("a[href]:not([data-lariv-sort])")?.getAttribute("href") || "";
-      if (!href || e.target.closest("a[href]")) return;
-      location.assign(href);
+      const rowLink = this.querySelector("a[href]:not([data-lariv-sort])");
+      if (rowLink) {
+        rowLink.click();
+        return;
+      }
+      const href = this.getAttribute("href") || "";
+      if (href) location.assign(href);
     });
 
   }

@@ -29,7 +29,6 @@ const (
 	FragListTable         = "lariv.users.list_table"
 	FragColumnPicker      = "lariv.users.column_picker"
 	FragFilterInput       = "lariv.users.filter_input"
-	FragGridDisplay       = "lariv.users.grid_display"
 	FragSortLink          = "lariv.users.sort_link"
 	FragUserRow           = "lariv.users.user_row"
 	FragPagination        = "lariv.users.pagination"

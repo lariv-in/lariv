@@ -1,5 +1,7 @@
 import "./lariv-icon.js";
 import "./lariv-input-select.js";
+import "./lariv-table-row.js";
+import "./lariv-table-grid-content.js";
 import { fetchFragment } from "./lariv-runtime.js";
 
 {
@@ -70,6 +72,7 @@ class LarivTable extends HTMLElement {
 
     const viewSelect = this.shadowRoot.querySelector('[part="view"]');
     const views = (this.getAttribute("views") || "list,grid").split(",").map((s) => s.trim()).filter(Boolean);
+    this.#buildGridView(views);
     let current = this.getAttribute("view") || views[0] || "list";
     const labelFor = (name) => name ? name.charAt(0).toUpperCase() + name.slice(1) : name;
     const applyView = () => {
@@ -81,6 +84,10 @@ class LarivTable extends HTMLElement {
       }
     };
     viewSelect.addEventListener("lariv-selection-changed", applyView);
+    this.addEventListener("lariv-columns-changed", () => {
+      this.#buildGridView(views);
+      applyView();
+    });
     for (const name of views) {
       const option = document.createElement("option");
       option.value = name;
@@ -131,6 +138,47 @@ class LarivTable extends HTMLElement {
     this.shadowRoot.querySelector('[part="search-button"]').focus();
   };
 
+  /**
+   * Builds the Grid view as cards, one per row that links somewhere, so every table gets a card view
+   * from the rows it already renders. Each card links to the row's href and shows every enabled column,
+   * labelled with its header. The first enabled column is the card's title. Hidden cells are disabled columns.
+   */
+  #buildGridView(views) {
+    this.querySelector(':scope > [data-view="Grid"]')?.remove();
+    if (!views.includes("Grid")) return;
+    const headerRow = this.querySelector("lariv-table-row[header]");
+    const labels = headerRow ? [...headerRow.children].map((cell) => cell.textContent.trim()) : [];
+    const content = document.createElement("lariv-table-grid-content");
+    const rows = this.querySelectorAll('[slot="displays"]:not([data-view="Grid"]) lariv-table-row:not([header])');
+    for (const row of rows) {
+      const link = row.querySelector("a[href]:not([data-lariv-sort])");
+      const href = row.getAttribute("href") || link?.getAttribute("href");
+      const forId = row.getAttribute("for");
+      if (!href && !forId) continue;
+      // A card is a row, so it gets the row's click, double-click and selection behaviour.
+      const card = document.createElement("lariv-table-row");
+      card.setAttribute("card", "");
+      for (const attr of row.attributes) {
+        if (attr.name !== "header" && attr.name !== "slot") card.setAttribute(attr.name, attr.value);
+      }
+      if (href) card.setAttribute("href", href);
+      // The first enabled column is the title. It links to the detail page, like the name link in a list row.
+      let titled = false;
+      [...row.children].forEach((cell, index) => {
+        if (cell.hidden) return;
+        const value = cell.textContent.trim();
+        card.append(titled ? gridField(labels[index] || "", value) : gridTitle(value, href, link));
+        titled = true;
+      });
+      content.append(card);
+    }
+    const display = document.createElement("div");
+    display.setAttribute("slot", "displays");
+    display.dataset.view = "Grid";
+    display.append(content);
+    this.append(display);
+  }
+
   async #reload(href) {
     if (!href) return;
     const result = await fetchFragment(href, { method: "GET" });
@@ -141,6 +189,32 @@ class LarivTable extends HTMLElement {
     if (slot) next.setAttribute("slot", slot);
     this.replaceWith(next);
   }
+}
+
+// The grid card's title: a link to the detail page (or a plain span for picker rows without an href).
+function gridTitle(value, href, sourceLink) {
+  const title = document.createElement(href ? "a" : "span");
+  if (href) {
+    title.setAttribute("href", href);
+    if (sourceLink?.hasAttribute("data-lariv-reload")) title.setAttribute("data-lariv-reload", "");
+  }
+  title.style.cssText = "display: block; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;";
+  title.textContent = value;
+  return title;
+}
+
+// One other column of a grid card: its header above its value.
+function gridField(label, value) {
+  const field = document.createElement("div");
+  field.style.cssText = "min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;";
+  const name = document.createElement("span");
+  name.style.cssText = "display: block; font-size: 0.75rem; opacity: 0.6;";
+  name.textContent = label;
+  const text = document.createElement("span");
+  text.style.cssText = "display: block; font-size: 0.875rem; font-weight: 400;";
+  text.textContent = value;
+  field.append(name, text);
+  return field;
 }
 
 function tableFromFragment(nodes) {

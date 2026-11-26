@@ -27,8 +27,8 @@ func Model(app *core.App) (*pgdb.Model, error) {
 
 // installModel registers the VNode model on the app. Its fields are the columns of
 // filesystem_nodes, with two exceptions. name is an expression over path, because a name is the
-// decoded ltree label. size is computed: pgdb never selects it, and the value is read from the
-// Filestore when Lucene filters on it. path is read as text, because Lucene predicates need a text column.
+// decoded ltree label. size is computed: pgdb never selects it, and Lucene totals it from the
+// cached size_bytes of each file. path is read as text, because Lucene predicates need a text column.
 func installModel(app *core.App) {
 	id := &pgdb.Field[int64]{Column: "id", HasDef: true}
 	createdAt := &pgdb.Field[time.Time]{Column: "created_at", HasDef: true}
@@ -37,22 +37,26 @@ func installModel(app *core.App) {
 	name := &pgdb.Field[string]{Column: "name", Expression: "filesystem.decode_label(path)"}
 	isDirectory := &pgdb.Field[bool]{Column: "is_directory", Required: true}
 	filePath := &pgdb.Field[string]{Column: "file_path", HasDef: true}
+	// sizeBytes caches a file's blob size. It is NULL for a folder, and for a file whose size is not
+	// cached yet. cacheSizes fills it in from the Filestore on first read.
+	sizeBytes := &pgdb.Field[*int64]{Column: "size_bytes"}
 	ownerID := &pgdb.Field[*int64]{Column: "owner_id"}
 	role := &pgdb.Field[*string]{Column: "role"}
 	permissions := &pgdb.Field[int32]{Column: "permissions", Required: true}
 	size := &pgdb.Field[pgdb.BinarySize]{
 		Column:       "size",
 		Computed:     true,
-		ComputeNeeds: []pgdb.ModelField{path, isDirectory, filePath},
-		Compute:      sizeColumn(app, path, isDirectory, filePath),
+		ComputeNeeds: []pgdb.ModelField{path, isDirectory, sizeBytes},
+		Compute:      sizeColumn(path, isDirectory, sizeBytes),
 	}
 
 	app.SetItem(&pgdb.Model{
 		Schema:             "filesystem",
 		Table:              "filesystem_nodes",
 		DefaultSearchField: "name",
-		// file_path is the internal blob key. It stays out of Lucene, as it did before the model.
-		LuceneExclude: []string{"file_path"},
+		// file_path is the internal blob key, and size_bytes is its cache. Both stay out of Lucene.
+		// Lucene offers size instead, which totals folders.
+		LuceneExclude: []string{"file_path", "size_bytes"},
 		Fields: []pgdb.ModelField{
 			id,
 			createdAt,
@@ -61,6 +65,7 @@ func installModel(app *core.App) {
 			name,
 			isDirectory,
 			filePath,
+			sizeBytes,
 			ownerID,
 			role,
 			permissions,
@@ -78,7 +83,10 @@ type Node struct {
 	Path        string
 	IsDirectory bool
 	// FilePath is the blob key in the filestore. It is empty for folders.
-	FilePath    string
+	FilePath string
+	// SizeBytes is the cached blob size of a file. It is nil for a folder, and for a file whose size
+	// is not cached yet.
+	SizeBytes   *int64
 	OwnerID     *int64
 	Role        *string
 	Permissions Permissions
@@ -101,6 +109,7 @@ func (n Node) Depth() int {
 // Preferences is the singleton access row for the filesystem root (id 1).
 type Preferences struct {
 	ID          int64
+	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	OwnerID     *int64
 	Role        *string
@@ -123,7 +132,7 @@ func scanNode(row scanner) (Node, error) {
 		n    Node
 		bits int32
 	)
-	err := row.Scan(&n.ID, &n.CreatedAt, &n.UpdatedAt, &n.Path, &n.IsDirectory, &n.FilePath, &n.OwnerID, &n.Role, &bits)
+	err := row.Scan(&n.ID, &n.CreatedAt, &n.UpdatedAt, &n.Path, &n.IsDirectory, &n.FilePath, &n.SizeBytes, &n.OwnerID, &n.Role, &bits)
 	n.Permissions = Permissions(bits)
 	return n, err
 }

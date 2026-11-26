@@ -191,11 +191,25 @@ func TestEvaluateLuceneBinarySize(t *testing.T) {
 		{`size:"0.1 KiB"`, BinarySize(102)}, // 102.4 bytes, rounded to nearest
 		{`size:"0.001 KiB"`, BinarySize(1)}, // 1.024 bytes, rounded to nearest
 		{`size:"1.5KiB"`, BinarySize(1536)}, // unquoted form, no space
-		{`size:"1 kib"`, "1 kib"},           // units are matched as written
-		{`size:"1 B"`, "1 B"},               // B is not one of the six units
+		{`size:"1 kib"`, BinarySize(1024)}, // case-insensitive unit matching
+		{`size:"1 KIB"`, BinarySize(1024)},
+		{`size:"2 mIb"`, BinarySize(2 << 20)},
+		{`size:"1 B"`, BinarySize(1)},
+		{`size:"512 b"`, BinarySize(512)},
+		{`size:"512b"`, BinarySize(512)},
+		{`size:"1.5 KB"`, BinarySize(1500)}, // SI decimal units (1000-based)
+		{`size:"1 kb"`, BinarySize(1000)},
+		{`size:"2.5 mb"`, BinarySize(2_500_000)},
+		{`size:"1.5 GB"`, BinarySize(1_500_000_000)},
+		{`size:"2 tb"`, BinarySize(2_000_000_000_000)},
+		{`size:"1 PB"`, BinarySize(1_000_000_000_000_000)},
+		{`size:"1 eb"`, BinarySize(1_000_000_000_000_000_000)},
+		{`size:"-1.5kb"`, BinarySize(-1500)},
 		{`size:"1e3 KiB"`, "1e3 KiB"},       // exponent is not a decimal
-		{`size:"1.5 KB"`, "1.5 KB"},         // SI prefix is not supported
 		{`size:"9 EiB"`, "9 EiB"},           // 9 EiB does not fit in int64
+		{`size:"10 EB"`, "10 EB"},           // 10 EB does not fit in int64
+		{`size:"1 XB"`, "1 XB"},             // unknown unit
+		{`size:"1 k"`, "1 k"},               // single-letter prefix is not supported
 		{`size:"abc"`, "abc"},               // not a size: left for the database
 		{`size:1.5`, 1.5},                   // a float is not a byte count
 	}

@@ -11,6 +11,7 @@
 
 export class LarivFieldText extends HTMLElement {
   static labelTag = "div";
+  static bodyTag = "div";
 
   constructor() {
     super();
@@ -24,9 +25,12 @@ export class LarivFieldText extends HTMLElement {
 
   decorateLabel() {}
 
+  decorateBody() {}
+
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     const tag = this.constructor.labelTag;
+    const bodyTag = this.constructor.bodyTag;
     this.shadowRoot.innerHTML = `<style>
 :host { display: block; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
@@ -36,11 +40,13 @@ export class LarivFieldText extends HTMLElement {
 ${this.fieldStyle()}
 </style>
 <${tag} part="label"></${tag}>
-<div part="body"><slot></slot></div>`;
+<${bodyTag} part="body"><slot></slot></${bodyTag}>`;
 
     const label = this.shadowRoot.querySelector('[part="label"]');
     label.textContent = this.getAttribute("label") || "";
     this.decorateLabel(label);
+    const body = this.shadowRoot.querySelector('[part="body"]');
+    this.decorateBody(body);
   }
 }
 

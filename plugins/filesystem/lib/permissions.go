@@ -98,6 +98,47 @@ func (p Permissions) Has(bits Permissions) bool {
 	return p&bits == bits
 }
 
+// AccessSummary holds human-readable permission descriptions for each access class.
+type AccessSummary struct {
+	Owner  string
+	Role   string
+	Others string
+	All    string
+}
+
+// Describe formats the permissions of each class in plain English.
+func (p Permissions) Describe() AccessSummary {
+	return AccessSummary{
+		Owner:  formatRights(p.Has(UserRead), p.Has(UserWrite), p.Has(UserExecute)),
+		Role:   formatRights(p.Has(RoleRead), p.Has(RoleWrite), p.Has(RoleExecute)),
+		Others: formatRights(p.Has(OtherRead), p.Has(OtherWrite), p.Has(OtherExec)),
+		All:    formatRights(p.Has(AllRead), p.Has(AllWrite), p.Has(AllExecute)),
+	}
+}
+
+func formatRights(read, write, execute bool) string {
+	var parts []string
+	if read {
+		parts = append(parts, "Read")
+	}
+	if write {
+		parts = append(parts, "Write")
+	}
+	if execute {
+		parts = append(parts, "Execute")
+	}
+	switch len(parts) {
+	case 0:
+		return "No Permissions Granted"
+	case 1:
+		return parts[0] + " only"
+	case 2:
+		return parts[0] + " and " + parts[1]
+	default:
+		return parts[0] + ", " + parts[1] + " and " + parts[2]
+	}
+}
+
 // Summary is the Unix-style view of the bits, for example "user rw- | role r-- | other r-- | all ---".
 func (p Permissions) Summary() string {
 	triple := func(read, write, execute Permissions) string {

@@ -41,16 +41,26 @@ func PageFrom(ctx context.Context) Page {
 	return *p
 }
 
-// SidebarView is the filesystem sidebar. Extras are addon entries from the bus.
+// MenuEntry is one link in the sidebar's list for the open item. Modal opens the link in a dialog.
+type MenuEntry struct {
+	Href   string
+	Title  string
+	Active bool
+	Modal  bool
+}
+
+// SidebarSection is one menu of the filesystem sidebar: the open item, one of its ancestors, or the
+// root. Title names it, Items are its entries, and Extras are addon entries from the bus.
+type SidebarSection struct {
+	Title  string
+	Items  []MenuEntry
+	Extras []templ.Component
+}
+
+// SidebarView is the filesystem sidebar. Sections run from the open item at the top, through each
+// ancestor with the parent first, to the root at the bottom.
 type SidebarView struct {
-	ListHref          string
-	ListActive        bool
-	UploadHref        string
-	ZipUploadHref     string
-	PermissionsHref   string
-	PermissionsActive bool
-	ShowPermissions   bool
-	Extras            []templ.Component
+	Sections []SidebarSection
 }
 
 // Row is one line of a folder listing.
@@ -95,36 +105,45 @@ type ActionLink struct {
 
 // DetailView is the page for one node.
 type DetailView struct {
-	ID              int64
-	Name            string
-	Kind            string
-	Size            string
-	Owner           string
-	Role            string
-	Access          string
-	Modified        string
-	IsDirectory     bool
-	DownloadHref    string
-	Actions         []ActionLink
-	EditHref        string
-	MoveHref        string
-	DeleteHref      string
-	PermissionsHref string
-	PdfHref         string
-	EditableText    bool
-	Content         string
-	ContentHref     string
+	ID               int64
+	Name             string
+	Kind             string
+	Size             string
+	Owner            string
+	OwnerHref        string
+	Role             string
+	UserPermissions  string
+	RolePermissions  string
+	OtherPermissions string
+	AllPermissions   string
+	Created          string
+	Modified         string
+	IsDirectory      bool
+	DownloadHref     string
+	Actions          []ActionLink
+	EditHref         string
+	MoveHref         string
+	DeleteHref       string
+	PermissionsHref  string
+	PdfHref          string
+	EditableText     bool
+	Content          string
+	ContentHref      string
 	// Language names the code editor language for Content. It is empty for plain text.
 	Language string
 	Extras   []templ.Component
+	// Contents is the folder listing under a folder's fields. It is nil for a file.
+	Contents templ.Component
 }
 
 // FieldValue is the current value of a node picker: the chosen ID, its display text, and the
-// picker URL that the foreign-key element opens.
+// picker URL that the foreign-key element opens. Choices is the JSON the searchable dropdown
+// reads: an array of [value, label] pairs.
 type FieldValue struct {
 	ID      int64
 	Display string
 	Href    string
+	Choices string
 }
 
 // Value is the form value of the picker. Zero, the root, is the empty string.
@@ -137,12 +156,15 @@ func (f FieldValue) Value() string {
 
 // FormView drives the create, upload, edit, move, and delete pages.
 type FormView struct {
-	Title        string
-	Action       string
-	Submit       string
-	Error        string
-	Name         string
-	Cancel       string
+	Title  string
+	Action string
+	Submit string
+	Error  string
+	Name   string
+	Cancel string
+	// DeleteHref opens the delete confirmation from inside the edit form. It is empty when the
+	// viewer may not delete the node.
+	DeleteHref   string
 	ShowName     bool
 	ShowParent   bool
 	Parent       FieldValue
@@ -205,19 +227,37 @@ type PermissionsView struct {
 
 // PickRow is one choice in a picker.
 type PickRow struct {
-	IDText  string
-	Name    string
-	Display string
+	Row
+	Display    string
+	Selectable bool
 }
 
-// PickerView is the node picker that foreign-key inputs open.
+// PickerView is the node picker that foreign-key inputs open. Action is the QUERY URL of the
+// picker. Schema and Query drive the Lucene search field. Exclude is the id of a node whose
+// subtree must stay out of the list, kept across search submits as a hidden field.
 type PickerView struct {
-	ForID    string
-	Title    string
-	Root     bool
-	RootName string
-	Rows     []PickRow
-	Empty    string
+	ForID              string
+	Title              string
+	Action             string
+	Schema             string
+	Query              string
+	Error              string
+	Exclude            string
+	Multi              bool
+	UpHref             string
+	Crumbs             []Crumb
+	CanSelectCurrent   bool
+	CurrentID          string
+	CurrentDisplay     string
+	SelectCurrentLabel string
+	CanCreate          bool
+	CreateHref         string
+	Rows               []PickRow
+	Page               int
+	Pages              int
+	PrevHref           string
+	NextHref           string
+	Empty              string
 }
 
 // PDFView is the PDF preview of a Typst source file.

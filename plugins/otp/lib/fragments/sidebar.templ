@@ -1,0 +1,8 @@
+package fragments
+
+// PreferencesSidebar is the OTP sidebar. The OTP preferences page is open, so its menu is the only one.
+templ PreferencesSidebar(preferencesHref string) {
+	<lariv-sidebar-menu title="OTP Preferences">
+		<lariv-sidebar-menu-item href={ preferencesHref } active?={ true }>Preferences</lariv-sidebar-menu-item>
+	</lariv-sidebar-menu>
+}
