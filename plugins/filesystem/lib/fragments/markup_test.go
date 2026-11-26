@@ -23,6 +23,9 @@ var rawElements = map[string]bool{
 // linkHosts are the elements that may hold a plain <a>: the row name link and the pager links.
 var linkHosts = map[string]bool{"lariv-table-row": true, "lariv-table-pagination": true}
 
+// columnPickerElements are the raw controls slotted inside <lariv-table-enabled-columns>.
+var columnPickerElements = map[string]bool{"input": true, "button": true}
+
 func renderString(t *testing.T, c templ.Component) string {
 	t.Helper()
 	var buf bytes.Buffer
@@ -38,10 +41,10 @@ func assertNoRawHTML(t *testing.T, markup string) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	var walk func(n *html.Node, inLinkHost bool)
-	walk = func(n *html.Node, inLinkHost bool) {
+	var walk func(n *html.Node, inLinkHost bool, inColumnPicker bool)
+	walk = func(n *html.Node, inLinkHost bool, inColumnPicker bool) {
 		if n.Type == html.ElementNode {
-			if rawElements[n.Data] {
+			if rawElements[n.Data] && !(inColumnPicker && columnPickerElements[n.Data]) {
 				t.Errorf("raw <%s> rendered; use a lariv component instead", n.Data)
 			}
 			if n.Data == "a" && !inLinkHost {
@@ -53,12 +56,13 @@ func assertNoRawHTML(t *testing.T, markup string) {
 				}
 			}
 			inLinkHost = inLinkHost || linkHosts[n.Data]
+			inColumnPicker = inColumnPicker || n.Data == "lariv-table-enabled-columns"
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			walk(c, inLinkHost)
+			walk(c, inLinkHost, inColumnPicker)
 		}
 	}
-	walk(doc, false)
+	walk(doc, false, false)
 }
 
 func sampleRows() []Row {
@@ -117,7 +121,12 @@ func TestFragmentsRenderWithoutRawHTML(t *testing.T) {
 		}),
 		"permissions form": PermissionsForm(PermissionsView{
 			Title: "Permissions", Action: "/fs/permissions", Cancel: "/fs", Owner: FieldValue{ID: 1, Display: "Ada", Href: "/pick"},
-			Role: "staff", OwnerView: true, RoleOpen: true, ShowInside: true, ApplyInside: true, ShowAll: true,
+			Role: "staff",
+			RoleOptions: []RoleOption{
+				{Value: "staff", Label: "Staff", Description: "Staff member", Selected: true},
+				{Value: "admin", Label: "Admin"},
+			},
+			OwnerView: true, RoleOpen: true, ShowInside: true, ShowAll: true,
 		}),
 		"picker": PickerForm(PickerView{
 			ForID: "destination", Title: "Choose a folder", Action: "/fs/move-select",
@@ -402,5 +411,132 @@ func TestDetailPageShowsOwnerLinkAndReadablePermissions(t *testing.T) {
 	}))
 	if !strings.Contains(noOwner, `<lariv-field-text label="Owner">None</lariv-field-text>`) {
 		t.Errorf("file detail without owner should render None: %s", noOwner)
+	}
+}
+
+func TestPermissionsFormRendersRoleDropdown(t *testing.T) {
+	t.Parallel()
+	withRole := renderString(t, PermissionsForm(PermissionsView{
+		Title:  "Permissions",
+		Action: "/fs/permissions",
+		Cancel: "/fs",
+		Role:   "admin",
+		RoleOptions: []RoleOption{
+			{Value: "superuser", Label: "Superuser", Description: "Full access"},
+			{Value: "admin", Label: "Admin", Description: "Administrator", Selected: true},
+		},
+	}))
+	for _, want := range []string{
+		`<lariv-input-select name="role" label="Role" value="admin">`,
+		`<option value="">None</option>`,
+		`<option value="superuser" description="Full access">Superuser</option>`,
+		`<option value="admin" description="Administrator" selected>Admin</option>`,
+	} {
+		if !strings.Contains(withRole, want) {
+			t.Errorf("permissions form missing %s: %s", want, withRole)
+		}
+	}
+	if strings.Contains(withRole, `<lariv-input-text name="role"`) {
+		t.Errorf("permissions form still renders plain text role input: %s", withRole)
+	}
+
+	withoutRole := renderString(t, PermissionsForm(PermissionsView{
+		Title:  "Permissions",
+		Action: "/fs/permissions",
+		Cancel: "/fs",
+		RoleOptions: []RoleOption{
+			{Value: "admin", Label: "Admin"},
+		},
+	}))
+	if !strings.Contains(withoutRole, `<option value="" selected>None</option>`) {
+		t.Errorf("permissions form without role should select None: %s", withoutRole)
+	}
+}
+
+func TestPermissionsFormRendersPermissionSubheadings(t *testing.T) {
+	t.Parallel()
+	withoutRecursive := renderString(t, PermissionsForm(PermissionsView{
+		Title:  "Permissions",
+		Action: "/fs/1/permissions",
+		Cancel: "/fs/1",
+	}))
+	for _, want := range []string{
+		`<lariv-label-newline title="Owner permissions">`,
+		`<lariv-label-newline title="Role permissions">`,
+		`<lariv-label-newline title="Others permissions">`,
+		`<lariv-label-newline title="Anyone permissions">`,
+	} {
+		if !strings.Contains(withoutRecursive, want) {
+			t.Errorf("permissions form missing subheading %s: %s", want, withoutRecursive)
+		}
+	}
+	for _, unwanted := range []string{
+		`name="apply_inside"`,
+		`name="apply_all"`,
+	} {
+		if strings.Contains(withoutRecursive, unwanted) {
+			t.Errorf("permissions form unexpectedly rendered %s: %s", unwanted, withoutRecursive)
+		}
+	}
+
+	withInside := renderString(t, PermissionsForm(PermissionsView{
+		Title:      "Permissions",
+		Action:     "/fs/1/permissions",
+		Cancel:     "/fs/1",
+		ShowInside: true,
+	}))
+	if !strings.Contains(withInside, `<lariv-button-submit fit variant="outline" name="apply_inside" value="1" label="Apply recursively"></lariv-button-submit>`) {
+		t.Errorf("folder permissions form missing Apply recursively button: %s", withInside)
+	}
+	if strings.Contains(withInside, `name="apply_all"`) || strings.Contains(withInside, `<lariv-input-checkbox name="apply_inside"`) {
+		t.Errorf("folder permissions form rendered unexpected recursive control: %s", withInside)
+	}
+
+	withAll := renderString(t, PermissionsForm(PermissionsView{
+		Title:   "Root access",
+		Action:  "/fs/permissions",
+		Cancel:  "/fs",
+		ShowAll: true,
+	}))
+	if !strings.Contains(withAll, `<lariv-button-submit fit variant="outline" name="apply_all" value="1" label="Apply to all items"></lariv-button-submit>`) {
+		t.Errorf("root permissions form missing Apply to all items button: %s", withAll)
+	}
+	if strings.Contains(withAll, `name="apply_inside"`) || strings.Contains(withAll, `<lariv-input-checkbox name="apply_all"`) {
+		t.Errorf("root permissions form rendered unexpected recursive control: %s", withAll)
+	}
+}
+
+func TestVNodeTablesRenderColumnPicker(t *testing.T) {
+	t.Parallel()
+	listMarkup := renderString(t, ListContents(ListView{
+		FilterAction: "/fs/browse", Page: 1, Pages: 1,
+	}))
+	pickerMarkup := renderString(t, PickerForm(PickerView{
+		ForID: "destination", Title: "Choose a folder", Action: "/fs/move-select", Page: 1, Pages: 1,
+	}))
+	wants := []string{
+		`<lariv-table-enabled-columns slot="actions">`,
+		`<label><input type="checkbox" data-column="0" checked> Name</label>`,
+		`<label><input type="checkbox" data-column="1" checked> Type</label>`,
+		`<label><input type="checkbox" data-column="2" checked> Size</label>`,
+		`<label><input type="checkbox" data-column="3" checked> Owner</label>`,
+		`<label><input type="checkbox" data-column="4" checked> Modified</label>`,
+		`<button type="button" data-reset>Reset</button>`,
+	}
+	for name, markup := range map[string]string{
+		"list":   listMarkup,
+		"picker": pickerMarkup,
+	} {
+		for _, want := range wants {
+			if !strings.Contains(markup, want) {
+				t.Errorf("%s table missing %s: %s", name, want, markup)
+			}
+		}
+	}
+	if !strings.Contains(listMarkup, `storage-key="filesystem-list"`) {
+		t.Errorf("list table missing storage-key: %s", listMarkup)
+	}
+	if !strings.Contains(pickerMarkup, `storage-key="filesystem-picker"`) {
+		t.Errorf("picker table missing storage-key: %s", pickerMarkup)
 	}
 }

@@ -4,6 +4,33 @@ import "./lariv-table-row.js";
 import "./lariv-table-grid-content.js";
 import { fetchFragment } from "./lariv-runtime.js";
 
+export function tableStorageKey(table) {
+  if (!table) return "";
+  const explicit = (table.getAttribute("storage-key") || table.getAttribute("id") || "").trim();
+  if (explicit) return explicit;
+  const title = (table.getAttribute("title") || "").trim();
+  if (title) return `${location.pathname}#${title}`;
+  const tables = [...document.querySelectorAll("lariv-table")];
+  const idx = tables.indexOf(table);
+  return idx > 0 ? `${location.pathname}#${idx}` : location.pathname;
+}
+
+function readStorage(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* ignore storage failures */
+  }
+}
+
 {
   const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
   if (!document.querySelector("link[data-lariv-font='satoshi']")) {
@@ -72,8 +99,11 @@ class LarivTable extends HTMLElement {
 
     const viewSelect = this.shadowRoot.querySelector('[part="view"]');
     const views = (this.getAttribute("views") || "list,grid").split(",").map((s) => s.trim()).filter(Boolean);
+    const key = tableStorageKey(this);
+    const viewKey = key ? `lariv-table-view:${key}` : "";
+    const savedView = viewKey ? readStorage(viewKey) : null;
     this.#buildGridView(views);
-    let current = this.getAttribute("view") || views[0] || "list";
+    let current = (savedView && views.includes(savedView)) ? savedView : (this.getAttribute("view") || views[0] || "list");
     const labelFor = (name) => name ? name.charAt(0).toUpperCase() + name.slice(1) : name;
     const applyView = () => {
       if (viewSelect.value) current = viewSelect.value;
@@ -83,7 +113,6 @@ class LarivTable extends HTMLElement {
         if (name) el.toggleAttribute("hidden", name !== current);
       }
     };
-    viewSelect.addEventListener("lariv-selection-changed", applyView);
     this.addEventListener("lariv-columns-changed", () => {
       this.#buildGridView(views);
       applyView();
@@ -97,6 +126,12 @@ class LarivTable extends HTMLElement {
     if (current) viewSelect.value = current;
     if (views.length < 2) viewSelect.hidden = true;
     applyView();
+    viewSelect.addEventListener("lariv-selection-changed", () => {
+      applyView();
+      if (views.length > 1 && current && viewKey) {
+        writeStorage(viewKey, current);
+      }
+    });
 
     const searchMenu = this.shadowRoot.querySelector('[part="search-menu"]');
     const searchButton = this.shadowRoot.querySelector('[part="search-button"]');

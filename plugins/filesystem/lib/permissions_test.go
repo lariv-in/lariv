@@ -1,6 +1,12 @@
 package lib
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"github.com/lariv-in/lariv/core"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
+)
 
 func TestDefaultMasks(t *testing.T) {
 	file := ForFile()
@@ -123,5 +129,45 @@ func TestDescribeFormatsAllRightCombinations(t *testing.T) {
 	}
 	if got != want {
 		t.Fatalf("Describe() = %+v, want %+v", got, want)
+	}
+}
+
+func TestRoleOptionsAndParseRole(t *testing.T) {
+	app := &core.App{}
+	if err := usersLib.InstallRoleCatalog(app); err != nil {
+		t.Fatalf("InstallRoleCatalog: %v", err)
+	}
+	if err := usersLib.RegisterRole(app, usersLib.Role{Name: "editors", Title: "Editors", Description: "Can edit"}); err != nil {
+		t.Fatalf("RegisterRole: %v", err)
+	}
+
+	opts := roleOptions(app, "editors")
+	var values []string
+	var selected string
+	for _, opt := range opts {
+		values = append(values, opt.Value)
+		if opt.Selected {
+			selected = opt.Value
+		}
+	}
+	want := []string{usersLib.RoleSuperuser, usersLib.RoleUnassigned, usersLib.RoleAdmin, "editors"}
+	if !slices.Equal(values, want) {
+		t.Fatalf("roleOptions values = %v, want %v", values, want)
+	}
+	if selected != "editors" {
+		t.Fatalf("selected role = %q, want %q", selected, "editors")
+	}
+
+	if got, err := parseRole(app, "  "); err != nil || got != nil {
+		t.Fatalf("parseRole blank = (%v, %v), want (nil, nil)", got, err)
+	}
+	if got, err := parseRole(app, "admin"); err != nil || got == nil || *got != "admin" {
+		t.Fatalf("parseRole admin = (%v, %v), want (&admin, nil)", got, err)
+	}
+	if got, err := parseRole(app, "editors"); err != nil || got == nil || *got != "editors" {
+		t.Fatalf("parseRole editors = (%v, %v), want (&editors, nil)", got, err)
+	}
+	if got, err := parseRole(app, "random_text"); !isValidation(err, "choose a valid role") || got != nil {
+		t.Fatalf("parseRole unknown = (%v, %v), want ValidationError", got, err)
 	}
 }

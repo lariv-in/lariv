@@ -68,28 +68,55 @@ templ PermissionsForm(v PermissionsView) {
 		<lariv-container-column slot="inputs">
 			<lariv-container-error message={ v.Error }></lariv-container-error>
 			<lariv-input-foreign-key id="owner" name="owner_id" label="Owner" value={ v.Owner.Value() } display={ v.Owner.Display } href={ v.Owner.Href }></lariv-input-foreign-key>
-			<lariv-input-text name="role" label="Role" value={ v.Role }></lariv-input-text>
-			<lariv-input-checkbox name="owner_view" label="Owner can view" checked?={ v.OwnerView }></lariv-input-checkbox>
-			<lariv-input-checkbox name="owner_change" label="Owner can change" checked?={ v.OwnerChange }></lariv-input-checkbox>
-			<lariv-input-checkbox name="owner_open" label="Owner can open" checked?={ v.OwnerOpen }></lariv-input-checkbox>
-			<lariv-input-checkbox name="role_view" label="Role can view" checked?={ v.RoleView }></lariv-input-checkbox>
-			<lariv-input-checkbox name="role_change" label="Role can change" checked?={ v.RoleChange }></lariv-input-checkbox>
-			<lariv-input-checkbox name="role_open" label="Role can open" checked?={ v.RoleOpen }></lariv-input-checkbox>
-			<lariv-input-checkbox name="other_view" label="Others can view" checked?={ v.OtherView }></lariv-input-checkbox>
-			<lariv-input-checkbox name="other_change" label="Others can change" checked?={ v.OtherChange }></lariv-input-checkbox>
-			<lariv-input-checkbox name="other_open" label="Others can open" checked?={ v.OtherOpen }></lariv-input-checkbox>
-			<lariv-input-checkbox name="anyone_view" label="Anyone can view" checked?={ v.AnyoneView }></lariv-input-checkbox>
-			<lariv-input-checkbox name="anyone_change" label="Anyone can change" checked?={ v.AnyoneChange }></lariv-input-checkbox>
-			<lariv-input-checkbox name="anyone_open" label="Anyone can open" checked?={ v.AnyoneOpen }></lariv-input-checkbox>
-			if v.ShowInside {
-				<lariv-input-checkbox name="apply_inside" label="Also update everything inside this folder" checked?={ v.ApplyInside }></lariv-input-checkbox>
-			}
-			if v.ShowAll {
-				<lariv-input-checkbox name="apply_all" label="Also update every item" checked?={ v.ApplyAll }></lariv-input-checkbox>
-			}
+			<lariv-input-select name="role" label="Role" value={ v.Role }>
+				<option value="" selected?={ v.Role == "" }>None</option>
+				for _, opt := range v.RoleOptions {
+					<option
+						value={ opt.Value }
+						if opt.Description != "" {
+							description={ opt.Description }
+						}
+						selected?={ opt.Selected }
+					>{ opt.Label }</option>
+				}
+			</lariv-input-select>
+			<lariv-label-newline title="Owner permissions">
+				<lariv-container-column>
+					<lariv-input-checkbox name="owner_view" label="Owner can view" checked?={ v.OwnerView }></lariv-input-checkbox>
+					<lariv-input-checkbox name="owner_change" label="Owner can change" checked?={ v.OwnerChange }></lariv-input-checkbox>
+					<lariv-input-checkbox name="owner_open" label="Owner can open" checked?={ v.OwnerOpen }></lariv-input-checkbox>
+				</lariv-container-column>
+			</lariv-label-newline>
+			<lariv-label-newline title="Role permissions">
+				<lariv-container-column>
+					<lariv-input-checkbox name="role_view" label="Role can view" checked?={ v.RoleView }></lariv-input-checkbox>
+					<lariv-input-checkbox name="role_change" label="Role can change" checked?={ v.RoleChange }></lariv-input-checkbox>
+					<lariv-input-checkbox name="role_open" label="Role can open" checked?={ v.RoleOpen }></lariv-input-checkbox>
+				</lariv-container-column>
+			</lariv-label-newline>
+			<lariv-label-newline title="Others permissions">
+				<lariv-container-column>
+					<lariv-input-checkbox name="other_view" label="Others can view" checked?={ v.OtherView }></lariv-input-checkbox>
+					<lariv-input-checkbox name="other_change" label="Others can change" checked?={ v.OtherChange }></lariv-input-checkbox>
+					<lariv-input-checkbox name="other_open" label="Others can open" checked?={ v.OtherOpen }></lariv-input-checkbox>
+				</lariv-container-column>
+			</lariv-label-newline>
+			<lariv-label-newline title="Anyone permissions">
+				<lariv-container-column>
+					<lariv-input-checkbox name="anyone_view" label="Anyone can view" checked?={ v.AnyoneView }></lariv-input-checkbox>
+					<lariv-input-checkbox name="anyone_change" label="Anyone can change" checked?={ v.AnyoneChange }></lariv-input-checkbox>
+					<lariv-input-checkbox name="anyone_open" label="Anyone can open" checked?={ v.AnyoneOpen }></lariv-input-checkbox>
+				</lariv-container-column>
+			</lariv-label-newline>
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label="Save"></lariv-button-submit>
+			if v.ShowInside {
+				<lariv-button-submit fit variant="outline" name="apply_inside" value="1" label="Apply recursively"></lariv-button-submit>
+			}
+			if v.ShowAll {
+				<lariv-button-submit fit variant="outline" name="apply_all" value="1" label="Apply to all items"></lariv-button-submit>
+			}
 			<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
 		</lariv-container-row>
 	</lariv-form>

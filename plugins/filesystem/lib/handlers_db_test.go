@@ -631,6 +631,71 @@ func TestHandlerRootPermissionsAdminOnly(t *testing.T) {
 	}
 }
 
+func TestHandlerPermissionsRoleDropdownAndValidation(t *testing.T) {
+	pool := setupDB(t)
+	app, store := newDBApp(t, pool)
+	s := seedTree(t, pool, store)
+	mux := mountRoutes(t, app)
+
+	getRec := do(mux, "1:superuser:1", http.MethodGet, "/dashboard/filesystem/permissions", nil, "")
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("GET root permissions: status %d: %s", getRec.Code, getRec.Body.String())
+	}
+	getBody := getRec.Body.String()
+	for _, want := range []string{
+		`<lariv-input-select name="role" label="Role"`,
+		`<option value="" selected>None</option>`,
+		`<option value="superuser"`,
+		`<option value="unassigned"`,
+		`<option value="admin"`,
+	} {
+		if !strings.Contains(getBody, want) {
+			t.Errorf("root permissions missing %s: %s", want, getBody)
+		}
+	}
+	if strings.Contains(getBody, `<lariv-input-text name="role"`) {
+		t.Fatalf("root permissions rendered plain text role input: %s", getBody)
+	}
+
+	badBody, ct := formBody(url.Values{"role": {"random_text"}})
+	badRec := do(mux, "1:superuser:1", http.MethodPost, "/dashboard/filesystem/permissions", badBody, ct)
+	if badRec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid root role: status %d, want 422", badRec.Code)
+	}
+	if !strings.Contains(badRec.Body.String(), "choose a valid role") {
+		t.Fatalf("invalid root role error missing: %s", badRec.Body.String())
+	}
+
+	okBody, ct := formBody(url.Values{"role": {"admin"}})
+	okRec := do(mux, "1:superuser:1", http.MethodPost, "/dashboard/filesystem/permissions", okBody, ct)
+	if okRec.Code != http.StatusSeeOther {
+		t.Fatalf("valid root role: status %d: %s", okRec.Code, okRec.Body.String())
+	}
+	prefs, err := LoadPreferences(context.Background(), pool)
+	if err != nil || prefs.Role == nil || *prefs.Role != "admin" {
+		t.Fatalf("persisted root role = %v, err = %v, want admin", prefs.Role, err)
+	}
+
+	clearBody, ct := formBody(url.Values{"role": {""}})
+	clearRec := do(mux, "1:superuser:1", http.MethodPost, "/dashboard/filesystem/permissions", clearBody, ct)
+	if clearRec.Code != http.StatusSeeOther {
+		t.Fatalf("clear root role: status %d: %s", clearRec.Code, clearRec.Body.String())
+	}
+	prefs, err = LoadPreferences(context.Background(), pool)
+	if err != nil || prefs.Role != nil {
+		t.Fatalf("cleared root role = %v, err = %v, want nil", prefs.Role, err)
+	}
+
+	nodeBadBody, ct := formBody(url.Values{"role": {"random_text"}})
+	nodeBadRec := do(mux, "1:superuser:1", http.MethodPost, "/dashboard/filesystem/"+itoa64(s.docs.ID)+"/permissions", nodeBadBody, ct)
+	if nodeBadRec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid node role: status %d, want 422", nodeBadRec.Code)
+	}
+	if !strings.Contains(nodeBadRec.Body.String(), "choose a valid role") {
+		t.Fatalf("invalid node role error missing: %s", nodeBadRec.Body.String())
+	}
+}
+
 func TestHiddenAncestorNeverReachesTheTrail(t *testing.T) {
 	pool := setupDB(t)
 	ctx := context.Background()

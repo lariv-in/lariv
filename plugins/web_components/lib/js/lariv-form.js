@@ -13,6 +13,8 @@ import { fetchFragment, postFragment } from "./lariv-runtime.js";
 
 
 class LarivForm extends HTMLElement {
+  #submitter = null;
+
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
@@ -64,7 +66,19 @@ class LarivForm extends HTMLElement {
     }
   }
 
-  #collectFormData() {
+  submitWith(submitter) {
+    if (this.dataset.larivPostPending) return;
+    this.#submitter = submitter || null;
+    const form = this.shadowRoot?.querySelector("form");
+    if (!form) {
+      this.#submitter = null;
+      return;
+    }
+    form.requestSubmit();
+    this.#submitter = null;
+  }
+
+  #collectFormData(submitter) {
     const fd = new FormData();
     const walk = (root) => {
       for (const el of root.querySelectorAll("*")) {
@@ -84,6 +98,10 @@ class LarivForm extends HTMLElement {
       }
     };
     walk(this);
+    if (submitter) {
+      const name = submitter.getAttribute("name");
+      if (name) fd.append(name, submitter.getAttribute("value") ?? "true");
+    }
     return fd;
   }
 
@@ -99,11 +117,13 @@ class LarivForm extends HTMLElement {
   async #onSubmit(e) {
     e.preventDefault();
     if (this.dataset.larivPostPending) return;
+    const submitter = this.#submitter;
+    this.#submitter = null;
     this.dataset.larivPostPending = "1";
     try {
       const method = (this.getAttribute("method") || "POST").toUpperCase();
       let action = this.getAttribute("action") || "";
-      const fd = this.#collectFormData();
+      const fd = this.#collectFormData(submitter);
       this.dispatchEvent(new CustomEvent("lariv-form-submitting"));
       let result;
       if (method === "GET") {

@@ -32,7 +32,11 @@ export class LarivButtonSubmit extends HTMLElement {
     const form = this.closest("lariv-form");
     if (form) {
       e.preventDefault();
-      form.shadowRoot?.querySelector("form")?.requestSubmit();
+      if (typeof form.submitWith === "function") {
+        form.submitWith(this);
+      } else {
+        form.shadowRoot?.querySelector("form")?.requestSubmit();
+      }
     }
   }
 

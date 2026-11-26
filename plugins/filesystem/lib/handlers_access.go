@@ -7,6 +7,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // bitFields maps each permission checkbox to its bit.
@@ -121,6 +122,7 @@ func (d deps) renderNodePermissions(w http.ResponseWriter, r *http.Request, n No
 	view.Error = errMsg
 	view.Owner = owner
 	view.Role = derefString(n.Role)
+	view.RoleOptions = roleOptions(d.app, view.Role)
 	view.ShowInside = n.IsDirectory
 	view.Cancel = cancel
 	page, err := d.nodePage(r, n, "Permissions", fragments.PermissionsForm(view))
@@ -153,7 +155,11 @@ func nodePermissionsSubmit(app *core.App, w http.ResponseWriter, r *http.Request
 		return
 	}
 	owner := optionalID(r.FormValue("owner_id"))
-	role := roleOrNil(r.FormValue("role"))
+	role, err := parseRole(d.app, r.FormValue("role"))
+	if err != nil {
+		d.renderNodePermissions(w, r, n, messageFor(err))
+		return
+	}
 	recursive := n.IsDirectory && r.FormValue("apply_inside") != ""
 	if err := SetAccess(ctx, d.model, d.pool, n, owner, role, bitsFromForm(r), recursive); err != nil {
 		d.renderNodePermissions(w, r, n, messageFor(err))
@@ -167,13 +173,37 @@ func nodePermissionsSubmit(app *core.App, w http.ResponseWriter, r *http.Request
 	redirectTo(w, r, target)
 }
 
-// roleOrNil trims a role name. A blank role is nil.
-func roleOrNil(raw string) *string {
+// roleOptions builds the dropdown choices from the registered role catalog.
+func roleOptions(app *core.App, selected string) []fragments.RoleOption {
+	roles := usersLib.Roles(app)
+	out := make([]fragments.RoleOption, 0, len(roles))
+	for _, r := range roles {
+		label := r.Title
+		if label == "" {
+			label = r.Name
+		}
+		out = append(out, fragments.RoleOption{
+			Value:       r.Name,
+			Label:       label,
+			Description: r.Description,
+			Selected:    r.Name == selected,
+		})
+	}
+	return out
+}
+
+// parseRole validates a submitted role against the registered role catalog. A blank role is nil.
+func parseRole(app *core.App, raw string) (*string, error) {
 	role := strings.TrimSpace(raw)
 	if role == "" {
-		return nil
+		return nil, nil
 	}
-	return &role
+	for _, known := range usersLib.Roles(app) {
+		if known.Name == role {
+			return &role, nil
+		}
+	}
+	return nil, validationf("choose a valid role")
 }
 
 // rootPermissionsForm shows the access form for the filesystem root.
@@ -226,6 +256,7 @@ func (d deps) renderRootPermissions(w http.ResponseWriter, r *http.Request, pref
 	view.Error = errMsg
 	view.Owner = owner
 	view.Role = derefString(prefs.Role)
+	view.RoleOptions = roleOptions(d.app, view.Role)
 	view.ShowAll = true
 	view.Cancel = cancel
 	page, err := d.formPage(r, nil, "Root access", fragments.PermissionsForm(view))
@@ -257,7 +288,11 @@ func rootPermissionsSubmit(app *core.App, w http.ResponseWriter, r *http.Request
 		return
 	}
 	owner := optionalID(r.FormValue("owner_id"))
-	role := roleOrNil(r.FormValue("role"))
+	role, err := parseRole(d.app, r.FormValue("role"))
+	if err != nil {
+		d.renderRootPermissions(w, r, prefs, messageFor(err))
+		return
+	}
 	bits := bitsFromForm(r)
 	if err := SavePreferences(ctx, d.pool, owner, role, bits); err != nil {
 		d.renderRootPermissions(w, r, prefs, messageFor(err))

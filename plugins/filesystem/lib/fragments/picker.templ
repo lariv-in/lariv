@@ -31,7 +31,7 @@ templ PickerForm(v PickerView) {
 					@Breadcrumbs(v.Crumbs)
 				</div>
 			}
-			<lariv-table title={ v.Title } views="Grid,list" view="list">
+			<lariv-table title={ v.Title } views="Grid,list" view="list" storage-key="filesystem-picker">
 				<lariv-codemirror-singleline
 					slot="search"
 					name="q"
@@ -40,6 +40,7 @@ templ PickerForm(v PickerView) {
 					value={ v.Query }
 					placeholder="Search names"
 				></lariv-codemirror-singleline>
+				@tableColumnPicker()
 				if v.CanCreate {
 					<lariv-button-modal slot="actions" href={ v.CreateHref } icon="folder-plus" aria-label="New folder or file" shape="square" size="sm" variant="plain"></lariv-button-modal>
 				}

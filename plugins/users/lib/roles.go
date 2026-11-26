@@ -27,7 +27,8 @@ type catalog struct {
 	roles []Role
 }
 
-func installCatalog(app *core.App) error {
+// InstallRoleCatalog initializes the role catalog on app with the built-in roles.
+func InstallRoleCatalog(app *core.App) error {
 	app.SetItem(&catalog{}, "roles", "lariv", "catalog")
 	builtins := []Role{
 		{Name: RoleSuperuser, Title: "Superuser", Description: "Full access to every app and administration tool."},

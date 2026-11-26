@@ -7,7 +7,7 @@ func Install(app *core.App) error {
 	installKeys(app)
 	installBus(app)
 	installModel(app)
-	if err := installCatalog(app); err != nil {
+	if err := InstallRoleCatalog(app); err != nil {
 		return err
 	}
 	installAllowlists(app)

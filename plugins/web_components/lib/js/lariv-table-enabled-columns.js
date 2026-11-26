@@ -1,4 +1,5 @@
 import "./lariv-icon.js";
+import { tableStorageKey } from "./lariv-table.js";
 
 {
   const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
@@ -18,6 +19,8 @@ class LarivTableEnabledColumns extends HTMLElement {
   }
 
   connectedCallback() {
+    document.addEventListener("click", this.#onOutsideClick);
+    document.addEventListener("keydown", this.#onKeyDown);
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
 :host { display: inline-block; position: relative; flex: none; font-family: Satoshi, sans-serif; }
@@ -43,8 +46,10 @@ class LarivTableEnabledColumns extends HTMLElement {
     const place = () => {
       const button = this.shadowRoot.querySelector('[part="button"]');
       const rect = button.getBoundingClientRect();
+      const width = panel.offsetWidth;
+      const left = Math.min(rect.right - width, window.innerWidth - width - 8);
       panel.style.top = `${Math.round(rect.bottom + 8)}px`;
-      panel.style.right = "1rem";
+      panel.style.left = `${Math.round(Math.max(8, left))}px`;
     };
     details.addEventListener("toggle", () => {
       if (details.open) place();
@@ -53,6 +58,7 @@ class LarivTableEnabledColumns extends HTMLElement {
       const input = e.target.closest("input[data-column]");
       if (!input) return;
       this.#applyColumn(Number(input.dataset.column), input.checked);
+      this.#save();
       this.#columnsChanged();
     });
     this.addEventListener("click", (e) => {
@@ -62,21 +68,86 @@ class LarivTableEnabledColumns extends HTMLElement {
         input.checked = true;
         this.#applyColumn(Number(input.dataset.column), true);
       }
+      this.#save();
       this.#columnsChanged();
     });
-    document.addEventListener("click", (e) => {
-      if (!this.contains(e.target) && !e.target.closest?.("lariv-modal")) {
-        details.removeAttribute("open");
-      }
-    });
+    this.#restore();
   }
+
+  disconnectedCallback() {
+    document.removeEventListener("click", this.#onOutsideClick);
+    document.removeEventListener("keydown", this.#onKeyDown);
+  }
+
+  #onOutsideClick = (e) => {
+    const details = this.shadowRoot?.querySelector('[part="menu"]');
+    if (details?.open && !e.composedPath().includes(this)) {
+      details.removeAttribute("open");
+    }
+  };
+
+  #onKeyDown = (e) => {
+    if (e.key !== "Escape") return;
+    const details = this.shadowRoot?.querySelector('[part="menu"]');
+    if (!details?.open) return;
+    details.removeAttribute("open");
+    this.shadowRoot.querySelector('[part="button"]')?.focus();
+  };
 
   #applyColumn(index, visible) {
     const table = this.closest("lariv-table");
     if (!table || Number.isNaN(index)) return;
-    for (const row of table.querySelectorAll("lariv-table-row")) {
+    for (const row of table.querySelectorAll("lariv-table-row:not([card])")) {
       const cell = row.children[index];
       if (cell) cell.toggleAttribute("hidden", !visible);
+    }
+  }
+
+  #storageKey() {
+    const key = tableStorageKey(this.closest("lariv-table"));
+    return key ? `lariv-table-columns:${key}` : "";
+  }
+
+  #restore() {
+    const key = this.#storageKey();
+    if (!key) return;
+    let raw = null;
+    try {
+      raw = localStorage.getItem(key);
+    } catch {
+      return;
+    }
+    if (!raw) return;
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (!Array.isArray(parsed) || parsed.length === 0) return;
+    const hidden = new Set(parsed.map((n) => Number(n)).filter((n) => !Number.isNaN(n)));
+    if (hidden.size === 0) return;
+    for (const input of this.querySelectorAll("input[data-column]")) {
+      const idx = Number(input.dataset.column);
+      const visible = !hidden.has(idx);
+      input.checked = visible;
+      this.#applyColumn(idx, visible);
+    }
+    this.#columnsChanged();
+  }
+
+  #save() {
+    const key = this.#storageKey();
+    if (!key) return;
+    const hidden = [];
+    for (const input of this.querySelectorAll("input[data-column]")) {
+      if (!input.checked) hidden.push(Number(input.dataset.column));
+    }
+    try {
+      if (hidden.length === 0) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify(hidden));
+    } catch {
+      /* ignore storage failures */
     }
   }
 

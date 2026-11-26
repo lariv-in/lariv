@@ -13,6 +13,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // rootPage is the root's detail page: the filesystem's fields and its top-level contents.
@@ -143,7 +144,7 @@ func (d deps) rootView(r *http.Request) (fragments.DetailView, error) {
 		Size:             idx.total.String(),
 		Owner:            ownerName,
 		OwnerHref:        ownerHref,
-		Role:             derefString(prefs.Role),
+		Role:             roleTitle(d.app, prefs.Role),
 		UserPermissions:  access.Owner,
 		RolePermissions:  access.Role,
 		OtherPermissions: access.Others,
@@ -330,7 +331,7 @@ func (d deps) detailView(r *http.Request, n Node) (fragments.DetailView, error) 
 		Size:             d.nodeSizeText(ctx, n),
 		Owner:            ownerName,
 		OwnerHref:        ownerHref,
-		Role:             derefString(n.Role),
+		Role:             roleTitle(d.app, n.Role),
 		UserPermissions:  access.Owner,
 		RolePermissions:  access.Role,
 		OtherPermissions: access.Others,
@@ -398,6 +399,13 @@ func derefString(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+func roleTitle(app *core.App, role *string) string {
+	if role == nil || *role == "" {
+		return ""
+	}
+	return usersLib.TitleOf(app, *role)
 }
 
 // downloadNode streams a file, or zips a folder. A folder needs open on it, and view on everything under it.

@@ -199,6 +199,14 @@ type ArchiveResultView struct {
 	Back   string
 }
 
+// RoleOption is one choice in the permissions role dropdown.
+type RoleOption struct {
+	Value       string
+	Label       string
+	Description string
+	Selected    bool
+}
+
 // PermissionsView drives the node and root permission forms.
 type PermissionsView struct {
 	Title        string
@@ -206,6 +214,7 @@ type PermissionsView struct {
 	Error        string
 	Owner        FieldValue
 	Role         string
+	RoleOptions  []RoleOption
 	OwnerView    bool
 	OwnerChange  bool
 	OwnerOpen    bool
@@ -219,9 +228,7 @@ type PermissionsView struct {
 	AnyoneChange bool
 	AnyoneOpen   bool
 	ShowInside   bool
-	ApplyInside  bool
 	ShowAll      bool
-	ApplyAll     bool
 	Cancel       string
 }
 

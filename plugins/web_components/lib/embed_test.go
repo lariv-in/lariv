@@ -260,3 +260,42 @@ func TestSelectionComponents(t *testing.T) {
 		t.Fatal("lariv-field-link should render its body as an anchor")
 	}
 }
+
+func TestTablePersistenceInLocalStorage(t *testing.T) {
+	t.Parallel()
+	app := newTestApp()
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+	reg, err := FromApp(app)
+	if err != nil {
+		t.Fatalf("FromApp: %v", err)
+	}
+
+	table := reg["lariv-table"].Source
+	for _, want := range []string{
+		`export function tableStorageKey(table)`,
+		`getAttribute("storage-key")`,
+		`lariv-table-view:${key}`,
+		`localStorage.getItem(key)`,
+		`localStorage.setItem(key, value)`,
+	} {
+		if !strings.Contains(table, want) {
+			t.Errorf("lariv-table missing %s", want)
+		}
+	}
+
+	cols := reg["lariv-table-enabled-columns"].Source
+	for _, want := range []string{
+		`import { tableStorageKey } from "./lariv-table.js"`,
+		`lariv-table-columns:${key}`,
+		`localStorage.getItem(key)`,
+		`localStorage.setItem(key, JSON.stringify(hidden))`,
+		`localStorage.removeItem(key)`,
+		`this.#restore()`,
+	} {
+		if !strings.Contains(cols, want) {
+			t.Errorf("lariv-table-enabled-columns missing %s", want)
+		}
+	}
+}

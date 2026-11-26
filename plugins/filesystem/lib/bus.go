@@ -23,6 +23,7 @@ import (
 //	users.current_user                effective user ID, role, and superuser flag.
 //	users.login_links, users.home     not used by this plugin.
 //	users.RoleAdmin, users.RoleSuperuser (constants, read through the package import).
+//	roles.lariv.catalog               role catalog read via users.Roles and users.TitleOf.
 //
 // Published:
 //

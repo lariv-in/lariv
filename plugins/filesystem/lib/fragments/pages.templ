@@ -6,8 +6,9 @@ templ ListContents(v ListView) {
 		if v.Error != "" {
 			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 		}
-		<lariv-table slot="body" views="Grid,list" view="list">
+		<lariv-table slot="body" views="Grid,list" view="list" storage-key="filesystem-list">
 			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search names"></lariv-codemirror-singleline>
+			@tableColumnPicker()
 			if v.CanCreate {
 				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="folder-plus" aria-label="New folder or file" shape="square" size="sm" variant="plain"></lariv-button-modal>
 			}
@@ -56,6 +57,18 @@ templ ListContents(v ListView) {
 			}
 		</lariv-table>
 	</lariv-form>
+}
+
+// tableColumnPicker is the column visibility dropdown for VNode listing and picker tables.
+templ tableColumnPicker() {
+	<lariv-table-enabled-columns slot="actions">
+		<label><input type="checkbox" data-column="0" checked/> Name</label>
+		<label><input type="checkbox" data-column="1" checked/> Type</label>
+		<label><input type="checkbox" data-column="2" checked/> Size</label>
+		<label><input type="checkbox" data-column="3" checked/> Owner</label>
+		<label><input type="checkbox" data-column="4" checked/> Modified</label>
+		<button type="button" data-reset>Reset</button>
+	</lariv-table-enabled-columns>
 }
 
 templ DetailPage(v DetailView) {

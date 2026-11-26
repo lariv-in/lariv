@@ -13,6 +13,7 @@ import (
 	codemirror "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -65,6 +66,9 @@ func newTestApp(t *testing.T) *core.App {
 	app.SetItem(&map[string]any{}, "dashboard", "apps")
 	app.SetItem(testGuard, "users", "guards", "auth")
 	app.SetItem(testCurrentUser, "users", "current_user")
+	if err := usersLib.InstallRoleCatalog(app); err != nil {
+		t.Fatalf("InstallRoleCatalog: %v", err)
+	}
 	// The web components and the editor elements, seeded the way their Provide phases do in
 	// production. The fragments render through them, so the handler tests fail without them.
 	app.SetItem(&map[string]webcomponents.Component{}, "web_components")
