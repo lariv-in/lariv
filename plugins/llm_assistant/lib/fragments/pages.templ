@@ -1,0 +1,369 @@
+package fragments
+
+import "fmt"
+
+templ AssistantTopbarButton(panelURL string) {
+	<lariv-llm-chat-toggle panel-url={ panelURL }></lariv-llm-chat-toggle>
+}
+
+templ chatView(v *ChatView) {
+	<lariv-llm-chat
+		session-id={ fmt.Sprintf("%d", v.SessionID) }
+		ws-url={ v.WSURL }
+		upload-url={ v.UploadURL }
+		render-markdown-url={ v.RenderMarkdownURL }
+		new-chat-url={ v.NewChatURL }
+		style="display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; font-family: Satoshi, sans-serif;"
+	>
+		<div data-transcript style="flex: 1; min-height: 0; overflow-y: auto; padding: 0.5rem 0.75rem; display: flex; flex-direction: column; gap: 0.375rem;">
+			for _, m := range v.Messages {
+				<div
+					data-role={ m.Role }
+					style={ func() string {
+						if m.Role == "user" {
+							return "padding: 0.5rem 0.75rem; border-radius: 0.5rem; font-size: 0.875rem; line-height: 1.45; background: color-mix(in srgb, var(--lariv-base-content, #18181b) 8%, transparent);"
+						}
+						return "padding: 0.25rem 0; font-size: 0.875rem; line-height: 1.5;"
+					}() }
+				>
+					if m.Thought != "" || len(m.Tools) > 0 {
+						<details style="margin-bottom: 0.5rem; font-size: 0.8125rem;">
+							<summary style="cursor: pointer; font-size: 0.75rem; opacity: 0.7;">Work</summary>
+							<div style="padding: 0.375rem 0 0 0.5rem; display: flex; flex-direction: column; gap: 0.375rem; border-left: 2px solid var(--lariv-base-300, #e5e7eb);">
+								if m.Thought != "" {
+									<details>
+										<summary style="cursor: pointer; font-size: 0.75rem; opacity: 0.7;">Thinking</summary>
+										<div class="llm-md" style="padding: 0.25rem 0 0 0.5rem; opacity: 0.8; font-size: 0.8125rem;">@templ.Raw(m.Thought)</div>
+									</details>
+								}
+								for _, t := range m.Tools {
+									<details>
+										<summary style="cursor: pointer; font-size: 0.75rem; opacity: 0.75;">
+											if t.Kind == "call" {
+												<span>Function call: { t.Name }</span>
+											} else {
+												<span>Function response: { t.Name }</span>
+											}
+										</summary>
+										<div style="padding: 0.25rem 0 0 0.5rem; display: flex; flex-direction: column; gap: 0.25rem;">
+											if t.CallID != "" {
+												<div style="font-size: 0.7rem; opacity: 0.65;">ID <code>{ t.CallID }</code></div>
+											}
+											if t.PayloadJSON != "" {
+												<pre style="white-space: pre-wrap; word-break: break-word; margin: 0; padding: 0.375rem; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #e5e7eb); font-size: 0.75rem; overflow-x: auto;">{ t.PayloadJSON }</pre>
+											}
+										</div>
+									</details>
+								}
+							</div>
+						</details>
+					}
+					if len(m.Files) > 0 {
+						<div style="display: flex; flex-wrap: wrap; gap: 0.25rem; margin-bottom: 0.375rem;">
+							for _, f := range m.Files {
+								<span style="font-size: 0.75rem; padding: 0.125rem 0.5rem; border-radius: 9999px; border: 1px solid var(--lariv-base-300, #e5e7eb); opacity: 0.85;">{ f }</span>
+							}
+						</div>
+					}
+					if m.Text != "" {
+						<div class="llm-md">@templ.Raw(m.Text)</div>
+					}
+				</div>
+			}
+			<div data-live-area style="display: flex; flex-direction: column; gap: 0.625rem;"></div>
+			<div data-hitl-area style="display: flex; flex-direction: column; gap: 0.5rem;"></div>
+		</div>
+		<div style="flex: none; padding: 0.625rem 0.75rem; border-top: 1px solid var(--lariv-base-300, #e5e7eb); display: flex; flex-direction: column; gap: 0.5rem; background: var(--lariv-base-100, #fff);">
+			<div style="display: flex; flex-direction: column; gap: 0.25rem;">
+				<div style="font-size: 0.75rem; opacity: 0.7; display: flex; justify-content: space-between; align-items: center;">
+					<span>Context: { v.ContextUsed } / { v.ContextMax } ({ fmt.Sprintf("%d%%", v.ContextPercent) })</span>
+					<span data-status></span>
+				</div>
+				<div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={ fmt.Sprintf("%d", v.ContextPercent) } style="height: 0.375rem; border-radius: 9999px; overflow: hidden; background: color-mix(in srgb, var(--lariv-base-content, #18181b) 12%, transparent);">
+					<div
+						style={ func() string {
+							color := "var(--lariv-primary, #422ad5)"
+							if v.ContextClass == "progress-error" {
+								color = "var(--lariv-error, #ef4444)"
+							} else if v.ContextClass == "progress-warning" {
+								color = "var(--lariv-warning, #f59e0b)"
+							}
+							return fmt.Sprintf("height: 100%%; width: %d%%; background: %s; transition: width 150ms ease;", v.ContextPercent, color)
+						}() }
+					></div>
+				</div>
+			</div>
+			<textarea data-input rows="3" placeholder="Ask the assistant..." style="width: 100%; box-sizing: border-box; padding: 0.5rem 0.625rem; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 20%, transparent); border-radius: 0.375rem; background: var(--lariv-base-100, #fff); color: inherit; font: inherit; font-size: 0.875rem; resize: vertical;"></textarea>
+			<div data-attachments style="display: flex; flex-wrap: wrap; gap: 0.25rem; font-size: 0.75rem;"></div>
+			<div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
+				<div style="display: flex; align-items: center; gap: 0.375rem;">
+					<input data-file-input type="file" multiple hidden/>
+					<button type="button" data-attach title="Attach files" aria-label="Attach files" style="display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--lariv-base-300, #e5e7eb); border-radius: 0.375rem; background: transparent; color: inherit; cursor: pointer;">
+						<lariv-icon name="paperclip"></lariv-icon>
+					</button>
+				</div>
+				<div style="display: flex; align-items: center; gap: 0.375rem; flex: none;">
+					<button type="button" data-send style="display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; height: 2rem; padding: 0 0.875rem; border: 1px solid color-mix(in srgb, var(--lariv-primary, #422ad5) 92%, black); border-radius: 0.375rem; background: var(--lariv-primary, #422ad5); color: var(--lariv-primary-content, #fff); font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer;">
+						<lariv-icon name="send"></lariv-icon>
+						<span>Send</span>
+					</button>
+					<button type="button" data-stop hidden style="display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; height: 2rem; padding: 0 0.875rem; border: none; border-radius: 0.375rem; background: var(--lariv-error, #ef4444); color: #fff; font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer;">
+						<lariv-icon name="player-stop"></lariv-icon>
+						<span>Cancel</span>
+					</button>
+				</div>
+			</div>
+		</div>
+	</lariv-llm-chat>
+}
+
+templ historyPanelView(v *HistoryPanelView) {
+	<div data-llm-sidebar-panel data-sidebar-prefix={ v.SidebarChatPrefix } data-draft-url={ v.DraftURL } style="display: flex; flex-direction: column; height: 100%; overflow: hidden;">
+		<div style="flex: none; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--lariv-base-300, #e5e7eb);">
+			<div id="session-name-container" style="font-size: 0.875rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;">
+				{ v.Chat.SessionTitle }
+			</div>
+			<div style="display: flex; align-items: center; gap: 0.25rem; flex: none;">
+				if v.PreferencesURL != "" {
+					<lariv-button-link href={ v.PreferencesURL } icon="settings" aria-label="Preferences" shape="square" size="sm" variant="plain"></lariv-button-link>
+				}
+				<button type="button" data-llm-new-chat aria-label="New Chat" title="New Chat" style="display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--lariv-base-300, #e5e7eb); border-radius: 0.375rem; background: transparent; color: inherit; cursor: pointer;">
+					<lariv-icon name="plus"></lariv-icon>
+				</button>
+			</div>
+		</div>
+		<div id="sidebar-chat-container" style="flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden;">
+			@chatView(v.Chat)
+		</div>
+	</div>
+}
+
+templ historyView(v *HistoryView) {
+	if v.Error != "" {
+		<lariv-container-error>{ v.Error }</lariv-container-error>
+	}
+	<lariv-form method="QUERY" action={ v.ActionURL }>
+		<lariv-table slot="body" title="Chat History" views="list" view="list" storage-key="llm-assistant-history">
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.SchemaJSON } value={ v.Query }></lariv-codemirror-singleline>
+			<lariv-table-enabled-columns slot="actions">
+				if len(v.Columns) == 0 {
+					<label><input type="checkbox" data-column="title" checked/> Title</label>
+					<label><input type="checkbox" data-column="updated" checked/> Updated</label>
+				} else {
+					for _, col := range v.Columns {
+						<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>
+					}
+				}
+				<button type="button" data-reset>Reset</button>
+			</lariv-table-enabled-columns>
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "title") {
+							<span>Title</span>
+						}
+						if colEnabled(v.Enabled, "updated") {
+							<span>Updated</span>
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row data-session-id={ fmt.Sprintf("%d", row.ID) } data-session-title={ row.Title } style="cursor: pointer;">
+							if colEnabled(v.Enabled, "title") {
+								<div>{ row.Title }</div>
+							}
+							if colEnabled(v.Enabled, "updated") {
+								<div>{ row.UpdatedAt.Format("2006-01-02 15:04") }</div>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+			</div>
+			<lariv-table-pagination slot="pagination" page={ fmt.Sprintf("%d", v.Page) } total-pages={ fmt.Sprintf("%d", v.TotalPages) } total-count={ fmt.Sprintf("%d", v.TotalCount) }></lariv-table-pagination>
+		</lariv-table>
+	</lariv-form>
+}
+
+templ skillsListView(v *SkillsListView) {
+	if v.Error != "" {
+		<lariv-container-error>{ v.Error }</lariv-container-error>
+	}
+	<lariv-form method="QUERY" action={ v.ActionURL }>
+		<lariv-table slot="body" title="Skills" views="list" view="list" storage-key="llm-assistant-skills">
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.SchemaJSON } value={ v.Query }></lariv-codemirror-singleline>
+			<lariv-table-enabled-columns slot="actions">
+				if len(v.Columns) == 0 {
+					<label><input type="checkbox" data-column="name" checked/> Name</label>
+					<label><input type="checkbox" data-column="description" checked/> Description</label>
+				} else {
+					for _, col := range v.Columns {
+						<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>
+					}
+				}
+				<button type="button" data-reset>Reset</button>
+			</lariv-table-enabled-columns>
+			if v.CanMutate {
+				<lariv-button-modal-form slot="actions" href={ v.CreateURL } icon="plus" aria-label="New Skill" title="New Skill" shape="square" size="sm" variant="plain"></lariv-button-modal-form>
+				<lariv-button-modal-form slot="actions" href={ v.ImportURL } icon="upload" aria-label="Import Archive" title="Import Archive" shape="square" size="sm" variant="plain"></lariv-button-modal-form>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "name") {
+							<span>Name</span>
+						}
+						if colEnabled(v.Enabled, "description") {
+							<span>Description</span>
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row href={ row.Href }>
+							if colEnabled(v.Enabled, "name") {
+								<div>{ row.Name }</div>
+							}
+							if colEnabled(v.Enabled, "description") {
+								<div>{ row.Description }</div>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+			</div>
+			<lariv-table-pagination slot="pagination" page={ fmt.Sprintf("%d", v.Page) } total-pages={ fmt.Sprintf("%d", v.TotalPages) } total-count={ fmt.Sprintf("%d", v.TotalCount) }></lariv-table-pagination>
+		</lariv-table>
+	</lariv-form>
+}
+
+templ skillDetailView(v *SkillDetailView) {
+	<lariv-detail>
+		<lariv-detail-header title={ v.Name }>
+			<lariv-button-download href={ v.ExportURL } icon="download" label="Export Zip"></lariv-button-download>
+			if v.CanMutate {
+				<lariv-button-modal-form href={ v.EditURL } icon="edit" label="Edit"></lariv-button-modal-form>
+				<lariv-button-modal-form href={ v.DeleteURL } icon="trash" label="Delete"></lariv-button-modal-form>
+			}
+		</lariv-detail-header>
+		<lariv-field-text label="Description">{ v.Description }</lariv-field-text>
+		<lariv-field-markdown label="Instructions">{ v.Content }</lariv-field-markdown>
+		if len(v.Files) > 0 {
+			<lariv-label-newline title="Linked Files">
+				for _, f := range v.Files {
+					<lariv-field-text label={ f.Name }>{ f.Path }</lariv-field-text>
+				}
+			</lariv-label-newline>
+		}
+	</lariv-detail>
+}
+
+templ skillFormView(v *SkillFormView) {
+	<lariv-form method={ v.Method } action={ v.ActionURL } title={ v.Heading }>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs">{ v.Error }</lariv-container-error>
+		}
+		<lariv-input-text slot="inputs" name="name" label="Name" value={ v.Name } required></lariv-input-text>
+		<lariv-input-text slot="inputs" name="description" label="Description" value={ v.Description }></lariv-input-text>
+		<lariv-input-textarea slot="inputs" name="content" label="Content" value={ v.Content } hint={ v.ContentHint } rows="10"></lariv-input-textarea>
+		<lariv-button-submit slot="actions" label={ v.SubmitLabel }></lariv-button-submit>
+	</lariv-form>
+}
+
+templ skillDeleteView(v *SkillDeleteView) {
+	<lariv-form method="DELETE" action={ v.ActionURL } title="Delete Skill">
+		if v.Error != "" {
+			<lariv-container-error slot="inputs">{ v.Error }</lariv-container-error>
+		}
+		<p slot="inputs">Delete skill "{ v.Name }"?</p>
+		<lariv-button-submit slot="actions" label="Delete"></lariv-button-submit>
+	</lariv-form>
+}
+
+templ skillImportView(v *SkillImportView) {
+	<lariv-form method="POST" action={ v.ActionURL } enctype="multipart/form-data" title="Import Skill Archive">
+		if v.Error != "" {
+			<lariv-container-error slot="inputs">{ v.Error }</lariv-container-error>
+		}
+		<lariv-input-file slot="inputs" name="file" label="Skill Archive" accept=".zip,.tar,.tgz,.tar.gz,.tar.bz2,.tar.xz,.tar.zst,.7z,.rar,.gz,.bz2,.xz,.zst,.lz4,.br,.sz,.zz"></lariv-input-file>
+		<lariv-button-submit slot="actions" label="Import"></lariv-button-submit>
+	</lariv-form>
+}
+
+templ preferencesView(v *PreferencesView) {
+	<lariv-detail>
+		<lariv-detail-header title="Assistant Preferences"></lariv-detail-header>
+		<lariv-form method="PUT" action={ v.ActionURL }>
+			if v.Error != "" {
+				<lariv-container-error slot="inputs">{ v.Error }</lariv-container-error>
+			}
+			if v.Saved {
+				<div slot="inputs" style="padding: 0.5rem; margin-bottom: 0.5rem; border: 1px solid currentColor;">Preferences saved.</div>
+			}
+			<lariv-input-password slot="inputs" name="api_key" label="Gemini API Key" value={ v.APIKey }></lariv-input-password>
+			<lariv-input-searchable-select slot="inputs" name="chat_model" label="Chat Model" value={ v.ChatModel }>
+				for _, m := range v.ModelOptions {
+					<option
+						value={ m.Value }
+						if m.Description != "" {
+							description={ m.Description }
+						}
+						selected?={ v.ChatModel == m.Value }
+					>{ m.Label }</option>
+				}
+			</lariv-input-searchable-select>
+			<lariv-input-password slot="inputs" name="cse_api_key" label="Google CSE API Key" value={ v.CSEAPIKey }></lariv-input-password>
+			<lariv-input-text slot="inputs" name="cse_cx" label="Google CSE Engine ID (cx)" value={ v.CSECX }></lariv-input-text>
+			<lariv-input-searchable-select slot="inputs" name="compactor_model" label="Compactor Model" value={ v.CompactorModel }>
+				for _, m := range v.ModelOptions {
+					<option
+						value={ m.Value }
+						if m.Description != "" {
+							description={ m.Description }
+						}
+						selected?={ v.CompactorModel == m.Value }
+					>{ m.Label }</option>
+				}
+			</lariv-input-searchable-select>
+			<lariv-input-number slot="inputs" name="compaction_threshold_percent" label="Compaction Threshold (%)" value={ v.CompactionThresholdPct }></lariv-input-number>
+			<lariv-input-number slot="inputs" name="max_output_tokens" label="Max Output Tokens" value={ v.MaxOutputTokens }></lariv-input-number>
+			<lariv-input-foreign-key
+				slot="inputs"
+				id="chat-attachments-parent"
+				name="chat_attachments_parent_id"
+				label="Chat Attachments Parent Folder"
+				value={ v.ChatAttachmentsParentID }
+				display={ v.ChatAttachmentsParentDisplay }
+				href={ v.ChatAttachmentsParentHref }
+				placeholder="Select parent folder..."
+			></lariv-input-foreign-key>
+			<lariv-button-submit slot="actions" label="Save Preferences"></lariv-button-submit>
+		</lariv-form>
+	</lariv-detail>
+}
+
+templ usageView(v *UsageView) {
+	<lariv-detail>
+		<lariv-detail-header title={ fmt.Sprintf("Token Usage — %s", v.Label) }>
+			<lariv-button-link href={ v.PrevURL } icon="chevron-left" label="Prev"></lariv-button-link>
+			<lariv-button-link href={ v.NextURL } icon="chevron-right" label="Next"></lariv-button-link>
+		</lariv-detail-header>
+		<div style="margin-bottom: 0.75rem;">Total tokens this month: <strong>{ fmt.Sprintf("%d", v.TotalTokens) }</strong></div>
+		<table style="width: 100%; border-collapse: collapse;">
+			<thead>
+				<tr>
+					<th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, w := range v.Weeks {
+					<tr>
+						for _, d := range w.Days {
+							<td style="border: 1px solid var(--lariv-border, #e5e7eb); padding: 0.5rem; vertical-align: top;">
+								if d.InMonth {
+									<div><strong>{ fmt.Sprintf("%d", d.Day) }</strong></div>
+									<div style="font-size: 0.85rem; opacity: 0.8;">{ fmt.Sprintf("%d", d.Tokens) }</div>
+								}
+							</td>
+						}
+					</tr>
+				}
+			</tbody>
+		</table>
+	</lariv-detail>
+}

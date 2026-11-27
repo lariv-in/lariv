@@ -288,14 +288,56 @@ func TestTablePersistenceInLocalStorage(t *testing.T) {
 	cols := reg["lariv-table-enabled-columns"].Source
 	for _, want := range []string{
 		`import { tableStorageKey } from "./lariv-table.js"`,
+		`static formAssociated = true`,
 		`lariv-table-columns:${key}`,
 		`localStorage.getItem(key)`,
-		`localStorage.setItem(key, JSON.stringify(hidden))`,
+		`localStorage.setItem(key, JSON.stringify(enabled))`,
 		`localStorage.removeItem(key)`,
 		`this.#restore()`,
+		`lariv-columns-changed`,
 	} {
 		if !strings.Contains(cols, want) {
 			t.Errorf("lariv-table-enabled-columns missing %s", want)
+		}
+	}
+}
+
+func TestModalAndSelectInteractionGuards(t *testing.T) {
+	t.Parallel()
+	app := newTestApp()
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+	reg, err := FromApp(app)
+	if err != nil {
+		t.Fatalf("FromApp: %v", err)
+	}
+
+	modal := reg["lariv-modal"].Source
+	if strings.Contains(modal, `if (e.target === dialog) dismiss();`) {
+		t.Fatal("lariv-modal should not dismiss solely on e.target === dialog")
+	}
+	for _, want := range []string{
+		`getBoundingClientRect()`,
+		`dialog.addEventListener("pointerdown"`,
+		`if (shouldDismiss) dismiss();`,
+	} {
+		if !strings.Contains(modal, want) {
+			t.Errorf("lariv-modal missing %s", want)
+		}
+	}
+
+	sel := reg["lariv-input-select"].Source
+	for _, want := range []string{
+		`button.addEventListener("mousedown"`,
+		`e.preventDefault();`,
+		`button.addEventListener("click"`,
+		`e.stopPropagation();`,
+		`this.#choose(choice);`,
+		`e.key === "Escape" && isOpen`,
+	} {
+		if !strings.Contains(sel, want) {
+			t.Errorf("lariv-input-select missing %s", want)
 		}
 	}
 }

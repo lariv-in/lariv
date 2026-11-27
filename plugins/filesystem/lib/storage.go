@@ -35,6 +35,18 @@ func saveCounted(ctx context.Context, store Filestore, r io.Reader, ext string) 
 	return key, counter.n, err
 }
 
+// byteCounter counts the bytes read through it.
+type byteCounter struct {
+	r io.Reader
+	n int64
+}
+
+func (c *byteCounter) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
 // storeHolder builds the Filestore on first use, from the config the config plugin fills in.
 //
 // It is lazy because the filesystem cannot rely on its own Run phase. The commands plugin

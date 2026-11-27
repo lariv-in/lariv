@@ -1,0 +1,35 @@
+package fragments
+
+templ ArchiveUploadForm(v FormView) {
+	<lariv-form method="POST" action={ v.Action } title={ v.Title } subtitle={ v.Message }>
+		<lariv-container-column slot="inputs">
+			<lariv-container-error message={ v.Error }></lariv-container-error>
+			<lariv-input-file name="archive_file" label="Archive" required?={ true } accept={ v.FileAccept }></lariv-input-file>
+			if v.ProgressURL != "" {
+				<lariv-input-text name="progress_id" value={ v.ProgressID } hidden></lariv-input-text>
+				<lariv-zip-progress progress-url={ v.ProgressURL } hidden></lariv-zip-progress>
+			}
+		</lariv-container-column>
+		<lariv-container-row slot="actions">
+			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
+			<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
+		</lariv-container-row>
+	</lariv-form>
+}
+
+templ ArchiveResult(v ArchiveResultView) {
+	<lariv-container-column>
+		<lariv-field-title label={ v.Title }></lariv-field-title>
+		<lariv-field-text>Format: { v.Format }</lariv-field-text>
+		for _, row := range v.Rows {
+			<lariv-field-text>{ row.Label }: { row.Value }</lariv-field-text>
+		}
+		<lariv-container-row>
+			<lariv-button-link href={ v.Back } label="Back to folder" fit></lariv-button-link>
+		</lariv-container-row>
+	</lariv-container-column>
+}
+
+templ SidebarModalEntry(href string, title string) {
+	<lariv-sidebar-menu-modal-item href={ href }>{ title }</lariv-sidebar-menu-modal-item>
+}

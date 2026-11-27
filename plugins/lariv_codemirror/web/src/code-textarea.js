@@ -4,7 +4,7 @@
 // Attributes: label, name, value, placeholder, language, required, disabled.
 //
 // Languages: `language="<name>"` selects a language module. The modules ship with the
-// lariv_codemirror plugin (css, html, js, svg, typst, lucene) and load the first time an
+// lariv_codemirror plugin (css, html, js, markdown, svg, typst, lucene) and load the first time an
 // editor asks for them from /web-components/lariv-code-language-<name>.js. Other plugins
 // add languages through the codemirror.languages bus key, which RegisterCodeLanguage serves.
 //

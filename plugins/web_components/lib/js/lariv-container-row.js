@@ -20,7 +20,7 @@ class LarivContainerRow extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>
 :host { display: block; width: 100%; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-[part="body"] { display: flex; flex-direction: row; gap: 0.25rem; width: 100%; }
+[part="body"] { display: flex; flex-direction: row; align-items: center; gap: 0.75rem; width: 100%; }
 </style>
 <div part="body"><slot></slot></div>`;
 

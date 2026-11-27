@@ -1,0 +1,32 @@
+package fragments
+
+import (
+	"strings"
+
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+templ BuilderDocument(v BuilderView) {
+	<!DOCTYPE html>
+	<html>
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ v.Title } - Lariv</title>
+			@webcomponents.Slot()
+		</head>
+		<body>
+			<lariv-grapejs
+				back-href={ v.BackHref }
+				page-path={ v.PagePath }
+				theme={ v.Theme }
+				load-url={ v.LoadURL }
+				store-url={ v.StoreURL }
+				upload-url={ v.UploadURL }
+				theme-url={ v.ThemeURL }
+			>
+				@templ.Raw("<script type=\"application/json\" data-grapejs-config>" + strings.ReplaceAll(v.ConfigJSON, "</", `<\/`) + "</script>")
+			</lariv-grapejs>
+		</body>
+	</html>
+}

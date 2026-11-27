@@ -12,6 +12,7 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 const maxFormBytes = 10 << 20
@@ -20,23 +21,26 @@ type listQuery struct {
 	// Q is the Lucene expression from the table filter input.
 	Q string
 	// Name, Email, and Phone are plain contains filters used by the picker.
-	Name  string
-	Email string
-	Phone string
-	Sort  string
-	For   string
-	Page  int
+	Name    string
+	Email   string
+	Phone   string
+	Sort    string
+	For     string
+	Columns string
+	Page    int
 }
 
 func (q listQuery) filter(showLastLogin bool) listFilter {
+	_, enabled, _ := webcomponents.ParseColumns(q.Columns, userColumnSpecs(showLastLogin))
 	return listFilter{
-		Query:         q.Q,
-		Name:          q.Name,
-		Email:         q.Email,
-		Phone:         q.Phone,
-		Sort:          q.Sort,
-		Page:          q.Page,
-		ShowLastLogin: showLastLogin,
+		Query:          q.Q,
+		Name:           q.Name,
+		Email:          q.Email,
+		Phone:          q.Phone,
+		Sort:           q.Sort,
+		Page:           q.Page,
+		ShowLastLogin:  showLastLogin,
+		EnabledColumns: enabled,
 	}
 }
 
@@ -59,6 +63,9 @@ func (q listQuery) values(sort string, page int) url.Values {
 	}
 	if q.For != "" {
 		values.Set("for", q.For)
+	}
+	if q.Columns != "" {
+		values.Set("columns", q.Columns)
 	}
 	if page > 1 {
 		values.Set("page", strconv.Itoa(page))
@@ -100,13 +107,14 @@ func readListQuery(r *http.Request) (listQuery, error) {
 		}
 	}
 	return listQuery{
-		Q:     strings.TrimSpace(values.Get("q")),
-		Name:  strings.TrimSpace(values.Get("name")),
-		Email: strings.TrimSpace(values.Get("email")),
-		Phone: strings.TrimSpace(values.Get("phone")),
-		Sort:  strings.TrimSpace(values.Get("sort")),
-		For:   strings.TrimSpace(values.Get("for")),
-		Page:  page,
+		Q:       strings.TrimSpace(values.Get("q")),
+		Name:    strings.TrimSpace(values.Get("name")),
+		Email:   strings.TrimSpace(values.Get("email")),
+		Phone:   strings.TrimSpace(values.Get("phone")),
+		Sort:    strings.TrimSpace(values.Get("sort")),
+		For:     strings.TrimSpace(values.Get("for")),
+		Columns: strings.TrimSpace(values.Get("columns")),
+		Page:    page,
 	}, nil
 }
 

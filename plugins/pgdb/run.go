@@ -5,8 +5,10 @@ import (
 	"errors"
 	"log"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
 type InitialiseDatabaseConnection struct{}
@@ -19,7 +21,26 @@ func (InitialiseDatabaseConnection) Begin(app *core.App) error {
 	}
 
 	ctx := context.Background()
-	pgPool, err := pgxpool.New(ctx, config.DSN)
+	poolCfg, err := pgxpool.ParseConfig(config.DSN)
+	if err != nil {
+		return err
+	}
+	hooks, err := pgdblib.PrepareConnHooks(app)
+	if err != nil {
+		return err
+	}
+	if len(hooks) > 0 {
+		poolCfg.PrepareConn = func(ctx context.Context, conn *pgx.Conn) (bool, error) {
+			for _, hook := range hooks {
+				ok, err := hook(ctx, conn)
+				if !ok || err != nil {
+					return ok, err
+				}
+			}
+			return true, nil
+		}
+	}
+	pgPool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		return err
 	}

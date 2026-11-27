@@ -36,8 +36,6 @@ class LarivLayoutTopbar extends HTMLElement {
 [part="body"] { flex: 1; display: flex; min-height: 0; position: relative; }
 [part="main"] { flex: 1; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 ::slotted([slot="main"]) { flex: 1; min-height: 0; }
-[part="backdrop"] { display: none; position: absolute; inset: 0; background: rgb(0 0 0 / 0.4); z-index: 30; }
-:host([data-show-right]) [part="backdrop"] { display: block; }
 [part="resizer"] { display: none; width: 0.5rem; cursor: col-resize; flex: none; }
 :host([data-show-right]) [part="resizer"] { display: flex; }
 [part="resizer"]:hover { background: color-mix(in srgb, var(--lariv-primary, #570df8) 20%, transparent); }
@@ -54,7 +52,6 @@ class LarivLayoutTopbar extends HTMLElement {
 <header part="topbar"><slot name="topbar"></slot></header>
 <div part="body">
   <div part="main"><slot name="main"></slot><slot></slot></div>
-  <div part="backdrop"></div>
   <div part="resizer"></div>
   <aside part="aside" style="width: ${this.#width}px">
     <div part="tabs"></div>
@@ -63,9 +60,6 @@ class LarivLayoutTopbar extends HTMLElement {
 </div>`;
 
     const aside = this.shadowRoot.querySelector('[part="aside"]');
-    this.shadowRoot.querySelector('[part="backdrop"]').addEventListener("click", () => {
-      this.removeAttribute("data-show-right");
-    });
 
     const resizer = this.shadowRoot.querySelector('[part="resizer"]');
     let resizing = false;
@@ -84,7 +78,15 @@ class LarivLayoutTopbar extends HTMLElement {
       localStorage.setItem("lariv-right-sidebar-width", String(this.#width));
     });
 
-    this.toggleRight = () => this.toggleAttribute("data-show-right");
+    if (localStorage.getItem("lariv-right-sidebar-open") === "true") {
+      this.setAttribute("data-show-right", "");
+    }
+
+    this.toggleRight = () => {
+      const open = this.toggleAttribute("data-show-right");
+      localStorage.setItem("lariv-right-sidebar-open", open ? "true" : "false");
+      return open;
+    };
   }
 }
 

@@ -116,12 +116,23 @@ func statusFor(err error) int {
 	}
 }
 
-// messageFor is the user-facing text for an error. Internal errors are hidden.
+// messageFor is the user-facing text for an error.
 func messageFor(err error) string {
-	if statusFor(err) == http.StatusInternalServerError {
-		return "Something went wrong. Try again."
+	if err == nil {
+		return ""
 	}
 	return err.Error()
+}
+
+// reportError logs internal errors with their action context and returns the user-facing message.
+func reportError(action string, err error) string {
+	if err == nil {
+		return ""
+	}
+	if statusFor(err) == http.StatusInternalServerError {
+		log.Printf("filesystem: %s: %v", action, err)
+	}
+	return messageFor(err)
 }
 
 // sidebarFor builds the sidebar for the open item. current is the open item, and nil is the root.
@@ -219,13 +230,8 @@ func (d deps) sidebarEntries(ctx context.Context, current *Node, currentPath str
 			if err != nil {
 				return nil, nil, err
 			}
-			zip, err := d.childRoute(nameZipUpload, nameZipUploadIn, parentID)
-			if err != nil {
-				return nil, nil, err
-			}
 			entries = append(entries,
-				fragments.MenuEntry{Href: upload, Title: "Upload files", Modal: true},
-				fragments.MenuEntry{Href: zip, Title: "Upload zip", Modal: true})
+				fragments.MenuEntry{Href: upload, Title: "Upload files", Modal: true})
 		}
 	}
 	permissions, err := d.permissionsHref(ctx, current)
@@ -239,13 +245,17 @@ func (d deps) sidebarEntries(ctx context.Context, current *Node, currentPath str
 	if current == nil {
 		for _, item := range SidebarItems(app) {
 			if item.Root != nil {
-				extras = append(extras, item.Root(app, ctx, currentPath))
+				if comp := item.Root(app, ctx, currentPath); comp != nil {
+					extras = append(extras, comp)
+				}
 			}
 		}
 	} else if current.IsDirectory {
 		for _, item := range SidebarItems(app) {
 			if item.Directory != nil {
-				extras = append(extras, item.Directory(app, ctx, current.ID, currentPath))
+				if comp := item.Directory(app, ctx, current.ID, currentPath); comp != nil {
+					extras = append(extras, comp)
+				}
 			}
 		}
 	}
@@ -293,14 +303,16 @@ func isTypst(name string, isDirectory bool) bool {
 // These names must match the languages the lariv.codemirror plugin ships. Any other extension
 // edits as plain text.
 var codeLanguages = map[string]string{
-	".css":  "css",
-	".htm":  "html",
-	".html": "html",
-	".js":   "js",
-	".cjs":  "js",
-	".mjs":  "js",
-	".svg":  "svg",
-	".typ":  "typst",
+	".css":      "css",
+	".htm":      "html",
+	".html":     "html",
+	".js":       "js",
+	".cjs":      "js",
+	".mjs":      "js",
+	".markdown": "markdown",
+	".md":       "markdown",
+	".svg":      "svg",
+	".typ":      "typst",
 }
 
 // codeLanguage returns the code editor language for a file name, or "" for plain text.

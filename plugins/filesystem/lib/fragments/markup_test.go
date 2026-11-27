@@ -344,7 +344,7 @@ func TestPickerFormFeatureParityAndRowSemantics(t *testing.T) {
 		`views="Grid,list" view="list"`,
 		`<lariv-codemirror-singleline slot="search"`,
 		`<lariv-button-modal slot="actions" href="/fs/create/in/1?picker=1" icon="folder-plus"`,
-		`<span>Name</span> <span>Type</span> <span>Size</span> <span>Owner</span> <span>Modified</span>`,
+		`<span>Name</span><span>Type</span><span>Size</span><span>Owner</span><span>Modified</span>`,
 		`<lariv-table-row href="/fs/file-select/in/2?for=file_id"><a href="/fs/file-select/in/2?for=file_id" data-lariv-reload>sub</a>`,
 		`<lariv-table-row for="file_id" value="3" display="docs/notes.txt"><span>notes.txt</span>`,
 		`<lariv-table-pagination slot="pagination">`,
@@ -523,11 +523,11 @@ func TestVNodeTablesRenderColumnPicker(t *testing.T) {
 	}))
 	wants := []string{
 		`<lariv-table-enabled-columns slot="actions">`,
-		`<label><input type="checkbox" data-column="0" checked> Name</label>`,
-		`<label><input type="checkbox" data-column="1" checked> Type</label>`,
-		`<label><input type="checkbox" data-column="2" checked> Size</label>`,
-		`<label><input type="checkbox" data-column="3" checked> Owner</label>`,
-		`<label><input type="checkbox" data-column="4" checked> Modified</label>`,
+		`<label><input type="checkbox" data-column="name" checked> Name</label>`,
+		`<label><input type="checkbox" data-column="kind" checked> Type</label>`,
+		`<label><input type="checkbox" data-column="size" checked> Size</label>`,
+		`<label><input type="checkbox" data-column="owner" checked> Owner</label>`,
+		`<label><input type="checkbox" data-column="modified" checked> Modified</label>`,
 		`<button type="button" data-reset>Reset</button>`,
 	}
 	for name, markup := range map[string]string{

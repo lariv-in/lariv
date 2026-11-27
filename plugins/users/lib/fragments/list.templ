@@ -82,7 +82,7 @@ templ listTableDisplays(app *core.App, ctx context.Context, v ListTableView) {
 templ ColumnPicker(columns []Column) {
 	<lariv-table-enabled-columns slot="actions">
 		for _, column := range columns {
-			<label><input type="checkbox" data-column={ column.Index } checked/> { column.Name }</label>
+			<label><input type="checkbox" data-column={ column.Key } checked?={ column.Enabled }/> { column.Name }</label>
 		}
 		<button type="button" data-reset>Reset</button>
 	</lariv-table-enabled-columns>
@@ -125,10 +125,16 @@ templ UserRow(row Row) {
 		</lariv-table-row>
 	} else {
 		<lariv-table-row multi for="users-selection" value={ row.ID } display={ row.Name } href={ row.Href }>
-			<a href={ row.Href }>{ row.Name }</a>
-			<span>{ row.Email }</span>
-			<span>{ row.Phone }</span>
-			if row.ShowLastLogin {
+			if colEnabled(row.Enabled, "name") {
+				<a href={ row.Href }>{ row.Name }</a>
+			}
+			if colEnabled(row.Enabled, "email") {
+				<span>{ row.Email }</span>
+			}
+			if colEnabled(row.Enabled, "phone") {
+				<span>{ row.Phone }</span>
+			}
+			if row.ShowLastLogin && colEnabled(row.Enabled, "last_login") {
 				<span>{ row.LastLogin }</span>
 			}
 		</lariv-table-row>

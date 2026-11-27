@@ -28,10 +28,40 @@ type DetailAction struct {
 	Render func(app *core.App, ctx context.Context, n Node, canWrite bool) templ.Component
 }
 
+// NodeChangeEvent describes a committed filesystem mutation. Subtree is true when multiple
+// descendants or arbitrary nodes may have changed (folder rename/move/delete, bulk, or archive).
+type NodeChangeEvent struct {
+	NodeID  int64
+	Subtree bool
+}
+
+// OnNodeChangeFunc is the unnamed function type published in filesystem.on_change.
+type OnNodeChangeFunc = func(ctx context.Context, ev NodeChangeEvent)
+
 // SeedExtensions creates the empty collections. Provide calls it before any Register phase runs.
 func SeedExtensions(app *core.App) {
 	app.SetItem(&map[string]any{}, busNamespace, busSidebarItems)
 	app.SetItem(&map[string]any{}, busNamespace, busDetailActs)
+	app.SetItem(&map[string]any{}, busNamespace, busOnChange)
+}
+
+// notifyNodeChange invokes every OnNodeChangeFunc registered under filesystem.on_change
+// in deterministic key order.
+func notifyNodeChange(app *core.App, ctx context.Context, ev NodeChangeEvent) {
+	coll, ok := app.GetItem[*map[string]any](busNamespace, busOnChange)
+	if !ok || coll == nil || len(*coll) == 0 {
+		return
+	}
+	keys := make([]string, 0, len(*coll))
+	for k := range *coll {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if fn, ok := (*coll)[k].(OnNodeChangeFunc); ok && fn != nil {
+			fn(ctx, ev)
+		}
+	}
 }
 
 // SidebarItems returns the registered sidebar entries, sorted by Order and then Key.

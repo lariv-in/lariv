@@ -1,0 +1,79 @@
+package fragments
+
+templ RouteForm(v RouteFormView) {
+	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
+		<lariv-container-column slot="inputs">
+			if v.Error != "" {
+				<lariv-container-error message={ v.Error }></lariv-container-error>
+			}
+			<lariv-input-text name="path" label="Path" value={ v.Path } required></lariv-input-text>
+			if v.IsEdit {
+				<lariv-input-foreign-key
+					id="page"
+					name="page_id"
+					label="Template Page"
+					value={ v.Page.Value() }
+					display={ v.Page.Display }
+					href={ v.Page.Href }
+					choices={ v.Page.Choices }
+					placeholder="Select a page file..."
+				></lariv-input-foreign-key>
+			} else {
+				<lariv-website-page-source name="page_source" value={ v.PageSource }>
+					<lariv-input-foreign-key
+						slot="existing"
+						id="page"
+						name="page_id"
+						label="Template Page"
+						value={ v.Page.Value() }
+						display={ v.Page.Display }
+						href={ v.Page.Href }
+						choices={ v.Page.Choices }
+						placeholder="Select a page file..."
+					></lariv-input-foreign-key>
+					<lariv-input-text
+						slot="create"
+						name="new_page_name"
+						label="New HTML File Name"
+						value={ v.NewPageName }
+						placeholder="e.g. about.html"
+					></lariv-input-text>
+				</lariv-website-page-source>
+			}
+			<lariv-input-many-to-many
+				id="references"
+				name="references"
+				label="Reference Files"
+				items={ v.RefsJSON }
+				href={ v.RefsHref }
+				placeholder="Select reference files..."
+			></lariv-input-many-to-many>
+			<lariv-input-checkbox name="is_active" label="Is Active" checked?={ v.IsActive }></lariv-input-checkbox>
+			<lariv-input-select name="theme" label="Theme" value={ v.Theme }>
+				<option value="" selected?={ v.Theme == "" }>None</option>
+				for _, opt := range v.ThemeOptions {
+					<option value={ opt.Value } selected?={ opt.Selected }>{ opt.Label }</option>
+				}
+			</lariv-input-select>
+		</lariv-container-column>
+		<lariv-container-row slot="actions">
+			<lariv-button-submit fit label="Save"></lariv-button-submit>
+			<lariv-button-link href={ v.CancelHref } label="Cancel" variant="neutral" fit></lariv-button-link>
+		</lariv-container-row>
+	</lariv-form>
+}
+
+templ RouteDeleteForm(v DeleteView) {
+	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
+		<lariv-container-column slot="inputs">
+			if v.Error != "" {
+				<lariv-container-error message={ v.Error }></lariv-container-error>
+			}
+			<lariv-field-text>{ v.Message }</lariv-field-text>
+		</lariv-container-column>
+		<lariv-container-row slot="actions">
+			<lariv-button-submit fit variant="error" label="Delete"></lariv-button-submit>
+			<lariv-button-link href={ v.CancelHref } label="Cancel" variant="neutral" fit></lariv-button-link>
+		</lariv-container-row>
+	</lariv-form>
+}

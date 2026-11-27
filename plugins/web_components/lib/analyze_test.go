@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -57,7 +58,7 @@ func TestFillSlotInjectsScripts(t *testing.T) {
 		"other-el":  {Tag: "other-el", Source: "y", Version: "def"},
 	}
 	in := `<html><head>` + slotMarker + `</head><body><other-el></other-el><user-card></user-card></body></html>`
-	out, err := fillSlot(routedApp(t), []byte(in), reg, "nonce-1")
+	out, err := fillSlot(routedApp(t), context.Background(), []byte(in), reg, "nonce-1")
 	if err != nil {
 		t.Fatalf("fillSlot: %v", err)
 	}
@@ -91,13 +92,13 @@ func TestFillSlotErrors(t *testing.T) {
 		"user-card": {Tag: "user-card", Source: "x", Version: "abc"},
 	}
 
-	_, err := fillSlot(routedApp(t), []byte(slotMarker+slotMarker+`<user-card></user-card>`), reg, "")
+	_, err := fillSlot(routedApp(t), context.Background(), []byte(slotMarker+slotMarker+`<user-card></user-card>`), reg, "")
 	var slotErr *SlotError
 	if !errors.As(err, &slotErr) {
 		t.Fatalf("duplicate slot: got %v", err)
 	}
 
-	_, err = fillSlot(routedApp(t), []byte(slotMarker+`<missing-thing></missing-thing>`), reg, "")
+	_, err = fillSlot(routedApp(t), context.Background(), []byte(slotMarker+`<missing-thing></missing-thing>`), reg, "")
 	var notFound *NotFoundError
 	if !errors.As(err, &notFound) {
 		t.Fatalf("missing component: got %v", err)
@@ -107,7 +108,7 @@ func TestFillSlotErrors(t *testing.T) {
 func TestFillSlotRemovesUnusedSlot(t *testing.T) {
 	t.Parallel()
 	in := `<html><head>` + slotMarker + `</head><body><div></div></body></html>`
-	out, err := fillSlot(routedApp(t), []byte(in), Registry{}, "")
+	out, err := fillSlot(routedApp(t), context.Background(), []byte(in), Registry{}, "")
 	if err != nil {
 		t.Fatalf("fillSlot: %v", err)
 	}
@@ -125,7 +126,7 @@ func TestFillSlotInjectsIntoHeadWithoutSlot(t *testing.T) {
 		"user-card": {Tag: "user-card", Source: "x", Version: "abc"},
 	}
 	in := `<!DOCTYPE html><html><head><title>Hi</title></head><body><user-card></user-card></body></html>`
-	out, err := fillSlot(routedApp(t), []byte(in), reg, "n1")
+	out, err := fillSlot(routedApp(t), context.Background(), []byte(in), reg, "n1")
 	if err != nil {
 		t.Fatalf("fillSlot: %v", err)
 	}
@@ -147,7 +148,7 @@ func TestFillSlotMovesBottomSlotToHead(t *testing.T) {
 		"user-card": {Tag: "user-card", Source: "x", Version: "abc"},
 	}
 	in := `<html><head><title>Hi</title></head><body><user-card></user-card>` + slotMarker + `</body></html>`
-	out, err := fillSlot(routedApp(t), []byte(in), reg, "")
+	out, err := fillSlot(routedApp(t), context.Background(), []byte(in), reg, "")
 	if err != nil {
 		t.Fatalf("fillSlot: %v", err)
 	}
@@ -172,7 +173,7 @@ func TestFillSlotPrependsToPartialFragment(t *testing.T) {
 		`<user-card></user-card>`,
 		`<user-card></user-card>` + slotMarker,
 	} {
-		out, err := fillSlot(routedApp(t), []byte(in), reg, "")
+		out, err := fillSlot(routedApp(t), context.Background(), []byte(in), reg, "")
 		if err != nil {
 			t.Fatalf("fillSlot(%q): %v", in, err)
 		}
@@ -195,7 +196,7 @@ func TestFillSlotCreatesHeadAfterHTMLTag(t *testing.T) {
 		"user-card": {Tag: "user-card", Source: "x", Version: "abc"},
 	}
 	in := `<!DOCTYPE html><html><body><user-card></user-card></body></html>`
-	out, err := fillSlot(routedApp(t), []byte(in), reg, "")
+	out, err := fillSlot(routedApp(t), context.Background(), []byte(in), reg, "")
 	if err != nil {
 		t.Fatalf("fillSlot: %v", err)
 	}
@@ -217,7 +218,7 @@ func TestFillSlotIgnoresHeadCloseInScriptOrComment(t *testing.T) {
 		"user-card": {Tag: "user-card", Source: "x", Version: "abc"},
 	}
 	in := `<html><head><script>const s = "</head>";</script><!-- </head> --></head><body><user-card></user-card></body></html>`
-	out, err := fillSlot(routedApp(t), []byte(in), reg, "")
+	out, err := fillSlot(routedApp(t), context.Background(), []byte(in), reg, "")
 	if err != nil {
 		t.Fatalf("fillSlot: %v", err)
 	}

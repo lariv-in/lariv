@@ -26,11 +26,6 @@ const (
 	nameUploadSubmit          = "upload_submit"
 	nameUploadIn              = "upload_in"
 	nameUploadInSubmit        = "upload_in_submit"
-	nameZipUpload             = "zip_upload"
-	nameZipUploadSubmit       = "zip_upload_submit"
-	nameZipUploadIn           = "zip_upload_in"
-	nameZipUploadInSubmit     = "zip_upload_in_submit"
-	nameZipProgress           = "zip_progress"
 	nameSelect                = "select"
 	nameSelectQuery           = "select_query"
 	nameSelectIn              = "select_in"
@@ -98,11 +93,6 @@ func routeSpecs() []routeSpec {
 		{nameUploadSubmit, post, root + "/upload", uploadSubmit, false},
 		{nameUploadIn, get, root + "/upload/in/{parent_id}", uploadForm, false},
 		{nameUploadInSubmit, post, root + "/upload/in/{parent_id}", uploadSubmit, false},
-		{nameZipUpload, get, root + "/zip-upload", zipUploadForm, false},
-		{nameZipUploadSubmit, post, root + "/zip-upload", zipUploadSubmit, false},
-		{nameZipUploadIn, get, root + "/zip-upload/in/{parent_id}", zipUploadForm, false},
-		{nameZipUploadInSubmit, post, root + "/zip-upload/in/{parent_id}", zipUploadSubmit, false},
-		{nameZipProgress, get, root + "/zip-upload/progress/{progress_id}", zipProgressStream, false},
 		{nameSelect, get, root + "/select", pickerHandler(pickFolders, pickerRoutes{nameSelect, nameSelectIn}), false},
 		{nameSelectQuery, httplib.MethodQuery, root + "/select", pickerHandler(pickFolders, pickerRoutes{nameSelect, nameSelectIn}), false},
 		{nameSelectIn, get, root + "/select/in/{parent_id}", pickerHandler(pickFolders, pickerRoutes{nameSelect, nameSelectIn}), false},

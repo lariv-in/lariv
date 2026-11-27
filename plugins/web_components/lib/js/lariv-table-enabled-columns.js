@@ -12,15 +12,31 @@ import { tableStorageKey } from "./lariv-table.js";
   }
 }
 
+const reopenMenus = new Set();
+
 class LarivTableEnabledColumns extends HTMLElement {
+  static formAssociated = true;
+
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
+    this.internals_ = this.attachInternals();
+  }
+
+  get enabledColumns() {
+    return [...this.querySelectorAll("input[data-column]:checked")]
+      .map((el) => el.dataset.column)
+      .filter(Boolean);
+  }
+
+  get value() {
+    return this.enabledColumns.join(",");
   }
 
   connectedCallback() {
     document.addEventListener("click", this.#onOutsideClick);
     document.addEventListener("keydown", this.#onKeyDown);
+    if (!this.hasAttribute("name")) this.setAttribute("name", "columns");
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
 :host { display: inline-block; position: relative; flex: none; font-family: Satoshi, sans-serif; }
@@ -57,21 +73,31 @@ class LarivTableEnabledColumns extends HTMLElement {
     this.addEventListener("change", (e) => {
       const input = e.target.closest("input[data-column]");
       if (!input) return;
-      this.#applyColumn(Number(input.dataset.column), input.checked);
+      if (!input.checked && this.enabledColumns.length === 0) {
+        input.checked = true;
+        return;
+      }
+      if (details.open) reopenMenus.add(this.#reopenKey());
+      this.#syncFormValue();
       this.#save();
-      this.#columnsChanged();
+      this.#columnsChanged("user");
     });
     this.addEventListener("click", (e) => {
       const reset = e.target.closest("[data-reset]");
       if (!reset || !this.contains(reset)) return;
       for (const input of this.querySelectorAll("input[data-column]")) {
         input.checked = true;
-        this.#applyColumn(Number(input.dataset.column), true);
       }
+      if (details.open) reopenMenus.add(this.#reopenKey());
+      this.#syncFormValue();
       this.#save();
-      this.#columnsChanged();
+      this.#columnsChanged("user");
     });
     this.#restore();
+    if (reopenMenus.delete(this.#reopenKey())) {
+      details.setAttribute("open", "");
+      requestAnimationFrame(() => place());
+    }
   }
 
   disconnectedCallback() {
@@ -94,13 +120,12 @@ class LarivTableEnabledColumns extends HTMLElement {
     this.shadowRoot.querySelector('[part="button"]')?.focus();
   };
 
-  #applyColumn(index, visible) {
-    const table = this.closest("lariv-table");
-    if (!table || Number.isNaN(index)) return;
-    for (const row of table.querySelectorAll("lariv-table-row:not([card])")) {
-      const cell = row.children[index];
-      if (cell) cell.toggleAttribute("hidden", !visible);
-    }
+  #syncFormValue() {
+    this.internals_.setFormValue(this.value);
+  }
+
+  #reopenKey() {
+    return tableStorageKey(this.closest("lariv-table")) || "__default__";
   }
 
   #storageKey() {
@@ -109,6 +134,7 @@ class LarivTableEnabledColumns extends HTMLElement {
   }
 
   #restore() {
+    this.#syncFormValue();
     const key = this.#storageKey();
     if (!key) return;
     let raw = null;
@@ -125,35 +151,46 @@ class LarivTableEnabledColumns extends HTMLElement {
       return;
     }
     if (!Array.isArray(parsed) || parsed.length === 0) return;
-    const hidden = new Set(parsed.map((n) => Number(n)).filter((n) => !Number.isNaN(n)));
-    if (hidden.size === 0) return;
-    for (const input of this.querySelectorAll("input[data-column]")) {
-      const idx = Number(input.dataset.column);
-      const visible = !hidden.has(idx);
-      input.checked = visible;
-      this.#applyColumn(idx, visible);
+
+    const inputs = [...this.querySelectorAll("input[data-column]")];
+    const validKeys = new Set(inputs.map((i) => i.dataset.column).filter(Boolean));
+    const saved = new Set(parsed.map((k) => String(k)).filter((k) => validKeys.has(k)));
+    if (saved.size === 0) return;
+
+    let changed = false;
+    for (const input of inputs) {
+      const want = saved.has(input.dataset.column);
+      if (input.checked !== want) {
+        input.checked = want;
+        changed = true;
+      }
     }
-    this.#columnsChanged();
+    this.#syncFormValue();
+    if (changed) {
+      // Microtask ensures parent lariv-table has attached its listener regardless of upgrade order.
+      queueMicrotask(() => this.#columnsChanged("restore"));
+    }
   }
 
   #save() {
     const key = this.#storageKey();
     if (!key) return;
-    const hidden = [];
-    for (const input of this.querySelectorAll("input[data-column]")) {
-      if (!input.checked) hidden.push(Number(input.dataset.column));
-    }
+    const inputs = [...this.querySelectorAll("input[data-column]")];
+    const enabled = this.enabledColumns;
     try {
-      if (hidden.length === 0) localStorage.removeItem(key);
-      else localStorage.setItem(key, JSON.stringify(hidden));
+      if (enabled.length === inputs.length) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify(enabled));
     } catch {
       /* ignore storage failures */
     }
   }
 
-  // Lets the table rebuild its grid cards with the same columns.
-  #columnsChanged() {
-    this.closest("lariv-table")?.dispatchEvent(new CustomEvent("lariv-columns-changed"));
+  #columnsChanged(reason) {
+    this.closest("lariv-table")?.dispatchEvent(
+      new CustomEvent("lariv-columns-changed", {
+        detail: { columns: this.enabledColumns, value: this.value, reason },
+      })
+    );
   }
 }
 

@@ -23,6 +23,7 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/config",
 			},
 		},
+		Provide:  []core.Phase{ProvidePgDBPhase{}},
 		Register: []core.Phase{RegisterPgDBConfigPhase{}},
 		Run:      []core.Phase{InitialiseDatabaseConnection{}},
 	}

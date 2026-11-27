@@ -13,10 +13,6 @@ templ NodeForm(v FormView) {
 			if v.ShowFile {
 				<lariv-input-file name={ v.FileName } label={ v.FileLabel } required?={ v.FileRequired } multiple?={ v.MultiFile } accept={ v.FileAccept }></lariv-input-file>
 			}
-			if v.ProgressURL != "" {
-				<lariv-input-text name="progress_id" value={ v.ProgressID } hidden></lariv-input-text>
-				<lariv-zip-progress progress-url={ v.ProgressURL } hidden></lariv-zip-progress>
-			}
 			if v.ShowMove {
 				<lariv-input-foreign-key id="destination" name="destination_id" label="Destination folder" value={ v.Destination.Value() } display={ v.Destination.Display } href={ v.Destination.Href } choices={ v.Destination.Choices }></lariv-input-foreign-key>
 			}
@@ -32,19 +28,6 @@ templ NodeForm(v FormView) {
 			}
 		</lariv-container-row>
 	</lariv-form>
-}
-
-templ ArchiveResult(v ArchiveResultView) {
-	<lariv-container-column>
-		<lariv-field-title label={ v.Title }></lariv-field-title>
-		<lariv-field-text>Format: { v.Format }</lariv-field-text>
-		for _, row := range v.Rows {
-			<lariv-field-text>{ row.Label }: { row.Value }</lariv-field-text>
-		}
-		<lariv-container-row>
-			<lariv-button-link href={ v.Back } label="Back to folder" fit></lariv-button-link>
-		</lariv-container-row>
-	</lariv-container-column>
 }
 
 templ DeleteConfirm(v FormView) {

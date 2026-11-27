@@ -1,3 +1,3 @@
 package fragments
 
-//go:generate templ generate
+//go:generate templ generate -lazy

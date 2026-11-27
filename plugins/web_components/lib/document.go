@@ -28,7 +28,7 @@ func Document(app *core.App, reg Registry, inner templ.Component) templ.Componen
 		if err := inner.Render(ctx, &buf); err != nil {
 			return err
 		}
-		out, err := fillSlot(app, buf.Bytes(), reg, templ.GetNonce(ctx))
+		out, err := fillSlot(app, ctx, buf.Bytes(), reg, templ.GetNonce(ctx))
 		if err != nil {
 			return err
 		}

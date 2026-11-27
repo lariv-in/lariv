@@ -52,25 +52,27 @@ func run() error {
 		return err
 	}
 
-	direct, err := readDirect(filepath.Join(root, "web", "packages.json"))
-	if err != nil {
-		return err
-	}
-	lockPath := filepath.Join(root, "web", "pkg.lock")
-	lock, err := readLock(lockPath)
-	if err != nil {
-		return err
-	}
 	client := httpClient()
-	chosen, err := resolveClosure(direct, lock, client)
-	if err != nil {
+	direct, err := readDirect(filepath.Join(root, "web", "packages.json"))
+	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if err := writeLock(lockPath, chosen); err != nil {
-		return err
-	}
-	if err := install(root, chosen, client); err != nil {
-		return err
+	if len(direct) > 0 {
+		lockPath := filepath.Join(root, "web", "pkg.lock")
+		lock, err := readLock(lockPath)
+		if err != nil {
+			return err
+		}
+		chosen, err := resolveClosure(direct, lock, client)
+		if err != nil {
+			return err
+		}
+		if err := writeLock(lockPath, chosen); err != nil {
+			return err
+		}
+		if err := install(root, chosen, client); err != nil {
+			return err
+		}
 	}
 	if err := fetchAssets(root, client); err != nil {
 		return err

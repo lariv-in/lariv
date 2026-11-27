@@ -38,15 +38,31 @@ import (
 //	                                  in Provide. Other plugins add entries in Register.
 //	filesystem.detail_actions         map[string]any of DetailAction, keyed by Key. Seeded empty
 //	                                  in Provide. Other plugins add entries in Register.
+//	filesystem.on_change              map[string]any of OnNodeChangeFunc, keyed by plugin key.
+//	                                  Seeded empty in Provide. Invoked after VNode mutations.
+//	filesystem.services.get_node           GetNodeFunc: load one NodeInfo by ID.
+//	filesystem.services.get_by_path        GetNodeByPathFunc: load one NodeInfo by slash path.
+//	filesystem.services.open_node          OpenNodeFunc: open blob reader + NodeInfo by ID.
+//	filesystem.services.replace_content    ReplaceContentFunc: replace a file node's blob bytes.
+//	filesystem.services.create_file_at     CreateFileAtFunc: ensure directory path and create a file.
+//	filesystem.services.get_store          GetStoreFunc: resolve the configured Filestore.
+//	filesystem.services.notify_change      NotifyChangeFunc: trigger filesystem.on_change listeners.
+//	filesystem.services.encode_label       EncodeLabelFunc: encode a node name to an ltree label.
+//	filesystem.services.decode_label       DecodeLabelFunc: decode an ltree label to a node name.
+//	filesystem.services.sanitize_name      SanitizeNameFunc: sanitize a node name.
+//	filesystem.services.authorize_create_in AuthorizeCreateInFunc: check create permission inside folderID (0 = root).
+//	filesystem.services.authorize_change   AuthorizeChangeFunc: check write permission on a Node.
+//	filesystem.services.folder_sidebar     FolderSidebarFunc: render the filesystem sidebar for folderID (0 = root).
+//	filesystem.services.folder_crumbs      FolderCrumbsFunc: build breadcrumb trail for folderID (0 = root).
 //
-// Any plugin that writes to filesystem.sidebar_items or filesystem.detail_actions must list
-// lariv.filesystem in its Dependencies, so the Provide phase runs first.
+// Any plugin that writes to filesystem.sidebar_items, filesystem.detail_actions, or
+// filesystem.on_change must list lariv.filesystem in its Dependencies, so the Provide phase runs first.
 const (
 	busNamespace    = "filesystem"
 	busStore        = "store"
 	busSidebarItems = "sidebar_items"
 	busDetailActs   = "detail_actions"
-	busProgress     = "zip_progress"
+	busOnChange     = "on_change"
 )
 
 // StoreFromBus returns the blob store. The bus holds a storeHolder that builds the backend

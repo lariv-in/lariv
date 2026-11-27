@@ -21,7 +21,7 @@ class LarivInputCheckbox extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
+:host { display: block; margin-block: 0.25rem; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
 :host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
 label[part="label"] { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; font-size: 0.875rem; font-weight: 700; cursor: pointer; color: color-mix(in srgb, var(--lariv-base-content, #1f2937) 70%, transparent); }
 :host-context([data-theme="dark"]) label[part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 70%, transparent); }

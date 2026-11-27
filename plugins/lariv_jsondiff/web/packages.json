@@ -1,0 +1,5 @@
+{
+  "dependencies": {
+    "jsondiffpatch": "0.7.7"
+  }
+}

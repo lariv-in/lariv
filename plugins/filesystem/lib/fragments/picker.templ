@@ -40,39 +40,70 @@ templ PickerForm(v PickerView) {
 					value={ v.Query }
 					placeholder="Search names"
 				></lariv-codemirror-singleline>
-				@tableColumnPicker()
+				<lariv-input-text slot="search" name="sort" value={ v.Sort } hidden></lariv-input-text>
+				@tableColumnPicker(v.Columns)
 				if v.CanCreate {
 					<lariv-button-modal slot="actions" href={ v.CreateHref } icon="folder-plus" aria-label="New folder or file" shape="square" size="sm" variant="plain"></lariv-button-modal>
 				}
 				<div slot="displays" data-view="list">
 					<lariv-table-list-content>
 						<lariv-table-row header>
-							<span>Name</span>
-							<span>Type</span>
-							<span>Size</span>
-							<span>Owner</span>
-							<span>Modified</span>
+							if colEnabled(v.Enabled, "name") {
+								@sortLink(v.SortName, "Name")
+							}
+							if colEnabled(v.Enabled, "kind") {
+								@sortLink(v.SortKind, "Type")
+							}
+							if colEnabled(v.Enabled, "size") {
+								@sortLink(v.SortSize, "Size")
+							}
+							if colEnabled(v.Enabled, "owner") {
+								@sortLink(v.SortOwner, "Owner")
+							}
+							if colEnabled(v.Enabled, "modified") {
+								@sortLink(v.SortModified, "Modified")
+							}
 						</lariv-table-row>
 						for _, row := range v.Rows {
 							if row.Selectable {
 								<lariv-table-row multi?={ v.Multi } for={ v.ForID } value={ row.IDText } display={ row.Display }>
-									if row.Href != "" {
-										<a href={ row.Href } data-lariv-reload>{ row.Name }</a>
-									} else {
-										<span>{ row.Name }</span>
+									if colEnabled(v.Enabled, "name") {
+										if row.Href != "" {
+											<a href={ row.Href } data-lariv-reload>{ row.Name }</a>
+										} else {
+											<span>{ row.Name }</span>
+										}
 									}
-									<span>{ row.Kind }</span>
-									<span>{ row.Size }</span>
-									<span>{ row.Owner }</span>
-									<span>{ row.Modified }</span>
+									if colEnabled(v.Enabled, "kind") {
+										<span>{ row.Kind }</span>
+									}
+									if colEnabled(v.Enabled, "size") {
+										<span>{ row.Size }</span>
+									}
+									if colEnabled(v.Enabled, "owner") {
+										<span>{ row.Owner }</span>
+									}
+									if colEnabled(v.Enabled, "modified") {
+										<span>{ row.Modified }</span>
+									}
 								</lariv-table-row>
 							} else {
 								<lariv-table-row href={ row.Href }>
-									<a href={ row.Href } data-lariv-reload>{ row.Name }</a>
-									<span>{ row.Kind }</span>
-									<span>{ row.Size }</span>
-									<span>{ row.Owner }</span>
-									<span>{ row.Modified }</span>
+									if colEnabled(v.Enabled, "name") {
+										<a href={ row.Href } data-lariv-reload>{ row.Name }</a>
+									}
+									if colEnabled(v.Enabled, "kind") {
+										<span>{ row.Kind }</span>
+									}
+									if colEnabled(v.Enabled, "size") {
+										<span>{ row.Size }</span>
+									}
+									if colEnabled(v.Enabled, "owner") {
+										<span>{ row.Owner }</span>
+									}
+									if colEnabled(v.Enabled, "modified") {
+										<span>{ row.Modified }</span>
+									}
 								</lariv-table-row>
 							}
 						}

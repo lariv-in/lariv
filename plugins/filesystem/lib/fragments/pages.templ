@@ -1,5 +1,7 @@
 package fragments
 
+import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+
 // ListContents is the contents of a folder: the search, the actions, and the rows.
 templ ListContents(v ListView) {
 	<lariv-form method="QUERY" action={ v.FilterAction }>
@@ -8,7 +10,8 @@ templ ListContents(v ListView) {
 		}
 		<lariv-table slot="body" views="Grid,list" view="list" storage-key="filesystem-list">
 			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search names"></lariv-codemirror-singleline>
-			@tableColumnPicker()
+			<lariv-input-text slot="search" name="sort" value={ v.Sort } hidden></lariv-input-text>
+			@tableColumnPicker(v.Columns)
 			if v.CanCreate {
 				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="folder-plus" aria-label="New folder or file" shape="square" size="sm" variant="plain"></lariv-button-modal>
 			}
@@ -24,19 +27,39 @@ templ ListContents(v ListView) {
 			<div slot="displays" data-view="list">
 				<lariv-table-list-content>
 					<lariv-table-row header>
-						<span>Name</span>
-						<span>Type</span>
-						<span>Size</span>
-						<span>Owner</span>
-						<span>Modified</span>
+						if colEnabled(v.Enabled, "name") {
+							@sortLink(v.SortName, "Name")
+						}
+						if colEnabled(v.Enabled, "kind") {
+							@sortLink(v.SortKind, "Type")
+						}
+						if colEnabled(v.Enabled, "size") {
+							@sortLink(v.SortSize, "Size")
+						}
+						if colEnabled(v.Enabled, "owner") {
+							@sortLink(v.SortOwner, "Owner")
+						}
+						if colEnabled(v.Enabled, "modified") {
+							@sortLink(v.SortModified, "Modified")
+						}
 					</lariv-table-row>
 					for _, row := range v.Rows {
 						<lariv-table-row multi for="fs-selection" value={ row.IDText } display={ row.Name }>
-							<a href={ row.Href }>{ row.Name }</a>
-							<span>{ row.Kind }</span>
-							<span>{ row.Size }</span>
-							<span>{ row.Owner }</span>
-							<span>{ row.Modified }</span>
+							if colEnabled(v.Enabled, "name") {
+								<a href={ row.Href }>{ row.Name }</a>
+							}
+							if colEnabled(v.Enabled, "kind") {
+								<span>{ row.Kind }</span>
+							}
+							if colEnabled(v.Enabled, "size") {
+								<span>{ row.Size }</span>
+							}
+							if colEnabled(v.Enabled, "owner") {
+								<span>{ row.Owner }</span>
+							}
+							if colEnabled(v.Enabled, "modified") {
+								<span>{ row.Modified }</span>
+							}
 						</lariv-table-row>
 					}
 				</lariv-table-list-content>
@@ -59,14 +82,32 @@ templ ListContents(v ListView) {
 	</lariv-form>
 }
 
+templ sortLink(h SortHeader, fallback string) {
+	if h.Href == "" {
+		<span>{ fallback }</span>
+	} else if h.Dir == "desc" {
+		<a data-lariv-sort data-sort="desc" aria-sort="descending" href={ h.Href }>{ h.Label }<lariv-icon name="arrow-down"></lariv-icon></a>
+	} else if h.Dir == "asc" {
+		<a data-lariv-sort data-sort="asc" aria-sort="ascending" href={ h.Href }>{ h.Label }<lariv-icon name="arrow-up"></lariv-icon></a>
+	} else {
+		<a data-lariv-sort href={ h.Href }>{ h.Label }</a>
+	}
+}
+
 // tableColumnPicker is the column visibility dropdown for VNode listing and picker tables.
-templ tableColumnPicker() {
+templ tableColumnPicker(columns []webcomponents.ColumnOption) {
 	<lariv-table-enabled-columns slot="actions">
-		<label><input type="checkbox" data-column="0" checked/> Name</label>
-		<label><input type="checkbox" data-column="1" checked/> Type</label>
-		<label><input type="checkbox" data-column="2" checked/> Size</label>
-		<label><input type="checkbox" data-column="3" checked/> Owner</label>
-		<label><input type="checkbox" data-column="4" checked/> Modified</label>
+		if len(columns) == 0 {
+			<label><input type="checkbox" data-column="name" checked/> Name</label>
+			<label><input type="checkbox" data-column="kind" checked/> Type</label>
+			<label><input type="checkbox" data-column="size" checked/> Size</label>
+			<label><input type="checkbox" data-column="owner" checked/> Owner</label>
+			<label><input type="checkbox" data-column="modified" checked/> Modified</label>
+		} else {
+			for _, col := range columns {
+				<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>
+			}
+		}
 		<button type="button" data-reset>Reset</button>
 	</lariv-table-enabled-columns>
 }

@@ -1,0 +1,85 @@
+package fragments
+
+import (
+	"context"
+
+	"github.com/lariv-in/lariv/core"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+templ Shell(app *core.App, ctx context.Context, p Page) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ p.Title }</title>
+			@webcomponents.Slot()
+		</head>
+		<body>
+			<lariv-layout-topbar>
+				<div slot="topbar" style="display: flex; align-items: center; gap: 0.5rem;">
+					@webcomponents.TopbarButtons(app)
+					@Child(app, ctx, "lariv.users.topbar")
+				</div>
+				<lariv-layout-sidebar slot="main">
+					<div slot="sidebar">
+						for _, menu := range p.SidebarMenus {
+							<lariv-sidebar-menu title={ menu.Title }>
+								for _, item := range menu.Items {
+									<lariv-sidebar-menu-item href={ item.Href } icon={ item.Icon } if item.Active { active }>{ item.Label }</lariv-sidebar-menu-item>
+								}
+							</lariv-sidebar-menu>
+						}
+					</div>
+					<lariv-breadcrumbs slot="crumbs">
+						for _, b := range p.Breadcrumbs {
+							<lariv-breadcrumbs-item if b.Href != "" { href={ b.Href } }>{ b.Label }</lariv-breadcrumbs-item>
+						}
+					</lariv-breadcrumbs>
+					<div slot="main">
+						@Body(p)
+					</div>
+				</lariv-layout-sidebar>
+			</lariv-layout-topbar>
+		</body>
+	</html>
+}
+
+templ Body(p Page) {
+	if p.Modal {
+		<lariv-modal open>
+			@bodyInner(p)
+		</lariv-modal>
+	} else {
+		@bodyInner(p)
+	}
+}
+
+templ bodyInner(p Page) {
+	if p.Chat != nil {
+		@chatView(p.Chat)
+	} else if p.HistoryPanel != nil {
+		@historyPanelView(p.HistoryPanel)
+	} else if p.History != nil {
+		@historyView(p.History)
+	} else if p.Skills != nil {
+		@skillsListView(p.Skills)
+	} else if p.SkillDetail != nil {
+		@skillDetailView(p.SkillDetail)
+	} else if p.SkillForm != nil {
+		@skillFormView(p.SkillForm)
+	} else if p.SkillDelete != nil {
+		@skillDeleteView(p.SkillDelete)
+	} else if p.SkillImport != nil {
+		@skillImportView(p.SkillImport)
+	} else if p.Preferences != nil {
+		@preferencesView(p.Preferences)
+	} else if p.Usage != nil {
+		@usageView(p.Usage)
+	}
+}
+
+templ errorBox(msg string) {
+	<lariv-container-error>{ msg }</lariv-container-error>
+}

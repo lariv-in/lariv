@@ -1,7 +1,10 @@
 package lib
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
+	"io"
 	"os"
 	"slices"
 	"strconv"
@@ -542,47 +545,30 @@ func TestZipRoundTripKeepsNestedTree(t *testing.T) {
 		t.Fatalf("zip name = %q", name)
 	}
 
-	target, err := Create(ctx, testModel(t), pool, store, nil, NewNode{Name: "target", IsDirectory: true, Permissions: ForDirectory()})
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("zip.NewReader: %v", err)
 	}
-	if _, err := ReplaceChildrenFromArchive(ctx, testModel(t), pool, store, &target, "docs.zip", data, nil, nil, nil); err != nil {
-		t.Fatalf("ReplaceChildrenFromArchive: %v", err)
+	entries := make(map[string]string, len(zr.File))
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatalf("open %q: %v", f.Name, err)
+		}
+		body, err := io.ReadAll(rc)
+		_ = rc.Close()
+		if err != nil {
+			t.Fatalf("read %q: %v", f.Name, err)
+		}
+		entries[f.Name] = string(body)
 	}
-	restored, err := Descendants(ctx, testModel(t), pool, target)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var paths []string
-	for _, n := range restored {
-		rel, _ := pathSuffix(n.Path, target.Depth())
-		paths = append(paths, rel)
-	}
-	if !containsAll(paths, "sub", "sub/deep", "sub/deep/notes.txt") {
-		t.Fatalf("restored paths = %v", paths)
-	}
-	for _, n := range restored {
-		if n.Name() == "notes.txt" && (n.SizeBytes == nil || *n.SizeBytes != 5) {
-			t.Fatalf("restored notes.txt has cached size %v, want 5", n.SizeBytes)
+	for _, want := range []string{"sub/", "sub/deep/", "sub/deep/notes.txt"} {
+		if _, ok := entries[want]; !ok {
+			t.Fatalf("zip entries %v missing %q", entries, want)
 		}
 	}
-}
-
-func TestBadZipLeavesFolderUntouched(t *testing.T) {
-	pool := setupDB(t)
-	ctx := context.Background()
-	_, store := newDBApp(t, pool)
-	s := seedTree(t, pool, store)
-
-	if _, err := ReplaceChildrenFromArchive(ctx, testModel(t), pool, store, &s.docs, "bad.zip", []byte("not a zip"), nil, nil, nil); err == nil {
-		t.Fatal("a bad archive should fail")
-	}
-	kept, err := Descendants(ctx, testModel(t), pool, s.docs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(kept) != 3 {
-		t.Fatalf("a bad archive deleted children: %d left", len(kept))
+	if entries["sub/deep/notes.txt"] != "hello" {
+		t.Fatalf("notes.txt = %q, want hello", entries["sub/deep/notes.txt"])
 	}
 }
 

@@ -34,6 +34,7 @@ class LarivTablePagination extends HTMLElement {
 <nav part="nav"><slot></slot></nav>`;
 
     this.addEventListener("click", async (e) => {
+      if (this.closest("lariv-table")) return;
       const a = e.target.closest("a[href]");
       if (!a || !this.contains(a)) return;
       e.preventDefault();

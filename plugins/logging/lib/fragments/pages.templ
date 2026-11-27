@@ -1,0 +1,162 @@
+package fragments
+
+import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+
+templ ListPage(v ListView) {
+	<lariv-form method="QUERY" action={ v.FilterAction }>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title="Audit logs" views="list" view="list" storage-key="logging-list">
+			<lariv-codemirror-singleline
+				slot="search"
+				name="q"
+				language="lucene"
+				schema={ v.Schema }
+				value={ v.Query }
+				placeholder="Search, e.g. schema_name:users AND log_kind:Update"
+				style="width: min(28rem, 100%)"
+			></lariv-codemirror-singleline>
+			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			@tableColumnPicker(v.Columns)
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "when") {
+							@sortLink(v.SortWhen)
+						}
+						if colEnabled(v.Enabled, "schema") {
+							@sortLink(v.SortSchema)
+						}
+						if colEnabled(v.Enabled, "table") {
+							@sortLink(v.SortTable)
+						}
+						if colEnabled(v.Enabled, "row") {
+							<span>Row</span>
+						}
+						if colEnabled(v.Enabled, "kind") {
+							@sortLink(v.SortKind)
+						}
+						if colEnabled(v.Enabled, "user") {
+							<span>User</span>
+						}
+						if colEnabled(v.Enabled, "description") {
+							<span style="flex: 3 1 0;">Description</span>
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row href={ row.Href }>
+							if colEnabled(v.Enabled, "when") {
+								if row.Href != "" {
+									<a href={ row.Href }>{ row.CreatedAt }</a>
+								} else {
+									<span>{ row.CreatedAt }</span>
+								}
+							}
+							if colEnabled(v.Enabled, "schema") {
+								<span>{ row.SchemaName }</span>
+							}
+							if colEnabled(v.Enabled, "table") {
+								<span>{ row.TableName }</span>
+							}
+							if colEnabled(v.Enabled, "row") {
+								<span>{ row.RowID }</span>
+							}
+							if colEnabled(v.Enabled, "kind") {
+								<span>{ row.LogKind }</span>
+							}
+							if colEnabled(v.Enabled, "user") {
+								<span>{ row.User }</span>
+							}
+							if colEnabled(v.Enabled, "description") {
+								<lariv-json-diff
+									style="flex: 3 1 0; white-space: normal; overflow-x: auto;"
+									left={ row.LeftJSON }
+									right={ row.RightJSON }
+								></lariv-json-diff>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No audit logs yet.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				<lariv-table-pagination slot="pagination">
+					if v.PrevHref != "" {
+						<a href={ v.PrevHref }>Previous</a>
+					}
+					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
+					if v.NextHref != "" {
+						<a href={ v.NextHref }>Next</a>
+					}
+				</lariv-table-pagination>
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+templ sortLink(h SortHeader) {
+	if h.Dir == "desc" {
+		<a data-lariv-sort data-sort="desc" aria-sort="descending" href={ h.Href }>{ h.Label }<lariv-icon name="arrow-down"></lariv-icon></a>
+	} else if h.Dir == "asc" {
+		<a data-lariv-sort data-sort="asc" aria-sort="ascending" href={ h.Href }>{ h.Label }<lariv-icon name="arrow-up"></lariv-icon></a>
+	} else {
+		<a data-lariv-sort href={ h.Href }>{ h.Label }</a>
+	}
+}
+
+templ tableColumnPicker(columns []webcomponents.ColumnOption) {
+	<lariv-table-enabled-columns slot="actions">
+		if len(columns) == 0 {
+			<label><input type="checkbox" data-column="when" checked/> When</label>
+			<label><input type="checkbox" data-column="schema" checked/> Schema</label>
+			<label><input type="checkbox" data-column="table" checked/> Table</label>
+			<label><input type="checkbox" data-column="row" checked/> Row</label>
+			<label><input type="checkbox" data-column="kind" checked/> Kind</label>
+			<label><input type="checkbox" data-column="user" checked/> User</label>
+			<label><input type="checkbox" data-column="description" checked/> Description</label>
+		} else {
+			for _, col := range columns {
+				<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>
+			}
+		}
+		<button type="button" data-reset>Reset</button>
+	</lariv-table-enabled-columns>
+}
+
+templ DetailPage(v DetailView) {
+	<lariv-detail-header title={ v.Title }></lariv-detail-header>
+	<lariv-detail>
+		<lariv-container-column>
+			<lariv-field-text label="Log ID">{ v.ID }</lariv-field-text>
+			<lariv-field-text label="When">{ v.CreatedAt }</lariv-field-text>
+			if v.CreatedAtUTC != "" {
+				<lariv-field-text label="Timestamp (UTC)">{ v.CreatedAtUTC }</lariv-field-text>
+			}
+			<lariv-field-text label="Kind">{ v.LogKind }</lariv-field-text>
+			<lariv-field-text label="Schema">{ v.SchemaName }</lariv-field-text>
+			<lariv-field-text label="Table">{ v.TableName }</lariv-field-text>
+			<lariv-field-text label="Row ID">{ v.RowID }</lariv-field-text>
+			if v.UserHref != "" {
+				<lariv-field-link label="User" href={ v.UserHref }>{ v.User }</lariv-field-link>
+			} else {
+				<lariv-field-text label="User">{ v.User }</lariv-field-text>
+			}
+			<lariv-field-text label="Company ID">{ v.CompanyID }</lariv-field-text>
+		</lariv-container-column>
+	</lariv-detail>
+	<lariv-detail>
+		<lariv-container-column>
+			<lariv-field-title label="Changes"></lariv-field-title>
+			<lariv-json-diff left={ v.LeftJSON } right={ v.RightJSON }></lariv-json-diff>
+		</lariv-container-column>
+	</lariv-detail>
+	<lariv-detail>
+		<lariv-container-column>
+			<lariv-field-title label="Stored Payload (JSONB)"></lariv-field-title>
+			<pre style="margin: 0; overflow-x: auto; font-size: 0.8125rem; line-height: 1.5;">{ v.RawJSON }</pre>
+		</lariv-container-column>
+	</lariv-detail>
+}

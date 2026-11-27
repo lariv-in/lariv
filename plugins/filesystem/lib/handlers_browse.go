@@ -13,6 +13,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
@@ -92,9 +93,12 @@ func (d deps) folderContents(r *http.Request, folder *Node) (fragments.ListView,
 			visible = append(visible, child)
 		}
 	}
+	sortSpec := normalizeFsSort(values.Get("sort"))
+	d.sortNodes(ctx, visible, sortSpec)
+	colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(values.Get("columns"), fsColumnSpecs)
 	page, pages := pageOf(values, len(visible))
 	slice := visible[(page-1)*pageSize : min(page*pageSize, len(visible))]
-	rows, err := d.rows(ctx, slice)
+	rows, err := d.rows(ctx, slice, colEnabled)
 	if err != nil {
 		return fragments.ListView{}, 0, err
 	}
@@ -102,7 +106,7 @@ func (d deps) folderContents(r *http.Request, folder *Node) (fragments.ListView,
 	if err != nil {
 		return fragments.ListView{}, 0, err
 	}
-	view, err := d.listView(r, folder, base, query, page, pages, rows)
+	view, err := d.listView(r, folder, base, query, sortSpec, page, pages, rows, colOpts, colEnabled, colEncoded)
 	if err != nil {
 		return fragments.ListView{}, 0, err
 	}
@@ -164,7 +168,7 @@ func (d deps) rootView(r *http.Request) (fragments.DetailView, error) {
 }
 
 // listView assembles the toolbar links, bulk actions, and paging for a listing.
-func (d deps) listView(r *http.Request, folder *Node, base, query string, page, pages int, rows []fragments.Row) (fragments.ListView, error) {
+func (d deps) listView(r *http.Request, folder *Node, base, query, sortSpec string, page, pages int, rows []fragments.Row, colOpts []webcomponents.ColumnOption, colEnabled map[string]bool, colEncoded string) (fragments.ListView, error) {
 	ctx := r.Context()
 	prefs, err := LoadPreferences(ctx, d.pool)
 	if err != nil {
@@ -175,10 +179,21 @@ func (d deps) listView(r *http.Request, folder *Node, base, query string, page, 
 	if err != nil {
 		return fragments.ListView{}, err
 	}
+	sortHref := func(nextSort string) string {
+		return pageHref(base, query, nextSort, colEncoded, 1)
+	}
 	view := fragments.ListView{
 		Query:        query,
 		Schema:       schema,
 		FilterAction: base,
+		Sort:         sortSpec,
+		SortName:     fsSortHeader(sortSpec, "Name", "Name", sortHref),
+		SortKind:     fsSortHeader(sortSpec, "Kind", "Type", sortHref),
+		SortSize:     fsSortHeader(sortSpec, "Size", "Size", sortHref),
+		SortOwner:    fsSortHeader(sortSpec, "Owner", "Owner", sortHref),
+		SortModified: fsSortHeader(sortSpec, "Modified", "Modified", sortHref),
+		Columns:      colOpts,
+		Enabled:      colEnabled,
 		Rows:         rows,
 		Page:         page,
 		Pages:        pages,
@@ -210,10 +225,10 @@ func (d deps) listView(r *http.Request, folder *Node, base, query string, page, 
 		}
 	}
 	if page > 1 {
-		view.PrevHref = pageHref(base, query, page-1)
+		view.PrevHref = pageHref(base, query, sortSpec, colEncoded, page-1)
 	}
 	if page < pages {
-		view.NextHref = pageHref(base, query, page+1)
+		view.NextHref = pageHref(base, query, sortSpec, colEncoded, page+1)
 	}
 	return view, nil
 }
@@ -242,14 +257,26 @@ func pageOf(values url.Values, total int) (int, int) {
 	return page, pages
 }
 
-// pageHref is the link to another page of the same listing, keeping the search text.
-func pageHref(base, query string, page int) string {
+// pageHref is the link to another page of the same listing, keeping the search text, sort, and columns.
+func pageHref(base, query, sortSpec, columns string, page int) string {
 	values := url.Values{}
 	if query != "" {
 		values.Set("q", query)
 	}
-	values.Set("page", strconv.Itoa(page))
-	return base + "?" + values.Encode()
+	if sortSpec != "" {
+		values.Set("sort", sortSpec)
+	}
+	if columns != "" {
+		values.Set("columns", columns)
+	}
+	if page > 1 {
+		values.Set("page", strconv.Itoa(page))
+	}
+	enc := values.Encode()
+	if enc == "" {
+		return base
+	}
+	return base + "?" + enc
 }
 
 // detailPage is the page for one node. A folder shows its fields and its contents.

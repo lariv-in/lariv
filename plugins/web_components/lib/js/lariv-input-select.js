@@ -199,6 +199,9 @@ export class LarivInputSelect extends LarivInputText {
       if (idx === this.#highlight) button.setAttribute("data-active", "");
       button.addEventListener("mousedown", (e) => {
         e.preventDefault();
+      });
+      button.addEventListener("click", (e) => {
+        e.stopPropagation();
         this.#choose(choice);
       });
       item.append(button);
@@ -238,7 +241,9 @@ export class LarivInputSelect extends LarivInputText {
     } else if (e.key === "Enter" && isOpen && matches.length) {
       e.preventDefault();
       this.#choose(matches[Math.min(this.#highlight, matches.length - 1)]);
-    } else if (e.key === "Escape") {
+    } else if (e.key === "Escape" && isOpen) {
+      e.preventDefault();
+      e.stopPropagation();
       this.#close();
     }
   }

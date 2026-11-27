@@ -19,8 +19,8 @@ func (r *Route) String() string {
 	return fmt.Sprintf("%s %s", r.Method, r.Path)
 }
 
-// placeholder matches a {name} segment in a route path.
-var placeholder = regexp.MustCompile(`\{[^}]+\}`)
+// placeholder matches a {name} segment in a route path, excluding ServeMux's {$} end anchor.
+var placeholder = regexp.MustCompile(`\{[^}$][^}]*\}`)
 
 // routeKeysNamespace is the bus branch holding mounted route keys, as route_keys/<owner>/<name>.
 // The branch is its own top-level key, so it never shares a path with another plugin's bus data.
@@ -31,14 +31,27 @@ const routeKeysNamespace = "route_keys"
 // place a raw path appears. Everything else resolves the route through Key or Path, so no path
 // constant needs to exist outside the mount call.
 func Mount(app *core.App, owner, name, method, path string, handler func(*core.App) (http.Handler, error)) (string, error) {
+	return mountRoute(app, owner, name, method, path, handler, false)
+}
+
+// Replace adds or overwrites a route in the routes map and stores its key on the app bus under
+// (owner, name). Use it when a plugin intentionally takes over an existing route key such as
+// "GET /{$}".
+func Replace(app *core.App, owner, name, method, path string, handler func(*core.App) (http.Handler, error)) (string, error) {
+	return mountRoute(app, owner, name, method, path, handler, true)
+}
+
+func mountRoute(app *core.App, owner, name, method, path string, handler func(*core.App) (http.Handler, error), replace bool) (string, error) {
 	routes, ok := app.GetItem[*map[string]core.AppGetter[Route]]("routes")
 	if !ok || routes == nil {
 		return "", errors.New("routes not found in the app bus; is lariv.http_server installed?")
 	}
 	route := Route{Method: method, Path: path}
 	key := route.String()
-	if _, exists := (*routes)[key]; exists {
-		return "", fmt.Errorf("route %s is already registered", key)
+	if !replace {
+		if _, exists := (*routes)[key]; exists {
+			return "", fmt.Errorf("route %s is already registered", key)
+		}
 	}
 	(*routes)[key] = func(a *core.App) (Route, error) {
 		h, err := handler(a)

@@ -1,0 +1,300 @@
+package lib
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/lariv-in/lariv/core"
+	companies "github.com/lariv-in/lariv/plugins/companies/lib"
+	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
+	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
+)
+
+// Install registers company bindings in script_env and the HITL-gated
+// delete_company binding in llm_assistant.
+func Install(app *core.App) error {
+	if app == nil {
+		return errors.New("app is nil")
+	}
+	installScriptBindings(app)
+	installHITLBindings(app)
+	return nil
+}
+
+func installScriptBindings(app *core.App) {
+	regCtx, ok := app.GetItem[scriptenv.RegisterContextualFunc]("script_env", "services", "register_contextual")
+	if !ok || regCtx == nil {
+		return
+	}
+
+	regCtx("create_company", `create_company({ name, address_line_1?, address_line_2?, city?, pincode?, state?, website?, gstin?, cin?, pan?, phone?, email? }) -> int  // new company id. name is required. state is a GST code such as "27" or state name such as "Maharashtra"; blank clears it.`, func(_ scriptenv.Ctx) scriptenv.Binding {
+		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
+			obj, err := requireObjectArg("create_company", args)
+			if err != nil {
+				return nil, err
+			}
+			input, err := parseCompanyWrite(obj)
+			if err != nil {
+				return nil, err
+			}
+			createFn, ok := c.App.GetItem[companies.CreateCompanyFunc]("companies", "services", "create_company")
+			if !ok || createFn == nil {
+				return nil, errors.New("companies.services.create_company not available")
+			}
+			currentUserFn, ok := c.App.GetItem[func(context.Context) (int64, string, bool, bool)]("users", "current_user")
+			if !ok || currentUserFn == nil {
+				return nil, errors.New("create_company requires a signed-in user")
+			}
+			userID, _, _, ok := currentUserFn(c.Context)
+			if !ok || userID <= 0 {
+				return nil, errors.New("create_company requires a signed-in user")
+			}
+			saved, err := createFn(c.Context, input, userID)
+			if err != nil {
+				return nil, err
+			}
+			return saved.ID, nil
+		})
+	})
+
+	regCtx("update_company", `update_company({ id, name, address_line_1?, address_line_2?, city?, pincode?, state?, website?, gstin?, cin?, pan?, phone?, email? }) -> int  // updated company id (full replace). state is a GST code or state name; blank clears it.`, func(_ scriptenv.Ctx) scriptenv.Binding {
+		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
+			obj, err := requireObjectArg("update_company", args)
+			if err != nil {
+				return nil, err
+			}
+			id, ok := asInt64(obj["id"])
+			if !ok || id <= 0 {
+				return nil, errors.New("update_company requires a positive company id")
+			}
+			input, err := parseCompanyWrite(obj)
+			if err != nil {
+				return nil, err
+			}
+			updateFn, ok := c.App.GetItem[companies.UpdateCompanyFunc]("companies", "services", "update_company")
+			if !ok || updateFn == nil {
+				return nil, errors.New("companies.services.update_company not available")
+			}
+			saved, err := updateFn(c.Context, id, input)
+			if err != nil {
+				return nil, err
+			}
+			return saved.ID, nil
+		})
+	})
+
+	regCtx("get_company", `get_company({ id }) -> { id, name, address_line_1, address_line_2, city, pincode, state, website, gstin, cin, pan, phone, email }`, func(_ scriptenv.Ctx) scriptenv.Binding {
+		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
+			obj, err := requireObjectArg("get_company", args)
+			if err != nil {
+				return nil, err
+			}
+			id, ok := asInt64(obj["id"])
+			if !ok || id <= 0 {
+				return nil, errors.New("get_company requires a positive company id")
+			}
+			getFn, ok := c.App.GetItem[companies.GetCompanyFunc]("companies", "services", "get_company")
+			if !ok || getFn == nil {
+				return nil, errors.New("companies.services.get_company not available")
+			}
+			row, err := getFn(c.Context, id)
+			if err != nil {
+				return nil, err
+			}
+			return companyMap(row), nil
+		})
+	})
+
+	regCtx("search_companies", `search_companies({ query?, limit? }) -> { results: [{ id, name, city, email, phone }] }`, func(_ scriptenv.Ctx) scriptenv.Binding {
+		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
+			var query string
+			limit := 20
+			if len(args) > 0 && args[0] != nil {
+				obj, err := requireObjectArg("search_companies", args)
+				if err != nil {
+					return nil, err
+				}
+				query, _ = obj["query"].(string)
+				if v, exists := obj["limit"]; exists && v != nil {
+					if l, ok := asInt64(v); ok && l > 0 {
+						if l > 50 {
+							l = 50
+						}
+						limit = int(l)
+					}
+				}
+			}
+			searchFn, ok := c.App.GetItem[companies.SearchCompaniesFunc]("companies", "services", "search_companies")
+			if !ok || searchFn == nil {
+				return nil, errors.New("companies.services.search_companies not available")
+			}
+			rows, err := searchFn(c.Context, query, limit)
+			if err != nil {
+				return nil, err
+			}
+			results := make([]map[string]any, 0, len(rows))
+			for _, r := range rows {
+				results = append(results, map[string]any{
+					"id":    r.ID,
+					"name":  r.Name,
+					"city":  derefStr(r.City),
+					"email": derefStr(r.Email),
+					"phone": derefStr(r.Phone),
+				})
+			}
+			return map[string]any{"results": results}, nil
+		})
+	})
+}
+
+func installHITLBindings(app *core.App) {
+	regHITL, ok := app.GetItem[llmassistant.RegisterHITLFunc]("llm_assistant", "services", "register_hitl")
+	if !ok || regHITL == nil {
+		return
+	}
+	regHITL(llmassistant.HITLBinding{
+		Name: "delete_company",
+		Doc:  "delete_company({ id }) -> { deleted, id }  // requires human approval",
+		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
+			obj, err := requireObjectArg("delete_company", args)
+			if err != nil {
+				return nil, err
+			}
+			id, ok := asInt64(obj["id"])
+			if !ok || id <= 0 {
+				return nil, errors.New("delete_company requires a positive company id")
+			}
+			delFn, ok := app.GetItem[companies.DeleteCompanyFunc]("companies", "services", "delete_company")
+			if !ok || delFn == nil {
+				return nil, errors.New("companies.services.delete_company not available")
+			}
+			if err := delFn(ctx, id); err != nil {
+				return nil, err
+			}
+			return map[string]any{"deleted": true, "id": id}, nil
+		},
+	})
+}
+
+func parseCompanyWrite(obj map[string]any) (companies.CompanyWrite, error) {
+	name, _ := obj["name"].(string)
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return companies.CompanyWrite{}, errors.New("name is required")
+	}
+	rawState, _ := obj["state"].(string)
+	state, err := parseStateCode(rawState)
+	if err != nil {
+		return companies.CompanyWrite{}, err
+	}
+	return companies.CompanyWrite{
+		Name:         name,
+		AddressLine1: optStr(obj["address_line_1"]),
+		AddressLine2: optStr(obj["address_line_2"]),
+		City:         optStr(obj["city"]),
+		Pincode:      optStr(obj["pincode"]),
+		State:        state,
+		Website:      optStr(obj["website"]),
+		GSTIN:        optStr(obj["gstin"]),
+		CIN:          optStr(obj["cin"]),
+		PAN:          optStr(obj["pan"]),
+		Phone:        optStr(obj["phone"]),
+		Email:        optStr(obj["email"]),
+	}, nil
+}
+
+// parseStateCode validates state against companies.GSTStateChoices (types/constants only).
+func parseStateCode(raw string) (*string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+	for _, ch := range companies.GSTStateChoices {
+		if strings.EqualFold(ch.Label, trimmed) || ch.Code == strings.TrimLeft(trimmed, "0") {
+			code := ch.Code
+			return &code, nil
+		}
+		if idx := strings.Index(ch.Label, " — "); idx >= 0 {
+			stateName := ch.Label[idx+len(" — "):]
+			if strings.EqualFold(stateName, trimmed) {
+				code := ch.Code
+				return &code, nil
+			}
+		}
+	}
+	switch strings.ToUpper(trimmed) {
+	case "ODISHA":
+		code := "21"
+		return &code, nil
+	case "PONDICHERRY":
+		code := "34"
+		return &code, nil
+	case "ANDAMAN AND NICOBAR ISLANDS":
+		code := "35"
+		return &code, nil
+	}
+	return nil, errors.New("select a state from the list")
+}
+
+func companyMap(c companies.Company) map[string]any {
+	return map[string]any{
+		"id":             c.ID,
+		"name":           c.Name,
+		"address_line_1": derefStr(c.AddressLine1),
+		"address_line_2": derefStr(c.AddressLine2),
+		"city":           derefStr(c.City),
+		"pincode":        derefStr(c.Pincode),
+		"state":          derefStr(c.State),
+		"website":        derefStr(c.Website),
+		"gstin":          derefStr(c.GSTIN),
+		"cin":            derefStr(c.CIN),
+		"pan":            derefStr(c.PAN),
+		"phone":          derefStr(c.Phone),
+		"email":          derefStr(c.Email),
+	}
+}
+
+func optStr(v any) *string {
+	s, ok := v.(string)
+	if !ok {
+		return nil
+	}
+	trimmed := strings.TrimSpace(s)
+	if trimmed == "" {
+		return nil
+	}
+	return &trimmed
+}
+
+func derefStr(s *string) any {
+	if s == nil {
+		return nil
+	}
+	return *s
+}
+
+func requireObjectArg(name string, args []any) (map[string]any, error) {
+	if len(args) < 1 || args[0] == nil {
+		return nil, fmt.Errorf("%s requires an object argument", name)
+	}
+	m, ok := args[0].(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("%s requires an object argument", name)
+	}
+	return m, nil
+}
+
+func asInt64(v any) (int64, bool) {
+	switch n := v.(type) {
+	case int64:
+		return n, true
+	case int:
+		return int64(n), true
+	case float64:
+		return int64(n), true
+	default:
+		return 0, false
+	}
+}

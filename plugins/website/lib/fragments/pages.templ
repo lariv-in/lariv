@@ -1,0 +1,188 @@
+package fragments
+
+import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+
+templ RoutesListPage(v RouteListView) {
+	<lariv-form method="QUERY" action={ v.FilterAction }>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title="Website Routes" views="list" view="list" storage-key="website-routes-list">
+			<lariv-codemirror-singleline
+				slot="search"
+				name="q"
+				language="lucene"
+				schema={ v.Schema }
+				value={ v.Query }
+				placeholder="Search, e.g. path:/about AND is_active:true"
+				style="width: min(28rem, 100%)"
+			></lariv-codemirror-singleline>
+			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			@routeColumnPicker(v.Columns)
+			<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New route" title="New route" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "path") {
+							@sortLink(v.SortPath)
+						}
+						if colEnabled(v.Enabled, "page") {
+							<span>Page</span>
+						}
+						if colEnabled(v.Enabled, "status") {
+							@sortLink(v.SortActive)
+						}
+						if colEnabled(v.Enabled, "theme") {
+							@sortLink(v.SortTheme)
+						}
+						if colEnabled(v.Enabled, "updated") {
+							@sortLink(v.SortUpdated)
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row href={ row.DetailHref }>
+							if colEnabled(v.Enabled, "path") {
+								<a href={ row.DetailHref }>{ row.Path }</a>
+							}
+							if colEnabled(v.Enabled, "page") {
+								<span>{ row.PageName }</span>
+							}
+							if colEnabled(v.Enabled, "status") {
+								<span>{ row.ActiveLabel }</span>
+							}
+							if colEnabled(v.Enabled, "theme") {
+								<span>{ row.ThemeLabel }</span>
+							}
+							if colEnabled(v.Enabled, "updated") {
+								<span>{ row.UpdatedAt }</span>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No routes yet.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				<lariv-table-pagination slot="pagination">
+					if v.PrevHref != "" {
+						<a href={ v.PrevHref }>Previous</a>
+					}
+					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
+					if v.NextHref != "" {
+						<a href={ v.NextHref }>Next</a>
+					}
+				</lariv-table-pagination>
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+templ sortLink(h SortHeader) {
+	if h.Dir == "desc" {
+		<a data-lariv-sort data-sort="desc" aria-sort="descending" href={ h.Href }>{ h.Label }<lariv-icon name="arrow-down"></lariv-icon></a>
+	} else if h.Dir == "asc" {
+		<a data-lariv-sort data-sort="asc" aria-sort="ascending" href={ h.Href }>{ h.Label }<lariv-icon name="arrow-up"></lariv-icon></a>
+	} else {
+		<a data-lariv-sort href={ h.Href }>{ h.Label }</a>
+	}
+}
+
+templ routeColumnPicker(columns []webcomponents.ColumnOption) {
+	<lariv-table-enabled-columns slot="actions">
+		if len(columns) == 0 {
+			<label><input type="checkbox" data-column="path" checked/> Path</label>
+			<label><input type="checkbox" data-column="page" checked/> Page</label>
+			<label><input type="checkbox" data-column="status" checked/> Status</label>
+			<label><input type="checkbox" data-column="theme" checked/> Theme</label>
+			<label><input type="checkbox" data-column="updated" checked/> Updated</label>
+		} else {
+			for _, col := range columns {
+				<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>
+			}
+		}
+		<button type="button" data-reset>Reset</button>
+	</lariv-table-enabled-columns>
+}
+
+templ RouteDetailPage(v RouteDetailView) {
+	<lariv-detail-header title={ v.Path }>
+		if v.LiveHref != "" {
+			<lariv-button-link href={ v.LiveHref } icon="external-link" aria-label="Open live route" title="Open live route" shape="square" variant="plain"></lariv-button-link>
+		}
+		if v.BuilderHref != "" {
+			<lariv-button-link href={ v.BuilderHref } icon="palette" label="Visual Builder" fit data-lariv-reload></lariv-button-link>
+		}
+		<lariv-button-modal href={ v.EditHref } icon="pencil" aria-label="Edit route" title="Edit route" shape="square" variant="plain"></lariv-button-modal>
+		<lariv-button-modal href={ v.DeleteHref } icon="trash" aria-label="Delete route" title="Delete route" shape="square" variant="error"></lariv-button-modal>
+	</lariv-detail-header>
+	<lariv-detail>
+		<lariv-container-column>
+			<lariv-field-text label="Path">{ v.Path }</lariv-field-text>
+			if v.PageHref != "" {
+				<lariv-field-link label="Page" href={ v.PageHref }>{ v.PageName }</lariv-field-link>
+			} else {
+				<lariv-field-text label="Page">{ v.PageName }</lariv-field-text>
+			}
+			<lariv-field-text label="Status">{ v.ActiveLabel }</lariv-field-text>
+			<lariv-field-text label="Theme">{ v.ThemeLabel }</lariv-field-text>
+			<lariv-field-text label="Updated">{ v.UpdatedAt }</lariv-field-text>
+			<lariv-field-text label="Created">{ v.CreatedAt }</lariv-field-text>
+			if len(v.References) > 0 {
+				<lariv-label-newline title="Reference Files">
+					<lariv-container-column>
+						for _, ref := range v.References {
+							if ref.Href != "" {
+								<lariv-field-link href={ ref.Href }>{ ref.Path }</lariv-field-link>
+							} else {
+								<lariv-field-text>{ ref.Path }</lariv-field-text>
+							}
+						}
+					</lariv-container-column>
+				</lariv-label-newline>
+			} else {
+				<lariv-field-text label="Reference Files">None</lariv-field-text>
+			}
+		</lariv-container-column>
+	</lariv-detail>
+}
+
+templ PreferencesPage(v PreferencesView) {
+	<lariv-form method="POST" action={ v.Action } title="Website Preferences">
+		<lariv-container-column slot="inputs">
+			if v.Error != "" {
+				<lariv-container-error message={ v.Error }></lariv-container-error>
+			}
+			if v.Saved {
+				<lariv-field-subtitle>Preferences saved.</lariv-field-subtitle>
+			}
+			if v.Refreshed {
+				<lariv-field-subtitle>Website cache refreshed.</lariv-field-subtitle>
+			}
+			<lariv-input-foreign-key
+				id="custom-theme-css"
+				name="custom_theme_css_vnode_id"
+				label="Custom Theme CSS File"
+				value={ v.CSS.Value() }
+				display={ v.CSS.Display }
+				href={ v.CSS.Href }
+				choices={ v.CSS.Choices }
+				placeholder="Select CSS file..."
+			></lariv-input-foreign-key>
+			<lariv-input-foreign-key
+				id="custom-theme-js"
+				name="custom_theme_js_vnode_id"
+				label="Custom Theme JS File"
+				value={ v.JS.Value() }
+				display={ v.JS.Display }
+				href={ v.JS.Href }
+				choices={ v.JS.Choices }
+				placeholder="Select JS file..."
+			></lariv-input-foreign-key>
+		</lariv-container-column>
+		<lariv-container-row slot="actions">
+			<lariv-button-submit fit label="Save"></lariv-button-submit>
+			<lariv-button-submit fit variant="outline" name="action" value="refresh_website" label="Refresh Website"></lariv-button-submit>
+		</lariv-container-row>
+	</lariv-form>
+}

@@ -2,9 +2,58 @@ package lib
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"sort"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/lariv-in/lariv/core"
 )
+
+const (
+	// BusNamespace is the bus key namespace for migration hooks.
+	BusNamespace = "migration"
+	// AfterHooksKey is the bus collection key under BusNamespace for post-migration hooks.
+	AfterHooksKey = "after"
+)
+
+// AfterHook runs after every plugin's migrations have been applied.
+type AfterHook = func(context.Context, *pgxpool.Pool) error
+
+// AddAfter registers a post-migration hook under key on app.
+func AddAfter(app *core.App, key string, fn AfterHook) error {
+	if key == "" {
+		return errors.New("migration after hook key must not be empty")
+	}
+	if fn == nil {
+		return errors.New("migration after hook must not be nil")
+	}
+	app.SetItem(fn, BusNamespace, AfterHooksKey, key)
+	return nil
+}
+
+// AfterHooks returns all registered post-migration hooks sorted by key.
+func AfterHooks(app *core.App) ([]AfterHook, error) {
+	raw, ok := app.GetItem[*map[string]any](BusNamespace, AfterHooksKey)
+	if !ok || raw == nil {
+		return nil, nil
+	}
+	keys := make([]string, 0, len(*raw))
+	for key := range *raw {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	hooks := make([]AfterHook, 0, len(keys))
+	for _, key := range keys {
+		hook, ok := (*raw)[key].(AfterHook)
+		if !ok || hook == nil {
+			return nil, fmt.Errorf("migration after hook %q has invalid type %T", key, (*raw)[key])
+		}
+		hooks = append(hooks, hook)
+	}
+	return hooks, nil
+}
 
 type TxFunc func(context.Context, pgx.Tx) error
 

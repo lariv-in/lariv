@@ -2,6 +2,7 @@ package lib
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	stdhtml "html"
 	"io"
@@ -199,7 +200,7 @@ func insertAndStrip(src []byte, insertPos int, insertion string, stripStart, str
 	return b.Bytes()
 }
 
-func fillSlot(app *core.App, htmlBytes []byte, reg Registry, nonce string) ([]byte, error) {
+func fillSlot(app *core.App, ctx context.Context, htmlBytes []byte, reg Registry, nonce string) ([]byte, error) {
 	result, err := scanHTML(htmlBytes)
 	if err != nil {
 		return nil, err
@@ -210,11 +211,20 @@ func fillSlot(app *core.App, htmlBytes []byte, reg Registry, nonce string) ([]by
 	if result.slotCount > 1 {
 		return nil, &SlotError{Message: "web components slot comment appears more than once"}
 	}
-	if len(result.tags) == 0 && result.headClosePos < 0 && result.htmlOpenEnd < 0 {
+	isFullDoc := result.headClosePos >= 0 || result.htmlOpenEnd >= 0
+	if len(result.tags) == 0 && !isFullDoc {
 		if result.slotCount == 0 {
 			return htmlBytes, nil
 		}
 		return insertAndStrip(htmlBytes, 0, "", result.slotStart, result.slotEnd), nil
+	}
+
+	var headNodes string
+	if isFullDoc {
+		headNodes, err = RenderHeadNodes(app, ctx)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	scripts, err := buildScriptTags(app, result.tags, reg, nonce)
@@ -225,7 +235,7 @@ func fillSlot(app *core.App, htmlBytes []byte, reg Registry, nonce string) ([]by
 	if err != nil {
 		return nil, err
 	}
-	payload := routes + scripts
+	payload := headNodes + routes + scripts
 
 	switch {
 	case result.slotCount == 1 && result.slotInHead:

@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -20,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
@@ -33,13 +35,12 @@ var errNotFound = errors.New("item not found")
 
 // deps is what every handler needs from the bus and the request.
 type deps struct {
-	app      *core.App
-	model    *pgdb.Model
-	pool     *pgxpool.Pool
-	store    Filestore
-	actor    Actor
-	progress *progressHub // nil when the hub is not installed; imports then run without progress
-	sizes    *sizeCache   // nil in tests that build deps directly; sizes are then computed each time
+	app   *core.App
+	model *pgdb.Model
+	pool  *pgxpool.Pool
+	store Filestore
+	actor Actor
+	sizes *sizeCache // nil in tests that build deps directly; sizes are then computed each time
 }
 
 // loadDeps reads the pool, the store, and the effective principal. It writes the failure when
@@ -65,15 +66,14 @@ func loadDeps(app *core.App, w http.ResponseWriter, r *http.Request) (deps, bool
 		serverError(w, err)
 		return deps{}, false
 	}
-	progress, _ := app.GetItem[*progressHub](busNamespace, busProgress)
-	return deps{app: app, model: model, pool: pool, store: store, actor: actor, progress: progress, sizes: &sizeCache{}}, true
+	return deps{app: app, model: model, pool: pool, store: store, actor: actor, sizes: &sizeCache{}}, true
 }
 
 // fail renders an error page with the status that matches err.
 func (d deps) fail(w http.ResponseWriter, r *http.Request, err error) {
 	status := statusFor(err)
 	if status == http.StatusInternalServerError {
-		log.Printf("filesystem: %v", err)
+		log.Printf("filesystem: %s %s: %v", r.Method, r.URL.Path, err)
 	}
 	page := d.page(r, "Filesystem", []fragments.Crumb{rootCrumb(d.app)}, nil,
 		fragments.ErrorPage("Could not complete that", messageFor(err)))
@@ -197,24 +197,154 @@ func ownerNames(ctx context.Context, pool *pgxpool.Pool, owners []*int64) (map[i
 	return names, rows.Err()
 }
 
+var fsColumnSpecs = []webcomponents.ColumnSpec{
+	{Key: "name", Label: "Name"},
+	{Key: "kind", Label: "Type"},
+	{Key: "size", Label: "Size"},
+	{Key: "owner", Label: "Owner"},
+	{Key: "modified", Label: "Modified"},
+}
+
+func normalizeFsSort(raw string) string {
+	switch strings.TrimSpace(raw) {
+	case "Name ASC", "Name":
+		return "Name ASC"
+	case "Name DESC":
+		return "Name DESC"
+	case "Kind ASC", "Kind":
+		return "Kind ASC"
+	case "Kind DESC":
+		return "Kind DESC"
+	case "Size ASC", "Size":
+		return "Size ASC"
+	case "Size DESC":
+		return "Size DESC"
+	case "Owner ASC", "Owner":
+		return "Owner ASC"
+	case "Owner DESC":
+		return "Owner DESC"
+	case "Modified ASC", "Modified":
+		return "Modified ASC"
+	case "Modified DESC":
+		return "Modified DESC"
+	default:
+		return ""
+	}
+}
+
+func fsSortHeader(currentSort, column, label string, hrefFor func(nextSort string) string) fragments.SortHeader {
+	dir := ""
+	next := column + " ASC"
+	switch currentSort {
+	case column + " ASC":
+		dir = "asc"
+		next = column + " DESC"
+	case column + " DESC":
+		dir = "desc"
+		next = ""
+	}
+	return fragments.SortHeader{
+		Label: label,
+		Dir:   dir,
+		Href:  hrefFor(next),
+	}
+}
+
+func (d deps) sortNodes(ctx context.Context, nodes []Node, sortSpec string) {
+	if sortSpec == "" || len(nodes) < 2 {
+		return
+	}
+	var sizes sizeIndex
+	if sortSpec == "Size ASC" || sortSpec == "Size DESC" {
+		if idx, err := d.loadSizes(ctx); err == nil {
+			sizes = idx
+		}
+	}
+	var owners map[int64]string
+	if sortSpec == "Owner ASC" || sortSpec == "Owner DESC" {
+		ids := make([]*int64, len(nodes))
+		for i, n := range nodes {
+			ids[i] = n.OwnerID
+		}
+		if m, err := ownerNames(ctx, d.pool, ids); err == nil {
+			owners = m
+		}
+	}
+	nodeSizeVal := func(n Node) int64 {
+		if n.IsDirectory {
+			return int64(sizes.folders[n.Path])
+		}
+		if n.SizeBytes != nil {
+			return *n.SizeBytes
+		}
+		return -1
+	}
+	ownerVal := func(n Node) string {
+		if n.OwnerID == nil || owners == nil {
+			return ""
+		}
+		return strings.ToLower(owners[*n.OwnerID])
+	}
+	desc := strings.HasSuffix(sortSpec, " DESC")
+	slices.SortStableFunc(nodes, func(a, b Node) int {
+		var c int
+		switch {
+		case strings.HasPrefix(sortSpec, "Name "):
+			c = cmp.Compare(strings.ToLower(a.Name()), strings.ToLower(b.Name()))
+		case strings.HasPrefix(sortSpec, "Kind "):
+			ka, kb := 1, 1
+			if a.IsDirectory {
+				ka = 0
+			}
+			if b.IsDirectory {
+				kb = 0
+			}
+			c = cmp.Compare(ka, kb)
+		case strings.HasPrefix(sortSpec, "Size "):
+			c = cmp.Compare(nodeSizeVal(a), nodeSizeVal(b))
+		case strings.HasPrefix(sortSpec, "Owner "):
+			c = cmp.Compare(ownerVal(a), ownerVal(b))
+		case strings.HasPrefix(sortSpec, "Modified "):
+			c = a.UpdatedAt.Compare(b.UpdatedAt)
+		}
+		if desc {
+			c = -c
+		}
+		if c != 0 {
+			return c
+		}
+		return cmp.Compare(strings.ToLower(a.Name()), strings.ToLower(b.Name()))
+	})
+}
+
 // rows builds listing rows for nodes, linking each row to its detail or folder page.
-func (d deps) rows(ctx context.Context, nodes []Node) ([]fragments.Row, error) {
-	return d.buildRows(ctx, nodes, d.nodeHrefFor)
+func (d deps) rows(ctx context.Context, nodes []Node, enabled map[string]bool) ([]fragments.Row, error) {
+	return d.buildRows(ctx, nodes, d.nodeHrefFor, enabled)
 }
 
 // buildRows formats listing rows for nodes using hrefOf for each row's link.
-func (d deps) buildRows(ctx context.Context, nodes []Node, hrefOf func(Node) (string, error)) ([]fragments.Row, error) {
-	owners := make([]*int64, len(nodes))
-	for i, n := range nodes {
-		owners[i] = n.OwnerID
-	}
-	names, err := ownerNames(ctx, d.pool, owners)
-	if err != nil {
-		return nil, err
+func (d deps) buildRows(ctx context.Context, nodes []Node, hrefOf func(Node) (string, error), enabled map[string]bool) ([]fragments.Row, error) {
+	wantOwner := enabled == nil || enabled["owner"]
+	wantSize := enabled == nil || enabled["size"]
+	wantKind := enabled == nil || enabled["kind"]
+	wantModified := enabled == nil || enabled["modified"]
+
+	var names map[int64]string
+	if wantOwner {
+		owners := make([]*int64, len(nodes))
+		for i, n := range nodes {
+			owners[i] = n.OwnerID
+		}
+		var err error
+		names, err = ownerNames(ctx, d.pool, owners)
+		if err != nil {
+			return nil, err
+		}
 	}
 	out := make([]fragments.Row, 0, len(nodes))
 	for _, n := range nodes {
 		var href string
+		var err error
 		if hrefOf != nil {
 			href, err = hrefOf(n)
 			if err != nil {
@@ -226,16 +356,22 @@ func (d deps) buildRows(ctx context.Context, nodes []Node, hrefOf func(Node) (st
 			IDText:      itoa64(n.ID),
 			Name:        n.Name(),
 			Href:        href,
-			Kind:        "File",
-			Size:        "-",
-			Modified:    n.UpdatedAt.UTC().Format("2006-01-02 15:04"),
 			IsDirectory: n.IsDirectory,
 		}
-		if n.IsDirectory {
-			row.Kind = "Directory"
+		if wantKind {
+			if n.IsDirectory {
+				row.Kind = "Directory"
+			} else {
+				row.Kind = "File"
+			}
 		}
-		row.Size = d.nodeSizeText(ctx, n)
-		if n.OwnerID != nil {
+		if wantSize {
+			row.Size = d.nodeSizeText(ctx, n)
+		}
+		if wantModified {
+			row.Modified = n.UpdatedAt.UTC().Format("2006-01-02 15:04")
+		}
+		if wantOwner && n.OwnerID != nil {
 			row.Owner = names[*n.OwnerID]
 		}
 		out = append(out, row)

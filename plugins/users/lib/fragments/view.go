@@ -66,6 +66,11 @@ type Row struct {
 	Picker        bool
 	ShowLastLogin bool
 	Myself        bool
+	Enabled       map[string]bool
+}
+
+func colEnabled(enabled map[string]bool, key string) bool {
+	return enabled == nil || enabled[key]
 }
 
 // PageLink is one pagination anchor.
@@ -77,8 +82,9 @@ type PageLink struct {
 
 // Column is one entry in the enabled-columns picker.
 type Column struct {
-	Index string
-	Name  string
+	Key     string
+	Name    string
+	Enabled bool
 }
 
 // TopbarView is the account menu state.

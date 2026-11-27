@@ -1,0 +1,315 @@
+package fragments
+
+import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+
+templ ListPage(v ListView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title="Companies" views="Grid,list" view="list" storage-key="companies-list">
+			<lariv-codemirror-singleline
+				slot="search"
+				name="q"
+				language="lucene"
+				schema={ v.Schema }
+				value={ v.Query }
+				placeholder="Search companies, e.g. name:Acme OR city:Bengaluru"
+				style="width: min(24rem, 100%)"
+			></lariv-codemirror-singleline>
+			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			@tableColumnPicker(v.Columns)
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New company" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "name") {
+							<a data-lariv-sort href={ v.NameHref }>Name</a>
+						}
+						if colEnabled(v.Enabled, "address_line_1") {
+							<span>Address line 1</span>
+						}
+						if colEnabled(v.Enabled, "address_line_2") {
+							<span>Address line 2</span>
+						}
+						if colEnabled(v.Enabled, "city") {
+							<span>City</span>
+						}
+						if colEnabled(v.Enabled, "pincode") {
+							<span>Pincode</span>
+						}
+						if colEnabled(v.Enabled, "state") {
+							<span>State</span>
+						}
+						if colEnabled(v.Enabled, "website") {
+							<span>Website</span>
+						}
+						if colEnabled(v.Enabled, "gstin") {
+							<span>GSTIN</span>
+						}
+						if colEnabled(v.Enabled, "cin") {
+							<span>CIN</span>
+						}
+						if colEnabled(v.Enabled, "pan") {
+							<span>PAN</span>
+						}
+						if colEnabled(v.Enabled, "phone") {
+							<span>Phone</span>
+						}
+						if colEnabled(v.Enabled, "email") {
+							<span>Email</span>
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row href={ row.Href }>
+							if colEnabled(v.Enabled, "name") {
+								<span>{ row.Name }</span>
+							}
+							if colEnabled(v.Enabled, "address_line_1") {
+								<span>{ row.AddressLine1 }</span>
+							}
+							if colEnabled(v.Enabled, "address_line_2") {
+								<span>{ row.AddressLine2 }</span>
+							}
+							if colEnabled(v.Enabled, "city") {
+								<span>{ row.City }</span>
+							}
+							if colEnabled(v.Enabled, "pincode") {
+								<span>{ row.Pincode }</span>
+							}
+							if colEnabled(v.Enabled, "state") {
+								<span>{ row.State }</span>
+							}
+							if colEnabled(v.Enabled, "website") {
+								<span>{ row.Website }</span>
+							}
+							if colEnabled(v.Enabled, "gstin") {
+								<span>{ row.GSTIN }</span>
+							}
+							if colEnabled(v.Enabled, "cin") {
+								<span>{ row.CIN }</span>
+							}
+							if colEnabled(v.Enabled, "pan") {
+								<span>{ row.PAN }</span>
+							}
+							if colEnabled(v.Enabled, "phone") {
+								<span>{ row.Phone }</span>
+							}
+							if colEnabled(v.Enabled, "email") {
+								<span>{ row.Email }</span>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No companies yet.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				<lariv-table-pagination slot="pagination">
+					if v.PrevHref != "" {
+						<a href={ v.PrevHref }>Previous</a>
+					}
+					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
+					if v.NextHref != "" {
+						<a href={ v.NextHref }>Next</a>
+					}
+				</lariv-table-pagination>
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+templ PickerPage(v PickerView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		if v.ForID != "" {
+			<lariv-input-text slot="inputs" name="for" value={ v.ForID } hidden></lariv-input-text>
+		}
+		if v.Multi {
+			<lariv-input-text slot="inputs" name="multi" value="1" hidden></lariv-input-text>
+		}
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title="Select company" views="Grid,list" view="list" storage-key="companies-picker">
+			<lariv-codemirror-singleline
+				slot="search"
+				name="q"
+				language="lucene"
+				schema={ v.Schema }
+				value={ v.Query }
+				placeholder="Search companies"
+			></lariv-codemirror-singleline>
+			@tableColumnPicker(v.Columns)
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New company" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "name") {
+							<span>Name</span>
+						}
+						if colEnabled(v.Enabled, "address_line_1") {
+							<span>Address line 1</span>
+						}
+						if colEnabled(v.Enabled, "address_line_2") {
+							<span>Address line 2</span>
+						}
+						if colEnabled(v.Enabled, "city") {
+							<span>City</span>
+						}
+						if colEnabled(v.Enabled, "pincode") {
+							<span>Pincode</span>
+						}
+						if colEnabled(v.Enabled, "state") {
+							<span>State</span>
+						}
+						if colEnabled(v.Enabled, "website") {
+							<span>Website</span>
+						}
+						if colEnabled(v.Enabled, "gstin") {
+							<span>GSTIN</span>
+						}
+						if colEnabled(v.Enabled, "cin") {
+							<span>CIN</span>
+						}
+						if colEnabled(v.Enabled, "pan") {
+							<span>PAN</span>
+						}
+						if colEnabled(v.Enabled, "phone") {
+							<span>Phone</span>
+						}
+						if colEnabled(v.Enabled, "email") {
+							<span>Email</span>
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row multi?={ v.Multi } for={ v.ForID } value={ row.IDText } display={ row.Name }>
+							if colEnabled(v.Enabled, "name") {
+								<span>{ row.Name }</span>
+							}
+							if colEnabled(v.Enabled, "address_line_1") {
+								<span>{ row.AddressLine1 }</span>
+							}
+							if colEnabled(v.Enabled, "address_line_2") {
+								<span>{ row.AddressLine2 }</span>
+							}
+							if colEnabled(v.Enabled, "city") {
+								<span>{ row.City }</span>
+							}
+							if colEnabled(v.Enabled, "pincode") {
+								<span>{ row.Pincode }</span>
+							}
+							if colEnabled(v.Enabled, "state") {
+								<span>{ row.State }</span>
+							}
+							if colEnabled(v.Enabled, "website") {
+								<span>{ row.Website }</span>
+							}
+							if colEnabled(v.Enabled, "gstin") {
+								<span>{ row.GSTIN }</span>
+							}
+							if colEnabled(v.Enabled, "cin") {
+								<span>{ row.CIN }</span>
+							}
+							if colEnabled(v.Enabled, "pan") {
+								<span>{ row.PAN }</span>
+							}
+							if colEnabled(v.Enabled, "phone") {
+								<span>{ row.Phone }</span>
+							}
+							if colEnabled(v.Enabled, "email") {
+								<span>{ row.Email }</span>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No companies match.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				<lariv-table-pagination slot="pagination">
+					if v.PrevHref != "" {
+						<a href={ v.PrevHref }>Previous</a>
+					}
+					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
+					if v.NextHref != "" {
+						<a href={ v.NextHref }>Next</a>
+					}
+				</lariv-table-pagination>
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+templ tableColumnPicker(columns []webcomponents.ColumnOption) {
+	<lariv-table-enabled-columns slot="actions">
+		for _, col := range columns {
+			<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>
+		}
+		<button type="button" data-reset>Reset</button>
+	</lariv-table-enabled-columns>
+}
+
+templ DetailPage(v DetailView) {
+	<lariv-detail-header title={ v.Name }>
+		if v.EditHref != "" {
+			<lariv-button-modal href={ v.EditHref } icon="pencil" aria-label="Edit" title="Edit" shape="square" variant="plain"></lariv-button-modal>
+		}
+	</lariv-detail-header>
+	<lariv-detail>
+		<lariv-container-column>
+			<lariv-field-text label="Address line 1">{ v.AddressLine1 }</lariv-field-text>
+			<lariv-field-text label="Address line 2">{ v.AddressLine2 }</lariv-field-text>
+			<lariv-field-text label="City">{ v.City }</lariv-field-text>
+			<lariv-field-text label="Pincode">{ v.Pincode }</lariv-field-text>
+			<lariv-field-text label="State">{ v.State }</lariv-field-text>
+			<lariv-field-text label="Website">{ v.Website }</lariv-field-text>
+			<lariv-field-text label="GSTIN">{ v.GSTIN }</lariv-field-text>
+			<lariv-field-text label="CIN">{ v.CIN }</lariv-field-text>
+			<lariv-field-text label="PAN">{ v.PAN }</lariv-field-text>
+			<lariv-field-text label="Phone">{ v.Phone }</lariv-field-text>
+			<lariv-field-text label="Email">{ v.Email }</lariv-field-text>
+		</lariv-container-column>
+	</lariv-detail>
+	<lariv-detail>
+		<lariv-container-column>
+			<lariv-field-title label="Members"></lariv-field-title>
+			if len(v.Members) > 0 {
+				<lariv-container-column>
+					for _, m := range v.Members {
+						<lariv-container-row>
+							if m.OwnedBy {
+								<lariv-field-text label="Owner">{ m.Label }</lariv-field-text>
+							} else {
+								<lariv-field-text label="Member">{ m.Label }</lariv-field-text>
+							}
+							if m.RemoveHref != "" {
+								<lariv-button-post action={ m.RemoveHref } label="Remove" variant="ghost" size="sm" fit></lariv-button-post>
+							}
+						</lariv-container-row>
+					}
+				</lariv-container-column>
+			} else {
+				<lariv-field-subtitle>No members yet.</lariv-field-subtitle>
+			}
+			if v.AddMemberHref != "" {
+				<lariv-form method="POST" action={ v.AddMemberHref }>
+					<lariv-container-column slot="inputs">
+						if v.MemberError != "" {
+							<lariv-container-error message={ v.MemberError }></lariv-container-error>
+						}
+						<lariv-input-email name="email" label="Email" value={ v.MemberEmail } required?={ true }></lariv-input-email>
+					</lariv-container-column>
+					<lariv-container-row slot="actions">
+						<lariv-button-submit fit label="Add member"></lariv-button-submit>
+					</lariv-container-row>
+				</lariv-form>
+			}
+		</lariv-container-column>
+	</lariv-detail>
+}

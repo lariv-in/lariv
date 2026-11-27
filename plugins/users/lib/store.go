@@ -47,6 +47,7 @@ type listFilter struct {
 	Page             int
 	ShowLastLogin    bool
 	ExcludeSuperuser bool
+	EnabledColumns   map[string]bool
 }
 
 type newUser struct {
@@ -249,12 +250,56 @@ func filteredQuery(model *pgdb.Model, filter listFilter, cols []pgdb.ModelField)
 	return q, nil
 }
 
+func listSelectedColumns(enabled map[string]bool) []string {
+	if len(enabled) == 0 {
+		return publicColumns
+	}
+	cols := []string{"id"}
+	if enabled["name"] {
+		cols = append(cols, "name")
+	}
+	if enabled["email"] {
+		cols = append(cols, "email")
+	}
+	if enabled["phone"] {
+		cols = append(cols, "phone")
+	}
+	if enabled["last_login"] {
+		cols = append(cols, "last_login_time")
+	}
+	return cols
+}
+
+func scanSelectedUser(row pgx.Row, selected []string) (User, error) {
+	var user User
+	dests := make([]any, 0, len(selected))
+	for _, col := range selected {
+		switch col {
+		case "id":
+			dests = append(dests, &user.ID)
+		case "name":
+			dests = append(dests, &user.Name)
+		case "email":
+			dests = append(dests, &user.Email)
+		case "phone":
+			dests = append(dests, &user.Phone)
+		case "role":
+			dests = append(dests, &user.Role)
+		case "timezone":
+			dests = append(dests, &user.Timezone)
+		case "last_login_time":
+			dests = append(dests, &user.LastLoginTime)
+		}
+	}
+	return user, row.Scan(dests...)
+}
+
 func buildListSQL(app *core.App, filter listFilter) (string, []any, error) {
 	model, err := Model(app)
 	if err != nil {
 		return "", nil, err
 	}
-	cols, err := columnFields(model, publicColumns)
+	cols, err := columnFields(model, listSelectedColumns(filter.EnabledColumns))
 	if err != nil {
 		return "", nil, err
 	}
@@ -404,7 +449,7 @@ func listUsers(ctx context.Context, pool *pgxpool.Pool, app *core.App, filter li
 	if err != nil {
 		return nil, 0, err
 	}
-	users, err := queryUsers(ctx, pool, sql, args)
+	users, err := queryUsersSelected(ctx, pool, sql, args, listSelectedColumns(filter.EnabledColumns))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -417,10 +462,10 @@ func searchUsers(ctx context.Context, pool *pgxpool.Pool, app *core.App, filter 
 	if err != nil {
 		return nil, err
 	}
-	return queryUsers(ctx, pool, sql, args)
+	return queryUsersSelected(ctx, pool, sql, args, listSelectedColumns(filter.EnabledColumns))
 }
 
-func queryUsers(ctx context.Context, pool *pgxpool.Pool, sql string, args []any) ([]User, error) {
+func queryUsersSelected(ctx context.Context, pool *pgxpool.Pool, sql string, args []any, selected []string) ([]User, error) {
 	rows, err := pool.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
@@ -428,7 +473,7 @@ func queryUsers(ctx context.Context, pool *pgxpool.Pool, sql string, args []any)
 	defer rows.Close()
 	var users []User
 	for rows.Next() {
-		user, err := scanPublic(rows)
+		user, err := scanSelectedUser(rows, selected)
 		if err != nil {
 			return nil, err
 		}

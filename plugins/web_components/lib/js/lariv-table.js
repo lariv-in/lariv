@@ -113,9 +113,17 @@ class LarivTable extends HTMLElement {
         if (name) el.toggleAttribute("hidden", name !== current);
       }
     };
-    this.addEventListener("lariv-columns-changed", () => {
-      this.#buildGridView(views);
-      applyView();
+    this.addEventListener("lariv-columns-changed", (e) => {
+      const form = this.closest("lariv-form");
+      if (form) {
+        form.shadowRoot?.querySelector("form")?.requestSubmit();
+        return;
+      }
+      const url = new URL(this.getAttribute("action") || location.href, location.href);
+      const val = e.detail?.value ?? this.querySelector("lariv-table-enabled-columns")?.value ?? "";
+      if (val) url.searchParams.set("columns", val);
+      else url.searchParams.delete("columns");
+      this.#reload(url.toString());
     });
     for (const name of views) {
       const option = document.createElement("option");
@@ -216,6 +224,14 @@ class LarivTable extends HTMLElement {
 
   async #reload(href) {
     if (!href) return;
+    const cols = this.querySelector("lariv-table-enabled-columns")?.value;
+    if (cols) {
+      const url = new URL(href, location.href);
+      if (!url.searchParams.has("columns")) {
+        url.searchParams.set("columns", cols);
+        href = url.toString();
+      }
+    }
     const result = await fetchFragment(href, { method: "GET" });
     if (!result) return;
     const next = tableFromFragment(result.nodes);

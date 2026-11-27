@@ -38,8 +38,27 @@ class LarivModal extends HTMLElement {
       this.remove();
     };
     this.shadowRoot.querySelector('[part="close"]').addEventListener("click", dismiss);
+    const isBackdropEvent = (e) => {
+      if (e.target !== dialog) return false;
+      const rect = dialog.getBoundingClientRect();
+      return (
+        e.clientX < rect.left ||
+        e.clientX > rect.right ||
+        e.clientY < rect.top ||
+        e.clientY > rect.bottom
+      );
+    };
+    let backdropDown = false;
+    dialog.addEventListener("pointerdown", (e) => {
+      backdropDown = e.button === 0 && isBackdropEvent(e);
+    });
+    dialog.addEventListener("pointercancel", () => {
+      backdropDown = false;
+    });
     dialog.addEventListener("click", (e) => {
-      if (e.target === dialog) dismiss();
+      const shouldDismiss = backdropDown && isBackdropEvent(e);
+      backdropDown = false;
+      if (shouldDismiss) dismiss();
     });
     dialog.addEventListener("cancel", (e) => {
       e.preventDefault();

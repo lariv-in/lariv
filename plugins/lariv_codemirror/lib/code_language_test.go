@@ -53,7 +53,7 @@ func TestDefaultLanguagesServed(t *testing.T) {
 		t.Fatalf("RegisterLanguages: %v", err)
 	}
 	reg := registry(t, app)
-	for _, name := range []string{"css", "html", "js", "svg", "typst", "lucene"} {
+	for _, name := range []string{"css", "html", "js", "markdown", "svg", "typst", "lucene"} {
 		tag := "lariv-code-language-" + name
 		if _, ok := reg[tag]; !ok {
 			t.Fatalf("expected %s in the registry", tag)

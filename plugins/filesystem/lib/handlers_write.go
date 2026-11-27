@@ -6,15 +6,11 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/a-h/templ"
-	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
-	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
 // pickerURL is a picker route with the foreign-key element's id in the "for" query.
@@ -223,10 +219,12 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	} else {
 		in.IsDirectory, in.Permissions = true, ForDirectory()
 	}
-	if _, err := Create(ctx, d.model, d.pool, d.store, parent, in); err != nil {
+	created, err := Create(ctx, d.model, d.pool, d.store, parent, in)
+	if err != nil {
 		d.rerenderCreate(w, r, parent, in.Name, err)
 		return
 	}
+	notifyNodeChange(app, ctx, NodeChangeEvent{NodeID: created.ID, Subtree: false})
 	if r.URL.Query().Get("picker") == "1" && !wantsDocument(r) {
 		renderPage(app, w, r, http.StatusOK, fragments.Page{
 			Title: "New folder or file",
@@ -249,7 +247,8 @@ func (d deps) rerenderCreate(w http.ResponseWriter, r *http.Request, parent *Nod
 		d.fail(w, r, routeErr)
 		return
 	}
-	view, viewErr := d.createFormView(r.Context(), parent, r.PathValue("parent_id") == "", action, cancel, name, messageFor(err))
+	msg := reportError("create", err)
+	view, viewErr := d.createFormView(r.Context(), parent, r.PathValue("parent_id") == "", action, cancel, name, msg)
 	if viewErr != nil {
 		d.fail(w, r, viewErr)
 		return
@@ -259,7 +258,7 @@ func (d deps) rerenderCreate(w http.ResponseWriter, r *http.Request, parent *Nod
 		d.fail(w, r, pageErr)
 		return
 	}
-	d.sendForm(w, r, statusFor(err), page)
+	d.sendForm(w, r, formStatus(msg), page)
 }
 
 // uploadForm shows the multi-file upload form.
@@ -346,10 +345,11 @@ func uploadSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	for _, header := range headers {
 		if err := d.storeUpload(ctx, parent, header); err != nil {
-			d.renderUploadForm(w, r, parent, fmt.Sprintf("%s: %s", header.Filename, messageFor(err)))
+			d.renderUploadForm(w, r, parent, fmt.Sprintf("%s: %s", header.Filename, reportError("upload "+header.Filename, err)))
 			return
 		}
 	}
+	notifyNodeChange(app, ctx, NodeChangeEvent{NodeID: parentIDOf(parent), Subtree: true})
 	target, err := d.browseURL(parent)
 	if err != nil {
 		d.fail(w, r, err)
@@ -375,176 +375,6 @@ func (d deps) storeUpload(ctx context.Context, parent *Node, header *multipart.F
 		Permissions: ForFile(),
 	})
 	return err
-}
-
-// archiveAccept filters the file picker. The server detects the format from the bytes, so this
-// list only steers the user toward archives go-extract can read.
-const archiveAccept = ".zip,.tar,.tgz,.tar.gz,.tar.bz2,.tar.xz,.tar.zst,.7z,.rar,.gz,.bz2,.xz,.zst,.lz4,.br,.sz,.zz"
-
-// zipUploadForm shows the archive upload form. The archive replaces the folder's children.
-func zipUploadForm(app *core.App, w http.ResponseWriter, r *http.Request) {
-	d, ok := loadDeps(app, w, r)
-	if !ok {
-		return
-	}
-	parent, err := d.parentFromPath(r.Context(), r)
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	d.renderZipForm(w, r, parent, "")
-}
-
-func (d deps) renderZipForm(w http.ResponseWriter, r *http.Request, parent *Node, errMsg string) {
-	if err := d.authorizeCreate(r.Context(), parent); err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	cancel, err := d.browseURL(parent)
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	action, err := d.childRoute(nameZipUpload, nameZipUploadIn, parentIDOf(parent))
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	progressID := uuid.NewString()
-	progressURL, err := zipProgressURL(d.app, progressID)
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	view := fragments.FormView{
-		Title:        "Upload an archive",
-		Action:       action,
-		Submit:       "Replace contents",
-		Error:        errMsg,
-		Cancel:       cancel,
-		ShowFile:     true,
-		FileName:     "archive_file",
-		FileLabel:    "Archive",
-		FileRequired: true,
-		FileAccept:   archiveAccept,
-		Message:      "The archive replaces everything directly inside this folder.",
-		ProgressID:   progressID,
-		ProgressURL:  progressURL,
-	}
-	page, err := d.formPage(r, parent, "Upload an archive", fragments.NodeForm(view))
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	d.sendForm(w, r, formStatus(errMsg), page)
-}
-
-// zipUploadSubmit replaces the direct children of parent with the archive. Every direct child
-// must be changeable, so a viewer cannot wipe a folder they only have create rights in.
-func zipUploadSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
-	d, ok := loadDeps(app, w, r)
-	if !ok {
-		return
-	}
-	ctx := r.Context()
-	if err := parseForm(r); err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	parent, err := d.parentForRequest(ctx, r)
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	if err := d.authorizeCreate(ctx, parent); err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	children, err := ListChildren(ctx, d.model, d.pool, d.store, parent, false, "")
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	for _, child := range children {
-		if err := AuthorizeChange(child, d.actor); err != nil {
-			d.fail(w, r, err)
-			return
-		}
-	}
-	file, filename, ok, err := formFile(r, "archive_file")
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	if !ok {
-		d.renderZipForm(w, r, parent, "Choose an archive.")
-		return
-	}
-	defer file.Close()
-	data, err := io.ReadAll(file)
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	publish := d.progress.publisher(progressIDFrom(r), d.actor.UserID)
-	result, err := ReplaceChildrenFromArchive(ctx, d.model, d.pool, d.store, parent, filename, data, d.ownerFor(), nil, publish)
-	if err != nil {
-		d.renderZipForm(w, r, parent, messageFor(err))
-		return
-	}
-	d.renderZipResult(w, r, parent, result)
-}
-
-// renderZipResult shows what an import did: the format and the telemetry go-extract collected.
-func (d deps) renderZipResult(w http.ResponseWriter, r *http.Request, parent *Node, result ArchiveResult) {
-	back, err := d.browseURL(parent)
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	view := fragments.ArchiveResultView{
-		Title:  "Archive imported",
-		Format: result.Format,
-		Rows:   archiveResultRows(result),
-		Back:   back,
-	}
-	page, err := d.formPage(r, parent, "Archive imported", fragments.ArchiveResult(view))
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	d.sendForm(w, r, http.StatusOK, page)
-}
-
-// archiveResultRows lists the telemetry an import reports, one row per line. Rows with nothing to
-// report are left out.
-func archiveResultRows(result ArchiveResult) []fragments.ResultRow {
-	t := result.Telemetry
-	rows := []fragments.ResultRow{
-		{Label: "Files", Value: strconv.FormatInt(t.ExtractedFiles, 10)},
-		{Label: "Folders", Value: strconv.FormatInt(t.ExtractedDirs, 10)},
-		{Label: "Extracted size", Value: pgdb.BinarySize(t.ExtractionSize).String()},
-		{Label: "Archive size", Value: pgdb.BinarySize(t.InputSize).String()},
-		{Label: "Duration", Value: t.ExtractionDuration.Round(time.Millisecond).String()},
-	}
-	if t.UnsupportedFiles > 0 {
-		value := strconv.FormatInt(t.UnsupportedFiles, 10) + " skipped, such as symlinks"
-		if t.LastUnsupportedFile != "" {
-			value += ", last " + t.LastUnsupportedFile
-		}
-		rows = append(rows, fragments.ResultRow{Label: "Unsupported entries", Value: value})
-	}
-	if t.PatternMismatches > 0 {
-		rows = append(rows, fragments.ResultRow{Label: "Pattern mismatches", Value: strconv.FormatInt(t.PatternMismatches, 10)})
-	}
-	if t.ExtractionErrors > 0 {
-		value := strconv.FormatInt(t.ExtractionErrors, 10)
-		if t.LastExtractionError != nil {
-			value += ": " + t.LastExtractionError.Error()
-		}
-		rows = append(rows, fragments.ResultRow{Label: "Errors", Value: value})
-	}
-	return rows
 }
 
 // editForm shows the rename form, with a file replacement for files.
@@ -639,9 +469,10 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	updated, err := Rename(ctx, d.model, d.pool, d.store, n, r.FormValue("name"), body, filename)
 	if err != nil {
-		d.renderEdit(w, r, n, messageFor(err))
+		d.renderEdit(w, r, n, reportError("edit", err))
 		return
 	}
+	notifyNodeChange(app, ctx, NodeChangeEvent{NodeID: updated.ID, Subtree: updated.IsDirectory})
 	target, err := nodeHref(d.app, updated)
 	if err != nil {
 		d.fail(w, r, err)
@@ -683,6 +514,7 @@ func contentSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
+	notifyNodeChange(app, ctx, NodeChangeEvent{NodeID: n.ID, Subtree: false})
 	target, err := nodeHref(d.app, n)
 	if err != nil {
 		d.fail(w, r, err)
@@ -757,6 +589,7 @@ func deleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
+	notifyNodeChange(app, ctx, NodeChangeEvent{NodeID: n.ID, Subtree: n.IsDirectory})
 	target, err := d.browseURL(parent)
 	if err != nil {
 		d.fail(w, r, err)
@@ -880,7 +713,7 @@ func moveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	dest, err := d.destinationFromForm(ctx, r)
 	if err != nil {
-		d.renderMove(w, r, []Node{n}, nil, messageFor(err))
+		d.renderMove(w, r, []Node{n}, nil, reportError("move", err))
 		return
 	}
 	if err := d.authorizeCreate(ctx, dest); err != nil {
@@ -889,9 +722,10 @@ func moveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	moved, err := Move(ctx, d.model, d.pool, n, dest)
 	if err != nil {
-		d.renderMove(w, r, []Node{n}, dest, messageFor(err))
+		d.renderMove(w, r, []Node{n}, dest, reportError("move", err))
 		return
 	}
+	notifyNodeChange(app, ctx, NodeChangeEvent{NodeID: moved.ID, Subtree: moved.IsDirectory})
 	target, err := nodeHref(d.app, moved)
 	if err != nil {
 		d.fail(w, r, err)
@@ -977,6 +811,7 @@ func bulkDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	notifyNodeChange(app, ctx, NodeChangeEvent{NodeID: 0, Subtree: true})
 	target, err := d.browseURL(nil)
 	if err != nil {
 		d.fail(w, r, err)
@@ -1030,7 +865,7 @@ func bulkMoveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	dest, err := d.destinationFromForm(ctx, r)
 	if err != nil {
-		d.renderMove(w, r, nodes, nil, messageFor(err))
+		d.renderMove(w, r, nodes, nil, reportError("bulk move", err))
 		return
 	}
 	if err := d.authorizeCreate(ctx, dest); err != nil {
@@ -1039,10 +874,11 @@ func bulkMoveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	for _, n := range nodes {
 		if _, err := Move(ctx, d.model, d.pool, n, dest); err != nil {
-			d.renderMove(w, r, nodes, dest, messageFor(err))
+			d.renderMove(w, r, nodes, dest, reportError("bulk move", err))
 			return
 		}
 	}
+	notifyNodeChange(app, ctx, NodeChangeEvent{NodeID: 0, Subtree: true})
 	target, err := d.browseURL(dest)
 	if err != nil {
 		d.fail(w, r, err)

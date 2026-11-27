@@ -42,7 +42,9 @@ func serve(app *core.App) error {
 	server := http.Server{}
 
 	server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		serveMux.ServeHTTP(w, r.WithContext(lib.ContextWithApp(r.Context(), app)))
+		ctx := lib.ContextWithApp(r.Context(), app)
+		ctx = lib.ContextWithRequestPath(ctx, r.URL.Path)
+		serveMux.ServeHTTP(w, r.WithContext(ctx))
 	})
 
 	listener, err := net.Listen(config.Network, config.Address)

@@ -1,0 +1,303 @@
+package lib
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/lariv-in/lariv/core"
+	imodels "google.golang.org/genai/interactions/models/interactions"
+)
+
+const assistantSystemPrompt = `You are the Lariv Assistant. Help the user concisely and accurately.
+When you need to compute, transform data, or access deployment-specific helpers, use run_script (Lua) after checking available bindings with list_script_env.
+When modifying an existing file in the virtual filesystem, call read_vnode first, then edit_vnode.`
+
+// TurnRequest starts one interactive user turn on a session.
+type TurnRequest struct {
+	SessionID int64
+	UserID    int64
+	Role      string
+	Superuser bool
+	Message   string
+	FileIDs   []int64
+}
+
+// RunTurn executes a streaming Gemini Interactions API turn with multi-round tool calls,
+// persistence, token usage tracking, and context compaction.
+func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client InteractionsClient, req TurnRequest) error {
+	hub := GetTurnHub(app)
+	turnCtx, cancel := context.WithCancel(ctx)
+	if hub != nil {
+		hub.RegisterCancel(req.SessionID, cancel)
+		defer hub.ClearCancel(req.SessionID)
+	}
+	defer cancel()
+
+	prefs, err := LoadPreferences(turnCtx, pool)
+	if err != nil {
+		return err
+	}
+	model := ResolveChatModel(app, prefs)
+	if client == nil {
+		client, err = NewInteractionsClient(turnCtx, ResolveAPIKey(prefs))
+		if err != nil {
+			return err
+		}
+	}
+
+	// Build user message parts (text + attached VNodes).
+	var userParts []SessionMessagePart
+	var inputContents []imodels.Content
+	if strings.TrimSpace(req.Message) != "" {
+		b, _ := json.Marshal(map[string]string{"text": req.Message})
+		userParts = append(userParts, SessionMessagePart{Kind: PartKindText, Payload: b})
+		inputContents = append(inputContents, imodels.NewContent(imodels.TextContent{Text: req.Message}))
+	}
+	for _, fid := range req.FileIDs {
+		data, info, err := fsOpenNode(turnCtx, app, fid)
+		if err != nil {
+			continue
+		}
+		if utf8.Valid(data) {
+			txt := fmt.Sprintf("Attached file %s (vnode_id=%d):\n```\n%s\n```", info.SlashPath, info.ID, string(data))
+			b, _ := json.Marshal(map[string]any{"vnode_id": info.ID, "name": info.Name, "text": txt})
+			userParts = append(userParts, SessionMessagePart{Kind: PartKindText, Payload: b})
+			inputContents = append(inputContents, imodels.NewContent(imodels.TextContent{Text: txt}))
+		} else {
+			uploaded, err := EnsureGeminiFile(turnCtx, pool, client, info.ID, data, "application/octet-stream", info.Name)
+			if err == nil {
+				b, _ := json.Marshal(map[string]any{"vnode_id": info.ID, "name": info.Name, "file_uri": uploaded.URI, "mime_type": uploaded.MimeType})
+				userParts = append(userParts, SessionMessagePart{Kind: PartKindFileData, Payload: b})
+				uri := uploaded.URI
+				inputContents = append(inputContents, imodels.NewContent(imodels.DocumentContent{URI: &uri}))
+			}
+		}
+	}
+	if len(inputContents) == 0 {
+		return errors.New("message cannot be empty")
+	}
+
+	if _, err := AppendMessage(turnCtx, pool, req.SessionID, "user", nil, userParts); err != nil {
+		return err
+	}
+
+	// Set initial session title from first message if blank.
+	if sess, ok, _ := GetSession(turnCtx, pool, req.SessionID, req.UserID, req.Superuser); ok && strings.TrimSpace(sess.Title) == "" {
+		title := strings.TrimSpace(req.Message)
+		if len(title) > 64 {
+			title = title[:64] + "..."
+		}
+		if title == "" {
+			title = "New Chat"
+		}
+		_ = UpdateSessionTitle(turnCtx, pool, req.SessionID, title)
+	}
+
+	prevID := LastInteractionID(turnCtx, pool, req.SessionID)
+	sysPrompt := assistantSystemPrompt
+	if comp, ok, _ := LatestCompaction(turnCtx, pool, req.SessionID); ok && comp.Summary != "" && prevID == "" {
+		sysPrompt += "\n\nConversation summary so far:\n" + comp.Summary
+	}
+	tools := BuildInteractionTools(app)
+
+	var currentInput imodels.InteractionsInput
+	if len(inputContents) == 1 && inputContents[0].TextContent != nil {
+		currentInput = imodels.NewInteractionsInput(inputContents[0].TextContent.Text)
+	} else {
+		currentInput = imodels.NewInteractionsInput(inputContents)
+	}
+
+	tc := ToolContext{
+		SessionID: req.SessionID,
+		UserID:    req.UserID,
+		Role:      req.Role,
+		Superuser: req.Superuser,
+	}
+
+	for round := 0; round < AssistantToolRounds; round++ {
+		if turnCtx.Err() != nil {
+			return turnCtx.Err()
+		}
+
+		stream, err := client.StreamModelInteraction(turnCtx, CreateInteractionInput{
+			Model:                 model,
+			SystemInstruction:     sysPrompt,
+			PreviousInteractionID: prevID,
+			Input:                 currentInput,
+			Tools:                 tools,
+			MaxOutputTokens:       prefs.MaxOutputTokens,
+		})
+		if err != nil {
+			return err
+		}
+
+		var textBuf strings.Builder
+		var thoughtBuf strings.Builder
+		var calls []FunctionCallData
+		seenCallIDs := map[string]bool{}
+		var interactionID string
+		var finalUsage *UsageStats
+
+		for ev := range stream {
+			if ev.Err != nil {
+				return ev.Err
+			}
+			if ev.InteractionID != "" {
+				interactionID = ev.InteractionID
+			}
+			if ev.ThoughtDelta != "" {
+				thoughtBuf.WriteString(ev.ThoughtDelta)
+				if hub != nil {
+					hub.Broadcast(req.SessionID, TurnStreamMsg{
+						Type:    "thought_delta",
+						Payload: map[string]any{"session_id": req.SessionID, "delta": ev.ThoughtDelta},
+					})
+				}
+			}
+			if ev.TextDelta != "" {
+				textBuf.WriteString(ev.TextDelta)
+				if hub != nil {
+					hub.Broadcast(req.SessionID, TurnStreamMsg{
+						Type:    "text_delta",
+						Payload: map[string]any{"session_id": req.SessionID, "delta": ev.TextDelta},
+					})
+				}
+			}
+			if ev.FunctionCall != nil && !seenCallIDs[ev.FunctionCall.ID] {
+				seenCallIDs[ev.FunctionCall.ID] = true
+				calls = append(calls, *ev.FunctionCall)
+			}
+			if ev.Usage != nil {
+				finalUsage = ev.Usage
+			}
+		}
+
+		if interactionID != "" {
+			prevID = interactionID
+		}
+
+		var modelParts []SessionMessagePart
+		if thoughtBuf.Len() > 0 {
+			b, _ := json.Marshal(map[string]string{"text": thoughtBuf.String()})
+			modelParts = append(modelParts, SessionMessagePart{Kind: PartKindThought, Payload: b})
+		}
+		if textBuf.Len() > 0 {
+			b, _ := json.Marshal(map[string]string{"text": textBuf.String()})
+			modelParts = append(modelParts, SessionMessagePart{Kind: PartKindText, Payload: b})
+		}
+		for _, fc := range calls {
+			b, _ := json.Marshal(fc)
+			modelParts = append(modelParts, SessionMessagePart{Kind: PartKindFunctionCall, Payload: b})
+		}
+
+		var ixPtr *string
+		if interactionID != "" {
+			ixPtr = &interactionID
+		}
+		if len(modelParts) > 0 {
+			if _, err := AppendMessage(turnCtx, pool, req.SessionID, "model", ixPtr, modelParts); err != nil {
+				log.Printf("llm_assistant: persist model message: %v", err)
+			}
+		}
+
+		if finalUsage != nil {
+			if finalUsage.TotalTokens > 0 {
+				_ = RecordTokenUsage(turnCtx, pool, req.UserID, model, int64(finalUsage.TotalTokens))
+				_ = UpdateSessionContextTokens(turnCtx, pool, req.SessionID, finalUsage.TotalTokens)
+			}
+		}
+
+		if len(calls) == 0 {
+			break
+		}
+
+		// Execute tool calls and build FunctionResultSteps for the next round.
+		var resultSteps []imodels.Step
+		var toolParts []SessionMessagePart
+		for _, fc := range calls {
+			if hub != nil {
+				hub.Broadcast(req.SessionID, TurnStreamMsg{
+					Type: "tool_call",
+					Payload: map[string]any{
+						"session_id": req.SessionID,
+						"id":         fc.ID,
+						"name":       fc.Name,
+						"arguments":  fc.Arguments,
+					},
+				})
+			}
+
+			var out any
+			var toolErr error
+			def, ok := GetTool(app, fc.Name)
+			if !ok {
+				toolErr = fmt.Errorf("unknown tool %q", fc.Name)
+			} else {
+				argBytes, _ := json.Marshal(fc.Arguments)
+				out, toolErr = def.Execute(turnCtx, app, tc, argBytes)
+			}
+
+			var resultStr string
+			if toolErr != nil {
+				errObj, _ := json.Marshal(map[string]string{"error": toolErr.Error()})
+				resultStr = string(errObj)
+			} else {
+				resBytes, _ := json.Marshal(out)
+				resultStr = string(resBytes)
+			}
+
+			if hub != nil {
+				hub.Broadcast(req.SessionID, TurnStreamMsg{
+					Type: "tool_result",
+					Payload: map[string]any{
+						"session_id": req.SessionID,
+						"id":         fc.ID,
+						"name":       fc.Name,
+						"result":     resultStr,
+					},
+				})
+			}
+
+			partPayload, _ := json.Marshal(map[string]any{
+				"call_id": fc.ID,
+				"name":    fc.Name,
+				"result":  resultStr,
+			})
+			toolParts = append(toolParts, SessionMessagePart{Kind: PartKindFunctionResponse, Payload: partPayload})
+
+			nameCopy := fc.Name
+			resultSteps = append(resultSteps, imodels.NewStep(imodels.FunctionResultStep{
+				CallID: fc.ID,
+				Name:   &nameCopy,
+				Result: imodels.NewFunctionResultStepResultUnion(resultStr),
+			}))
+		}
+
+		if _, err := AppendMessage(turnCtx, pool, req.SessionID, "model", nil, toolParts); err != nil {
+			log.Printf("llm_assistant: persist tool results: %v", err)
+		}
+		currentInput = imodels.NewInteractionsInput(resultSteps)
+	}
+
+	// Check compaction after turn finishes.
+	if sess, ok, _ := GetSession(turnCtx, pool, req.SessionID, req.UserID, req.Superuser); ok {
+		limit, _ := client.GetInputTokenLimit(turnCtx, model)
+		if _, err := CompactSessionIfNeeded(turnCtx, app, pool, client, prefs, sess, limit); err != nil {
+			log.Printf("llm_assistant: compaction: %v", err)
+		}
+	}
+
+	if hub != nil {
+		hub.Broadcast(req.SessionID, TurnStreamMsg{
+			Type:    "turn_done",
+			Payload: map[string]any{"session_id": req.SessionID},
+		})
+	}
+	return nil
+}

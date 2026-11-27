@@ -5,7 +5,12 @@ import (
 	"strconv"
 
 	"github.com/a-h/templ"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
+
+func colEnabled(enabled map[string]bool, key string) bool {
+	return enabled == nil || enabled[key]
+}
 
 // Crumb is one breadcrumb. The last crumb of a trail is the current page and has no link.
 // A crumb with an empty Href in any other position renders as an unlinked placeholder.
@@ -76,6 +81,14 @@ type Row struct {
 	IsDirectory bool
 }
 
+// SortHeader holds the label, current direction ("asc", "desc", or ""), and toggle URL
+// for one sortable column header.
+type SortHeader struct {
+	Label string
+	Dir   string
+	Href  string
+}
+
 // ListView is a folder listing. ParentID is 0 for the root.
 type ListView struct {
 	Query string
@@ -84,10 +97,18 @@ type ListView struct {
 	// Schema is the JSON schema the Lucene search editor uses for completion and linting.
 	Schema           string
 	FilterAction     string
+	Sort             string
+	SortName         SortHeader
+	SortKind         SortHeader
+	SortSize         SortHeader
+	SortOwner        SortHeader
+	SortModified     SortHeader
 	CreateHref       string
 	BulkDeleteHref   string
 	BulkMoveHref     string
 	BulkDownloadHref string
+	Columns          []webcomponents.ColumnOption
+	Enabled          map[string]bool
 	Rows             []Row
 	Page             int
 	Pages            int
@@ -179,24 +200,6 @@ type FormView struct {
 	IDs          []string
 	Message      string
 	IsDelete     bool
-	// ProgressID and ProgressURL wire an archive import to its progress stream. Both are empty for
-	// forms that have no progress display.
-	ProgressID  string
-	ProgressURL string
-}
-
-// ResultRow is one line of an import result.
-type ResultRow struct {
-	Label string
-	Value string
-}
-
-// ArchiveResultView is the result shown after an archive import.
-type ArchiveResultView struct {
-	Title  string
-	Format string
-	Rows   []ResultRow
-	Back   string
 }
 
 // RoleOption is one choice in the permissions role dropdown.
@@ -251,6 +254,12 @@ type PickerView struct {
 	Error              string
 	Exclude            string
 	Multi              bool
+	Sort               string
+	SortName           SortHeader
+	SortKind           SortHeader
+	SortSize           SortHeader
+	SortOwner          SortHeader
+	SortModified       SortHeader
 	UpHref             string
 	Crumbs             []Crumb
 	CanSelectCurrent   bool
@@ -259,6 +268,8 @@ type PickerView struct {
 	SelectCurrentLabel string
 	CanCreate          bool
 	CreateHref         string
+	Columns            []webcomponents.ColumnOption
+	Enabled            map[string]bool
 	Rows               []PickRow
 	Page               int
 	Pages              int

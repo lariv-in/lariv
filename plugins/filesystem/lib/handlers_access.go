@@ -157,12 +157,12 @@ func nodePermissionsSubmit(app *core.App, w http.ResponseWriter, r *http.Request
 	owner := optionalID(r.FormValue("owner_id"))
 	role, err := parseRole(d.app, r.FormValue("role"))
 	if err != nil {
-		d.renderNodePermissions(w, r, n, messageFor(err))
+		d.renderNodePermissions(w, r, n, reportError("node permissions", err))
 		return
 	}
 	recursive := n.IsDirectory && r.FormValue("apply_inside") != ""
 	if err := SetAccess(ctx, d.model, d.pool, n, owner, role, bitsFromForm(r), recursive); err != nil {
-		d.renderNodePermissions(w, r, n, messageFor(err))
+		d.renderNodePermissions(w, r, n, reportError("node permissions", err))
 		return
 	}
 	target, err := nodeHref(d.app, n)
@@ -290,17 +290,17 @@ func rootPermissionsSubmit(app *core.App, w http.ResponseWriter, r *http.Request
 	owner := optionalID(r.FormValue("owner_id"))
 	role, err := parseRole(d.app, r.FormValue("role"))
 	if err != nil {
-		d.renderRootPermissions(w, r, prefs, messageFor(err))
+		d.renderRootPermissions(w, r, prefs, reportError("root permissions", err))
 		return
 	}
 	bits := bitsFromForm(r)
 	if err := SavePreferences(ctx, d.pool, owner, role, bits); err != nil {
-		d.renderRootPermissions(w, r, prefs, messageFor(err))
+		d.renderRootPermissions(w, r, prefs, reportError("root permissions", err))
 		return
 	}
 	if r.FormValue("apply_all") != "" {
 		if err := SetAccessAll(ctx, d.model, d.pool, owner, role, bits); err != nil {
-			d.renderRootPermissions(w, r, prefs, messageFor(err))
+			d.renderRootPermissions(w, r, prefs, reportError("root permissions", err))
 			return
 		}
 	}

@@ -13,8 +13,8 @@ func Install(app *core.App) error {
 	cfg := defaultFilesystemConfig()
 	app.SetItem(cfg, "config", "filesystem")
 	app.SetItem(&storeHolder{cfg: cfg}, busNamespace, busStore)
-	app.SetItem(newProgressHub(), busNamespace, busProgress)
 	installModel(app)
+	installServices(app)
 	if err := installMigration(app); err != nil {
 		return err
 	}

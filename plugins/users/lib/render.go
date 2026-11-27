@@ -433,7 +433,8 @@ func renderListTable(app *core.App, ctx context.Context) templ.Component {
 	if err != nil {
 		return fragments.Fail(err)
 	}
-	rows, err := tableRows(app, view)
+	_, enabled, _ := webcomponents.ParseColumns(view.Query.Columns, userColumnSpecs(view.ShowLastLogin))
+	rows, err := tableRows(app, view, enabled)
 	if err != nil {
 		return fragments.Fail(err)
 	}
@@ -446,15 +447,16 @@ func renderListTable(app *core.App, ctx context.Context) templ.Component {
 		ShowMyself:    view.ShowMyself,
 		Myself:        myselfRow(view),
 		Rows:          rows,
-		SortLabels:    columnNames(view.ShowLastLogin),
+		SortLabels:    enabledColumnNames(view.ShowLastLogin, enabled),
 	})
 }
 
 func renderColumnPicker(_ *core.App, ctx context.Context) templ.Component {
-	labels := columnNames(pageFrom(ctx).List.ShowLastLogin)
-	columns := make([]fragments.Column, len(labels))
-	for i, name := range labels {
-		columns[i] = fragments.Column{Index: strconv.Itoa(i), Name: name}
+	view := pageFrom(ctx).List
+	opts, _, _ := webcomponents.ParseColumns(view.Query.Columns, userColumnSpecs(view.ShowLastLogin))
+	columns := make([]fragments.Column, len(opts))
+	for i, o := range opts {
+		columns[i] = fragments.Column{Key: o.Key, Name: o.Label, Enabled: o.Enabled}
 	}
 	return fragments.ColumnPicker(columns)
 }
@@ -549,15 +551,29 @@ func inputField(tag, name, label, value string, required bool) fragments.Field {
 	return fragments.Field{Tag: tag, Name: name, Label: label, Value: value, Required: required}
 }
 
-func columnNames(showLastLogin bool) []string {
-	names := []string{"Name", "Email", "Phone"}
+func userColumnSpecs(showLastLogin bool) []webcomponents.ColumnSpec {
+	specs := []webcomponents.ColumnSpec{
+		{Key: "name", Label: "Name"},
+		{Key: "email", Label: "Email"},
+		{Key: "phone", Label: "Phone"},
+	}
 	if showLastLogin {
-		names = append(names, "Last login")
+		specs = append(specs, webcomponents.ColumnSpec{Key: "last_login", Label: "Last login"})
+	}
+	return specs
+}
+
+func enabledColumnNames(showLastLogin bool, enabled map[string]bool) []string {
+	var names []string
+	for _, s := range userColumnSpecs(showLastLogin) {
+		if enabled == nil || enabled[s.Key] {
+			names = append(names, s.Label)
+		}
 	}
 	return names
 }
 
-func tableRows(app *core.App, view listView) ([]fragments.Row, error) {
+func tableRows(app *core.App, view listView, enabled map[string]bool) ([]fragments.Row, error) {
 	rows := make([]fragments.Row, 0, len(view.Users))
 	for _, user := range view.Users {
 		href, err := userHref(app, user.ID)
@@ -574,6 +590,7 @@ func tableRows(app *core.App, view listView) ([]fragments.Row, error) {
 			LastLogin:     formatWhen(user.LastLoginTime, view.Timezone),
 			Picker:        view.Picker,
 			ShowLastLogin: view.ShowLastLogin,
+			Enabled:       enabled,
 		})
 	}
 	return rows, nil

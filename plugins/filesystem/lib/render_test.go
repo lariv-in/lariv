@@ -3,6 +3,8 @@ package lib
 import (
 	"bytes"
 	"context"
+	"errors"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -21,6 +23,8 @@ func TestCodeLanguage(t *testing.T) {
 		"index.HTM":      "html",
 		"app.js":         "js",
 		"module.MJS":     "js",
+		"README.md":      "markdown",
+		"notes.markdown": "markdown",
 		"icon.svg":       "svg",
 		"report.typ":     "typst",
 		"notes.txt":      "",
@@ -101,4 +105,35 @@ func TestPickerFragmentsHaveAllWebComponentsRegistered(t *testing.T) {
 		NextHref: "/dashboard/filesystem/move-select?page=2",
 	}))
 	renderChecked("picker refresh", fragments.PickerRefresh())
+}
+
+func TestMessageForAndReportError(t *testing.T) {
+	if got := messageFor(nil); got != "" {
+		t.Fatalf("messageFor(nil) = %q, want empty", got)
+	}
+	internalErr := errors.New("disk full on /var/blobs")
+	if got := messageFor(internalErr); got != internalErr.Error() {
+		t.Fatalf("messageFor(internalErr) = %q, want %q", got, internalErr.Error())
+	}
+
+	var logBuf bytes.Buffer
+	prevOut := log.Writer()
+	log.SetOutput(&logBuf)
+	t.Cleanup(func() { log.SetOutput(prevOut) })
+
+	if got := reportError("archive upload test.zip", internalErr); got != internalErr.Error() {
+		t.Fatalf("reportError(internalErr) = %q, want %q", got, internalErr.Error())
+	}
+	if !strings.Contains(logBuf.String(), "filesystem: archive upload test.zip: disk full on /var/blobs") {
+		t.Fatalf("expected internal error to be logged, got %q", logBuf.String())
+	}
+
+	logBuf.Reset()
+	valErr := validationf("name is required")
+	if got := reportError("create", valErr); got != "name is required" {
+		t.Fatalf("reportError(validationErr) = %q, want %q", got, "name is required")
+	}
+	if logBuf.Len() != 0 {
+		t.Fatalf("validation errors should not be logged as internal errors, got %q", logBuf.String())
+	}
 }

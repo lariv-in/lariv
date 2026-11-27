@@ -12,6 +12,7 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 // pickKind is what a picker offers: folders, files, or any node.
@@ -151,24 +152,27 @@ func pickerHandler(kind pickKind, routes pickerRoutes) handlerFunc {
 			}
 		}
 
+		sortSpec := normalizeFsSort(values.Get("sort"))
+		d.sortNodes(ctx, visible, sortSpec)
+		colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(values.Get("columns"), fsColumnSpecs)
 		page, pages := pageOf(values, len(visible))
 		slice := visible[(page-1)*pageSize : min(page*pageSize, len(visible))]
-		rows, err := d.pickerPickRows(ctx, slice, kind, routes, params)
+		rows, err := d.pickerPickRows(ctx, slice, kind, routes, params, colEnabled)
 		if err != nil {
 			d.fail(w, r, err)
 			return
 		}
-		d.renderPicker(w, r, kind, routes, scope, prefs, params, query, page, pages, rows, searchErr)
+		d.renderPicker(w, r, kind, routes, scope, prefs, params, query, sortSpec, page, pages, rows, colOpts, colEnabled, colEncoded, searchErr)
 	}
 }
 
-func (d deps) pickerPickRows(ctx context.Context, nodes []Node, kind pickKind, routes pickerRoutes, params pickerParams) ([]fragments.PickRow, error) {
+func (d deps) pickerPickRows(ctx context.Context, nodes []Node, kind pickKind, routes pickerRoutes, params pickerParams, enabled map[string]bool) ([]fragments.PickRow, error) {
 	baseRows, err := d.buildRows(ctx, nodes, func(n Node) (string, error) {
 		if !n.IsDirectory {
 			return "", nil
 		}
 		return d.pickerHref(routes, &n, params, "", 0)
-	})
+	}, enabled)
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +233,7 @@ func (d deps) pickerUpHref(routes pickerRoutes, scope *Node, chain []Node, prefs
 }
 
 // renderPicker writes the picker form. A GET wraps it in a dialog; a QUERY replaces the form.
-func (d deps) renderPicker(w http.ResponseWriter, r *http.Request, kind pickKind, routes pickerRoutes, scope *Node, prefs Preferences, params pickerParams, query string, page, pages int, rows []fragments.PickRow, searchErr error) {
+func (d deps) renderPicker(w http.ResponseWriter, r *http.Request, kind pickKind, routes pickerRoutes, scope *Node, prefs Preferences, params pickerParams, query, sortSpec string, page, pages int, rows []fragments.PickRow, colOpts []webcomponents.ColumnOption, colEnabled map[string]bool, colEncoded string, searchErr error) {
 	ctx := r.Context()
 	action, err := d.pickerHref(routes, scope, params, "", 0)
 	if err != nil {
@@ -260,20 +264,48 @@ func (d deps) renderPicker(w http.ResponseWriter, r *http.Request, kind pickKind
 		return
 	}
 
+	sortHref := func(nextSort string) string {
+		href, err := d.pickerHref(routes, scope, params, query, 1)
+		if err != nil {
+			return ""
+		}
+		u, err := url.Parse(href)
+		if err != nil {
+			return href
+		}
+		q := u.Query()
+		if nextSort != "" {
+			q.Set("sort", nextSort)
+		}
+		if colEncoded != "" {
+			q.Set("columns", colEncoded)
+		}
+		u.RawQuery = q.Encode()
+		return u.String()
+	}
+
 	view := fragments.PickerView{
-		ForID:   params.forID,
-		Title:   pickerTitle(kind),
-		Action:  action,
-		Schema:  schema,
-		Query:   query,
-		Exclude: params.exclude,
-		Multi:   params.multi,
-		UpHref:  upHref,
-		Crumbs:  crumbs,
-		Rows:    rows,
-		Page:    page,
-		Pages:   pages,
-		Empty:   "Nothing here yet.",
+		ForID:        params.forID,
+		Title:        pickerTitle(kind),
+		Action:       action,
+		Schema:       schema,
+		Query:        query,
+		Exclude:      params.exclude,
+		Multi:        params.multi,
+		Sort:         sortSpec,
+		SortName:     fsSortHeader(sortSpec, "Name", "Name", sortHref),
+		SortKind:     fsSortHeader(sortSpec, "Kind", "Type", sortHref),
+		SortSize:     fsSortHeader(sortSpec, "Size", "Size", sortHref),
+		SortOwner:    fsSortHeader(sortSpec, "Owner", "Owner", sortHref),
+		SortModified: fsSortHeader(sortSpec, "Modified", "Modified", sortHref),
+		UpHref:       upHref,
+		Crumbs:       crumbs,
+		Columns:      colOpts,
+		Enabled:      colEnabled,
+		Rows:         rows,
+		Page:         page,
+		Pages:        pages,
+		Empty:        "Nothing here yet.",
 	}
 	if kind != pickFiles {
 		view.CanSelectCurrent = true

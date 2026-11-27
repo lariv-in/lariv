@@ -33,6 +33,17 @@ func (RunMigrationsPhase) Begin(app *core.App) error {
 		}
 	}
 
+	afterHooks, err := migration.AfterHooks(app)
+	if err != nil {
+		return err
+	}
+	app.PopItem[*map[string]any](migration.BusNamespace, migration.AfterHooksKey)
+	for _, hook := range afterHooks {
+		if err := hook(ctx, pool); err != nil {
+			return err
+		}
+	}
+
 	return nil
 }
 

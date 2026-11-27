@@ -1,0 +1,106 @@
+package lib
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"github.com/lariv-in/lariv/core"
+	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
+)
+
+func runScriptTool() ToolDefinition {
+	return ToolDefinition{
+		Name:        "run_script",
+		Description: "Execute a sandboxed Lua script against registered script_env bindings and return its return value.",
+		Parameters: map[string]any{
+			"type":     "object",
+			"required": []string{"source"},
+			"properties": map[string]any{
+				"source": map[string]any{"type": "string", "description": "Lua script source (use `return ...` to return a value)"},
+			},
+		},
+		Execute: func(ctx context.Context, app *core.App, tc ToolContext, raw json.RawMessage) (any, error) {
+			var args struct {
+				Source string `json:"source"`
+			}
+			if err := json.Unmarshal(raw, &args); err != nil {
+				return nil, err
+			}
+			if strings.TrimSpace(args.Source) == "" {
+				return nil, errors.New("source is required")
+			}
+			runFn, ok := app.GetItem[scriptenv.RunFunc]("script_env", "services", "run")
+			if !ok || runFn == nil {
+				return nil, errors.New("script_env.services.run not found")
+			}
+			var sid *int64
+			if tc.SessionID > 0 {
+				sid = &tc.SessionID
+			}
+			res, err := runFn(ctx, app, sid, args.Source)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"result": res}, nil
+		},
+	}
+}
+
+func listScriptEnvTool() ToolDefinition {
+	return ToolDefinition{
+		Name:        "list_script_env",
+		Description: "List all available Lua script_env binding names and signatures (including HITL-gated bindings).",
+		Parameters: map[string]any{
+			"type":       "object",
+			"properties": map[string]any{},
+		},
+		Execute: func(_ context.Context, app *core.App, _ ToolContext, _ json.RawMessage) (any, error) {
+			var names []string
+			if fn, ok := app.GetItem[func() []string]("script_env", "services", "names"); ok && fn != nil {
+				names = fn()
+			}
+			var docs []string
+			if fn, ok := app.GetItem[func() []string]("script_env", "services", "binding_docs"); ok && fn != nil {
+				docs = fn()
+			}
+			return map[string]any{
+				"names": names,
+				"docs":  docs,
+			}, nil
+		},
+	}
+}
+
+func getScriptEnvTool() ToolDefinition {
+	return ToolDefinition{
+		Name:        "get_script_env",
+		Description: "Look up documentation/signature for a specific script_env binding name.",
+		Parameters: map[string]any{
+			"type":     "object",
+			"required": []string{"name"},
+			"properties": map[string]any{
+				"name": map[string]any{"type": "string", "description": "Binding name"},
+			},
+		},
+		Execute: func(_ context.Context, app *core.App, _ ToolContext, raw json.RawMessage) (any, error) {
+			var args struct {
+				Name string `json:"name"`
+			}
+			if err := json.Unmarshal(raw, &args); err != nil {
+				return nil, err
+			}
+			var docs []string
+			if fn, ok := app.GetItem[func() []string]("script_env", "services", "binding_docs"); ok && fn != nil {
+				docs = fn()
+			}
+			for _, d := range docs {
+				if strings.HasPrefix(d, args.Name+"(") || strings.Contains(d, args.Name) {
+					return map[string]any{"name": args.Name, "doc": d}, nil
+				}
+			}
+			return nil, errors.New("binding not found")
+		},
+	}
+}

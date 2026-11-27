@@ -40,6 +40,7 @@ var (
 )
 
 type appContextKey struct{}
+type requestPathContextKey struct{}
 
 // ContextWithApp returns a child context carrying app.
 func ContextWithApp(ctx context.Context, app *core.App) context.Context {
@@ -50,6 +51,17 @@ func ContextWithApp(ctx context.Context, app *core.App) context.Context {
 func AppFromContext(ctx context.Context) (*core.App, bool) {
 	app, ok := ctx.Value(appContextKey{}).(*core.App)
 	return app, ok && app != nil
+}
+
+// ContextWithRequestPath returns a child context carrying the request URL path.
+func ContextWithRequestPath(ctx context.Context, reqPath string) context.Context {
+	return context.WithValue(ctx, requestPathContextKey{}, reqPath)
+}
+
+// RequestPathFromContext returns the request path stored by [ContextWithRequestPath].
+func RequestPathFromContext(ctx context.Context) (string, bool) {
+	reqPath, ok := ctx.Value(requestPathContextKey{}).(string)
+	return reqPath, ok && reqPath != ""
 }
 
 // Register stores frag on the app bus under name.

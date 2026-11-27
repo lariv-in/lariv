@@ -1,0 +1,12 @@
+[
+  {
+    "url": "https://cdn.jsdelivr.net/npm/grapesjs@0.22.6/dist/grapes.min.js",
+    "sha256": "1aa779238fc64f9a4bc09facbacf7376a1db1c97b7ebfd91a183928b4192511b",
+    "path": "lib/vendor/grapes.min.js"
+  },
+  {
+    "url": "https://cdn.jsdelivr.net/npm/grapesjs@0.22.6/dist/css/grapes.min.css",
+    "sha256": "1edd206fb9e41c60d70c66cfdb2e79e2b9358df5c952333a8b5a6a5989f8c2d4",
+    "path": "lib/vendor/grapes.min.css"
+  }
+]
