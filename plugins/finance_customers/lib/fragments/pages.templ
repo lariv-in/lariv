@@ -1,0 +1,56 @@
+package fragments
+
+templ ListPage(v ListView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema="{}" value={ v.Query } placeholder="Search customers"></lariv-codemirror-singleline>
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						<span>Name</span>
+						<span>Kind</span>
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row href={ row.Href }>
+							<span>{ row.Name }</span>
+							<span>{ row.Kind }</span>
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No customers match.</lariv-field-subtitle>
+				}
+			</div>
+		</lariv-table>
+	</lariv-form>
+}
+
+templ DetailPage(v DetailView) {
+	<lariv-container-column>
+		<lariv-detail-header title={ v.Title }>
+			<lariv-button-link slot="actions" href={ v.ExportHref } label="Export Excel" variant="neutral" fit></lariv-button-link>
+		</lariv-detail-header>
+		<lariv-detail>
+			<lariv-field-text label="Name">{ v.Name }</lariv-field-text>
+			<lariv-field-text label="Kind">{ v.Kind }</lariv-field-text>
+			if v.PartyHref != "" {
+				<lariv-field-link label="Party Record" href={ v.PartyHref }>{ v.Name }</lariv-field-link>
+			}
+		</lariv-detail>
+	</lariv-container-column>
+}
+
+templ JournalPage(v JournalView) {
+	<lariv-container-column>
+		<lariv-detail-header title={ v.Title }>
+			<lariv-button-link slot="actions" href={ v.ExportHref } label="Export Excel" variant="neutral" fit></lariv-button-link>
+		</lariv-detail-header>
+		if len(v.Sections) == 0 {
+			<lariv-field-subtitle>Customer invoices and payments will appear here when those plugins are installed.</lariv-field-subtitle>
+		}
+		for _, sec := range v.Sections {
+			<lariv-label-newline title={ sec.Title }></lariv-label-newline>
+			@templ.Raw(sec.HTML)
+		}
+	</lariv-container-column>
+}

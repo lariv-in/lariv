@@ -1,0 +1,145 @@
+package lib
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/lariv-in/lariv/core"
+	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+)
+
+const (
+	busNamespace               = "finance_invoices"
+	PostedInvoiceSourceDocType = "p_finance_invoices.PostedInvoice"
+	defaultInvoiceNumFmt       = "INV/{{FISCAL_CODE}}/{{POSTED_SEQ}}"
+	defaultQuotationNumFmt     = "QT/{{FISCAL_CODE}}/{{POSTED_SEQ}}"
+)
+
+type Actor struct {
+	UserID    int64
+	Role      string
+	Superuser bool
+}
+
+type currentUserFunc = func(context.Context) (int64, string, bool, bool)
+
+func actorFromBus(app *core.App, ctx context.Context) (Actor, bool) {
+	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
+	if !ok || fn == nil {
+		return Actor{}, false
+	}
+	id, role, superuser, ok := fn(ctx)
+	if !ok {
+		return Actor{}, false
+	}
+	return Actor{UserID: id, Role: role, Superuser: superuser}, true
+}
+
+// DetailKind identifies an invoice lifecycle document kind for detail menu / log integrations.
+type DetailKind string
+
+const (
+	KindQuotation DetailKind = "quotation"
+	KindDraft     DetailKind = "draft"
+	KindPosted    DetailKind = "posted"
+	KindCancelled DetailKind = "cancelled"
+)
+
+// DetailMenuItem registers a sidebar link on invoice detail pages (consumed by finance_invoices_log).
+type DetailMenuItem struct {
+	Key   string
+	Title string
+	Order int
+	Href  func(app *core.App, kind DetailKind, id int64) string
+}
+
+// TransitionHook is called inside the DB transaction when an invoice transitions state.
+type TransitionHook struct {
+	ID           string
+	OnTransition func(ctx context.Context, tx pgx.Tx, fromKind DetailKind, fromID int64, toKind DetailKind, toID int64) error
+}
+
+func SeedExtensions(app *core.App) {
+	if app == nil {
+		return
+	}
+	app.SetItem(&map[string]any{}, busNamespace, "detail_menu_items")
+	app.SetItem(&map[string]any{}, busNamespace, "transition_hooks")
+}
+
+func collectDetailMenuItems(app *core.App) []DetailMenuItem {
+	m, ok := app.GetItem[*map[string]any](busNamespace, "detail_menu_items")
+	if !ok || m == nil {
+		return nil
+	}
+	out := make([]DetailMenuItem, 0, len(*m))
+	for _, v := range *m {
+		if item, ok := v.(DetailMenuItem); ok {
+			out = append(out, item)
+		}
+	}
+	slices.SortFunc(out, func(a, b DetailMenuItem) int {
+		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.Key, b.Key))
+	})
+	return out
+}
+
+func runTransitionHooks(ctx context.Context, app *core.App, tx pgx.Tx, fromKind DetailKind, fromID int64, toKind DetailKind, toID int64) error {
+	m, ok := app.GetItem[*map[string]any](busNamespace, "transition_hooks")
+	if !ok || m == nil {
+		return nil
+	}
+	for _, v := range *m {
+		if h, ok := v.(TransitionHook); ok && h.OnTransition != nil {
+			if err := h.OnTransition(ctx, tx, fromKind, fromID, toKind, toID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+type LineInput struct {
+	ProductID      int64           `json:"product_id"`
+	Rate           formula.Decimal `json:"rate"`
+	Quantity       formula.Decimal `json:"quantity"`
+	VariableValues string          `json:"variable_values"`
+	Remarks        string          `json:"remarks"`
+	TaxIDs         []int64         `json:"tax_ids"`
+}
+
+type InvoiceInput struct {
+	CustomerID       int64
+	Datetime         time.Time
+	DeliveryDate     *time.Time
+	Number           string
+	Reference        string
+	EwayBillNumber   string
+	PaymentReference string
+	BankAccount      string
+	Remarks          string
+	TaxIDs           []int64
+	Lines            []LineInput
+}
+
+type InvoiceSummary struct {
+	ID         int64
+	Kind       string
+	Number     string
+	CustomerID int64
+	Datetime   time.Time
+	Total      formula.Decimal
+}
+
+type CreateDraftInvoiceFunc = func(ctx context.Context, in InvoiceInput) (int64, error)
+type UpdateDraftInvoiceFunc = func(ctx context.Context, id int64, in InvoiceInput) error
+type DeleteDraftInvoiceFunc = func(ctx context.Context, id int64) error
+type PostDraftInvoiceFunc = func(ctx context.Context, id int64) (int64, error)
+type ResetPostedInvoiceFunc = func(ctx context.Context, postedID int64) (int64, error)
+type CreateQuotationFunc = func(ctx context.Context, in InvoiceInput) (int64, error)
+type UpdateQuotationFunc = func(ctx context.Context, id int64, in InvoiceInput) error
+type DeleteQuotationFunc = func(ctx context.Context, id int64) error
+type SearchInvoicesFunc = func(ctx context.Context, tab, query string, limit int) ([]InvoiceSummary, error)

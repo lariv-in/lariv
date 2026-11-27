@@ -1,0 +1,74 @@
+package fragments
+
+import (
+	"context"
+
+	"github.com/lariv-in/lariv/core"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+templ Shell(app *core.App, ctx context.Context, page Page) {
+	<!DOCTYPE html>
+	<html>
+		<head><meta charset="utf-8"><title>{ page.Title } - Lariv</title>@webcomponents.Slot()</head>
+		<body>
+			<lariv-layout-topbar>
+				<div slot="topbar" style="display: flex; align-items: center; gap: 0.5rem;">
+					@webcomponents.TopbarButtons(app)
+					@Child(app, ctx, "lariv.users.topbar")
+				</div>
+				@Nav(page)
+			</lariv-layout-topbar>
+		</body>
+	</html>
+}
+
+templ Nav(page Page) {
+	<lariv-layout-sidebar slot="main" data-lariv-title={ page.Title + " - Lariv" }>
+		<div slot="sidebar">
+			if page.Sidebar != nil {
+				@page.Sidebar
+			}
+		</div>
+		<div slot="crumbs">
+			@Breadcrumbs(page.Crumbs)
+		</div>
+		<div slot="main">
+			if page.Main != nil {
+				@page.Main
+			}
+		</div>
+	</lariv-layout-sidebar>
+}
+
+templ Body(page Page) {
+	if page.Main != nil {
+		@page.Main
+	}
+}
+
+templ Breadcrumbs(crumbs []Crumb) {
+	if len(crumbs) > 0 {
+		<lariv-breadcrumbs>
+			for i, crumb := range crumbs {
+				if i == len(crumbs)-1 {
+					<lariv-breadcrumbs-item current>{ crumb.Label }</lariv-breadcrumbs-item>
+				} else if crumb.Href != "" {
+					<lariv-breadcrumbs-item href={ crumb.Href }>{ crumb.Label }</lariv-breadcrumbs-item>
+				} else {
+					<lariv-breadcrumbs-item>{ crumb.Label }</lariv-breadcrumbs-item>
+				}
+			}
+		</lariv-breadcrumbs>
+	}
+}
+
+templ Sidebar(v SidebarView) {
+	for _, section := range v.Sections {
+		<lariv-sidebar-menu title={ section.Title }>
+			for _, item := range section.Items {
+				<lariv-sidebar-menu-item href={ item.Href } active?={ item.Active }>{ item.Title }</lariv-sidebar-menu-item>
+			}
+		</lariv-sidebar-menu>
+	}
+}

@@ -1,0 +1,240 @@
+package lib
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/lariv-in/lariv/core"
+	migration "github.com/lariv-in/lariv/plugins/migration/lib"
+)
+
+func installMigration(app *core.App) error {
+	registry, ok := app.GetItem[*migration.Registry]("migrations")
+	if !ok || registry == nil {
+		return errors.New("migrations not found in the app bus; is lariv.migration installed?")
+	}
+	registry.Add(busNamespace, migration.Migration{
+		Name:    "create_finance_invoices",
+		Version: 1,
+		Up:      createFinanceInvoicesUp,
+		Down:    createFinanceInvoicesDown,
+	})
+	return nil
+}
+
+func createFinanceInvoicesUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public`,
+		`CREATE SEQUENCE IF NOT EXISTS invoice_number_seq`,
+		`CREATE SEQUENCE IF NOT EXISTS quotation_number_seq`,
+
+		`CREATE TABLE quotation_payment_terms (id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz)`,
+		`CREATE TABLE quotation_payment_term_lines (
+			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
+			quotation_payment_term_id bigint NOT NULL REFERENCES quotation_payment_terms(id) ON UPDATE CASCADE ON DELETE CASCADE,
+			line_order integer NOT NULL, date_kind varchar(32) NOT NULL, due_date date, due_duration bigint,
+			amount_kind varchar(32) NOT NULL, amount numeric(19,6), amount_percentage numeric(19,6)
+		)`,
+		`CREATE TABLE quotation_invoices (
+			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
+			number text, reference text, eway_bill_number text, payment_reference text, bank_account text, remarks text,
+			datetime timestamptz NOT NULL, delivery_date date,
+			customer_id bigint NOT NULL REFERENCES customer.customers(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			quotation_payment_term_id bigint UNIQUE REFERENCES quotation_payment_terms(id) ON UPDATE CASCADE ON DELETE SET NULL
+		)`,
+		`CREATE INDEX idx_quotation_invoices_customer_id ON quotation_invoices (customer_id)`,
+		`CREATE TABLE quotation_invoice_lines (
+			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
+			quotation_invoice_id bigint NOT NULL REFERENCES quotation_invoices(id) ON UPDATE CASCADE ON DELETE CASCADE,
+			product_id bigint REFERENCES finance_products.products(id) ON UPDATE CASCADE ON DELETE SET NULL,
+			product_name text NOT NULL, product_remarks text, hsn_code bigint,
+			variable_types text NOT NULL DEFAULT '{}', sales_price_formula text NOT NULL DEFAULT '',
+			rate numeric(19,6) NOT NULL, quantity numeric(19,6) NOT NULL,
+			variable_values text NOT NULL DEFAULT '{}', pre_tax_amount numeric(19,6) NOT NULL DEFAULT 0, remarks text
+		)`,
+		`CREATE TABLE quotation_invoice_taxes (
+			quotation_invoice_id bigint NOT NULL REFERENCES quotation_invoices(id) ON UPDATE CASCADE ON DELETE CASCADE,
+			tax_id bigint NOT NULL REFERENCES finance_taxes.taxes(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			PRIMARY KEY (quotation_invoice_id, tax_id)
+		)`,
+		`CREATE TABLE quotation_invoice_line_taxes (
+			quotation_invoice_line_id bigint NOT NULL REFERENCES quotation_invoice_lines(id) ON UPDATE CASCADE ON DELETE CASCADE,
+			tax_id bigint NOT NULL REFERENCES finance_taxes.taxes(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			PRIMARY KEY (quotation_invoice_line_id, tax_id)
+		)`,
+
+		`CREATE TABLE draft_payment_terms (id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz)`,
+		`CREATE TABLE draft_payment_term_lines (
+			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
+			draft_payment_term_id bigint NOT NULL REFERENCES draft_payment_terms(id) ON UPDATE CASCADE ON DELETE CASCADE,
+			line_order integer NOT NULL, date_kind varchar(32) NOT NULL, due_date date, due_duration bigint,
+			amount_kind varchar(32) NOT NULL, amount numeric(19,6), amount_percentage numeric(19,6)
+		)`,
+		`CREATE TABLE draft_invoices (
+			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
+			number text, reference text, eway_bill_number text, payment_reference text, bank_account text, remarks text,
+			datetime timestamptz NOT NULL, delivery_date date,
+			customer_id bigint NOT NULL REFERENCES customer.customers(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			draft_payment_term_id bigint UNIQUE REFERENCES draft_payment_terms(id) ON UPDATE CASCADE ON DELETE SET NULL
+		)`,
+		`CREATE INDEX idx_draft_invoices_customer_id ON draft_invoices (customer_id)`,
+		`CREATE INDEX draft_invoices_number_trgm_idx ON draft_invoices USING gin (lower(number) public.gin_trgm_ops)`,
+		`CREATE TABLE draft_invoice_lines (
+			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
+			draft_invoice_id bigint NOT NULL REFERENCES draft_invoices(id) ON UPDATE CASCADE ON DELETE CASCADE,
+			product_id bigint REFERENCES finance_products.products(id) ON UPDATE CASCADE ON DELETE SET NULL,
+			product_name text NOT NULL, product_remarks text, hsn_code bigint,
+			variable_types text NOT NULL DEFAULT '{}', sales_price_formula text NOT NULL DEFAULT '',
+			rate numeric(19,6) NOT NULL, quantity numeric(19,6) NOT NULL,
+			variable_values text NOT NULL DEFAULT '{}', pre_tax_amount numeric(19,6) NOT NULL DEFAULT 0, remarks text
+		)`,
+		`CREATE TABLE draft_invoice_taxes (
+			draft_invoice_id bigint NOT NULL REFERENCES draft_invoices(id) ON UPDATE CASCADE ON DELETE CASCADE,
+			tax_id bigint NOT NULL REFERENCES finance_taxes.taxes(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			PRIMARY KEY (draft_invoice_id, tax_id)
+		)`,
+		`CREATE TABLE draft_invoice_line_taxes (
+			draft_invoice_line_id bigint NOT NULL REFERENCES draft_invoice_lines(id) ON UPDATE CASCADE ON DELETE CASCADE,
+			tax_id bigint NOT NULL REFERENCES finance_taxes.taxes(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			PRIMARY KEY (draft_invoice_line_id, tax_id)
+		)`,
+
+		`CREATE TABLE posted_payment_terms (id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz)`,
+		`CREATE TABLE posted_payment_term_lines (
+			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
+			posted_payment_term_id bigint NOT NULL REFERENCES posted_payment_terms(id) ON UPDATE CASCADE ON DELETE CASCADE,
+			line_order integer NOT NULL, due_date date NOT NULL, amount numeric(19,6) NOT NULL
+		)`,
+		`CREATE TABLE posted_invoices (
+			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
+			posted_at timestamptz,
+			number text NOT NULL UNIQUE, reference text, eway_bill_number text, payment_reference text, bank_account text, remarks text,
+			journal_id bigint NOT NULL REFERENCES finance_accounts.journals(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			datetime timestamptz NOT NULL, delivery_date date,
+			customer_id bigint NOT NULL REFERENCES customer.customers(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			journal_entry_id bigint NOT NULL REFERENCES finance_accounts.journal_entries(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			posted_payment_term_id bigint UNIQUE REFERENCES posted_payment_terms(id) ON UPDATE CASCADE ON DELETE SET NULL
+		)`,
+		`CREATE INDEX idx_posted_invoices_customer_id ON posted_invoices (customer_id)`,
+		`CREATE INDEX posted_invoices_number_trgm_idx ON posted_invoices USING gin (lower(number) public.gin_trgm_ops)`,
+		`CREATE TABLE posted_invoice_lines (
+			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
+			posted_invoice_id bigint NOT NULL REFERENCES posted_invoices(id) ON UPDATE CASCADE ON DELETE CASCADE,
+			product_id bigint REFERENCES finance_products.products(id) ON UPDATE CASCADE ON DELETE SET NULL,
+			product_name text NOT NULL, product_remarks text, hsn_code bigint,
+			variable_types text NOT NULL DEFAULT '{}', sales_price_formula text NOT NULL DEFAULT '',
+			rate numeric(19,6) NOT NULL, quantity numeric(19,6) NOT NULL,
+			variable_values text NOT NULL DEFAULT '{}', pre_tax_amount numeric(19,6) NOT NULL DEFAULT 0, remarks text,
+			journal_entry_item_id bigint NOT NULL REFERENCES finance_accounts.journal_entry_items(id) ON UPDATE CASCADE ON DELETE RESTRICT
+		)`,
+		`CREATE TABLE posted_invoice_taxes (
+			posted_invoice_id bigint NOT NULL REFERENCES posted_invoices(id) ON UPDATE CASCADE ON DELETE CASCADE,
+			tax_id bigint NOT NULL REFERENCES finance_taxes.taxes(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			PRIMARY KEY (posted_invoice_id, tax_id)
+		)`,
+		`CREATE TABLE posted_invoice_line_taxes (
+			posted_invoice_line_id bigint NOT NULL REFERENCES posted_invoice_lines(id) ON UPDATE CASCADE ON DELETE CASCADE,
+			tax_id bigint NOT NULL REFERENCES finance_taxes.taxes(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			PRIMARY KEY (posted_invoice_line_id, tax_id)
+		)`,
+
+		`CREATE TABLE cancelled_invoices (
+			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
+			posted_invoice_id bigint NOT NULL UNIQUE REFERENCES posted_invoices(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			posted_at timestamptz, cancelled_at timestamptz,
+			number text NOT NULL UNIQUE, reference text, eway_bill_number text, payment_reference text, bank_account text, remarks text,
+			credit_note_id bigint NOT NULL REFERENCES finance_creditnotes.credit_notes(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			journal_id bigint NOT NULL REFERENCES finance_accounts.journals(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			datetime timestamptz NOT NULL, delivery_date date,
+			customer_id bigint NOT NULL REFERENCES customer.customers(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			posted_payment_term_id bigint UNIQUE REFERENCES posted_payment_terms(id) ON UPDATE CASCADE ON DELETE SET NULL
+		)`,
+		`CREATE TABLE cancelled_invoice_lines (
+			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
+			cancelled_invoice_id bigint NOT NULL REFERENCES cancelled_invoices(id) ON UPDATE CASCADE ON DELETE CASCADE,
+			product_id bigint REFERENCES finance_products.products(id) ON UPDATE CASCADE ON DELETE SET NULL,
+			product_name text NOT NULL, product_remarks text, hsn_code bigint,
+			variable_types text NOT NULL DEFAULT '{}', sales_price_formula text NOT NULL DEFAULT '',
+			rate numeric(19,6) NOT NULL, quantity numeric(19,6) NOT NULL,
+			variable_values text NOT NULL DEFAULT '{}', pre_tax_amount numeric(19,6) NOT NULL DEFAULT 0, remarks text,
+			journal_entry_item_id bigint NOT NULL REFERENCES finance_accounts.journal_entry_items(id) ON UPDATE CASCADE ON DELETE RESTRICT
+		)`,
+		`CREATE TABLE cancelled_invoice_taxes (
+			cancelled_invoice_id bigint NOT NULL REFERENCES cancelled_invoices(id) ON UPDATE CASCADE ON DELETE CASCADE,
+			tax_id bigint NOT NULL REFERENCES finance_taxes.taxes(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			PRIMARY KEY (cancelled_invoice_id, tax_id)
+		)`,
+		`CREATE TABLE cancelled_invoice_line_taxes (
+			cancelled_invoice_line_id bigint NOT NULL REFERENCES cancelled_invoice_lines(id) ON UPDATE CASCADE ON DELETE CASCADE,
+			tax_id bigint NOT NULL REFERENCES finance_taxes.taxes(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			PRIMARY KEY (cancelled_invoice_line_id, tax_id)
+		)`,
+
+		`CREATE TABLE partially_paid_invoices (
+			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
+			payment_id bigint NOT NULL UNIQUE REFERENCES finance_payments.payments(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			posted_invoice_id bigint NOT NULL REFERENCES posted_invoices(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			prior_partially_paid_invoice_id bigint REFERENCES partially_paid_invoices(id) ON UPDATE CASCADE ON DELETE RESTRICT
+		)`,
+		`CREATE TABLE paid_invoices (
+			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
+			payment_id bigint NOT NULL UNIQUE REFERENCES finance_payments.payments(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			posted_invoice_id bigint NOT NULL UNIQUE REFERENCES posted_invoices(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			prior_partially_paid_invoice_id bigint REFERENCES partially_paid_invoices(id) ON UPDATE CASCADE ON DELETE RESTRICT
+		)`,
+		`CREATE TABLE invoice_preferences (
+			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
+			invoice_number_format text, invoice_pdf_template text,
+			company_name text, company_address text, company_phone text, default_bank_account text
+		)`,
+		`INSERT INTO invoice_preferences (id, created_at, updated_at, invoice_number_format)
+		 VALUES (1, now(), now(), 'INV/{{FISCAL_CODE}}/{{POSTED_SEQ}}')
+		 ON CONFLICT (id) DO NOTHING`,
+		`SELECT setval(pg_get_serial_sequence('invoice_preferences', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM invoice_preferences), 1))`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func createFinanceInvoicesDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`DROP TABLE IF EXISTS invoice_preferences CASCADE`,
+		`DROP TABLE IF EXISTS paid_invoices CASCADE`,
+		`DROP TABLE IF EXISTS partially_paid_invoices CASCADE`,
+		`DROP TABLE IF EXISTS cancelled_invoice_line_taxes CASCADE`,
+		`DROP TABLE IF EXISTS cancelled_invoice_taxes CASCADE`,
+		`DROP TABLE IF EXISTS cancelled_invoice_lines CASCADE`,
+		`DROP TABLE IF EXISTS cancelled_invoices CASCADE`,
+		`DROP TABLE IF EXISTS posted_invoice_line_taxes CASCADE`,
+		`DROP TABLE IF EXISTS posted_invoice_taxes CASCADE`,
+		`DROP TABLE IF EXISTS posted_invoice_lines CASCADE`,
+		`DROP TABLE IF EXISTS posted_invoices CASCADE`,
+		`DROP TABLE IF EXISTS posted_payment_term_lines CASCADE`,
+		`DROP TABLE IF EXISTS posted_payment_terms CASCADE`,
+		`DROP TABLE IF EXISTS draft_invoice_line_taxes CASCADE`,
+		`DROP TABLE IF EXISTS draft_invoice_taxes CASCADE`,
+		`DROP TABLE IF EXISTS draft_invoice_lines CASCADE`,
+		`DROP TABLE IF EXISTS draft_invoices CASCADE`,
+		`DROP TABLE IF EXISTS draft_payment_term_lines CASCADE`,
+		`DROP TABLE IF EXISTS draft_payment_terms CASCADE`,
+		`DROP TABLE IF EXISTS quotation_invoice_line_taxes CASCADE`,
+		`DROP TABLE IF EXISTS quotation_invoice_taxes CASCADE`,
+		`DROP TABLE IF EXISTS quotation_invoice_lines CASCADE`,
+		`DROP TABLE IF EXISTS quotation_invoices CASCADE`,
+		`DROP TABLE IF EXISTS quotation_payment_term_lines CASCADE`,
+		`DROP TABLE IF EXISTS quotation_payment_terms CASCADE`,
+		`DROP SEQUENCE IF EXISTS quotation_number_seq`,
+		`DROP SEQUENCE IF EXISTS invoice_number_seq`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}

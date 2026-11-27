@@ -1,0 +1,129 @@
+package lib
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"html"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/lariv-in/lariv/core"
+	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+)
+
+func routeKey(app *core.App, name string) string {
+	k, _ := httplib.Key(app, routeOwner, name)
+	return k
+}
+
+func Install(app *core.App) error {
+	if app == nil {
+		return errors.New("app is nil")
+	}
+	if err := installMigration(app); err != nil {
+		return err
+	}
+	installServices(app)
+	if err := installFragments(app); err != nil {
+		return err
+	}
+	if err := installRoutes(app); err != nil {
+		return err
+	}
+	app.SetItem(financeaccounts.SidebarItem{
+		Key:         "credit-notes",
+		Label:       "Credit notes",
+		Order:       90,
+		Icon:        "file-minus",
+		RouteKey:    routeKey(app, nameList),
+		MatchPrefix: []string{"/dashboard/finance-credit-notes"},
+		External:    true,
+	}, "finance_accounts", "sidebar_items", "credit-notes")
+
+	app.SetItem(financeaccounts.PreferencesAddon{
+		ID:     "finance-creditnotes",
+		Title:  "Credit notes",
+		Order:  90,
+		Render: renderPreferencesAddon,
+		Save:   savePreferencesAddon,
+	}, "finance_accounts", "preferences_addons", "finance-creditnotes")
+
+	app.SetItem(financeaccounts.SourceDocHandler{
+		Type:        CreditNoteSourceDocType,
+		DisplayName: "Credit Note",
+		DetailHref: func(a *core.App, id int64) string {
+			return routePath(a, nameDetail, "id", strconv.FormatInt(id, 10))
+		},
+	}, "finance_accounts", "source_docs", CreditNoteSourceDocType)
+
+	app.SetItem(dashboard.AppTile{
+		Key:         "lariv.finance_creditnotes",
+		VerboseName: "Finance credit notes",
+		Route:       routeKey(app, nameList),
+		Icon:        "file-minus",
+		Type:        dashboard.PluginTypeAddon,
+	}, "dashboard", "apps", "lariv.finance_creditnotes")
+	return nil
+}
+
+func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		return "", err
+	}
+	var fmtStr string
+	err = pool.QueryRow(ctx, `SELECT COALESCE(credit_note_number_format, '') FROM finance_creditnotes.credit_note_preferences WHERE id = 1`).Scan(&fmtStr)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	if fmtStr == "" {
+		fmtStr = defaultCreditNoteNumFmt
+	}
+	return fmt.Sprintf(
+		`<lariv-input-text name="credit_note_number_format" label="Credit Note Number Format" value="%s"></lariv-input-text>`,
+		html.EscapeString(fmtStr),
+	), nil
+}
+
+func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error {
+	_ = r.ParseForm()
+	fmtStr := strings.TrimSpace(r.FormValue("credit_note_number_format"))
+	if fmtStr == "" {
+		fmtStr = defaultCreditNoteNumFmt
+	}
+	_, err := tx.Exec(ctx, `
+		INSERT INTO finance_creditnotes.credit_note_preferences (id, created_at, updated_at, credit_note_number_format)
+		VALUES (1, now(), now(), $1)
+		ON CONFLICT (id) DO UPDATE SET updated_at = now(), credit_note_number_format = EXCLUDED.credit_note_number_format`, fmtStr)
+	return err
+}
+
+func collectAccountingSidebar(app *core.App) []financeaccounts.SidebarItem {
+	m, ok := app.GetItem[*map[string]any]("finance_accounts", "sidebar_items")
+	if !ok || m == nil {
+		return nil
+	}
+	items := make([]financeaccounts.SidebarItem, 0, len(*m))
+	for _, v := range *m {
+		if item, ok := v.(financeaccounts.SidebarItem); ok {
+			items = append(items, item)
+		}
+	}
+	slices.SortFunc(items, func(a, b financeaccounts.SidebarItem) int {
+		if a.External != b.External {
+			if !a.External {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.Label, b.Label), cmp.Compare(a.Key, b.Key))
+	})
+	return items
+}

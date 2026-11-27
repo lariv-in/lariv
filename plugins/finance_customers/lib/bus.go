@@ -1,0 +1,104 @@
+package lib
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"time"
+
+	"github.com/lariv-in/lariv/core"
+	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+)
+
+const busNamespace = "finance_customers"
+
+type Actor struct {
+	UserID    int64
+	Role      string
+	Superuser bool
+}
+
+type currentUserFunc = func(context.Context) (int64, string, bool, bool)
+
+func actorFromBus(app *core.App, ctx context.Context) (Actor, bool) {
+	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
+	if !ok || fn == nil {
+		return Actor{}, false
+	}
+	id, role, superuser, ok := fn(ctx)
+	if !ok {
+		return Actor{}, false
+	}
+	return Actor{UserID: id, Role: role, Superuser: superuser}, true
+}
+
+// JournalSection is registered by peer plugins (finance_invoices, finance_payments)
+// under finance_customers.journal_sections.
+type JournalSection struct {
+	Key    string
+	Title  string
+	Order  int
+	Render func(ctx context.Context, app *core.App, customerID int64) (string, error)
+}
+
+// CustomerSidebarLink is registered by peer plugins under finance_customers.sidebar_items.
+type CustomerSidebarLink struct {
+	Key   string
+	Title string
+	Order int
+	Href  func(app *core.App, customerID int64) string
+}
+
+// StatementEntry represents one invoice or payment row in a customer's Excel statement.
+type StatementEntry struct {
+	Date        time.Time
+	Number      string
+	Description string
+	Debit       formula.Decimal
+	Credit      formula.Decimal
+}
+
+// StatementEntriesFunc is optionally published by finance_invoices and finance_payments.
+type StatementEntriesFunc = func(ctx context.Context, customerID int64) ([]StatementEntry, error)
+
+func SeedExtensions(app *core.App) {
+	if app == nil {
+		return
+	}
+	app.SetItem(&map[string]any{}, busNamespace, "journal_sections")
+	app.SetItem(&map[string]any{}, busNamespace, "sidebar_items")
+}
+
+func collectJournalSections(app *core.App) []JournalSection {
+	m, ok := app.GetItem[*map[string]any](busNamespace, "journal_sections")
+	if !ok || m == nil {
+		return nil
+	}
+	out := make([]JournalSection, 0, len(*m))
+	for _, v := range *m {
+		if s, ok := v.(JournalSection); ok {
+			out = append(out, s)
+		}
+	}
+	slices.SortFunc(out, func(a, b JournalSection) int {
+		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.Key, b.Key))
+	})
+	return out
+}
+
+func collectCustomerSidebarLinks(app *core.App) []CustomerSidebarLink {
+	m, ok := app.GetItem[*map[string]any](busNamespace, "sidebar_items")
+	if !ok || m == nil {
+		return nil
+	}
+	out := make([]CustomerSidebarLink, 0, len(*m))
+	for _, v := range *m {
+		if l, ok := v.(CustomerSidebarLink); ok {
+			out = append(out, l)
+		}
+	}
+	slices.SortFunc(out, func(a, b CustomerSidebarLink) int {
+		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.Key, b.Key))
+	})
+	return out
+}

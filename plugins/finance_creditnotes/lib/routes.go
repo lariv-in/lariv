@@ -1,0 +1,81 @@
+package lib
+
+import (
+	"fmt"
+	"net/http"
+
+	"github.com/lariv-in/lariv/core"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+)
+
+const routeOwner = "finance_creditnotes"
+
+const (
+	nameList      = "list"
+	nameListQuery = "list_query"
+	nameDetail    = "detail"
+)
+
+type handlerFunc func(app *core.App, w http.ResponseWriter, r *http.Request)
+
+type routeSpec struct {
+	name   string
+	method string
+	path   string
+	handle handlerFunc
+}
+
+var routeTable = []routeSpec{
+	{nameList, http.MethodGet, "/dashboard/finance-credit-notes", listPage},
+	{nameListQuery, httplib.MethodQuery, "/dashboard/finance-credit-notes", listPage},
+	{nameDetail, http.MethodGet, "/dashboard/finance-credit-notes/c/{id}", detailPage},
+}
+
+func installRoutes(app *core.App) error {
+	for _, spec := range routeTable {
+		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guardedHandler(spec.handle)); err != nil {
+			return err
+		}
+		if spec.method == http.MethodGet || spec.method == httplib.MethodQuery {
+			if _, err := httplib.Mount(app, routeOwner, spec.name+"_partial", spec.method, httplib.PartialPath(spec.path), guardedHandler(spec.handle)); err != nil {
+				return err
+			}
+		}
+		if spec.method == http.MethodGet {
+			if _, err := httplib.Mount(app, routeOwner, spec.name+"_nav", spec.method, httplib.NavPath(spec.path), guardedHandler(spec.handle)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
+	return func(a *core.App) (http.Handler, error) {
+		guard, ok := a.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", "auth")
+		if !ok || guard == nil {
+			return nil, fmt.Errorf("users guard \"auth\" not found in the app bus; is lariv.users installed?")
+		}
+		inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			actor, ok := actorFromBus(a, r.Context())
+			if !ok {
+				http.Error(w, "unauthenticated", http.StatusUnauthorized)
+				return
+			}
+			if !actor.Superuser {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			handle(a, w, r)
+		})
+		return guard(a, inner), nil
+	}
+}
+
+func routePath(app *core.App, name string, values ...string) string {
+	p, err := httplib.Path(app, routeOwner, name, values...)
+	if err != nil {
+		return ""
+	}
+	return p
+}

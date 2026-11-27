@@ -1,0 +1,158 @@
+package fragments
+
+import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+
+templ ListPage(v ListView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
+			<lariv-codemirror-singleline
+				slot="search"
+				name="q"
+				language="lucene"
+				schema={ v.Schema }
+				value={ v.Query }
+				placeholder="Search..."
+			></lariv-codemirror-singleline>
+			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			@tableColumnPicker(v.Columns)
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label={ v.CreateLabel } shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						for _, col := range v.ColHeaders {
+							if colEnabled(v.Enabled, col.Key) {
+								<span>{ col.Label }</span>
+							}
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row href={ row.Href }>
+							for i, col := range v.ColHeaders {
+								if colEnabled(v.Enabled, col.Key) && i < len(row.Cells) {
+									<span>{ row.Cells[i] }</span>
+								}
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>{ v.EmptyText }</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				<lariv-table-pagination slot="pagination">
+					if v.PrevHref != "" {
+						<a href={ v.PrevHref }>Previous</a>
+					}
+					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
+					if v.NextHref != "" {
+						<a href={ v.NextHref }>Next</a>
+					}
+				</lariv-table-pagination>
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+templ PickerPage(v PickerView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		if v.ForID != "" {
+			<lariv-input-text slot="inputs" name="for" value={ v.ForID } hidden></lariv-input-text>
+		}
+		if v.Multi {
+			<lariv-input-text slot="inputs" name="multi" value="1" hidden></lariv-input-text>
+		}
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
+			<lariv-codemirror-singleline
+				slot="search"
+				name="q"
+				language="lucene"
+				schema={ v.Schema }
+				value={ v.Query }
+				placeholder="Search..."
+			></lariv-codemirror-singleline>
+			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			@tableColumnPicker(v.Columns)
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="Create" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						for _, col := range v.ColHeaders {
+							if colEnabled(v.Enabled, col.Key) {
+								<span>{ col.Label }</span>
+							}
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row multi?={ v.Multi } for={ v.ForID } value={ row.IDText } display={ row.Title }>
+							for i, col := range v.ColHeaders {
+								if colEnabled(v.Enabled, col.Key) && i < len(row.Cells) {
+									<span>{ row.Cells[i] }</span>
+								}
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>{ v.EmptyText }</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				<lariv-table-pagination slot="pagination">
+					if v.PrevHref != "" {
+						<a href={ v.PrevHref }>Previous</a>
+					}
+					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
+					if v.NextHref != "" {
+						<a href={ v.NextHref }>Next</a>
+					}
+				</lariv-table-pagination>
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+templ DetailPage(v DetailView) {
+	<lariv-container-column>
+		<lariv-detail-header title={ v.Title }>
+			for _, act := range v.Actions {
+				if act.Modal {
+					<lariv-button-modal slot="actions" href={ act.Href } label={ act.Label } variant={ act.Variant } fit></lariv-button-modal>
+				} else {
+					<lariv-button-link slot="actions" href={ act.Href } label={ act.Label } variant={ act.Variant } fit></lariv-button-link>
+				}
+			}
+		</lariv-detail-header>
+		<lariv-detail>
+			for _, f := range v.Fields {
+				if f.Href != "" {
+					<lariv-field-link label={ f.Label } href={ f.Href }>{ f.Value }</lariv-field-link>
+				} else {
+					<lariv-field-text label={ f.Label }>{ f.Value }</lariv-field-text>
+				}
+			}
+		</lariv-detail>
+		if v.Extra != nil {
+			@v.Extra
+		}
+	</lariv-container-column>
+}
+
+templ tableColumnPicker(columns []webcomponents.ColumnOption) {
+	<lariv-table-enabled-columns slot="actions">
+		for _, col := range columns {
+			<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>
+		}
+		<button type="button" data-reset>Reset</button>
+	</lariv-table-enabled-columns>
+}

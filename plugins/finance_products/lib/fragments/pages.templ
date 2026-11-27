@@ -1,0 +1,227 @@
+package fragments
+
+import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+
+templ ListPage(v ListView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search products"></lariv-codemirror-singleline>
+			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			@tableColumnPicker(v.Columns)
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New product" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "name") {
+							<span>Name</span>
+						}
+						if colEnabled(v.Enabled, "product_kind") {
+							<span>Kind</span>
+						}
+						if colEnabled(v.Enabled, "hsn_code") {
+							<span>HSN/SAC</span>
+						}
+						if colEnabled(v.Enabled, "sales_price_formula") {
+							<span>Price Formula</span>
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row href={ row.Href }>
+							if colEnabled(v.Enabled, "name") {
+								<span>{ row.Name }</span>
+							}
+							if colEnabled(v.Enabled, "product_kind") {
+								<span>{ row.Kind }</span>
+							}
+							if colEnabled(v.Enabled, "hsn_code") {
+								<span>{ row.HSNCode }</span>
+							}
+							if colEnabled(v.Enabled, "sales_price_formula") {
+								<span>{ row.Formula }</span>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No products match.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				<lariv-table-pagination slot="pagination">
+					if v.PrevHref != "" {
+						<a href={ v.PrevHref }>Previous</a>
+					}
+					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
+					if v.NextHref != "" {
+						<a href={ v.NextHref }>Next</a>
+					}
+				</lariv-table-pagination>
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+templ PickerPage(v PickerView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		if v.ForID != "" {
+			<lariv-input-text slot="inputs" name="for" value={ v.ForID } hidden></lariv-input-text>
+		}
+		if v.Multi {
+			<lariv-input-text slot="inputs" name="multi" value="1" hidden></lariv-input-text>
+		}
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search products"></lariv-codemirror-singleline>
+			@tableColumnPicker(v.Columns)
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New product" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "name") {
+							<span>Name</span>
+						}
+						if colEnabled(v.Enabled, "product_kind") {
+							<span>Kind</span>
+						}
+						if colEnabled(v.Enabled, "hsn_code") {
+							<span>HSN/SAC</span>
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row multi?={ v.Multi } for={ v.ForID } value={ row.IDText } display={ row.Name }>
+							if colEnabled(v.Enabled, "name") {
+								<span>{ row.Name }</span>
+							}
+							if colEnabled(v.Enabled, "product_kind") {
+								<span>{ row.Kind }</span>
+							}
+							if colEnabled(v.Enabled, "hsn_code") {
+								<span>{ row.HSNCode }</span>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No products match.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				<lariv-table-pagination slot="pagination">
+					if v.PrevHref != "" {
+						<a href={ v.PrevHref }>Previous</a>
+					}
+					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
+					if v.NextHref != "" {
+						<a href={ v.NextHref }>Next</a>
+					}
+				</lariv-table-pagination>
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+templ DetailPage(v DetailView) {
+	<lariv-container-column>
+		<lariv-detail-header title={ v.Title }>
+			<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="primary" fit></lariv-button-modal>
+			<lariv-button-modal slot="actions" href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
+		</lariv-detail-header>
+		<lariv-detail>
+			<lariv-field-text label="Name">{ v.Name }</lariv-field-text>
+			<lariv-field-text label="Kind">{ v.Kind }</lariv-field-text>
+			if v.HSNCode != "" {
+				<lariv-field-text label="HSN / SAC Code">{ v.HSNCode }</lariv-field-text>
+			}
+			if v.Remarks != "" {
+				<lariv-field-text label="Remarks" style="white-space: pre-wrap;">{ v.Remarks }</lariv-field-text>
+			}
+			<lariv-field-text label="Sales Price Formula">{ v.PriceFormula }</lariv-field-text>
+			<lariv-field-text label="Variables" style="white-space: pre-wrap;">{ v.Variables }</lariv-field-text>
+			if v.Taxes != "" {
+				<lariv-field-text label="Taxes">{ v.Taxes }</lariv-field-text>
+			}
+			if v.JournalName != "" {
+				<lariv-field-text label="Journal">{ v.JournalName }</lariv-field-text>
+			}
+			if v.TemplateText != "" {
+				<lariv-field-text label="Journal Template" style="white-space: pre-wrap;">{ v.TemplateText }</lariv-field-text>
+			}
+		</lariv-detail>
+	</lariv-container-column>
+}
+
+templ ProductForm(v FormView) {
+	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
+		<lariv-container-column slot="inputs">
+			<lariv-container-error message={ v.Error }></lariv-container-error>
+			<lariv-input-text name="name" label="Name" value={ v.Name } required></lariv-input-text>
+			<lariv-input-select name="product_kind" label="Kind" value={ v.ProductKind } required>
+				<option value="Goods" selected?={ v.ProductKind == "Goods" }>Goods</option>
+				<option value="Services" selected?={ v.ProductKind == "Services" }>Services</option>
+			</lariv-input-select>
+			<lariv-input-text name="hsn_code" label="HSN / SAC Code" value={ v.HSNCode }></lariv-input-text>
+			<lariv-input-textarea name="remarks" label="Remarks" value={ v.Remarks }></lariv-input-textarea>
+			<lariv-input-text name="sales_price_formula" label="Sales Price Formula" value={ v.SalesPriceFormula } required></lariv-input-text>
+			<lariv-input-code-textarea name="variables" label="Variables Schema JSON" language="json" value={ v.VariablesJSON }></lariv-input-code-textarea>
+			<lariv-input-foreign-key
+				id="taxes"
+				name="tax_ids"
+				label="Taxes"
+				value={ v.TaxIDs }
+				display={ v.TaxDisplay }
+				href={ v.TaxPicker }
+				multi
+				placeholder="Select taxes…"
+			></lariv-input-foreign-key>
+			<lariv-input-foreign-key
+				id="journal"
+				name="journal_id"
+				label="Journal"
+				value={ v.JournalID }
+				display={ v.JournalDisplay }
+				href={ v.JournalPicker }
+				placeholder="Select journal…"
+			></lariv-input-foreign-key>
+			<lariv-input-code-textarea name="lines" label="Journal Template Lines JSON ([{account_id, formula}])" language="json" value={ v.LinesJSON }></lariv-input-code-textarea>
+		</lariv-container-column>
+		<lariv-container-row slot="actions">
+			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
+			if v.Cancel != "" {
+				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
+			}
+		</lariv-container-row>
+	</lariv-form>
+}
+
+templ DeleteForm(v DeleteView) {
+	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
+		<lariv-container-column slot="inputs">
+			<lariv-container-error message={ v.Error }></lariv-container-error>
+			<lariv-field-text label="Confirm">{ v.Message }</lariv-field-text>
+		</lariv-container-column>
+		<lariv-container-row slot="actions">
+			<lariv-button-submit fit label="Delete" variant="danger"></lariv-button-submit>
+			if v.Cancel != "" {
+				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
+			}
+		</lariv-container-row>
+	</lariv-form>
+}
+
+templ tableColumnPicker(columns []webcomponents.ColumnOption) {
+	<lariv-table-enabled-columns slot="actions">
+		for _, col := range columns {
+			<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>
+		}
+		<button type="button" data-reset>Reset</button>
+	</lariv-table-enabled-columns>
+}

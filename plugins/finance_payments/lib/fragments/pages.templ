@@ -1,0 +1,105 @@
+package fragments
+
+templ ListPage(v ListView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New payment" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						<span>Number</span>
+						<span>Customer</span>
+						<span>Amount</span>
+						<span>Date</span>
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row href={ row.Href }>
+							<span>{ row.Number }</span>
+							<span>{ row.Customer }</span>
+							<span>{ row.Amount }</span>
+							<span>{ row.Date }</span>
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No payments found.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				<lariv-table-pagination slot="pagination">
+					if v.PrevHref != "" {
+						<a href={ v.PrevHref }>Previous</a>
+					}
+					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
+					if v.NextHref != "" {
+						<a href={ v.NextHref }>Next</a>
+					}
+				</lariv-table-pagination>
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+templ DetailPage(v DetailView) {
+	<lariv-container-column>
+		<lariv-detail-header title={ v.Title }></lariv-detail-header>
+		<lariv-detail>
+			<lariv-field-text label="Number">{ v.Number }</lariv-field-text>
+			if v.CustomerHref != "" {
+				<lariv-field-link label="Customer" href={ v.CustomerHref }>{ v.CustomerName }</lariv-field-link>
+			} else {
+				<lariv-field-text label="Customer">{ v.CustomerName }</lariv-field-text>
+			}
+			<lariv-field-text label="Amount">{ v.Amount }</lariv-field-text>
+			<lariv-field-text label="Date">{ v.Date }</lariv-field-text>
+			if v.Taxes != "" {
+				<lariv-field-text label="Withholding Taxes">{ v.Taxes }</lariv-field-text>
+			}
+			<lariv-field-link label="Journal Entry" href={ v.JournalEntryHref }>Entry #{ v.JournalEntryID }</lariv-field-link>
+		</lariv-detail>
+	</lariv-container-column>
+}
+
+templ PaymentForm(v FormView) {
+	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
+		<lariv-container-column slot="inputs">
+			<lariv-container-error message={ v.Error }></lariv-container-error>
+			<lariv-input-foreign-key
+				id="customer"
+				name="customer_id"
+				label="Customer"
+				value={ v.CustomerID }
+				href={ v.CustomerPicker }
+				placeholder="Select customer…"
+			></lariv-input-foreign-key>
+			<lariv-input-text name="amount" label="Amount" value={ v.Amount } required></lariv-input-text>
+			<lariv-input-text name="datetime" label="Date & Time (RFC3339)" value={ v.Datetime } required></lariv-input-text>
+			<lariv-input-foreign-key
+				id="taxes"
+				name="tax_ids"
+				label="Withholding Taxes"
+				value={ v.TaxIDs }
+				href={ v.TaxPicker }
+				multi
+				placeholder="Select taxes…"
+			></lariv-input-foreign-key>
+			<lariv-input-foreign-key
+				id="journal"
+				name="journal_id"
+				label="Journal (optional)"
+				value={ v.JournalID }
+				href={ v.JournalPicker }
+				placeholder="Select journal…"
+			></lariv-input-foreign-key>
+			<lariv-input-code-textarea name="lines" label="Custom Journal Lines JSON (optional, [{account_id, amount}])" language="json" value={ v.LinesJSON }></lariv-input-code-textarea>
+		</lariv-container-column>
+		<lariv-container-row slot="actions">
+			<lariv-button-submit fit label="Create Payment"></lariv-button-submit>
+			if v.Cancel != "" {
+				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
+			}
+		</lariv-container-row>
+	</lariv-form>
+}

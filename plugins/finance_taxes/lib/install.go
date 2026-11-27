@@ -1,0 +1,166 @@
+package lib
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/lariv-in/lariv/core"
+	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
+	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+)
+
+func routeKey(app *core.App, name string) string {
+	k, _ := httplib.Key(app, routeOwner, name)
+	return k
+}
+
+// Install registers finance_taxes model, migration, services, sidebar, preferences addon, fragments, and routes.
+func Install(app *core.App) error {
+	if app == nil {
+		return errors.New("app is nil")
+	}
+	installModels(app)
+	if err := installMigration(app); err != nil {
+		return err
+	}
+	installServices(app)
+	if err := installFragments(app); err != nil {
+		return err
+	}
+	if err := installRoutes(app); err != nil {
+		return err
+	}
+	app.SetItem(financeaccounts.SidebarItem{
+		Key:         "taxes",
+		Label:       "Taxes",
+		Order:       70,
+		Icon:        "receipt-tax",
+		RouteKey:    routeKey(app, nameList),
+		MatchPrefix: []string{"/dashboard/finance-taxes"},
+		External:    true,
+	}, "finance_accounts", "sidebar_items", "taxes")
+
+	app.SetItem(financeaccounts.PreferencesAddon{
+		ID:     "finance-taxes",
+		Title:  "Taxes",
+		Order:  70,
+		Render: renderPreferencesAddon,
+		Save:   savePreferencesAddon,
+	}, "finance_accounts", "preferences_addons", "finance-taxes")
+
+	app.SetItem(dashboard.AppTile{
+		Key:         "lariv.finance_taxes",
+		VerboseName: "Finance taxes",
+		Route:       routeKey(app, nameList),
+		Icon:        "receipt-tax",
+		Type:        dashboard.PluginTypeAddon,
+	}, "dashboard", "apps", "lariv.finance_taxes")
+	return nil
+}
+
+func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		return "", err
+	}
+	rows, err := pool.Query(ctx, `
+		SELECT journal_id, account_id, formula
+		FROM finance_taxes.tax_preference_journal_items
+		WHERE tax_preferences_id = 1 ORDER BY id`)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	var jid int64
+	var lines []financecommon.TemplateLineSpec
+	for rows.Next() {
+		var j int64
+		var l financecommon.TemplateLineSpec
+		if err := rows.Scan(&j, &l.AccountID, &l.Formula); err != nil {
+			return "", err
+		}
+		if jid == 0 {
+			jid = j
+		}
+		lines = append(lines, l)
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	b, _ := json.Marshal(lines)
+	if len(lines) == 0 {
+		b = []byte("[]")
+	}
+	jidStr := ""
+	if jid > 0 {
+		jidStr = formatID(jid)
+	}
+	return fmt.Sprintf(
+		`<lariv-input-text name="tax_pref_journal_id" label="Default Tax Journal ID" value="%s"></lariv-input-text>`+
+			`<lariv-input-code-textarea name="tax_pref_lines" label="Default Tax Journal Template JSON" language="json" value="%s"></lariv-input-code-textarea>`,
+		html.EscapeString(jidStr), html.EscapeString(string(b)),
+	), nil
+}
+
+func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error {
+	vals := requestValues(r)
+	jid := parsePositiveInt64(vals.Get("tax_pref_journal_id"))
+	linesRaw := strings.TrimSpace(vals.Get("tax_pref_lines"))
+	if jid == 0 && (linesRaw == "" || linesRaw == "[]") {
+		return nil
+	}
+	if jid <= 0 {
+		return errors.New("tax preferences: default journal is required when template lines are set")
+	}
+	lines, err := financecommon.ParseTemplateLines(linesRaw)
+	if err != nil {
+		return fmt.Errorf("tax preferences: %w", err)
+	}
+	if err := financecommon.ValidateTemplateLines(lines, taxFormulaSchema); err != nil {
+		return fmt.Errorf("tax preferences: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM finance_taxes.tax_preference_journal_items WHERE tax_preferences_id = 1`); err != nil {
+		return err
+	}
+	for _, l := range lines {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO finance_taxes.tax_preference_journal_items (created_at, updated_at, tax_preferences_id, journal_id, account_id, formula)
+			VALUES (now(), now(), 1, $1, $2, $3)`, jid, l.AccountID, l.Formula); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func collectAccountingSidebar(app *core.App) []financeaccounts.SidebarItem {
+	m, ok := app.GetItem[*map[string]any]("finance_accounts", "sidebar_items")
+	if !ok || m == nil {
+		return nil
+	}
+	items := make([]financeaccounts.SidebarItem, 0, len(*m))
+	for _, v := range *m {
+		if item, ok := v.(financeaccounts.SidebarItem); ok {
+			items = append(items, item)
+		}
+	}
+	slices.SortFunc(items, func(a, b financeaccounts.SidebarItem) int {
+		if a.External != b.External {
+			if !a.External {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.Label, b.Label), cmp.Compare(a.Key, b.Key))
+	})
+	return items
+}

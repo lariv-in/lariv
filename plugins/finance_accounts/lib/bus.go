@@ -1,0 +1,188 @@
+package lib
+
+import (
+	"cmp"
+	"context"
+	"net/http"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/lariv-in/lariv/core"
+	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+)
+
+// The finance_accounts plugin reads and publishes these keys on core.App.
+//
+// Consumed:
+//
+//	db.pg                      *pgxpool.Pool, set by lariv.pgdb.
+//	routes                     map of route name to getter, set by lariv.http_server.
+//	html_frags                 fragment registry, set by lariv.http_server.
+//	migrations                 *migration.Registry, set by lariv.migration.
+//	dashboard.apps             the launchpad tile collection.
+//	users.guards.auth          RequireAuth middleware.
+//	users.current_user         effective user ID, role, and superuser flag.
+//
+// Published:
+//
+//	routes                                   all finance_accounts routes in routes.go.
+//	html_frags                               "lariv.finance_accounts.document", "lariv.finance_accounts.body".
+//	dashboard.apps["lariv.finance_accounts"] Accounting launchpad tile.
+//	migrations["finance_accounts"]           schema migration.
+//	models.finance_accounts.*                *pgdb.Model entries for all finance_accounts tables.
+//	finance_accounts.sidebar_items           *map[string]any of SidebarItem.
+//	finance_accounts.preferences_addons      *map[string]any of PreferencesAddon.
+//	finance_accounts.source_docs             *map[string]any of SourceDocHandler.
+//	finance_accounts.services.create_source_doc             CreateSourceDocFunc
+//	finance_accounts.services.insert_journal_entry          InsertJournalEntryFunc
+//	finance_accounts.services.update_source_doc_id          UpdateSourceDocIDFunc
+//	finance_accounts.services.create_reversing_journal_entry CreateReversingJournalEntryFunc
+//	finance_accounts.services.delete_mutable_journal_entry  DeleteMutableJournalEntryFunc
+//	finance_accounts.services.default_currency_format       DefaultCurrencyFormatFunc
+//	finance_accounts.services.ensure_leaf_accounts          EnsureLeafAccountsFunc
+//	finance_accounts.services.account_labels                AccountLabelsFunc
+//	finance_accounts.services.journal_labels                JournalLabelsFunc
+//	finance_accounts.services.default_journal_id            DefaultJournalIDFunc
+//	finance_accounts.services.account_balance               AccountBalanceFunc
+const busNamespace = "finance_accounts"
+
+// Actor identifies the effective signed-in user for a request.
+type Actor struct {
+	UserID    int64
+	Role      string
+	Superuser bool
+}
+
+type currentUserFunc = func(context.Context) (int64, string, bool, bool)
+
+func actorFromBus(app *core.App, ctx context.Context) (Actor, bool) {
+	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
+	if !ok || fn == nil {
+		return Actor{}, false
+	}
+	id, role, superuser, ok := fn(ctx)
+	if !ok {
+		return Actor{}, false
+	}
+	return Actor{UserID: id, Role: role, Superuser: superuser}, true
+}
+
+// SidebarItem registers a link in the shared Accounting sidebar.
+type SidebarItem struct {
+	Key         string
+	Label       string
+	Order       int
+	Icon        string
+	RouteKey    string
+	MatchPrefix []string
+	External    bool
+}
+
+// PreferencesAddon registers a section on /dashboard/finance/preferences.
+type PreferencesAddon struct {
+	ID    string
+	Title string
+	Order int
+	// Render returns HTML inputs to embed in the preferences form.
+	Render func(ctx context.Context, app *core.App) (string, error)
+	// Save persists this addon's fields inside the shared preferences transaction.
+	Save func(ctx context.Context, tx pgx.Tx, r *http.Request) error
+}
+
+// SourceDocHandler integrates an external document type with source_docs and journal entries.
+type SourceDocHandler struct {
+	Type        string
+	DisplayName string
+	DetailHref  func(app *core.App, id int64) string
+	LoadLabel   func(ctx context.Context, id int64) (string, error)
+}
+
+// JournalLineSpec is one posting line (AccountID + signed Decimal amount; debit > 0, credit < 0).
+type JournalLineSpec struct {
+	AccountID int64           `json:"account_id"`
+	Amount    formula.Decimal `json:"amount"`
+}
+
+// CurrencyFormat describes display formatting for a currency.
+type CurrencyFormat struct {
+	CurrencyID int64
+	Symbol     string
+	MinorUnit  int
+}
+
+// Service function types published on the bus under finance_accounts.services.*
+type CreateSourceDocFunc = func(ctx context.Context, tx pgx.Tx, docType string, docID int64) (int64, error)
+type InsertJournalEntryFunc = func(ctx context.Context, tx pgx.Tx, dt any, sourceDocID, journalID int64, lines []JournalLineSpec) (int64, []int64, error)
+type UpdateSourceDocIDFunc = func(ctx context.Context, tx pgx.Tx, sourceDocID, docID int64) error
+type CreateReversingJournalEntryFunc = func(ctx context.Context, tx pgx.Tx, dt any, sourceDocID, originalEntryID int64, overrideLines []JournalLineSpec) (int64, error)
+type DeleteMutableJournalEntryFunc = func(ctx context.Context, entryID int64) error
+type DefaultCurrencyFormatFunc = func(ctx context.Context) (CurrencyFormat, error)
+type EnsureLeafAccountsFunc = func(ctx context.Context, accountIDs []int64) error
+type AccountLabelsFunc = func(ctx context.Context, accountIDs []int64) (map[int64]string, error)
+type JournalLabelsFunc = func(ctx context.Context, journalIDs []int64) (map[int64]string, error)
+type DefaultJournalIDFunc = func(ctx context.Context) (int64, error)
+type AccountBalanceFunc = func(ctx context.Context, accountID int64) (formula.Decimal, error)
+
+// SeedExtensions initializes the bus extension maps in Provide.
+func SeedExtensions(app *core.App) {
+	if app == nil {
+		return
+	}
+	app.SetItem(&map[string]any{}, busNamespace, "sidebar_items")
+	app.SetItem(&map[string]any{}, busNamespace, "preferences_addons")
+	app.SetItem(&map[string]any{}, busNamespace, "source_docs")
+}
+
+func collectSidebarItems(app *core.App) []SidebarItem {
+	m, ok := app.GetItem[*map[string]any](busNamespace, "sidebar_items")
+	if !ok || m == nil {
+		return nil
+	}
+	items := make([]SidebarItem, 0, len(*m))
+	for _, v := range *m {
+		if item, ok := v.(SidebarItem); ok {
+			items = append(items, item)
+		}
+	}
+	slices.SortFunc(items, func(a, b SidebarItem) int {
+		if a.External != b.External {
+			if !a.External {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.Label, b.Label), cmp.Compare(a.Key, b.Key))
+	})
+	return items
+}
+
+func collectPreferencesAddons(app *core.App) []PreferencesAddon {
+	m, ok := app.GetItem[*map[string]any](busNamespace, "preferences_addons")
+	if !ok || m == nil {
+		return nil
+	}
+	items := make([]PreferencesAddon, 0, len(*m))
+	for _, v := range *m {
+		if item, ok := v.(PreferencesAddon); ok {
+			items = append(items, item)
+		}
+	}
+	slices.SortFunc(items, func(a, b PreferencesAddon) int {
+		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.ID, b.ID))
+	})
+	return items
+}
+
+func sourceDocHandlers(app *core.App) map[string]SourceDocHandler {
+	out := map[string]SourceDocHandler{}
+	m, ok := app.GetItem[*map[string]any](busNamespace, "source_docs")
+	if !ok || m == nil {
+		return out
+	}
+	for _, v := range *m {
+		if h, ok := v.(SourceDocHandler); ok && h.Type != "" {
+			out[h.Type] = h
+		}
+	}
+	return out
+}

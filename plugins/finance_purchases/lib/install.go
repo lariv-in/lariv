@@ -1,0 +1,147 @@
+package lib
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"html"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/lariv-in/lariv/core"
+	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+)
+
+func routeKey(app *core.App, name string) string {
+	k, _ := httplib.Key(app, routeOwner, name)
+	return k
+}
+
+func Install(app *core.App) error {
+	if app == nil {
+		return errors.New("app is nil")
+	}
+	installModels(app)
+	if err := installMigration(app); err != nil {
+		return err
+	}
+	installServices(app)
+	if err := installFragments(app); err != nil {
+		return err
+	}
+	if err := installRoutes(app); err != nil {
+		return err
+	}
+
+	app.SetItem(financeaccounts.SidebarItem{
+		Key:         "purchases",
+		Label:       "Purchases",
+		Order:       110,
+		Icon:        "shopping-cart",
+		RouteKey:    routeKey(app, nameHub),
+		MatchPrefix: []string{"/dashboard/finance-purchases"},
+		External:    true,
+	}, "finance_accounts", "sidebar_items", "purchases")
+
+	app.SetItem(financeaccounts.PreferencesAddon{
+		ID:     "finance-purchases",
+		Title:  "Purchases",
+		Order:  110,
+		Render: renderPreferencesAddon,
+		Save:   savePreferencesAddon,
+	}, "finance_accounts", "preferences_addons", "finance-purchases")
+
+	app.SetItem(financeaccounts.SourceDocHandler{
+		Type:        PostedPurchaseSourceDocType,
+		DisplayName: "Posted Purchase",
+		DetailHref: func(a *core.App, id int64) string {
+			return routePath(a, namePostedDetail, "id", strconv.FormatInt(id, 10))
+		},
+	}, "finance_accounts", "source_docs", PostedPurchaseSourceDocType)
+
+	app.SetItem(financeaccounts.SourceDocHandler{
+		Type:        PurchaseReversalSourceDocType,
+		DisplayName: "Purchase Reversal",
+		DetailHref: func(a *core.App, id int64) string {
+			return routePath(a, nameCancelledDetail, "id", strconv.FormatInt(id, 10))
+		},
+	}, "finance_accounts", "source_docs", PurchaseReversalSourceDocType)
+
+	app.SetItem(dashboard.AppTile{
+		Key:         "lariv.finance_purchases",
+		VerboseName: "Finance purchases",
+		Route:       routeKey(app, nameHub),
+		Icon:        "shopping-cart",
+		Type:        dashboard.PluginTypeAddon,
+	}, "dashboard", "apps", "lariv.finance_purchases")
+	return nil
+}
+
+func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		return "", err
+	}
+	var fmtStr, tmplStr string
+	err = pool.QueryRow(ctx, `
+		SELECT COALESCE(purchase_number_format, ''), COALESCE(purchase_pdf_template, '')
+		FROM finance_purchases.purchase_preferences WHERE id = 1`).Scan(&fmtStr, &tmplStr)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	if fmtStr == "" {
+		fmtStr = defaultPurchaseNumFmt
+	}
+	if tmplStr == "" {
+		tmplStr = defaultPurchaseTypstTemplate
+	}
+	return fmt.Sprintf(
+		`<lariv-input-text name="purchase_number_format" label="Purchase Number Format" value="%s"></lariv-input-text>`+
+			`<lariv-input-code-textarea name="purchase_pdf_template" label="Purchase Typst Template" language="typst" value="%s"></lariv-input-code-textarea>`,
+		html.EscapeString(fmtStr), html.EscapeString(tmplStr),
+	), nil
+}
+
+func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error {
+	_ = r.ParseForm()
+	fmtStr := strings.TrimSpace(r.FormValue("purchase_number_format"))
+	if fmtStr == "" {
+		fmtStr = defaultPurchaseNumFmt
+	}
+	tmplStr := r.FormValue("purchase_pdf_template")
+	_, err := tx.Exec(ctx, `
+		INSERT INTO finance_purchases.purchase_preferences (id, created_at, updated_at, purchase_number_format, purchase_pdf_template)
+		VALUES (1, now(), now(), $1, NULLIF($2, ''))
+		ON CONFLICT (id) DO UPDATE SET updated_at = now(), purchase_number_format = EXCLUDED.purchase_number_format, purchase_pdf_template = EXCLUDED.purchase_pdf_template`,
+		fmtStr, tmplStr)
+	return err
+}
+
+func collectAccountingSidebar(app *core.App) []financeaccounts.SidebarItem {
+	m, ok := app.GetItem[*map[string]any]("finance_accounts", "sidebar_items")
+	if !ok || m == nil {
+		return nil
+	}
+	items := make([]financeaccounts.SidebarItem, 0, len(*m))
+	for _, v := range *m {
+		if item, ok := v.(financeaccounts.SidebarItem); ok {
+			items = append(items, item)
+		}
+	}
+	slices.SortFunc(items, func(a, b financeaccounts.SidebarItem) int {
+		if a.External != b.External {
+			if !a.External {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.Label, b.Label), cmp.Compare(a.Key, b.Key))
+	})
+	return items
+}

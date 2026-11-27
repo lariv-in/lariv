@@ -1,0 +1,85 @@
+package lib
+
+import (
+	"context"
+	"time"
+
+	"github.com/lariv-in/lariv/core"
+	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+)
+
+const (
+	busNamespace                  = "finance_purchases"
+	PostedPurchaseSourceDocType   = "p_finance_purchases.PostedPurchase"
+	PurchaseReversalSourceDocType = "p_finance_purchases.PurchaseReversal"
+	defaultPurchaseNumFmt         = "PUR/{{FISCAL_CODE}}/{{POSTED_SEQ}}"
+)
+
+type Actor struct {
+	UserID    int64
+	Role      string
+	Superuser bool
+}
+
+type currentUserFunc = func(context.Context) (int64, string, bool, bool)
+
+func actorFromBus(app *core.App, ctx context.Context) (Actor, bool) {
+	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
+	if !ok || fn == nil {
+		return Actor{}, false
+	}
+	id, role, superuser, ok := fn(ctx)
+	if !ok {
+		return Actor{}, false
+	}
+	return Actor{UserID: id, Role: role, Superuser: superuser}, true
+}
+
+func SeedExtensions(app *core.App) {
+	if app == nil {
+		return
+	}
+	app.SetItem(&map[string]any{}, busNamespace, "draft_form_addons")
+	app.SetItem(&map[string]any{}, busNamespace, "hub_filter_addons")
+	app.SetItem(&map[string]any{}, busNamespace, "hub_table_addons")
+	app.SetItem(&map[string]any{}, busNamespace, "pdf_context_addons")
+}
+
+// LineInput represents one purchase line in create/update payloads.
+type LineInput struct {
+	ProductID      int64           `json:"product_id"`
+	Rate           formula.Decimal `json:"rate"`
+	Quantity       formula.Decimal `json:"quantity"`
+	VariableValues string          `json:"variable_values"`
+	Remarks        string          `json:"remarks"`
+	TaxIDs         []int64         `json:"tax_ids"`
+}
+
+// DraftPurchaseInput holds fields for creating or updating a draft purchase.
+type DraftPurchaseInput struct {
+	VendorID         int64
+	Datetime         time.Time
+	DeliveryDate     *time.Time
+	Number           string
+	Reference        string
+	PaymentReference string
+	BankAccount      string
+	Remarks          string
+	TaxIDs           []int64
+	Lines            []LineInput
+}
+
+type PurchaseSummary struct {
+	ID       int64
+	Kind     string
+	Number   string
+	VendorID int64
+	Datetime time.Time
+	Total    formula.Decimal
+}
+
+// Service function types published under finance_purchases.services.*
+type CreateDraftPurchaseFunc = func(ctx context.Context, in DraftPurchaseInput) (int64, error)
+type UpdateDraftPurchaseFunc = func(ctx context.Context, id int64, in DraftPurchaseInput) error
+type DeleteDraftPurchaseFunc = func(ctx context.Context, id int64) error
+type SearchPurchasesFunc = func(ctx context.Context, tab, query string, limit int) ([]PurchaseSummary, error)

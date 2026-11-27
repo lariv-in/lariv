@@ -1,0 +1,89 @@
+package lib
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/lariv-in/lariv/core"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+)
+
+func routeHandler(t *testing.T, app *core.App, name string) http.Handler {
+	t.Helper()
+	key, err := httplib.Key(app, routeOwner, name)
+	if err != nil {
+		t.Fatalf("httplib.Key(%q): %v", name, err)
+	}
+	routes, ok := app.GetItem[*map[string]core.AppGetter[httplib.Route]]("routes")
+	if !ok || routes == nil {
+		t.Fatal("routes not found")
+	}
+	getter, ok := (*routes)[key]
+	if !ok || getter == nil {
+		t.Fatalf("route %q not mounted", key)
+	}
+	route, err := getter(app)
+	if err != nil {
+		t.Fatalf("route %q getter: %v", key, err)
+	}
+	return route.Handler
+}
+
+func TestRoutesAndGuards(t *testing.T) {
+	app := newTestApp(t)
+
+	// Unauthenticated -> 401
+	req := httptest.NewRequest(http.MethodGet, routePath(app, nameAccountsList), nil)
+	rec := httptest.NewRecorder()
+	routeHandler(t, app, nameAccountsList).ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated status = %d, want 401", rec.Code)
+	}
+
+	// Non-superuser -> 403
+	req = httptest.NewRequest(http.MethodGet, routePath(app, nameAccountsList), nil)
+	req.Header.Set("X-Test-User", "2:user:0")
+	rec = httptest.NewRecorder()
+	routeHandler(t, app, nameAccountsList).ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("non-superuser status = %d, want 403", rec.Code)
+	}
+
+	// Superuser GET create modal (partial) -> wraps in <lariv-modal>
+	req = httptest.NewRequest(http.MethodGet, routePath(app, nameAccountCreate), nil)
+	req.Header.Set("X-Test-User", "1:admin:1")
+	req.Header.Set("Sec-Fetch-Dest", "empty")
+	rec = httptest.NewRecorder()
+	routeHandler(t, app, nameAccountCreate).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET create modal status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "<lariv-modal>") {
+		t.Fatalf("expected <lariv-modal> in GET modal response")
+	}
+
+	// Superuser POST create with validation error -> 422 and NO double <lariv-modal>
+	req = httptest.NewRequest(http.MethodPost, routePath(app, nameAccountCreateSubmit), strings.NewReader("name=&code=abc"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Test-User", "1:admin:1")
+	req.Header.Set("Sec-Fetch-Dest", "empty")
+	rec = httptest.NewRecorder()
+	routeHandler(t, app, nameAccountCreateSubmit).ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("POST invalid status = %d, want 422; body=%s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "<lariv-modal>") {
+		t.Fatalf("422 error response must not wrap in <lariv-modal>")
+	}
+}
+
+func TestSidebarOrdering(t *testing.T) {
+	app := newTestApp(t)
+	app.SetItem(SidebarItem{Key: "ext", Label: "Taxes", Order: 70, External: true}, busNamespace, "sidebar_items", "ext")
+	items := collectSidebarItems(app)
+	if len(items) == 0 || items[len(items)-1].Key != "ext" {
+		t.Fatalf("expected external item sorted after internal items, got %+v", items)
+	}
+}

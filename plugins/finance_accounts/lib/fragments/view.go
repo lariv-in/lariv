@@ -1,0 +1,246 @@
+package fragments
+
+import (
+	"context"
+	"strconv"
+
+	"github.com/a-h/templ"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+type pageContextKey struct{}
+
+type Page struct {
+	Title   string
+	Crumbs  []Crumb
+	Sidebar templ.Component
+	Main    templ.Component
+	Modal   bool
+}
+
+func WithPage(ctx context.Context, page Page) context.Context {
+	return context.WithValue(ctx, pageContextKey{}, page)
+}
+
+func PageFrom(ctx context.Context) Page {
+	page, _ := ctx.Value(pageContextKey{}).(Page)
+	return page
+}
+
+type Crumb struct {
+	Label string
+	Href  string
+}
+
+type SidebarItem struct {
+	Title  string
+	Href   string
+	Active bool
+}
+
+type SidebarSection struct {
+	Title string
+	Items []SidebarItem
+}
+
+type SidebarView struct {
+	Sections []SidebarSection
+}
+
+type Column struct {
+	Key   string
+	Label string
+}
+
+type TableRow struct {
+	IDText string
+	Href   string
+	Cells  []string
+	Title  string
+}
+
+type ListView struct {
+	Title       string
+	StorageKey  string
+	Action      string
+	Query       string
+	Schema      string
+	Sort        string
+	CreateHref  string
+	CreateLabel string
+	Error       string
+	Columns     []webcomponents.ColumnOption
+	Enabled     map[string]bool
+	ColHeaders  []Column
+	Rows        []TableRow
+	Page        int
+	Pages       int
+	PrevHref    string
+	NextHref    string
+	EmptyText   string
+}
+
+type PickerView struct {
+	Title      string
+	StorageKey string
+	Action     string
+	ForID      string
+	Multi      bool
+	Query      string
+	Schema     string
+	Sort       string
+	CreateHref string
+	Error      string
+	Columns    []webcomponents.ColumnOption
+	Enabled    map[string]bool
+	ColHeaders []Column
+	Rows       []TableRow
+	Page       int
+	Pages      int
+	PrevHref   string
+	NextHref   string
+	EmptyText  string
+}
+
+type DetailField struct {
+	Label string
+	Value string
+	Href  string
+}
+
+type DetailAction struct {
+	Label   string
+	Href    string
+	Modal   bool
+	Variant string
+}
+
+type DetailView struct {
+	Title   string
+	Fields  []DetailField
+	Actions []DetailAction
+	Extra   templ.Component
+}
+
+type AccountFormView struct {
+	Title         string
+	Action        string
+	Submit        string
+	Cancel        string
+	Error         string
+	Name          string
+	Code          string
+	IsGroup       bool
+	BalanceType   string
+	ParentID      string
+	ParentDisplay string
+	ParentPicker  string
+}
+
+type CurrencyFormView struct {
+	Title     string
+	Action    string
+	Submit    string
+	Cancel    string
+	Error     string
+	Code      string
+	Name      string
+	Symbol    string
+	MinorUnit string
+}
+
+type JournalFormView struct {
+	Title           string
+	Action          string
+	Submit          string
+	Cancel          string
+	Error           string
+	Name            string
+	IsActive        bool
+	IsMutable       bool
+	CurrencyID      string
+	CurrencyDisplay string
+	CurrencyPicker  string
+}
+
+type JournalEntryFormView struct {
+	Title         string
+	Action        string
+	Submit        string
+	Cancel        string
+	Error         string
+	Datetime      string
+	LinesJSON     string
+	AccountPicker string
+}
+
+type CustomDocFormView struct {
+	Title          string
+	Action         string
+	Submit         string
+	Cancel         string
+	Error          string
+	DocTitle       string
+	Content        string
+	Datetime       string
+	JournalID      string
+	JournalDisplay string
+	JournalPicker  string
+	VNodeID        string
+	VNodeDisplay   string
+	VNodePicker    string
+	LinesJSON      string
+	AccountPicker  string
+}
+
+type TemplateFormView struct {
+	Title         string
+	Action        string
+	Submit        string
+	Cancel        string
+	Error         string
+	Name          string
+	Remarks       string
+	VariablesJSON string
+	VNodeID       string
+	VNodeDisplay  string
+	VNodePicker   string
+	LinesJSON     string
+	AccountPicker string
+}
+
+type DeleteConfirmView struct {
+	Title   string
+	Message string
+	Action  string
+	Cancel  string
+	Error   string
+}
+
+type PreferencesAddonSection struct {
+	ID    string
+	Title string
+	HTML  string
+}
+
+type PreferencesView struct {
+	Title           string
+	Action          string
+	Error           string
+	Saved           bool
+	CurrencyID      string
+	CurrencyDisplay string
+	CurrencyPicker  string
+	Addons          []PreferencesAddonSection
+}
+
+func itoa(v int) string {
+	return strconv.Itoa(v)
+}
+
+func colEnabled(enabled map[string]bool, key string) bool {
+	if len(enabled) == 0 {
+		return true
+	}
+	return enabled[key]
+}
