@@ -1,0 +1,118 @@
+package lib
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+func TestSuperuserOnlyAccess(t *testing.T) {
+	app := newTestApp(t)
+
+	for _, tc := range []struct {
+		name      string
+		routeName string
+		method    string
+		path      string
+		header    string
+		want      int
+	}{
+		{"unauthenticated pick", nameSelect, http.MethodGet, "/dashboard/customers/pick", "", http.StatusUnauthorized},
+		{"unassigned pick forbidden", nameSelect, http.MethodGet, "/dashboard/customers/pick", "2:unassigned:0", http.StatusForbidden},
+		{"admin pick forbidden", nameSelect, http.MethodGet, "/dashboard/customers/pick", "3:admin:0", http.StatusForbidden},
+		{"admin create get forbidden", nameCreate, http.MethodGet, "/dashboard/customers/create", "3:admin:0", http.StatusForbidden},
+		{"admin create post forbidden", nameCreateSubmit, http.MethodPost, "/dashboard/customers/create", "3:admin:0", http.StatusForbidden},
+		{"superuser create get ok", nameCreate, http.MethodGet, "/dashboard/customers/create", "1:admin:1", http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, tc.path, nil)
+			if tc.header != "" {
+				req.Header.Set("X-Test-User", tc.header)
+			}
+			rec := httptest.NewRecorder()
+			routeHandler(t, app, tc.routeName).ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Errorf("%s %s = %d, want %d; body=%s", tc.method, tc.path, rec.Code, tc.want, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestCreateFormModalAndValidation422(t *testing.T) {
+	app := newTestApp(t)
+
+	// Partial GET wraps form in <lariv-modal>.
+	req := httptest.NewRequest(http.MethodGet, "/partials/dashboard/customers/create", nil)
+	req.Header.Set("X-Test-User", "1:admin:1")
+	rec := httptest.NewRecorder()
+	routeHandler(t, app, nameCreate+"_partial").ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /dashboard/customers/create = %d", rec.Code)
+	}
+	getHTML := rec.Body.String()
+	if !strings.Contains(getHTML, "<lariv-modal>") {
+		t.Errorf("expected <lariv-modal> on partial GET:\n%s", getHTML)
+	}
+	if !strings.Contains(getHTML, "lariv-input-foreign-key") {
+		t.Errorf("expected foreign key inputs:\n%s", getHTML)
+	}
+
+	// Full document GET does not wrap in <lariv-modal> and puts scripts in <head>.
+	docReq := httptest.NewRequest(http.MethodGet, "/dashboard/customers/create", nil)
+	docReq.Header.Set("X-Test-User", "1:admin:1")
+	docRec := httptest.NewRecorder()
+	routeHandler(t, app, nameCreate).ServeHTTP(docRec, docReq)
+	if docRec.Code != http.StatusOK {
+		t.Fatalf("document GET /dashboard/customers/create = %d", docRec.Code)
+	}
+	docHTML := docRec.Body.String()
+	if strings.Contains(docHTML, "<lariv-modal>") {
+		t.Errorf("did not expect <lariv-modal> on full document GET")
+	}
+	if !strings.Contains(docHTML, `<head>`) || !strings.Contains(docHTML, `data-lariv-routes`) {
+		t.Errorf("expected head scripts in full document GET")
+	}
+	if strings.Contains(docHTML, "<svg") {
+		t.Errorf("unexpected inline <svg> in full document GET")
+	}
+
+	// POST with neither company nor contact returns 422 without <lariv-modal>.
+	form := url.Values{}
+	postReq := httptest.NewRequest(http.MethodPost, "/dashboard/customers/create", strings.NewReader(form.Encode()))
+	postReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	postReq.Header.Set("X-Test-User", "1:admin:1")
+	postReq.Header.Set("Sec-Fetch-Dest", "empty")
+	postRec := httptest.NewRecorder()
+	routeHandler(t, app, nameCreateSubmit).ServeHTTP(postRec, postReq)
+	if postRec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("POST empty = %d, want 422", postRec.Code)
+	}
+	postHTML := postRec.Body.String()
+	if strings.Contains(postHTML, "<lariv-modal>") {
+		t.Errorf("422 POST must not wrap in <lariv-modal>:\n%s", postHTML)
+	}
+	if !strings.Contains(postHTML, "select a company or a contact") {
+		t.Errorf("expected validation error message in 422 POST:\n%s", postHTML)
+	}
+
+	// POST with both company and contact returns 422.
+	both := url.Values{"company_id": {"1"}, "individual_id": {"1"}}
+	bothReq := httptest.NewRequest(http.MethodPost, "/dashboard/customers/create", strings.NewReader(both.Encode()))
+	bothReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	bothReq.Header.Set("X-Test-User", "1:admin:1")
+	bothReq.Header.Set("Sec-Fetch-Dest", "empty")
+	bothRec := httptest.NewRecorder()
+	routeHandler(t, app, nameCreateSubmit).ServeHTTP(bothRec, bothReq)
+	if bothRec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("POST both = %d, want 422", bothRec.Code)
+	}
+	bothHTML := bothRec.Body.String()
+	if !strings.Contains(bothHTML, "select a company or a contact") {
+		t.Errorf("expected validation error for both parties:\n%s", bothHTML)
+	}
+	if !strings.Contains(bothHTML, `display="Acme Corp"`) || !strings.Contains(bothHTML, `display="Ada Lovelace"`) {
+		t.Errorf("expected preserved party display labels on 422:\n%s", bothHTML)
+	}
+}

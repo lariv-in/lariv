@@ -17,24 +17,28 @@ templ Shell(app *core.App, ctx context.Context, page Page) {
 					@webcomponents.TopbarButtons(app)
 					@Child(app, ctx, "lariv.users.topbar")
 				</div>
-				<lariv-layout-sidebar slot="main">
-					<div slot="sidebar">
-						if page.Sidebar != nil {
-							@page.Sidebar
-						}
-					</div>
-					<div slot="crumbs">
-						@Breadcrumbs(page.Crumbs)
-					</div>
-					<div slot="main">
-						if page.Main != nil {
-							@page.Main
-						}
-					</div>
-				</lariv-layout-sidebar>
+				@Nav(page)
 			</lariv-layout-topbar>
 		</body>
 	</html>
+}
+
+templ Nav(page Page) {
+	<lariv-layout-sidebar slot="main" data-lariv-title={ page.Title + " - Lariv" }>
+		<div slot="sidebar">
+			if page.Sidebar != nil {
+				@page.Sidebar
+			}
+		</div>
+		<div slot="crumbs">
+			@Breadcrumbs(page.Crumbs)
+		</div>
+		<div slot="main">
+			if page.Main != nil {
+				@page.Main
+			}
+		</div>
+	</lariv-layout-sidebar>
 }
 
 templ Body(page Page) {

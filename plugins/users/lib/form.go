@@ -259,9 +259,5 @@ func pathID(r *http.Request) (int64, error) {
 }
 
 func wantsDocument(r *http.Request) bool {
-	if r.Method == httplib.MethodQuery {
-		return false
-	}
-	dest := r.Header.Get("Sec-Fetch-Dest")
-	return dest == "" || dest == "document"
+	return !httplib.IsPartial(r)
 }

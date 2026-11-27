@@ -101,10 +101,9 @@ func TestAdminRBACAndBuilderUploadAndParseRefIDs(t *testing.T) {
 		t.Fatalf("member /dashboard/website = %d, want 403", recForbidden.Code)
 	}
 
-	// Admin GET /dashboard/website/create returns modal HTML fragment when Sec-Fetch-Dest=empty
-	reqModal := httptest.NewRequest(http.MethodGet, "/dashboard/website/create", nil)
+	// Admin GET /partials/dashboard/website/create returns modal HTML fragment
+	reqModal := httptest.NewRequest(http.MethodGet, "/partials/dashboard/website/create", nil)
 	reqModal.Header.Set("X-Test-User", "1:admin:0")
-	reqModal.Header.Set("Sec-Fetch-Dest", "empty")
 	recModal := httptest.NewRecorder()
 	mux.ServeHTTP(recModal, reqModal)
 	if recModal.Code != http.StatusOK || !strings.Contains(recModal.Body.String(), "<lariv-modal>") || !strings.Contains(recModal.Body.String(), "lariv-website-page-source") {

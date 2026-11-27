@@ -93,10 +93,17 @@ class LarivTableEnabledColumns extends HTMLElement {
       this.#save();
       this.#columnsChanged("user");
     });
-    this.#restore();
-    if (reopenMenus.delete(this.#reopenKey())) {
-      details.setAttribute("open", "");
-      requestAnimationFrame(() => place());
+    const init = () => {
+      this.#restore();
+      if (reopenMenus.delete(this.#reopenKey())) {
+        details.setAttribute("open", "");
+        requestAnimationFrame(() => place());
+      }
+    };
+    if (this.querySelector("input[data-column]") || document.readyState !== "loading") {
+      init();
+    } else {
+      document.addEventListener("DOMContentLoaded", init, { once: true });
     }
   }
 

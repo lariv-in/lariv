@@ -13,6 +13,7 @@ import (
 
 const (
 	fragDocument = "lariv.dashboard.document"
+	fragNav      = "lariv.dashboard.nav"
 	fragApps     = "lariv.dashboard.apps"
 
 	// fragTopbar is users' topbar fragment, referenced by name.
@@ -34,6 +35,7 @@ func installFragments(app *core.App) error {
 		frag httplib.HTMLFrag
 	}{
 		{fragDocument, httplib.HTMLFragFunc(renderDocument)},
+		{fragNav, httplib.HTMLFragFunc(renderNav)},
 		{fragApps, httplib.HTMLFragFunc(renderApps)},
 	}
 	for _, item := range items {
@@ -53,6 +55,17 @@ func renderDocument(app *core.App, ctx context.Context) templ.Component {
 		Title:      "Lariv",
 		TopbarFrag: fragTopbar,
 		AppsFrag:   fragApps,
+	}))
+}
+
+func renderNav(app *core.App, ctx context.Context) templ.Component {
+	reg, err := webcomponents.FromApp(app)
+	if err != nil {
+		return fragments.Fail(err)
+	}
+	return webcomponents.Document(app, reg, fragments.Nav(app, ctx, fragments.PageView{
+		Title:    "Lariv",
+		AppsFrag: fragApps,
 	}))
 }
 

@@ -18,6 +18,9 @@ func installFragments(app *core.App) error {
 	if err := httplib.Register(app, fragments.FragDocument, httplib.HTMLFragFunc(renderDocument)); err != nil {
 		return err
 	}
+	if err := httplib.Register(app, fragments.FragNav, httplib.HTMLFragFunc(renderNav)); err != nil {
+		return err
+	}
 	return httplib.Register(app, fragments.FragBody, httplib.HTMLFragFunc(renderBody))
 }
 
@@ -29,6 +32,14 @@ func renderDocument(app *core.App, ctx context.Context) templ.Component {
 	return webcomponents.Document(app, reg, fragments.Shell(app, ctx, fragments.PageFrom(ctx)))
 }
 
+func renderNav(app *core.App, ctx context.Context) templ.Component {
+	reg, err := webcomponents.FromApp(app)
+	if err != nil {
+		return fragments.Fail(err)
+	}
+	return webcomponents.Document(app, reg, fragments.Nav(fragments.PageFrom(ctx)))
+}
+
 func renderBody(app *core.App, ctx context.Context) templ.Component {
 	reg, err := webcomponents.FromApp(app)
 	if err != nil {
@@ -37,18 +48,12 @@ func renderBody(app *core.App, ctx context.Context) templ.Component {
 	return webcomponents.Document(app, reg, fragments.Body(fragments.PageFrom(ctx)))
 }
 
-func wantsDocument(r *http.Request) bool {
-	if r.Method == httplib.MethodQuery {
-		return false
-	}
-	dest := r.Header.Get("Sec-Fetch-Dest")
-	return dest == "" || dest == "document"
-}
-
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status int, page fragments.Page) {
-	name := fragments.FragBody
-	if wantsDocument(r) {
-		name = fragments.FragDocument
+	name := fragments.FragDocument
+	if httplib.IsNav(r) {
+		name = fragments.FragNav
+	} else if httplib.IsPartial(r) {
+		name = fragments.FragBody
 	}
 	req := r.WithContext(httplib.ContextWithApp(fragments.WithPage(r.Context(), page), app))
 	if status == http.StatusOK {

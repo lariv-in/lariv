@@ -50,6 +50,7 @@ func installFragments(app *core.App) error {
 	}{
 		{fragments.FragCard, httplib.HTMLFragFunc(renderCard)},
 		{fragments.FragDocument, httplib.HTMLFragFunc(renderDocument)},
+		{fragments.FragNav, httplib.HTMLFragFunc(renderNav)},
 		{fragments.FragSidebar, httplib.HTMLFragFunc(renderSidebar)},
 		{fragments.FragForgot, httplib.HTMLFragFunc(renderForgot)},
 		{fragments.FragPhoneRequest, httplib.HTMLFragFunc(renderPhoneRequest)},
@@ -70,6 +71,9 @@ func installFragments(app *core.App) error {
 // renderPage writes the fragment name for the request. Status 200 uses the shared
 // html fragment handler; other statuses render the fragment directly.
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status int, name string, state pageState) {
+	if name == fragments.FragDocument && httplib.IsNav(r) {
+		name = fragments.FragNav
+	}
 	req := r.WithContext(httplib.ContextWithApp(withPage(r.Context(), state), app))
 	if status == http.StatusOK {
 		httplib.HTMLFragHandler(name).ServeHTTP(w, req)
@@ -148,6 +152,11 @@ func renderCard(app *core.App, ctx context.Context) templ.Component {
 func renderDocument(app *core.App, ctx context.Context) templ.Component {
 	state := pageFrom(ctx)
 	return withComponents(app, fragments.DocumentPage(app, ctx, state.Title, state.Main))
+}
+
+func renderNav(app *core.App, ctx context.Context) templ.Component {
+	state := pageFrom(ctx)
+	return withComponents(app, fragments.NavPage(app, ctx, state.Title, state.Main))
 }
 
 // renderSidebar is the OTP sidebar, with the preferences page as its only menu.

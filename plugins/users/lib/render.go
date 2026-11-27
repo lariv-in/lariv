@@ -92,6 +92,7 @@ func installFragments(app *core.App) error {
 		frag httplib.HTMLFrag
 	}{
 		{fragments.FragDocument, httplib.HTMLFragFunc(renderDocument)},
+		{fragments.FragNav, httplib.HTMLFragFunc(renderNav)},
 		{fragments.FragCard, httplib.HTMLFragFunc(renderCard)},
 		{fragments.FragTopbar, httplib.HTMLFragFunc(renderTopbar)},
 		{fragments.FragSidebar, httplib.HTMLFragFunc(renderSidebar)},
@@ -134,6 +135,9 @@ func installFragments(app *core.App) error {
 }
 
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status int, name string, state pageState) {
+	if name == fragments.FragDocument && httplib.IsNav(r) {
+		name = fragments.FragNav
+	}
 	req := r.WithContext(httplib.ContextWithApp(withPage(r.Context(), state), app))
 	if status == http.StatusOK {
 		httplib.HTMLFragHandler(name).ServeHTTP(w, req)
@@ -195,6 +199,15 @@ func renderDocument(app *core.App, ctx context.Context) templ.Component {
 		return fragments.Fail(err)
 	}
 	return webcomponents.Document(app, reg, fragments.DocumentPage(app, ctx, state.Title, documentCrumbs(state), state.Main))
+}
+
+func renderNav(app *core.App, ctx context.Context) templ.Component {
+	state := pageFrom(ctx)
+	reg, err := webcomponents.FromApp(app)
+	if err != nil {
+		return fragments.Fail(err)
+	}
+	return webcomponents.Document(app, reg, fragments.NavPage(app, ctx, state.Title, documentCrumbs(state), state.Main))
 }
 
 func renderCard(app *core.App, ctx context.Context) templ.Component {

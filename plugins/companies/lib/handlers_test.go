@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/lariv-in/lariv/core"
+	"github.com/lariv-in/lariv/plugins/companies/lib/fragments"
 	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
@@ -118,14 +119,13 @@ func TestCreateModalWrappingAnd422(t *testing.T) {
 	routes, _ := app.GetItem[*map[string]core.AppGetter[httplib.Route]]("routes")
 
 	// Partial GET -> wrapped in <lariv-modal>
-	getKey, _ := httplib.Key(app, routeOwner, nameCreate)
+	getKey, _ := httplib.Key(app, routeOwner, nameCreate+"_partial")
 	getRoute, err := (*routes)[getKey](app)
 	if err != nil {
 		t.Fatalf("resolve get route: %v", err)
 	}
-	req := httptest.NewRequest(http.MethodGet, routePath(app, nameCreate), nil)
+	req := httptest.NewRequest(http.MethodGet, httplib.PartialPath(routePath(app, nameCreate)), nil)
 	req.Header.Set("X-Test-User", "1:admin:0")
-	req.Header.Set("Sec-Fetch-Dest", "empty")
 	rec := httptest.NewRecorder()
 	getRoute.Handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -176,5 +176,107 @@ func TestAfterCreateHookOrdering(t *testing.T) {
 	}
 	if strings.Join(order, ",") != "a,b" {
 		t.Errorf("hook order = %v, want [a b]", order)
+	}
+}
+
+func TestDocumentShellHasSidebar(t *testing.T) {
+	app := newTestApp(t)
+	d := deps{app: app}
+	crumbs := []fragments.Crumb{{Label: "Companies"}}
+	page := d.page("Companies", crumbs, d.listSidebar(), fragments.ListPage(fragments.ListView{
+		Action: routePath(app, nameList),
+	}), false)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, routePath(app, nameList), nil)
+	renderPage(app, rec, req, http.StatusOK, page)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", got)
+	}
+
+	// /nav/... returns <lariv-layout-sidebar slot="main" data-lariv-title="..."> without topbar/DOCTYPE.
+	navRec := httptest.NewRecorder()
+	navReq := httptest.NewRequest(http.MethodGet, httplib.NavPath(routePath(app, nameList)), nil)
+	renderPage(app, navRec, navReq, http.StatusOK, page)
+	if navRec.Code != http.StatusOK {
+		t.Fatalf("nav status = %d, want 200: %s", navRec.Code, navRec.Body.String())
+	}
+	navHTML := navRec.Body.String()
+	if strings.Contains(navHTML, "<lariv-layout-topbar>") || strings.Contains(navHTML, "<!DOCTYPE") {
+		t.Errorf("nav response should not include topbar or DOCTYPE:\n%s", navHTML)
+	}
+	if !strings.Contains(navHTML, `<lariv-layout-sidebar slot="main" data-lariv-title="Companies - Lariv">`) {
+		t.Errorf("nav response missing sidebar shell with data-lariv-title:\n%s", navHTML)
+	}
+	html := rec.Body.String()
+	for _, want := range []string{
+		`<lariv-layout-sidebar slot="main"`,
+		`<div slot="sidebar">`,
+		`<lariv-sidebar-menu title="Companies">`,
+		`<lariv-sidebar-menu-item href="/dashboard/companies" active>`,
+		`lariv-layout-sidebar.js`,
+		`lariv-sidebar-menu.js`,
+		`lariv-sidebar-menu-item.js`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %q in rendered document:\n%s", want, html)
+		}
+	}
+}
+
+func TestDetailShellHasSidebar(t *testing.T) {
+	app := newTestApp(t)
+	d := deps{app: app}
+	c := Company{ID: 1, Name: "Acme"}
+	crumbs := []fragments.Crumb{
+		{Label: "Companies", Href: routePath(app, nameList)},
+		{Label: c.Name},
+	}
+	page := d.page(c.Name, crumbs, d.detailSidebar(c), fragments.DetailPage(fragments.DetailView{
+		IDText: "1",
+		Name:   "Acme",
+	}), false)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, routePath(app, nameDetail, "1"), nil)
+	renderPage(app, rec, req, http.StatusOK, page)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", got)
+	}
+
+	// /nav/... returns <lariv-layout-sidebar slot="main" data-lariv-title="..."> without topbar/DOCTYPE.
+	navRec := httptest.NewRecorder()
+	navReq := httptest.NewRequest(http.MethodGet, httplib.NavPath(routePath(app, nameList)), nil)
+	renderPage(app, navRec, navReq, http.StatusOK, page)
+	if navRec.Code != http.StatusOK {
+		t.Fatalf("nav status = %d, want 200: %s", navRec.Code, navRec.Body.String())
+	}
+	navHTML := navRec.Body.String()
+	if strings.Contains(navHTML, "<lariv-layout-topbar>") || strings.Contains(navHTML, "<!DOCTYPE") {
+		t.Errorf("nav response should not include topbar or DOCTYPE:\n%s", navHTML)
+	}
+	if !strings.Contains(navHTML, `<lariv-layout-sidebar slot="main" data-lariv-title="Acme - Lariv">`) {
+		t.Errorf("nav response missing sidebar shell with data-lariv-title:\n%s", navHTML)
+	}
+	html := rec.Body.String()
+	for _, want := range []string{
+		`<lariv-layout-topbar>`,
+		`<lariv-layout-sidebar slot="main"`,
+		`<div slot="sidebar">`,
+		`<lariv-sidebar-menu title="Company: Acme">`,
+		`<lariv-sidebar-menu-item href="/dashboard/companies/1" active>`,
+		`<lariv-sidebar-menu title="Companies">`,
+		`<lariv-detail-header title="Acme">`,
+		`lariv-layout-sidebar.js`,
+		`lariv-sidebar-menu.js`,
+		`lariv-sidebar-menu-item.js`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %q in rendered detail document:\n%s", want, html)
+		}
 	}
 }

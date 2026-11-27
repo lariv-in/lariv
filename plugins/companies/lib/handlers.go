@@ -18,9 +18,9 @@ import (
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/companies/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
-	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 const defaultPageSize = 25
@@ -132,10 +132,12 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 	rows, total, err := listCompanies(r.Context(), d.pool, d.model, d.actor, q, sort, page, pageSize, colEnabled)
 	var searchErr string
+	status := http.StatusOK
 	if err != nil {
 		var valErr ValidationError
 		if errors.As(err, &valErr) {
 			searchErr = valErr.Message
+			status = http.StatusUnprocessableEntity
 		} else {
 			d.fail(w, r, err)
 			return
@@ -145,7 +147,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	view := d.buildListView(rows, total, q, sort, page, pageSize, searchErr, colOpts, colEnabled, colEncoded)
 	crumbs := []fragments.Crumb{{Label: "Companies"}}
 	p := d.page("Companies", crumbs, d.listSidebar(), fragments.ListPage(view), false)
-	renderPage(app, w, r, http.StatusOK, p)
+	renderPage(app, w, r, status, p)
 }
 
 func (d deps) buildListView(rows []Company, total int64, q, sort string, page, pageSize int, searchErr string, colOpts []webcomponents.ColumnOption, colEnabled map[string]bool, colEncoded string) fragments.ListView {
@@ -162,22 +164,28 @@ func (d deps) buildListView(rows []Company, total int64, q, sort string, page, p
 	if s, err := d.model.LuceneSchema(); err == nil {
 		schema = s
 	}
+	sortHeaders := make(map[string]fragments.SortHeader, len(companyColumnSpecs))
+	for _, spec := range companyColumnSpecs {
+		sortHeaders[spec.Key] = buildSortHeader(spec.Key, spec.Label, sort, func(nextSort string) string {
+			return pageURL(basePath, q, nextSort, 1, colEncoded)
+		})
+	}
 	return fragments.ListView{
-		Action:     basePath,
-		CreateHref: routePath(d.app, nameCreate),
-		Query:      q,
-		Schema:     schema,
-		Sort:       sort,
-		NameSort:   toggleSort(sort, "Name"),
-		NameHref:   pageURL(basePath, q, toggleSort(sort, "Name"), 1, colEncoded),
-		Error:      searchErr,
-		Columns:    colOpts,
-		Enabled:    colEnabled,
-		Rows:       rowViews,
-		Page:       page,
-		Pages:      pages,
-		PrevHref:   prevPageURL(basePath, q, sort, page, colEncoded),
-		NextHref:   nextPageURL(basePath, q, sort, page, pages, colEncoded),
+		Action:      basePath,
+		CreateHref:  routePath(d.app, nameCreate),
+		Query:       q,
+		Schema:      schema,
+		Sort:        sort,
+		SortHeaders: sortHeaders,
+		Error:       searchErr,
+		Columns:     colOpts,
+		Enabled:     colEnabled,
+		Rows:        rowViews,
+		Page:        page,
+		Pages:       pages,
+		PageLinks: buildPageLinks(page, pages, func(p int) string {
+			return pageURL(basePath, q, sort, p, colEncoded)
+		}),
 	}
 }
 
@@ -200,10 +208,12 @@ func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 	rows, total, err := listCompanies(r.Context(), d.pool, d.model, d.actor, q, sort, page, pageSize, colEnabled)
 	var searchErr string
+	status := http.StatusOK
 	if err != nil {
 		var valErr ValidationError
 		if errors.As(err, &valErr) {
 			searchErr = valErr.Message
+			status = http.StatusUnprocessableEntity
 		} else {
 			d.fail(w, r, err)
 			return
@@ -241,12 +251,13 @@ func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Rows:       rowViews,
 		Page:       page,
 		Pages:      pages,
-		PrevHref:   pickerPageURL(basePath, forID, multi, q, sort, page-1, colEncoded, page > 1),
-		NextHref:   pickerPageURL(basePath, forID, multi, q, sort, page+1, colEncoded, page < pages),
+		PageLinks: buildPageLinks(page, pages, func(p int) string {
+			return pickerPageURL(basePath, forID, multi, q, sort, p, colEncoded)
+		}),
 	}
 	crumbs := []fragments.Crumb{{Label: "Companies", Href: routePath(d.app, nameList)}, {Label: "Select"}}
 	p := d.page("Select company", crumbs, d.listSidebar(), fragments.PickerPage(view), true)
-	renderPage(app, w, r, http.StatusOK, p)
+	renderPage(app, w, r, status, p)
 }
 
 func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -317,9 +328,11 @@ func (d deps) buildDetailView(ctx context.Context, c Company, memberErr, memberE
 		if isOwner && !isSelf {
 			removeHref = routePath(d.app, nameMemberRemove, itoa64(c.ID), itoa64(m.ID))
 		}
+		userHref, _ := httplib.Path(d.app, "users", "user", itoa64(m.UserID))
 		memberRows = append(memberRows, fragments.MemberRow{
 			IDText:     itoa64(m.ID),
 			Label:      label,
+			UserHref:   userHref,
 			OwnedBy:    m.OwnedBy,
 			IsSelf:     isSelf,
 			RemoveHref: removeHref,
@@ -327,9 +340,11 @@ func (d deps) buildDetailView(ctx context.Context, c Company, memberErr, memberE
 	}
 
 	editHref := ""
+	deleteHref := ""
 	addMemberHref := ""
 	if isOwner {
 		editHref = routePath(d.app, nameEdit, itoa64(c.ID))
+		deleteHref = routePath(d.app, nameDelete, itoa64(c.ID))
 		addMemberHref = routePath(d.app, nameMemberAdd, itoa64(c.ID))
 	}
 
@@ -349,6 +364,7 @@ func (d deps) buildDetailView(ctx context.Context, c Company, memberErr, memberE
 		Email:         derefTrim(c.Email),
 		IsOwner:       isOwner,
 		EditHref:      editHref,
+		DeleteHref:    deleteHref,
 		AddMemberHref: addMemberHref,
 		Members:       memberRows,
 		MemberError:   memberErr,
@@ -911,11 +927,42 @@ func queryBodyValues(r *http.Request) url.Values {
 	return parsed
 }
 
-func toggleSort(current, col string) string {
-	if current == col {
-		return "-" + col
+func buildSortHeader(key, label, currentSort string, hrefFor func(string) string) fragments.SortHeader {
+	trimmed := strings.TrimSpace(currentSort)
+	curDesc := strings.HasPrefix(trimmed, "-")
+	curKey := strings.TrimPrefix(trimmed, "-")
+	var dir, next string
+	if strings.EqualFold(curKey, key) {
+		if curDesc {
+			dir = "desc"
+			next = ""
+		} else {
+			dir = "asc"
+			next = "-" + key
+		}
+	} else {
+		next = key
 	}
-	return col
+	return fragments.SortHeader{
+		Label: label,
+		Href:  hrefFor(next),
+		Dir:   dir,
+	}
+}
+
+func buildPageLinks(current, total int, hrefFor func(int) string) []fragments.PageLink {
+	if total <= 1 {
+		return nil
+	}
+	links := make([]fragments.PageLink, 0, total)
+	for p := 1; p <= total; p++ {
+		links = append(links, fragments.PageLink{
+			Label:   strconv.Itoa(p),
+			Href:    hrefFor(p),
+			Current: p == current,
+		})
+	}
+	return links
 }
 
 func pageURL(basePath, q, sort string, page int, columns string) string {
@@ -939,24 +986,7 @@ func pageURL(basePath, q, sort string, page int, columns string) string {
 	return basePath + "?" + enc
 }
 
-func prevPageURL(basePath, q, sort string, page int, columns string) string {
-	if page <= 1 {
-		return ""
-	}
-	return pageURL(basePath, q, sort, page-1, columns)
-}
-
-func nextPageURL(basePath, q, sort string, page, pages int, columns string) string {
-	if page >= pages {
-		return ""
-	}
-	return pageURL(basePath, q, sort, page+1, columns)
-}
-
-func pickerPageURL(basePath, forID string, multi bool, q, sort string, page int, columns string, enabled bool) string {
-	if !enabled {
-		return ""
-	}
+func pickerPageURL(basePath, forID string, multi bool, q, sort string, page int, columns string) string {
 	v := url.Values{}
 	if forID != "" {
 		v.Set("for", forID)

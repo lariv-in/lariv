@@ -71,23 +71,35 @@ type CompanyRow struct {
 	Href         string
 }
 
+// SortHeader describes one sortable column header.
+type SortHeader struct {
+	Label string
+	Href  string
+	Dir   string
+}
+
+// PageLink is one numbered pagination link.
+type PageLink struct {
+	Label   string
+	Href    string
+	Current bool
+}
+
 // ListView drives ListPage.
 type ListView struct {
-	Action     string
-	CreateHref string
-	Query      string
-	Schema     string
-	Sort       string
-	NameSort   string
-	NameHref   string
-	Error      string
-	Columns    []webcomponents.ColumnOption
-	Enabled    map[string]bool
-	Rows       []CompanyRow
-	Page       int
-	Pages      int
-	PrevHref   string
-	NextHref   string
+	Action      string
+	CreateHref  string
+	Query       string
+	Schema      string
+	Sort        string
+	SortHeaders map[string]SortHeader
+	Error       string
+	Columns     []webcomponents.ColumnOption
+	Enabled     map[string]bool
+	Rows        []CompanyRow
+	Page        int
+	Pages       int
+	PageLinks   []PageLink
 }
 
 // PickerView drives PickerPage.
@@ -105,14 +117,14 @@ type PickerView struct {
 	Rows       []CompanyRow
 	Page       int
 	Pages      int
-	PrevHref   string
-	NextHref   string
+	PageLinks  []PageLink
 }
 
 // MemberRow is one member entry on DetailPage.
 type MemberRow struct {
 	IDText     string
 	Label      string
+	UserHref   string
 	OwnedBy    bool
 	IsSelf     bool
 	RemoveHref string
@@ -135,6 +147,7 @@ type DetailView struct {
 	Email         string
 	IsOwner       bool
 	EditHref      string
+	DeleteHref    string
 	AddMemberHref string
 	Members       []MemberRow
 	MemberError   string

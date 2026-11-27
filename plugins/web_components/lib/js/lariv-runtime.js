@@ -1,3 +1,19 @@
+export function partialURL(url) {
+  const u = new URL(url, location.href);
+  if (u.origin === location.origin && !u.pathname.startsWith("/partials/")) {
+    u.pathname = "/partials" + (u.pathname.startsWith("/") ? u.pathname : "/" + u.pathname);
+  }
+  return u.toString();
+}
+
+export function navURL(url) {
+  const u = new URL(url, location.href);
+  if (u.origin === location.origin && !u.pathname.startsWith("/nav/")) {
+    u.pathname = "/nav" + (u.pathname.startsWith("/") ? u.pathname : "/" + u.pathname);
+  }
+  return u.toString();
+}
+
 /**
  * Fetch a fragment for partial updates.
  * On redirect, assigns location and returns null.
@@ -5,7 +21,9 @@
  * Script tags are moved to document.head so their components register.
  */
 export async function fetchFragment(url, init = {}) {
-  const response = await fetch(url, init);
+  const method = (init.method || "GET").toUpperCase();
+  const target = method === "GET" || method === "QUERY" ? partialURL(url) : url;
+  const response = await fetch(target, init);
   if (response.redirected) {
     location.assign(response.url);
     return null;
@@ -20,9 +38,11 @@ export async function fetchFragment(url, init = {}) {
  * Resolves like fetchFragment: null after a redirect, otherwise { status, nodes }.
  */
 export function postFragment(url, body, { method = "POST", onUploadProgress } = {}) {
+  const upper = method.toUpperCase();
+  const target = upper === "QUERY" ? partialURL(url) : url;
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open(method, url);
+    xhr.open(method, target);
     xhr.responseType = "text";
     if (onUploadProgress) {
       xhr.upload.onprogress = (event) => {
@@ -30,8 +50,13 @@ export function postFragment(url, body, { method = "POST", onUploadProgress } = 
       };
     }
     xhr.onload = () => {
-      const requested = new URL(url, location.href).href;
+      const requested = new URL(target, location.href).href;
       if (xhr.responseURL && xhr.responseURL !== requested) {
+        const dest = new URL(xhr.responseURL, location.href);
+        if (dest.origin === location.origin && document.querySelector("lariv-layout-topbar > [slot='main']")) {
+          navigateTo(dest.toString()).then(() => resolve(null));
+          return;
+        }
         location.assign(xhr.responseURL);
         resolve(null);
         return;
@@ -40,6 +65,107 @@ export function postFragment(url, body, { method = "POST", onUploadProgress } = 
     };
     xhr.onerror = () => reject(new TypeError("network request failed"));
     xhr.send(body);
+  });
+}
+
+let navSeq = 0;
+
+/**
+ * Navigate to a same-origin page using the /nav/... partial endpoint, swapping
+ * <lariv-layout-sidebar slot="main"> in place inside the persistent <lariv-layout-topbar>.
+ * Falls back to full browser navigation when the response or current page lacks the shell.
+ */
+export async function navigateTo(url, { pushState = true, replaceState = false } = {}) {
+  const dest = new URL(url, location.href);
+  if (dest.origin !== location.origin) {
+    location.assign(dest.toString());
+    return;
+  }
+  const topbar = document.querySelector("lariv-layout-topbar");
+  const currentMain = topbar?.querySelector(":scope > [slot='main']");
+  if (!currentMain) {
+    location.assign(dest.toString());
+    return;
+  }
+
+  const seq = ++navSeq;
+  let response;
+  try {
+    response = await fetch(navURL(dest.toString()), { method: "GET" });
+  } catch {
+    location.assign(dest.toString());
+    return;
+  }
+  if (seq !== navSeq) return;
+  if (response.redirected || !response.ok) {
+    location.assign(response.redirected ? response.url : dest.toString());
+    return;
+  }
+
+  const { nodes } = fragmentFromResponse(response.status, await response.text());
+  if (seq !== navSeq) return;
+
+  let nextMain = null;
+  for (const node of nodes) {
+    if (node.nodeType !== 1) continue;
+    if (node.getAttribute("slot") === "main") {
+      nextMain = node;
+      break;
+    }
+    const nested = node.querySelector?.("[slot='main']");
+    if (nested) {
+      nextMain = nested;
+      break;
+    }
+  }
+  if (!nextMain) {
+    location.assign(dest.toString());
+    return;
+  }
+
+  const nextTitle = nextMain.getAttribute("data-lariv-title");
+  if (nextTitle) document.title = nextTitle;
+  currentMain.replaceWith(nextMain);
+
+  if (replaceState) {
+    history.replaceState({ larivNav: true }, "", dest.toString());
+  } else if (pushState) {
+    history.pushState({ larivNav: true }, "", dest.toString());
+  }
+}
+
+if (typeof window !== "undefined" && !window.__larivNavInstalled) {
+  window.__larivNavInstalled = true;
+
+  document.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.button !== 0) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+
+    let anchor = null;
+    for (const el of e.composedPath()) {
+      if (el instanceof Element && el.hasAttribute("data-lariv-full-reload")) return;
+      if (!anchor && el instanceof HTMLAnchorElement && el.hasAttribute("href")) {
+        anchor = el;
+      }
+    }
+    if (!anchor) return;
+    if (anchor.hasAttribute("download")) return;
+    const target = anchor.getAttribute("target");
+    if (target && target !== "_self") return;
+    if (anchor.hasAttribute("data-lariv-sort") || anchor.hasAttribute("data-lariv-reload")) return;
+    if (anchor.closest("lariv-table-pagination")) return;
+
+    const url = new URL(anchor.href, location.href);
+    if (url.origin !== location.origin) return;
+    if (url.protocol !== "http:" && url.protocol !== "https:") return;
+    if (url.pathname === location.pathname && url.search === location.search && url.hash) return;
+
+    e.preventDefault();
+    navigateTo(url.toString());
+  });
+
+  window.addEventListener("popstate", () => {
+    navigateTo(location.href, { pushState: false });
   });
 }
 

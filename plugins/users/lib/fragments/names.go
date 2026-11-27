@@ -2,6 +2,7 @@ package fragments
 
 const (
 	FragDocument          = "lariv.users.document"
+	FragNav               = "lariv.users.nav"
 	FragCard              = "lariv.users.card"
 	FragTopbar            = "lariv.users.topbar"
 	FragSidebar           = "lariv.users.sidebar"

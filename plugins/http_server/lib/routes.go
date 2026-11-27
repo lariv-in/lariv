@@ -5,9 +5,46 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strings"
 
 	"github.com/lariv-in/lariv/core"
 )
+
+// PartialPrefix is the URL prefix for partial HTML fragment endpoints.
+const PartialPrefix = "/partials"
+
+// NavPrefix is the URL prefix for partial page-navigation endpoints.
+const NavPrefix = "/nav"
+
+// PartialPath returns the dedicated partial endpoint path for a page route.
+func PartialPath(path string) string {
+	return prefixPath(PartialPrefix, path)
+}
+
+// NavPath returns the dedicated page-navigation endpoint path for a page route.
+func NavPath(path string) string {
+	return prefixPath(NavPrefix, path)
+}
+
+func prefixPath(prefix, path string) string {
+	if strings.HasPrefix(path, prefix+"/") {
+		return path
+	}
+	if !strings.HasPrefix(path, "/") {
+		return prefix + "/" + path
+	}
+	return prefix + path
+}
+
+// IsPartial reports whether r targets a partial fragment endpoint (or is a non-GET request).
+func IsPartial(r *http.Request) bool {
+	return r.Method != http.MethodGet || strings.HasPrefix(r.URL.Path, PartialPrefix+"/")
+}
+
+// IsNav reports whether r targets a page-navigation partial endpoint.
+func IsNav(r *http.Request) bool {
+	return r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, NavPrefix+"/")
+}
 
 type Route struct {
 	Method  string
@@ -92,7 +129,13 @@ func RelocateOwner(app *core.App, owner, prefix string) error {
 			if err != nil {
 				return Route{}, err
 			}
-			route.Path = prefix + route.Path
+			if strings.HasPrefix(route.Path, PartialPrefix+"/") {
+				route.Path = PartialPrefix + prefix + strings.TrimPrefix(route.Path, PartialPrefix)
+			} else if strings.HasPrefix(route.Path, NavPrefix+"/") {
+				route.Path = NavPrefix + prefix + strings.TrimPrefix(route.Path, NavPrefix)
+			} else {
+				route.Path = prefix + route.Path
+			}
 			return route, nil
 		}
 	}

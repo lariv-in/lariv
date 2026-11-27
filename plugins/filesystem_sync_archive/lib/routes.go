@@ -44,6 +44,14 @@ func installRoutes(app *core.App) error {
 		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guardedHandler(spec)); err != nil {
 			return fmt.Errorf("mount %s: %w", spec.name, err)
 		}
+		if spec.method == http.MethodGet {
+			if _, err := httplib.Mount(app, routeOwner, spec.name+"_partial", spec.method, httplib.PartialPath(spec.path), guardedHandler(spec)); err != nil {
+				return fmt.Errorf("mount %s partial: %w", spec.name, err)
+			}
+			if _, err := httplib.Mount(app, routeOwner, spec.name+"_nav", spec.method, httplib.NavPath(spec.path), guardedHandler(spec)); err != nil {
+				return fmt.Errorf("mount %s nav: %w", spec.name, err)
+			}
+		}
 	}
 	return nil
 }

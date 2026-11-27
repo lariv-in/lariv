@@ -1,0 +1,201 @@
+package fragments
+
+import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+
+templ ListPage(v ListView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title="Contacts" views="Grid,list" view="list" storage-key="contacts-list">
+			<lariv-codemirror-singleline
+				slot="search"
+				name="q"
+				language="lucene"
+				schema={ v.Schema }
+				value={ v.Query }
+				placeholder="Search contacts, e.g. name:Ada OR email:example.com"
+				style="width: min(24rem, 100%)"
+			></lariv-codemirror-singleline>
+			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			@tableColumnPicker(v.Columns)
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New contact" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "name") {
+							<a data-lariv-sort href={ v.NameHref }>Name</a>
+						}
+						if colEnabled(v.Enabled, "company") {
+							<a data-lariv-sort href={ v.CompanyHref }>Company</a>
+						}
+						if colEnabled(v.Enabled, "email") {
+							<a data-lariv-sort href={ v.EmailHref }>Email</a>
+						}
+						if colEnabled(v.Enabled, "phone") {
+							<span>Phone</span>
+						}
+						if colEnabled(v.Enabled, "is_primary") {
+							<span>Primary</span>
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row href={ row.Href }>
+							if colEnabled(v.Enabled, "name") {
+								<span>{ row.Name }</span>
+							}
+							if colEnabled(v.Enabled, "company") {
+								<span>{ row.Company }</span>
+							}
+							if colEnabled(v.Enabled, "email") {
+								<span>{ row.Email }</span>
+							}
+							if colEnabled(v.Enabled, "phone") {
+								<span>{ row.Phone }</span>
+							}
+							if colEnabled(v.Enabled, "is_primary") {
+								<span>{ row.PrimaryLabel }</span>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No contacts yet.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				<lariv-table-pagination slot="pagination">
+					if v.PrevHref != "" {
+						<a href={ v.PrevHref }>Previous</a>
+					}
+					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
+					if v.NextHref != "" {
+						<a href={ v.NextHref }>Next</a>
+					}
+				</lariv-table-pagination>
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+templ PickerPage(v PickerView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		if v.ForID != "" {
+			<lariv-input-text slot="inputs" name="for" value={ v.ForID } hidden></lariv-input-text>
+		}
+		if v.Multi {
+			<lariv-input-text slot="inputs" name="multi" value="1" hidden></lariv-input-text>
+		}
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title="Select contact" views="Grid,list" view="list" storage-key="contacts-picker">
+			<lariv-codemirror-singleline
+				slot="search"
+				name="q"
+				language="lucene"
+				schema={ v.Schema }
+				value={ v.Query }
+				placeholder="Search contacts"
+			></lariv-codemirror-singleline>
+			@tableColumnPicker(v.Columns)
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New contact" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "name") {
+							<span>Name</span>
+						}
+						if colEnabled(v.Enabled, "company") {
+							<span>Company</span>
+						}
+						if colEnabled(v.Enabled, "email") {
+							<span>Email</span>
+						}
+						if colEnabled(v.Enabled, "phone") {
+							<span>Phone</span>
+						}
+						if colEnabled(v.Enabled, "is_primary") {
+							<span>Primary</span>
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row multi?={ v.Multi } for={ v.ForID } value={ row.IDText } display={ row.Name }>
+							if colEnabled(v.Enabled, "name") {
+								<span>{ row.Name }</span>
+							}
+							if colEnabled(v.Enabled, "company") {
+								<span>{ row.Company }</span>
+							}
+							if colEnabled(v.Enabled, "email") {
+								<span>{ row.Email }</span>
+							}
+							if colEnabled(v.Enabled, "phone") {
+								<span>{ row.Phone }</span>
+							}
+							if colEnabled(v.Enabled, "is_primary") {
+								<span>{ row.PrimaryLabel }</span>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No contacts match.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				<lariv-table-pagination slot="pagination">
+					if v.PrevHref != "" {
+						<a href={ v.PrevHref }>Previous</a>
+					}
+					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
+					if v.NextHref != "" {
+						<a href={ v.NextHref }>Next</a>
+					}
+				</lariv-table-pagination>
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+templ tableColumnPicker(columns []webcomponents.ColumnOption) {
+	<lariv-table-enabled-columns slot="actions">
+		for _, col := range columns {
+			<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>
+		}
+		<button type="button" data-reset>Reset</button>
+	</lariv-table-enabled-columns>
+}
+
+templ DetailPage(v DetailView) {
+	<lariv-detail-header title={ v.Name }>
+		if v.TelHref != "" {
+			<lariv-button-link href={ v.TelHref } icon="phone" label="Call" variant="neutral" fit></lariv-button-link>
+		}
+		if v.WhatsAppHref != "" {
+			<lariv-button-link href={ v.WhatsAppHref } icon="brand-whatsapp" label="WhatsApp" variant="neutral" fit></lariv-button-link>
+		}
+		if v.MailtoHref != "" {
+			<lariv-button-link href={ v.MailtoHref } icon="mail" label="Email" variant="neutral" fit></lariv-button-link>
+		}
+		if v.EditHref != "" {
+			<lariv-button-modal href={ v.EditHref } icon="pencil" aria-label="Edit" title="Edit" shape="square" variant="plain"></lariv-button-modal>
+		}
+	</lariv-detail-header>
+	<lariv-detail>
+		<lariv-container-column>
+			if v.CompanyHref != "" {
+				<lariv-field-link label="Company" href={ v.CompanyHref }>{ v.Company }</lariv-field-link>
+			} else {
+				<lariv-field-text label="Company">{ v.Company }</lariv-field-text>
+			}
+			<lariv-field-text label="Email">{ v.Email }</lariv-field-text>
+			<lariv-field-text label="Phone">{ v.Phone }</lariv-field-text>
+			<lariv-field-text label="Primary">{ v.PrimaryLabel }</lariv-field-text>
+		</lariv-container-column>
+	</lariv-detail>
+}

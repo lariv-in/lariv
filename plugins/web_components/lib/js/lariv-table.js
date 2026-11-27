@@ -102,7 +102,6 @@ class LarivTable extends HTMLElement {
     const key = tableStorageKey(this);
     const viewKey = key ? `lariv-table-view:${key}` : "";
     const savedView = viewKey ? readStorage(viewKey) : null;
-    this.#buildGridView(views);
     let current = (savedView && views.includes(savedView)) ? savedView : (this.getAttribute("view") || views[0] || "list");
     const labelFor = (name) => name ? name.charAt(0).toUpperCase() + name.slice(1) : name;
     const applyView = () => {
@@ -113,9 +112,17 @@ class LarivTable extends HTMLElement {
         if (name) el.toggleAttribute("hidden", name !== current);
       }
     };
-    this.addEventListener("lariv-columns-changed", (e) => {
+    const initChildren = () => {
+      this.#buildGridView(views);
+      applyView();
+    };
+    this.addEventListener("lariv-columns-changed", async (e) => {
       const form = this.closest("lariv-form");
       if (form) {
+        if (!form.shadowRoot?.querySelector("form")) {
+          await customElements.whenDefined("lariv-form");
+          await Promise.resolve();
+        }
         form.shadowRoot?.querySelector("form")?.requestSubmit();
         return;
       }
@@ -133,7 +140,11 @@ class LarivTable extends HTMLElement {
     }
     if (current) viewSelect.value = current;
     if (views.length < 2) viewSelect.hidden = true;
-    applyView();
+    if (this.querySelector("[slot=displays]") || document.readyState !== "loading") {
+      initChildren();
+    } else {
+      document.addEventListener("DOMContentLoaded", initChildren, { once: true });
+    }
     viewSelect.addEventListener("lariv-selection-changed", () => {
       applyView();
       if (views.length > 1 && current && viewKey) {

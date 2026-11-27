@@ -29,22 +29,26 @@ templ DocumentPage(app *core.App, ctx context.Context, title string, main string
 					@webcomponents.TopbarButtons(app)
 					@Child(app, ctx, UsersTopbar)
 				</div>
-				<lariv-layout-sidebar slot="main">
-					<div slot="sidebar">
-						@Child(app, ctx, FragSidebar)
-					</div>
-					<div slot="crumbs">
-						<lariv-breadcrumbs>
-							<lariv-breadcrumbs-item current>{ title }</lariv-breadcrumbs-item>
-						</lariv-breadcrumbs>
-					</div>
-					<div slot="main">
-						@Child(app, ctx, main)
-					</div>
-				</lariv-layout-sidebar>
+				@NavPage(app, ctx, title, main)
 			</lariv-layout-topbar>
 		</body>
 	</html>
+}
+
+templ NavPage(app *core.App, ctx context.Context, title string, main string) {
+	<lariv-layout-sidebar slot="main" data-lariv-title={ title }>
+		<div slot="sidebar">
+			@Child(app, ctx, FragSidebar)
+		</div>
+		<div slot="crumbs">
+			<lariv-breadcrumbs>
+				<lariv-breadcrumbs-item current>{ title }</lariv-breadcrumbs-item>
+			</lariv-breadcrumbs>
+		</div>
+		<div slot="main">
+			@Child(app, ctx, main)
+		</div>
+	</lariv-layout-sidebar>
 }
 
 templ formError(msg string) {

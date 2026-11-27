@@ -4,5 +4,6 @@ package fragments
 // reference them by name.
 const (
 	FragDocument = "lariv.filesystem.document"
+	FragNav      = "lariv.filesystem.nav"
 	FragBody     = "lariv.filesystem.body"
 )

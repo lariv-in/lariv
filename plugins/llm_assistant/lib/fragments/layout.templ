@@ -22,28 +22,32 @@ templ Shell(app *core.App, ctx context.Context, p Page) {
 					@webcomponents.TopbarButtons(app)
 					@Child(app, ctx, "lariv.users.topbar")
 				</div>
-				<lariv-layout-sidebar slot="main">
-					<div slot="sidebar">
-						for _, menu := range p.SidebarMenus {
-							<lariv-sidebar-menu title={ menu.Title }>
-								for _, item := range menu.Items {
-									<lariv-sidebar-menu-item href={ item.Href } icon={ item.Icon } if item.Active { active }>{ item.Label }</lariv-sidebar-menu-item>
-								}
-							</lariv-sidebar-menu>
-						}
-					</div>
-					<lariv-breadcrumbs slot="crumbs">
-						for _, b := range p.Breadcrumbs {
-							<lariv-breadcrumbs-item if b.Href != "" { href={ b.Href } }>{ b.Label }</lariv-breadcrumbs-item>
-						}
-					</lariv-breadcrumbs>
-					<div slot="main">
-						@Body(p)
-					</div>
-				</lariv-layout-sidebar>
+				@Nav(p)
 			</lariv-layout-topbar>
 		</body>
 	</html>
+}
+
+templ Nav(p Page) {
+	<lariv-layout-sidebar slot="main" data-lariv-title={ p.Title }>
+		<div slot="sidebar">
+			for _, menu := range p.SidebarMenus {
+				<lariv-sidebar-menu title={ menu.Title }>
+					for _, item := range menu.Items {
+						<lariv-sidebar-menu-item href={ item.Href } icon={ item.Icon } if item.Active { active }>{ item.Label }</lariv-sidebar-menu-item>
+					}
+				</lariv-sidebar-menu>
+			}
+		</div>
+		<lariv-breadcrumbs slot="crumbs">
+			for _, b := range p.Breadcrumbs {
+				<lariv-breadcrumbs-item if b.Href != "" { href={ b.Href } }>{ b.Label }</lariv-breadcrumbs-item>
+			}
+		</lariv-breadcrumbs>
+		<div slot="main">
+			@Body(p)
+		</div>
+	</lariv-layout-sidebar>
 }
 
 templ Body(p Page) {

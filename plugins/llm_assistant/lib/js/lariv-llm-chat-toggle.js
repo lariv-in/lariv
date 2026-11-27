@@ -1,4 +1,5 @@
 import "./lariv-llm-chat.js";
+import { partialURL } from "./lariv-runtime.js";
 
 class LarivLLMChatToggle extends HTMLElement {
   connectedCallback() {
@@ -52,7 +53,7 @@ class LarivLLMChatToggle extends HTMLElement {
       const panelUrl = this.getAttribute("panel-url");
       if (!panelUrl) return host;
       host.dataset.loaded = "loading";
-      const res = await fetch(panelUrl, { credentials: "same-origin" });
+      const res = await fetch(partialURL(panelUrl), { credentials: "same-origin" });
       if (res.ok) {
         host.innerHTML = await res.text();
         host.dataset.loaded = "1";
@@ -78,7 +79,7 @@ class LarivLLMChatToggle extends HTMLElement {
   async loadSessionUrl(host, url, title) {
     const container = host.querySelector("#sidebar-chat-container");
     if (!container) return;
-    const res = await fetch(url, { credentials: "same-origin" });
+    const res = await fetch(partialURL(url), { credentials: "same-origin" });
     if (!res.ok) return;
     container.innerHTML = await res.text();
     const nameEl = host.querySelector("#session-name-container");

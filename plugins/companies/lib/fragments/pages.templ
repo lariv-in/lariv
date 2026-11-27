@@ -17,7 +17,7 @@ templ ListPage(v ListView) {
 				placeholder="Search companies, e.g. name:Acme OR city:Bengaluru"
 				style="width: min(24rem, 100%)"
 			></lariv-codemirror-singleline>
-			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			<lariv-input-text slot="search" name="sort" value={ v.Sort } hidden></lariv-input-text>
 			@tableColumnPicker(v.Columns)
 			if v.CreateHref != "" {
 				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New company" shape="square" size="sm" variant="plain"></lariv-button-modal>
@@ -26,46 +26,46 @@ templ ListPage(v ListView) {
 				<lariv-table-list-content>
 					<lariv-table-row header>
 						if colEnabled(v.Enabled, "name") {
-							<a data-lariv-sort href={ v.NameHref }>Name</a>
+							@sortLink(v.SortHeaders["name"], "Name")
 						}
 						if colEnabled(v.Enabled, "address_line_1") {
-							<span>Address line 1</span>
+							@sortLink(v.SortHeaders["address_line_1"], "Address line 1")
 						}
 						if colEnabled(v.Enabled, "address_line_2") {
-							<span>Address line 2</span>
+							@sortLink(v.SortHeaders["address_line_2"], "Address line 2")
 						}
 						if colEnabled(v.Enabled, "city") {
-							<span>City</span>
+							@sortLink(v.SortHeaders["city"], "City")
 						}
 						if colEnabled(v.Enabled, "pincode") {
-							<span>Pincode</span>
+							@sortLink(v.SortHeaders["pincode"], "Pincode")
 						}
 						if colEnabled(v.Enabled, "state") {
-							<span>State</span>
+							@sortLink(v.SortHeaders["state"], "State")
 						}
 						if colEnabled(v.Enabled, "website") {
-							<span>Website</span>
+							@sortLink(v.SortHeaders["website"], "Website")
 						}
 						if colEnabled(v.Enabled, "gstin") {
-							<span>GSTIN</span>
+							@sortLink(v.SortHeaders["gstin"], "GSTIN")
 						}
 						if colEnabled(v.Enabled, "cin") {
-							<span>CIN</span>
+							@sortLink(v.SortHeaders["cin"], "CIN")
 						}
 						if colEnabled(v.Enabled, "pan") {
-							<span>PAN</span>
+							@sortLink(v.SortHeaders["pan"], "PAN")
 						}
 						if colEnabled(v.Enabled, "phone") {
-							<span>Phone</span>
+							@sortLink(v.SortHeaders["phone"], "Phone")
 						}
 						if colEnabled(v.Enabled, "email") {
-							<span>Email</span>
+							@sortLink(v.SortHeaders["email"], "Email")
 						}
 					</lariv-table-row>
 					for _, row := range v.Rows {
 						<lariv-table-row href={ row.Href }>
 							if colEnabled(v.Enabled, "name") {
-								<span>{ row.Name }</span>
+								<a href={ row.Href }>{ row.Name }</a>
 							}
 							if colEnabled(v.Enabled, "address_line_1") {
 								<span>{ row.AddressLine1 }</span>
@@ -107,17 +107,7 @@ templ ListPage(v ListView) {
 					<lariv-field-subtitle>No companies yet.</lariv-field-subtitle>
 				}
 			</div>
-			if v.Pages > 1 {
-				<lariv-table-pagination slot="pagination">
-					if v.PrevHref != "" {
-						<a href={ v.PrevHref }>Previous</a>
-					}
-					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
-					if v.NextHref != "" {
-						<a href={ v.NextHref }>Next</a>
-					}
-				</lariv-table-pagination>
-			}
+			@tablePagination(v.PageLinks)
 		</lariv-table>
 	</lariv-form>
 }
@@ -142,6 +132,7 @@ templ PickerPage(v PickerView) {
 				value={ v.Query }
 				placeholder="Search companies"
 			></lariv-codemirror-singleline>
+			<lariv-input-text slot="search" name="sort" value={ v.Sort } hidden></lariv-input-text>
 			@tableColumnPicker(v.Columns)
 			if v.CreateHref != "" {
 				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New company" shape="square" size="sm" variant="plain"></lariv-button-modal>
@@ -231,28 +222,59 @@ templ PickerPage(v PickerView) {
 					<lariv-field-subtitle>No companies match.</lariv-field-subtitle>
 				}
 			</div>
-			if v.Pages > 1 {
-				<lariv-table-pagination slot="pagination">
-					if v.PrevHref != "" {
-						<a href={ v.PrevHref }>Previous</a>
-					}
-					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
-					if v.NextHref != "" {
-						<a href={ v.NextHref }>Next</a>
-					}
-				</lariv-table-pagination>
-			}
+			@tablePagination(v.PageLinks)
 		</lariv-table>
 	</lariv-form>
 }
 
+templ sortLink(h SortHeader, fallback string) {
+	if h.Href == "" {
+		<span>{ fallback }</span>
+	} else if h.Dir == "desc" {
+		<a data-lariv-sort data-sort="desc" aria-sort="descending" href={ h.Href }>{ h.Label }<lariv-icon name="arrow-down"></lariv-icon></a>
+	} else if h.Dir == "asc" {
+		<a data-lariv-sort data-sort="asc" aria-sort="ascending" href={ h.Href }>{ h.Label }<lariv-icon name="arrow-up"></lariv-icon></a>
+	} else {
+		<a data-lariv-sort href={ h.Href }>{ h.Label }</a>
+	}
+}
+
 templ tableColumnPicker(columns []webcomponents.ColumnOption) {
 	<lariv-table-enabled-columns slot="actions">
-		for _, col := range columns {
-			<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>
+		if len(columns) == 0 {
+			<label><input type="checkbox" data-column="name" checked/> Name</label>
+			<label><input type="checkbox" data-column="address_line_1" checked/> Address line 1</label>
+			<label><input type="checkbox" data-column="address_line_2" checked/> Address line 2</label>
+			<label><input type="checkbox" data-column="city" checked/> City</label>
+			<label><input type="checkbox" data-column="pincode" checked/> Pincode</label>
+			<label><input type="checkbox" data-column="state" checked/> State</label>
+			<label><input type="checkbox" data-column="website" checked/> Website</label>
+			<label><input type="checkbox" data-column="gstin" checked/> GSTIN</label>
+			<label><input type="checkbox" data-column="cin" checked/> CIN</label>
+			<label><input type="checkbox" data-column="pan" checked/> PAN</label>
+			<label><input type="checkbox" data-column="phone" checked/> Phone</label>
+			<label><input type="checkbox" data-column="email" checked/> Email</label>
+		} else {
+			for _, col := range columns {
+				<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>
+			}
 		}
 		<button type="button" data-reset>Reset</button>
 	</lariv-table-enabled-columns>
+}
+
+templ tablePagination(links []PageLink) {
+	if len(links) > 0 {
+		<lariv-table-pagination slot="pagination">
+			for _, link := range links {
+				if link.Current {
+					<a href={ link.Href } data-current="">{ link.Label }</a>
+				} else {
+					<a href={ link.Href }>{ link.Label }</a>
+				}
+			}
+		</lariv-table-pagination>
+	}
 }
 
 templ DetailPage(v DetailView) {
@@ -260,20 +282,29 @@ templ DetailPage(v DetailView) {
 		if v.EditHref != "" {
 			<lariv-button-modal href={ v.EditHref } icon="pencil" aria-label="Edit" title="Edit" shape="square" variant="plain"></lariv-button-modal>
 		}
+		if v.DeleteHref != "" {
+			<lariv-button-modal href={ v.DeleteHref } icon="trash" aria-label="Delete" title="Delete" shape="square" variant="plain"></lariv-button-modal>
+		}
 	</lariv-detail-header>
 	<lariv-detail>
 		<lariv-container-column>
+			if v.Email != "" {
+				<lariv-field-subtitle>{ v.Email }</lariv-field-subtitle>
+			}
 			<lariv-field-text label="Address line 1">{ v.AddressLine1 }</lariv-field-text>
 			<lariv-field-text label="Address line 2">{ v.AddressLine2 }</lariv-field-text>
 			<lariv-field-text label="City">{ v.City }</lariv-field-text>
 			<lariv-field-text label="Pincode">{ v.Pincode }</lariv-field-text>
 			<lariv-field-text label="State">{ v.State }</lariv-field-text>
-			<lariv-field-text label="Website">{ v.Website }</lariv-field-text>
+			if v.Website != "" {
+				<lariv-field-link label="Website" href={ v.Website }>{ v.Website }</lariv-field-link>
+			} else {
+				<lariv-field-text label="Website"></lariv-field-text>
+			}
 			<lariv-field-text label="GSTIN">{ v.GSTIN }</lariv-field-text>
 			<lariv-field-text label="CIN">{ v.CIN }</lariv-field-text>
 			<lariv-field-text label="PAN">{ v.PAN }</lariv-field-text>
-			<lariv-field-text label="Phone">{ v.Phone }</lariv-field-text>
-			<lariv-field-text label="Email">{ v.Email }</lariv-field-text>
+			<lariv-field-phone label="Phone">{ v.Phone }</lariv-field-phone>
 		</lariv-container-column>
 	</lariv-detail>
 	<lariv-detail>
@@ -283,10 +314,18 @@ templ DetailPage(v DetailView) {
 				<lariv-container-column>
 					for _, m := range v.Members {
 						<lariv-container-row>
-							if m.OwnedBy {
-								<lariv-field-text label="Owner">{ m.Label }</lariv-field-text>
+							if m.UserHref != "" {
+								if m.OwnedBy {
+									<lariv-field-link label="Owner" href={ m.UserHref }>{ m.Label }</lariv-field-link>
+								} else {
+									<lariv-field-link label="Member" href={ m.UserHref }>{ m.Label }</lariv-field-link>
+								}
 							} else {
-								<lariv-field-text label="Member">{ m.Label }</lariv-field-text>
+								if m.OwnedBy {
+									<lariv-field-text label="Owner">{ m.Label }</lariv-field-text>
+								} else {
+									<lariv-field-text label="Member">{ m.Label }</lariv-field-text>
+								}
 							}
 							if m.RemoveHref != "" {
 								<lariv-button-post action={ m.RemoveHref } label="Remove" variant="ghost" size="sm" fit></lariv-button-post>

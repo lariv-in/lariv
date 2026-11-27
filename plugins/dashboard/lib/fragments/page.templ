@@ -25,6 +25,12 @@ templ Page(app *core.App, ctx context.Context, v PageView) {
 	</html>
 }
 
+templ Nav(app *core.App, ctx context.Context, v PageView) {
+	<div slot="main" data-lariv-title={ v.Title }>
+		@Child(app, ctx, v.AppsFrag)
+	</div>
+}
+
 templ LaunchpadButton(href string) {
 	<lariv-button-link href={ href } icon="layout-grid" aria-label="Apps" shape="square" size="sm" variant="plain"></lariv-button-link>
 }

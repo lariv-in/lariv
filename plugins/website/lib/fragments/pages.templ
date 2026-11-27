@@ -111,7 +111,7 @@ templ RouteDetailPage(v RouteDetailView) {
 			<lariv-button-link href={ v.LiveHref } icon="external-link" aria-label="Open live route" title="Open live route" shape="square" variant="plain"></lariv-button-link>
 		}
 		if v.BuilderHref != "" {
-			<lariv-button-link href={ v.BuilderHref } icon="palette" label="Visual Builder" fit data-lariv-reload></lariv-button-link>
+			<lariv-button-link href={ v.BuilderHref } icon="palette" label="Visual Builder" fit data-lariv-full-reload></lariv-button-link>
 		}
 		<lariv-button-modal href={ v.EditHref } icon="pencil" aria-label="Edit route" title="Edit route" shape="square" variant="plain"></lariv-button-modal>
 		<lariv-button-modal href={ v.DeleteHref } icon="trash" aria-label="Delete route" title="Delete route" shape="square" variant="error"></lariv-button-modal>

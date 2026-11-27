@@ -80,17 +80,33 @@ func visibleCondition(actor Actor, nextArg int) (string, []any, int) {
 	return cond, []any{actor.UserID}, nextArg + 1
 }
 
+var sortableColumns = map[string]string{
+	"name":           "name",
+	"address_line_1": "address_line_1",
+	"address_line_2": "address_line_2",
+	"city":           "city",
+	"pincode":        "pincode",
+	"state":          "state",
+	"website":        "website",
+	"gstin":          "gstin",
+	"cin":            "cin",
+	"pan":            "pan",
+	"phone":          "phone",
+	"email":          "email",
+}
+
 func orderByClause(sort string) string {
 	trimmed := strings.TrimSpace(sort)
 	desc := strings.HasPrefix(trimmed, "-")
-	key := strings.TrimPrefix(trimmed, "-")
-	if strings.EqualFold(key, "Name") {
-		if desc {
-			return "name DESC, id DESC"
-		}
-		return "name ASC, id ASC"
+	key := strings.ToLower(strings.TrimPrefix(trimmed, "-"))
+	col, ok := sortableColumns[key]
+	if !ok {
+		return "id DESC"
 	}
-	return "id DESC"
+	if desc {
+		return col + " DESC NULLS LAST, id DESC"
+	}
+	return col + " ASC NULLS LAST, id ASC"
 }
 
 func listCompanies(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, actor Actor, luceneQuery, sort string, page, pageSize int, enabled map[string]bool) ([]Company, int64, error) {

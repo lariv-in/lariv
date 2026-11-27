@@ -13,23 +13,26 @@ import (
 	"testing"
 
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
 // do sends a request through the mounted routes as the given actor ("id:role:superuser").
-// Sec-Fetch-Dest is empty, so handlers answer with the body fragment and need no web components.
+// GET requests target the partial endpoint so handlers answer with the body fragment.
 func do(mux http.Handler, actor, method, target string, body io.Reader, contentType string) *httptest.ResponseRecorder {
-	return serve(mux, actor, "empty", method, target, body, contentType)
+	if method == http.MethodGet {
+		target = httplib.PartialPath(target)
+	}
+	return serve(mux, actor, method, target, body, contentType)
 }
 
 // doPage sends a browser navigation, so the handler answers with the full page and its sidebar.
 func doPage(mux http.Handler, actor, target string) *httptest.ResponseRecorder {
-	return serve(mux, actor, "document", http.MethodGet, target, nil, "")
+	return serve(mux, actor, http.MethodGet, target, nil, "")
 }
 
-func serve(mux http.Handler, actor, dest, method, target string, body io.Reader, contentType string) *httptest.ResponseRecorder {
+func serve(mux http.Handler, actor, method, target string, body io.Reader, contentType string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, target, body)
 	req.Header.Set("X-Test-User", actor)
-	req.Header.Set("Sec-Fetch-Dest", dest)
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}

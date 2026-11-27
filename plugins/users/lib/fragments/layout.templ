@@ -29,20 +29,24 @@ templ DocumentPage(app *core.App, ctx context.Context, title string, crumbs []Cr
 					@webcomponents.TopbarButtons(app)
 					@Child(app, ctx, FragTopbar)
 				</div>
-				<lariv-layout-sidebar slot="main">
-					<div slot="sidebar">
-						@Child(app, ctx, FragSidebar)
-					</div>
-					<div slot="crumbs">
-						@Breadcrumbs(crumbs)
-					</div>
-					<div slot="main">
-						@Child(app, ctx, main)
-					</div>
-				</lariv-layout-sidebar>
+				@NavPage(app, ctx, title, crumbs, main)
 			</lariv-layout-topbar>
 		</body>
 	</html>
+}
+
+templ NavPage(app *core.App, ctx context.Context, title string, crumbs []Crumb, main string) {
+	<lariv-layout-sidebar slot="main" data-lariv-title={ title }>
+		<div slot="sidebar">
+			@Child(app, ctx, FragSidebar)
+		</div>
+		<div slot="crumbs">
+			@Breadcrumbs(crumbs)
+		</div>
+		<div slot="main">
+			@Child(app, ctx, main)
+		</div>
+	</lariv-layout-sidebar>
 }
 
 templ CardPage(app *core.App, ctx context.Context, title string, main string) {

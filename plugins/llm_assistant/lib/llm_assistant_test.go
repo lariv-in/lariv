@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
 func TestContextUsageAndFormat(t *testing.T) {
@@ -79,9 +81,8 @@ func TestRoutesAndMarkup(t *testing.T) {
 	}
 
 	// Modal GET wraps in <lariv-modal>; POST 422 does not.
-	req = httptest.NewRequest(http.MethodGet, routeHref(app, nameSkillCreateGet), nil)
+	req = httptest.NewRequest(http.MethodGet, httplib.PartialPath(routeHref(app, nameSkillCreateGet)), nil)
 	req.Header.Set("X-Test-User", "1:admin:1")
-	req.Header.Set("Sec-Fetch-Dest", "empty")
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<lariv-modal") {

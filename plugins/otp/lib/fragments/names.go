@@ -4,6 +4,7 @@ package fragments
 const (
 	FragCard         = "lariv.otp.card"
 	FragDocument     = "lariv.otp.document"
+	FragNav          = "lariv.otp.nav"
 	FragForgot       = "lariv.otp.forgot"
 	FragPhoneRequest = "lariv.otp.phone_request"
 	FragEmailRequest = "lariv.otp.email_request"

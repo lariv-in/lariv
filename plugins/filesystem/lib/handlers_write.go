@@ -11,6 +11,7 @@ import (
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
 // pickerURL is a picker route with the foreign-key element's id in the "for" query.
@@ -225,7 +226,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	notifyNodeChange(app, ctx, NodeChangeEvent{NodeID: created.ID, Subtree: false})
-	if r.URL.Query().Get("picker") == "1" && !wantsDocument(r) {
+	if r.URL.Query().Get("picker") == "1" && httplib.IsPartial(r) {
 		renderPage(app, w, r, http.StatusOK, fragments.Page{
 			Title: "New folder or file",
 			Main:  fragments.PickerRefresh(),

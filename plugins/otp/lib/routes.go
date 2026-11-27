@@ -62,6 +62,11 @@ func installRoutes(app *core.App) error {
 		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guardedHandler(spec)); err != nil {
 			return err
 		}
+		if spec.method == http.MethodGet {
+			if _, err := httplib.Mount(app, routeOwner, spec.name+"_nav", spec.method, httplib.NavPath(spec.path), guardedHandler(spec)); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

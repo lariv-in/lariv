@@ -1,4 +1,5 @@
 import "./lariv-icon.js";
+import { navigateTo } from "./lariv-runtime.js";
 
 {
   const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
@@ -30,7 +31,7 @@ class LarivTableRow extends HTMLElement {
         return;
       }
       const href = this.getAttribute("href");
-      if (href) location.assign(href);
+      if (href) navigateTo(href);
     });
     this.shadowRoot.innerHTML = `<style>
 :host { display: flex; font-family: Satoshi, sans-serif; border-bottom: 1px solid var(--lariv-base-300, #eeeeee); }
@@ -92,7 +93,7 @@ class LarivTableRow extends HTMLElement {
         return;
       }
       const href = this.getAttribute("href") || "";
-      if (href) location.assign(href);
+      if (href) navigateTo(href);
     });
 
   }

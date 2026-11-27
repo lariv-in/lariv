@@ -14,6 +14,9 @@ func TestListAndPickerStorageKeysAndNoSVG(t *testing.T) {
 	err := ListPage(ListView{
 		Action:     "/dashboard/companies",
 		CreateHref: "/dashboard/companies/create",
+		SortHeaders: map[string]SortHeader{
+			"name": {Label: "Name", Href: "/dashboard/companies?sort=name", Dir: "asc"},
+		},
 		Rows: []CompanyRow{
 			{IDText: "1", Name: "Acme", City: "Bengaluru", Website: "https://acme.example", Href: "/dashboard/companies/1"},
 		},
@@ -26,6 +29,12 @@ func TestListAndPickerStorageKeysAndNoSVG(t *testing.T) {
 	listHTML := listBuf.String()
 	if !strings.Contains(listHTML, `storage-key="companies-list"`) {
 		t.Errorf("missing companies-list storage-key")
+	}
+	if !strings.Contains(listHTML, `data-column="name"`) {
+		t.Errorf("missing string key data-column=\"name\"")
+	}
+	if !strings.Contains(listHTML, `data-sort="asc"`) {
+		t.Errorf("missing sort indicator data-sort=\"asc\"")
 	}
 	if !strings.Contains(listHTML, `<lariv-table-row href="/dashboard/companies/1">`) {
 		t.Errorf("expected row link to detail page")
@@ -64,10 +73,12 @@ func TestListPageRendersOnlyEnabledColumns(t *testing.T) {
 	})
 	var buf bytes.Buffer
 	err := ListPage(ListView{
-		Action:   "/dashboard/companies",
-		NameHref: "/dashboard/companies?sort=Name",
-		Columns:  cols,
-		Enabled:  enabled,
+		Action: "/dashboard/companies",
+		SortHeaders: map[string]SortHeader{
+			"name": {Label: "Name", Href: "/dashboard/companies?sort=name"},
+		},
+		Columns: cols,
+		Enabled: enabled,
 		Rows: []CompanyRow{
 			{IDText: "1", Name: "Acme", City: "Bengaluru", Email: "hi@acme.example", Href: "/dashboard/companies/1"},
 		},

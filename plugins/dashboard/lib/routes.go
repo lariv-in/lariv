@@ -24,7 +24,10 @@ func installRoutes(app *core.App) error {
 	if _, err := httplib.Mount(app, routeOwner, nameHome, http.MethodGet, "/{$}", guarded(home, "optional_auth")); err != nil {
 		return err
 	}
-	_, err := httplib.Mount(app, routeOwner, nameLaunchpad, http.MethodGet, "/dashboard", guarded(launchpad, "auth"))
+	if _, err := httplib.Mount(app, routeOwner, nameLaunchpad, http.MethodGet, "/dashboard", guarded(launchpad, "auth")); err != nil {
+		return err
+	}
+	_, err := httplib.Mount(app, routeOwner, nameLaunchpad+"_nav", http.MethodGet, httplib.NavPath("/dashboard"), guarded(launchpad, "auth"))
 	return err
 }
 
@@ -64,10 +67,14 @@ func home(app *core.App, w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, path, http.StatusSeeOther)
 }
 
-// launchpad renders the document shell. Its apps fragment reads the session itself.
+// launchpad renders the document shell or nav partial. Its apps fragment reads the session itself.
 func launchpad(app *core.App, w http.ResponseWriter, r *http.Request) {
 	req := r.WithContext(httplib.ContextWithApp(r.Context(), app))
-	httplib.HTMLFragHandler(fragDocument).ServeHTTP(w, req)
+	name := fragDocument
+	if httplib.IsNav(r) {
+		name = fragNav
+	}
+	httplib.HTMLFragHandler(name).ServeHTTP(w, req)
 }
 
 func serverError(w http.ResponseWriter, err error) {

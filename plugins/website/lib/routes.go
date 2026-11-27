@@ -99,6 +99,16 @@ func installRoutes(app *core.App) error {
 		if _, err := httplib.Mount(app, routeOwner, m.name, m.method, m.path, m.handler); err != nil {
 			return err
 		}
+		if m.method == http.MethodGet || m.method == httplib.MethodQuery {
+			if _, err := httplib.Mount(app, routeOwner, m.name+"_partial", m.method, httplib.PartialPath(m.path), m.handler); err != nil {
+				return err
+			}
+		}
+		if m.method == http.MethodGet {
+			if _, err := httplib.Mount(app, routeOwner, m.name+"_nav", m.method, httplib.NavPath(m.path), m.handler); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

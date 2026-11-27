@@ -9,17 +9,17 @@ templ CompanyForm(v FormView) {
 			<lariv-input-text name="address_line_2" label="Address line 2" value={ v.AddressLine2 }></lariv-input-text>
 			<lariv-input-text name="city" label="City" value={ v.City }></lariv-input-text>
 			<lariv-input-text name="pincode" label="Pincode" value={ v.Pincode }></lariv-input-text>
-			<lariv-input-select name="state" label="State" value={ v.State }>
+			<lariv-input-searchable-select name="state" label="State" value={ v.State }>
 				<option value="" selected?={ v.State == "" }>Select state</option>
 				for _, opt := range v.StateOptions {
 					<option value={ opt.Value } selected?={ opt.Selected }>{ opt.Label }</option>
 				}
-			</lariv-input-select>
+			</lariv-input-searchable-select>
 			<lariv-input-text name="website" label="Website" value={ v.Website }></lariv-input-text>
 			<lariv-input-text name="gstin" label="GSTIN" value={ v.GSTIN }></lariv-input-text>
 			<lariv-input-text name="cin" label="CIN" value={ v.CIN }></lariv-input-text>
 			<lariv-input-text name="pan" label="PAN" value={ v.PAN }></lariv-input-text>
-			<lariv-input-text name="phone" label="Phone" value={ v.Phone }></lariv-input-text>
+			<lariv-input-phone name="phone" label="Phone" value={ v.Phone }></lariv-input-phone>
 			<lariv-input-email name="email" label="Email" value={ v.Email }></lariv-input-email>
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
