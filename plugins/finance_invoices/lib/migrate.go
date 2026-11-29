@@ -38,7 +38,7 @@ func createFinanceInvoicesUp(ctx context.Context, tx pgx.Tx) error {
 		)`,
 		`CREATE TABLE quotation_invoices (
 			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
-			number text, reference text, eway_bill_number text, payment_reference text, bank_account text, remarks text,
+			number text COLLATE public.natural_sort, reference text, eway_bill_number text, payment_reference text, bank_account_id bigint REFERENCES bank_accounts.bank_accounts(id) ON UPDATE CASCADE ON DELETE SET NULL, remarks text,
 			datetime timestamptz NOT NULL, delivery_date date,
 			customer_id bigint NOT NULL REFERENCES customer.customers(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			quotation_payment_term_id bigint UNIQUE REFERENCES quotation_payment_terms(id) ON UPDATE CASCADE ON DELETE SET NULL
@@ -73,7 +73,7 @@ func createFinanceInvoicesUp(ctx context.Context, tx pgx.Tx) error {
 		)`,
 		`CREATE TABLE draft_invoices (
 			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
-			number text, reference text, eway_bill_number text, payment_reference text, bank_account text, remarks text,
+			number text COLLATE public.natural_sort, reference text, eway_bill_number text, payment_reference text, bank_account_id bigint REFERENCES bank_accounts.bank_accounts(id) ON UPDATE CASCADE ON DELETE SET NULL, remarks text,
 			datetime timestamptz NOT NULL, delivery_date date,
 			customer_id bigint NOT NULL REFERENCES customer.customers(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			draft_payment_term_id bigint UNIQUE REFERENCES draft_payment_terms(id) ON UPDATE CASCADE ON DELETE SET NULL
@@ -109,7 +109,7 @@ func createFinanceInvoicesUp(ctx context.Context, tx pgx.Tx) error {
 		`CREATE TABLE posted_invoices (
 			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
 			posted_at timestamptz,
-			number text NOT NULL UNIQUE, reference text, eway_bill_number text, payment_reference text, bank_account text, remarks text,
+			number text COLLATE public.natural_sort NOT NULL UNIQUE, reference text, eway_bill_number text, payment_reference text, bank_account_id bigint REFERENCES bank_accounts.bank_accounts(id) ON UPDATE CASCADE ON DELETE SET NULL, remarks text,
 			journal_id bigint NOT NULL REFERENCES finance_accounts.journals(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			datetime timestamptz NOT NULL, delivery_date date,
 			customer_id bigint NOT NULL REFERENCES customer.customers(id) ON UPDATE CASCADE ON DELETE RESTRICT,
@@ -143,7 +143,7 @@ func createFinanceInvoicesUp(ctx context.Context, tx pgx.Tx) error {
 			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
 			posted_invoice_id bigint NOT NULL UNIQUE REFERENCES posted_invoices(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			posted_at timestamptz, cancelled_at timestamptz,
-			number text NOT NULL UNIQUE, reference text, eway_bill_number text, payment_reference text, bank_account text, remarks text,
+			number text COLLATE public.natural_sort NOT NULL UNIQUE, reference text, eway_bill_number text, payment_reference text, bank_account_id bigint REFERENCES bank_accounts.bank_accounts(id) ON UPDATE CASCADE ON DELETE SET NULL, remarks text,
 			credit_note_id bigint NOT NULL REFERENCES finance_creditnotes.credit_notes(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			journal_id bigint NOT NULL REFERENCES finance_accounts.journals(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			datetime timestamptz NOT NULL, delivery_date date,
@@ -185,11 +185,11 @@ func createFinanceInvoicesUp(ctx context.Context, tx pgx.Tx) error {
 		)`,
 		`CREATE TABLE invoice_preferences (
 			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
-			invoice_number_format text, invoice_pdf_template text,
-			company_name text, company_address text, company_phone text, default_bank_account text
+			invoice_number_format text, quotation_number_format text, invoice_pdf_template text,
+			company_name text, company_address text, company_phone text, default_bank_account_id bigint REFERENCES bank_accounts.bank_accounts(id) ON UPDATE CASCADE ON DELETE SET NULL
 		)`,
-		`INSERT INTO invoice_preferences (id, created_at, updated_at, invoice_number_format)
-		 VALUES (1, now(), now(), 'INV/{{FISCAL_CODE}}/{{POSTED_SEQ}}')
+		`INSERT INTO invoice_preferences (id, created_at, updated_at, invoice_number_format, quotation_number_format)
+		 VALUES (1, now(), now(), 'INV/{{FISCAL_CODE}}/{{POSTED_SEQ}}', 'QT/{{FISCAL_CODE}}/{{POSTED_SEQ}}')
 		 ON CONFLICT (id) DO NOTHING`,
 		`SELECT setval(pg_get_serial_sequence('invoice_preferences', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM invoice_preferences), 1))`,
 	}

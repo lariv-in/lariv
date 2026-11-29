@@ -28,7 +28,7 @@ export async function fetchFragment(url, init = {}) {
     location.assign(response.url);
     return null;
   }
-  return fragmentFromResponse(response.status, await response.text());
+  return await fragmentFromResponse(response.status, await response.text());
 }
 
 /**
@@ -61,7 +61,7 @@ export function postFragment(url, body, { method = "POST", onUploadProgress } = 
         resolve(null);
         return;
       }
-      resolve(fragmentFromResponse(xhr.status, xhr.responseText));
+      fragmentFromResponse(xhr.status, xhr.responseText).then(resolve, reject);
     };
     xhr.onerror = () => reject(new TypeError("network request failed"));
     xhr.send(body);
@@ -102,7 +102,7 @@ export async function navigateTo(url, { pushState = true, replaceState = false }
     return;
   }
 
-  const { nodes } = fragmentFromResponse(response.status, await response.text());
+  const { nodes } = await fragmentFromResponse(response.status, await response.text());
   if (seq !== navSeq) return;
 
   let nextMain = null;
@@ -126,6 +126,9 @@ export async function navigateTo(url, { pushState = true, replaceState = false }
   const nextTitle = nextMain.getAttribute("data-lariv-title");
   if (nextTitle) document.title = nextTitle;
   currentMain.replaceWith(nextMain);
+  for (const modal of document.querySelectorAll("lariv-modal")) {
+    modal.remove();
+  }
 
   if (replaceState) {
     history.replaceState({ larivNav: true }, "", dest.toString());
@@ -169,35 +172,72 @@ if (typeof window !== "undefined" && !window.__larivNavInstalled) {
   });
 }
 
-function fragmentFromResponse(status, text) {
+const scriptPromises = new Map();
+
+async function fragmentFromResponse(status, text) {
   const doc = new DOMParser().parseFromString(text, "text/html");
+  const pending = [];
   for (const node of Array.from(doc.head.childNodes)) {
     if (node instanceof HTMLScriptElement) {
-      loadScript(node);
+      const p = loadScript(node);
+      if (p) pending.push(p);
     }
   }
   const nodes = [];
   for (const node of Array.from(doc.body.childNodes)) {
     if (node instanceof HTMLScriptElement) {
-      loadScript(node);
+      const p = loadScript(node);
+      if (p) pending.push(p);
     } else {
       nodes.push(node);
     }
+  }
+  if (pending.length > 0) {
+    await Promise.all(pending);
   }
   return { status, nodes };
 }
 
 // Scripts from DOMParser are marked unexecutable, so copy each one into
-// document.head as a live element. Skips a src that is already loaded.
+// document.head as a live element. Skips a src that is already loaded and
+// awaits in-flight module loads so custom elements register before swap.
 function loadScript(parsed) {
   // The route data block is not code, and the page already holds its own copy.
-  if (parsed.type === "application/json") return;
+  if (parsed.type === "application/json") return null;
   const src = parsed.getAttribute("src");
-  if (src && Array.from(document.head.querySelectorAll("script[src]")).some((s) => s.getAttribute("src") === src)) {
-    return;
+  if (src) {
+    const key = new URL(src, location.href).href;
+    if (scriptPromises.has(key)) {
+      return scriptPromises.get(key);
+    }
+    const existing = Array.from(document.head.querySelectorAll("script[src]")).find(
+      (s) => new URL(s.getAttribute("src"), location.href).href === key,
+    );
+    if (existing) {
+      if (document.readyState !== "loading") {
+        const resolved = Promise.resolve();
+        scriptPromises.set(key, resolved);
+        return resolved;
+      }
+      const p = new Promise((resolve) => {
+        document.addEventListener("DOMContentLoaded", resolve, { once: true });
+      });
+      scriptPromises.set(key, p);
+      return p;
+    }
   }
   const script = document.createElement("script");
   for (const { name, value } of Array.from(parsed.attributes)) script.setAttribute(name, value);
   script.textContent = parsed.textContent;
+  let p = null;
+  if (src) {
+    const key = new URL(src, location.href).href;
+    p = new Promise((resolve) => {
+      script.addEventListener("load", resolve, { once: true });
+      script.addEventListener("error", resolve, { once: true });
+    });
+    scriptPromises.set(key, p);
+  }
   document.head.appendChild(script);
+  return p;
 }

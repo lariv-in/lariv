@@ -51,12 +51,24 @@ func TestRoutesAndGuards(t *testing.T) {
 		t.Fatalf("non-superuser status = %d, want 403", rec.Code)
 	}
 
-	// Superuser GET create modal (partial) -> wraps in <lariv-modal>
+	// Superuser GET create on full-page route even with Sec-Fetch-Dest: empty -> full document shell (not partial)
 	req = httptest.NewRequest(http.MethodGet, routePath(app, nameAccountCreate), nil)
 	req.Header.Set("X-Test-User", "1:admin:1")
 	req.Header.Set("Sec-Fetch-Dest", "empty")
 	rec = httptest.NewRecorder()
 	routeHandler(t, app, nameAccountCreate).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<lariv-layout-topbar>") {
+		t.Fatalf("GET full-page route with Sec-Fetch-Dest=empty status=%d, expected full shell", rec.Code)
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("Cache-Control = %q, want no-store", got)
+	}
+
+	// Superuser GET create modal (partial) -> wraps in <lariv-modal>
+	req = httptest.NewRequest(http.MethodGet, routePath(app, nameAccountCreate+"_partial"), nil)
+	req.Header.Set("X-Test-User", "1:admin:1")
+	rec = httptest.NewRecorder()
+	routeHandler(t, app, nameAccountCreate+"_partial").ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET create modal status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}

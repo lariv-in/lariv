@@ -7,6 +7,13 @@ import (
 	"github.com/lariv-in/lariv/core"
 )
 
+// Actor identifies the effective signed-in user for a request.
+type Actor struct {
+	UserID    int64
+	Role      string
+	Superuser bool
+}
+
 // installBus publishes the users entries other plugins read through core.App,
 // so they never import this package:
 //

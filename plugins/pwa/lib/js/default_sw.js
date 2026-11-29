@@ -41,13 +41,31 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
 
+  const url = new URL(req.url);
+  if (url.origin === self.location.origin && url.pathname.startsWith("/web-components/")) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        if (url.searchParams.has("v")) {
+          const cached = await cache.match(req);
+          if (cached) return cached;
+        }
+        const res = await fetch(req);
+        if (res.ok && url.searchParams.has("v")) {
+          cache.put(req, res.clone());
+        }
+        return res;
+      })
+    );
+    return;
+  }
+
+  if (req.mode !== "navigate") return;
+
   event.respondWith(
     fetch(req).catch(async () => {
-      if (req.mode === "navigate") {
-        const cache = await caches.open(CACHE_NAME);
-        const cached = await cache.match(OFFLINE_URL);
-        if (cached) return cached;
-      }
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(OFFLINE_URL);
+      if (cached) return cached;
       throw new Error("Network error");
     })
   );

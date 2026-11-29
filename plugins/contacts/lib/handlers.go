@@ -18,6 +18,7 @@ import (
 	"github.com/lariv-in/lariv/plugins/contacts/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -27,7 +28,7 @@ type deps struct {
 	app   *core.App
 	pool  *pgxpool.Pool
 	model *pgdb.Model
-	actor Actor
+	actor usersLib.Actor
 }
 
 func loadDeps(app *core.App, w http.ResponseWriter, r *http.Request) (deps, bool) {

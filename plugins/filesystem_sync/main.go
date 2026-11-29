@@ -29,6 +29,13 @@ func GetPlugin() core.Plugin {
 				Fingerprint:     uuid.MustParse("9d9d86f2-a618-42a3-a86a-f21c0d409fcb"),
 				Url:             "https://github.com/lariv-in/lariv/plugins/filesystem",
 			},
+			{
+				Name:            "lariv.users",
+				Version:         "v0.0.1",
+				CompilerVersion: runtime.Version(),
+				Fingerprint:     uuid.MustParse("7edd2810-b778-4441-84b1-d25c3b25ea47"),
+				Url:             "https://github.com/lariv-in/lariv/plugins/users",
+			},
 		},
 		Register: []core.Phase{RegisterPhase{}},
 	}

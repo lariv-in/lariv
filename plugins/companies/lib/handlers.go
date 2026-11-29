@@ -29,7 +29,7 @@ type deps struct {
 	app   *core.App
 	pool  *pgxpool.Pool
 	model *pgdb.Model
-	actor Actor
+	actor usersLib.Actor
 }
 
 func loadDeps(app *core.App, w http.ResponseWriter, r *http.Request) (deps, bool) {

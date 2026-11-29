@@ -68,6 +68,12 @@ func Install(app *core.App) error {
 	return nil
 }
 
+type preferenceTemplateItem struct {
+	AccountID      int64  `json:"account_id"`
+	AccountDisplay string `json:"account_display,omitempty"`
+	Formula        string `json:"formula"`
+}
+
 func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) {
 	pool, err := poolFromBus(app)
 	if err != nil {
@@ -83,6 +89,7 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 	defer rows.Close()
 	var jid int64
 	var lines []financecommon.TemplateLineSpec
+	var acctIDs []int64
 	for rows.Next() {
 		var j int64
 		var l financecommon.TemplateLineSpec
@@ -93,12 +100,41 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 			jid = j
 		}
 		lines = append(lines, l)
+		if l.AccountID > 0 {
+			acctIDs = append(acctIDs, l.AccountID)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return "", err
 	}
-	b, _ := json.Marshal(lines)
-	if len(lines) == 0 {
+
+	journalDisplay := ""
+	if jid > 0 {
+		if fn, ok := app.GetItem[financeaccounts.JournalLabelsFunc]("finance_accounts", "services", "journal_labels"); ok && fn != nil {
+			if jm, err := fn(ctx, []int64{jid}); err == nil {
+				journalDisplay = jm[jid]
+			}
+		}
+	}
+	acctLabels := map[int64]string{}
+	if len(acctIDs) > 0 {
+		if fn, ok := app.GetItem[financeaccounts.AccountLabelsFunc]("finance_accounts", "services", "account_labels"); ok && fn != nil {
+			if am, err := fn(ctx, acctIDs); err == nil {
+				acctLabels = am
+			}
+		}
+	}
+
+	items := make([]preferenceTemplateItem, 0, len(lines))
+	for _, l := range lines {
+		items = append(items, preferenceTemplateItem{
+			AccountID:      l.AccountID,
+			AccountDisplay: acctLabels[l.AccountID],
+			Formula:        l.Formula,
+		})
+	}
+	b, _ := json.Marshal(items)
+	if len(items) == 0 {
 		b = []byte("[]")
 	}
 	jidStr := ""
@@ -106,9 +142,9 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 		jidStr = formatID(jid)
 	}
 	return fmt.Sprintf(
-		`<lariv-input-text name="tax_pref_journal_id" label="Default Tax Journal ID" value="%s"></lariv-input-text>`+
-			`<lariv-input-code-textarea name="tax_pref_lines" label="Default Tax Journal Template JSON" language="json" value="%s"></lariv-input-code-textarea>`,
-		html.EscapeString(jidStr), html.EscapeString(string(b)),
+		`<lariv-input-foreign-key id="tax_pref_journal" name="tax_pref_journal_id" label="Default Tax Journal" value="%s" display="%s" href="/dashboard/finance/journals/select?for=tax_pref_journal" placeholder="Select journal…"></lariv-input-foreign-key>`+
+			`<lariv-input-journal-template id="tax_pref_lines" name="tax_pref_lines" label="Default Tax Journal Template" account-href="/dashboard/finance/accounts/select?leaf=1" formula-placeholder="e.g. base * percentage / 100" items="%s"></lariv-input-journal-template>`,
+		html.EscapeString(jidStr), html.EscapeString(journalDisplay), html.EscapeString(string(b)),
 	), nil
 }
 
@@ -117,6 +153,9 @@ func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error
 	jid := parsePositiveInt64(vals.Get("tax_pref_journal_id"))
 	linesRaw := strings.TrimSpace(vals.Get("tax_pref_lines"))
 	if jid == 0 && (linesRaw == "" || linesRaw == "[]") {
+		if _, err := tx.Exec(ctx, `DELETE FROM finance_taxes.tax_preference_journal_items WHERE tax_preferences_id = 1`); err != nil {
+			return err
+		}
 		return nil
 	}
 	if jid <= 0 {

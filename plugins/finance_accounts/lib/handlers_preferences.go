@@ -111,7 +111,7 @@ func buildPreferencesView(app *core.App, r *http.Request, errMsg string, saved b
 		Saved:           saved,
 		CurrencyID:      curIDStr,
 		CurrencyDisplay: curName,
-		CurrencyPicker:  routePath(app, nameCurrencySelect),
+		CurrencyPicker:  routePath(app, nameCurrencySelect) + "?for=default_currency",
 		Addons:          sections,
 	}, nil
 }

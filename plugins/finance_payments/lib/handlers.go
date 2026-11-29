@@ -17,6 +17,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	customer "github.com/lariv-in/lariv/plugins/customer/lib"
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
+	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	"github.com/lariv-in/lariv/plugins/finance_payments/lib/fragments"
 	financetaxes "github.com/lariv-in/lariv/plugins/finance_taxes/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
@@ -58,21 +59,16 @@ func renderBody(app *core.App, ctx context.Context) templ.Component {
 	return webcomponents.Document(app, reg, fragments.Body(fragments.PageFrom(ctx)))
 }
 
-func wantsDocument(r *http.Request) bool {
-	if r.Method == httplib.MethodQuery {
-		return false
-	}
-	dest := r.Header.Get("Sec-Fetch-Dest")
-	return dest == "" || dest == "document"
-}
-
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, page fragments.Page) {
+	w.Header().Set("Cache-Control", "no-store")
+	isPartial := httplib.IsPartial(r)
 	name := fragments.FragDocument
 	if httplib.IsNav(r) {
 		name = fragments.FragNav
-	} else if httplib.IsPartial(r) || !wantsDocument(r) {
+	} else if isPartial {
 		name = fragments.FragBody
 	}
+	page.Modal = page.Modal && r.Method == http.MethodGet && isPartial
 	ctx := fragments.WithPage(httplib.ContextWithApp(r.Context(), app), page)
 	httplib.HTMLFragHandler(name).ServeHTTP(w, r.WithContext(ctx))
 }
@@ -81,7 +77,7 @@ func renderFormError(app *core.App, w http.ResponseWriter, r *http.Request, page
 	page.Modal = false
 	ctx := fragments.WithPage(httplib.ContextWithApp(r.Context(), app), page)
 	var doc templ.Component
-	if httplib.IsPartial(r) || !wantsDocument(r) {
+	if httplib.IsPartial(r) {
 		doc = renderBody(app, ctx)
 	} else {
 		doc = renderDocument(app, ctx)
@@ -93,23 +89,47 @@ func renderFormError(app *core.App, w http.ResponseWriter, r *http.Request, page
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusUnprocessableEntity)
 	_, _ = w.Write(buf.Bytes())
+}
+
+func resolveAccountingSidebarItem(app *core.App, it financeaccounts.SidebarItem, activeKey string) (fragments.SidebarItem, bool) {
+	if len(it.Children) > 0 {
+		out := fragments.SidebarItem{Title: it.Label}
+		for _, ch := range it.Children {
+			resolved, ok := resolveAccountingSidebarItem(app, ch, activeKey)
+			if !ok {
+				continue
+			}
+			if resolved.Active {
+				out.Open = true
+			}
+			out.Children = append(out.Children, resolved)
+		}
+		if len(out.Children) == 0 {
+			return fragments.SidebarItem{}, false
+		}
+		return out, true
+	}
+	href, err := httplib.PathForKey(app, it.RouteKey)
+	if err != nil || href == "" {
+		return fragments.SidebarItem{}, false
+	}
+	return fragments.SidebarItem{
+		Title:  it.Label,
+		Href:   href,
+		Active: it.Key == activeKey,
+	}, true
 }
 
 func accountingSidebar(app *core.App) templ.Component {
 	items := collectAccountingSidebar(app)
 	sec := fragments.SidebarSection{Title: "Accounting"}
 	for _, it := range items {
-		href, err := httplib.PathForKey(app, it.RouteKey)
-		if err != nil || href == "" {
-			continue
+		if resolved, ok := resolveAccountingSidebarItem(app, it, "payments"); ok {
+			sec.Items = append(sec.Items, resolved)
 		}
-		sec.Items = append(sec.Items, fragments.SidebarItem{
-			Title:  it.Label,
-			Href:   href,
-			Active: it.Key == "payments",
-		})
 	}
 	return fragments.Sidebar(fragments.SidebarView{Sections: []fragments.SidebarSection{sec}})
 }
@@ -156,19 +176,20 @@ func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 		internalError(w, "renderPaymentsTable pool", err)
 		return
 	}
+	vals := financecommon.RequestValues(r)
 	page := 1
-	if p, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && p > 0 {
+	if p, err := strconv.Atoi(vals.Get("page")); err == nil && p > 0 {
 		page = p
 	}
-	size := 25
+	size := 12
 	where := "TRUE"
 	var args []any
 	if customerID > 0 {
-		where = "customer_id = $1"
+		where = "p.customer_id = $1"
 		args = append(args, customerID)
 	}
 	var total int
-	if err := pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM finance_payments.payments WHERE `+where, args...).Scan(&total); err != nil {
+	if err := pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM finance_payments.payments p WHERE `+where, args...).Scan(&total); err != nil {
 		internalError(w, "renderPaymentsTable count", err)
 		return
 	}
@@ -180,9 +201,31 @@ func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 		page = pages
 	}
 	offset := (page - 1) * size
+	sortKey, sortExpr, sortDir := financecommon.ParseSort(vals.Get("sort"), map[string]string{
+		"id":       "p.id",
+		"number":   "p.number",
+		"customer": "CASE WHEN cust.is_individual THEN COALESCE(cust_ct.name, '') ELSE COALESCE(cust_co.name, '') END",
+		"amount":   "p.amount",
+		"date":     "p.datetime",
+	}, "id", "desc")
+	orderDir := "DESC"
+	if sortDir == "asc" {
+		orderDir = "ASC"
+	}
+	orderBy := fmt.Sprintf("%s %s, p.id %s", sortExpr, orderDir, orderDir)
+	if sortKey == "id" {
+		orderBy = "p.id " + orderDir
+	}
+	custJoins := ""
+	if sortKey == "customer" {
+		custJoins = `
+			LEFT JOIN customer.customers cust ON cust.id = p.customer_id
+			LEFT JOIN companies.companies cust_co ON cust_co.id = cust.company_id
+			LEFT JOIN contacts.contacts cust_ct ON cust_ct.id = cust.individual_id`
+	}
 	rows, err := pool.Query(r.Context(),
-		fmt.Sprintf(`SELECT id, number, customer_id, amount, datetime FROM finance_payments.payments WHERE %s ORDER BY id DESC LIMIT $%d OFFSET $%d`,
-			where, len(args)+1, len(args)+2),
+		fmt.Sprintf(`SELECT p.id, p.number, p.customer_id, p.amount, p.datetime FROM finance_payments.payments p%s WHERE %s ORDER BY %s LIMIT $%d OFFSET $%d`,
+			custJoins, where, orderBy, len(args)+1, len(args)+2),
 		append(args, size, offset)...,
 	)
 	if err != nil {
@@ -239,25 +282,37 @@ func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 	}
 	var prev, next string
 	if page > 1 {
-		prev = fmt.Sprintf("%s?page=%d", base, page-1)
+		prev = financecommon.PageHref(base, vals, page-1)
 	}
 	if page < pages {
-		next = fmt.Sprintf("%s?page=%d", base, page+1)
+		next = financecommon.PageHref(base, vals, page+1)
 	}
+	cols, enabledCols, _ := webcomponents.ParseColumns(vals.Get("columns"), []webcomponents.ColumnSpec{
+		{Key: "number", Label: "Number"},
+		{Key: "customer", Label: "Customer"},
+		{Key: "amount", Label: "Amount"},
+		{Key: "date", Label: "Date"},
+	})
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Payments",
 		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: "Payments"}},
 		Sidebar: accountingSidebar(app),
 		Main: fragments.ListPage(fragments.ListView{
-			Title:      "Payments",
-			StorageKey: "finance-payments-list",
-			Action:     base,
-			CreateHref: routePath(app, nameCreate),
-			Rows:       items,
-			Page:       page,
-			Pages:      pages,
-			PrevHref:   prev,
-			NextHref:   next,
+			Title:        "Payments",
+			StorageKey:   "finance-payments-list",
+			Action:       base,
+			CreateHref:   routePath(app, nameCreate),
+			Columns:      cols,
+			Enabled:      enabledCols,
+			Rows:         items,
+			Page:         page,
+			Pages:        pages,
+			PrevHref:     prev,
+			NextHref:     next,
+			SortNumber:   financecommon.BuildSortHeader(base, vals, "Number", "number", sortKey, sortDir),
+			SortCustomer: financecommon.BuildSortHeader(base, vals, "Customer", "customer", sortKey, sortDir),
+			SortAmount:   financecommon.BuildSortHeader(base, vals, "Amount", "amount", sortKey, sortDir),
+			SortDate:     financecommon.BuildSortHeader(base, vals, "Date", "date", sortKey, sortDir),
 		}),
 	})
 }
@@ -334,23 +389,23 @@ func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, fragments.Page{
 		Title:   "New Payment",
 		Sidebar: accountingSidebar(app),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.PaymentForm(fragments.FormView{
 			Title:          "New Payment",
 			Action:         routePath(app, nameCreateSubmit),
 			Cancel:         routePath(app, nameList),
 			CustomerID:     r.URL.Query().Get("CustomerID"),
-			CustomerPicker: "/dashboard/customers/pick",
-			Datetime:       time.Now().UTC().Format(time.RFC3339),
-			TaxPicker:      "/dashboard/finance-taxes/multi-select?multi=1",
-			JournalPicker:  "/dashboard/finance/journals/select",
+			CustomerPicker: "/dashboard/customers/pick?for=customer",
+			Datetime:       financecommon.FormatDatetimeLocal(time.Now()),
+			TaxPicker:      "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
+			JournalPicker:  "/dashboard/finance/journals/select?for=journal",
 			LinesJSON:      "[]",
 		}),
 	})
 }
 
 func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
-	_ = r.ParseForm()
+	_ = financecommon.ParseRequestForm(r)
 	cid := parsePositiveInt64(r.FormValue("customer_id"))
 	amtStr := strings.TrimSpace(r.FormValue("amount"))
 	dtStr := strings.TrimSpace(r.FormValue("datetime"))
@@ -368,13 +423,13 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				Cancel:         routePath(app, nameList),
 				Error:          msg,
 				CustomerID:     r.FormValue("customer_id"),
-				CustomerPicker: "/dashboard/customers/pick",
+				CustomerPicker: "/dashboard/customers/pick?for=customer",
 				Amount:         amtStr,
 				Datetime:       dtStr,
 				TaxIDs:         r.FormValue("tax_ids"),
-				TaxPicker:      "/dashboard/finance-taxes/multi-select?multi=1",
+				TaxPicker:      "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
 				JournalID:      r.FormValue("journal_id"),
-				JournalPicker:  "/dashboard/finance/journals/select",
+				JournalPicker:  "/dashboard/finance/journals/select?for=journal",
 				LinesJSON:      linesRaw,
 			}),
 		})
@@ -388,7 +443,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderErr("Amount must be a positive decimal.")
 		return
 	}
-	dt, err := time.Parse(time.RFC3339, dtStr)
+	dt, err := financecommon.ParseDatetime(dtStr)
 	if err != nil {
 		renderErr("Date & Time must be valid RFC3339.")
 		return

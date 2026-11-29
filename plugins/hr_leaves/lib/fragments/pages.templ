@@ -1,0 +1,251 @@
+package fragments
+
+import (
+	"context"
+
+	"github.com/lariv-in/lariv/core"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+const (
+	FragDocument = "lariv.hr_leaves.document"
+	FragNav      = "lariv.hr_leaves.nav"
+	FragBody     = "lariv.hr_leaves.body"
+)
+
+type pageCtxKey struct{}
+
+type Page struct {
+	Title string
+	Main  templ.Component
+	Modal bool
+}
+
+func WithPage(ctx context.Context, p Page) context.Context {
+	return context.WithValue(ctx, pageCtxKey{}, p)
+}
+
+func PageFrom(ctx context.Context) Page {
+	if p, ok := ctx.Value(pageCtxKey{}).(Page); ok {
+		return p
+	}
+	return Page{}
+}
+
+templ Fail(err error) {
+	<p>{ err.Error() }</p>
+}
+
+templ Shell(app *core.App, ctx context.Context, page Page) {
+	<!DOCTYPE html>
+	<html>
+		<head><meta charset="utf-8"><title>{ page.Title } - Lariv</title>@webcomponents.Slot()</head>
+		<body>
+			<lariv-layout-topbar>
+				<div slot="topbar" style="display:flex;align-items:center;gap:0.5rem;">@webcomponents.TopbarButtons(app)</div>
+				@Nav(page)
+			</lariv-layout-topbar>
+		</body>
+	</html>
+}
+
+templ Nav(page Page) {
+	<lariv-layout-sidebar slot="main" data-lariv-title={ page.Title + " - Lariv" }>
+		<div slot="main">
+			if page.Main != nil {
+				@page.Main
+			}
+		</div>
+	</lariv-layout-sidebar>
+}
+
+templ Body(page Page) {
+	if page.Modal {
+		<lariv-modal>
+			if page.Main != nil {
+				@page.Main
+			}
+		</lariv-modal>
+	} else if page.Main != nil {
+		@page.Main
+	}
+}
+
+type UserOption struct {
+	ID    string
+	Label string
+}
+
+type TabLink struct {
+	Label  string
+	Href   string
+	Active bool
+}
+
+type LeaveRow struct {
+	ID        int64
+	UserName  string
+	Date      string
+	LeaveType string
+	Status    string
+	Href      string
+}
+
+type LeaveListView struct {
+	Title      string
+	StorageKey string
+	Tabs       []TabLink
+	Rows       []LeaveRow
+	Query      string
+	Action     string
+	CreateHref string
+}
+
+templ LeaveList(v LeaveListView) {
+	<lariv-container-column>
+		if len(v.Tabs) > 0 {
+			<lariv-container-row>
+				for _, tab := range v.Tabs {
+					if tab.Active {
+						<lariv-button-link href={ tab.Href } variant="primary">{ tab.Label }</lariv-button-link>
+					} else {
+						<lariv-button-link href={ tab.Href } variant="plain">{ tab.Label }</lariv-button-link>
+					}
+				}
+			</lariv-container-row>
+		}
+		<lariv-form method="QUERY" action={ v.Action }>
+			<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
+				<input slot="search" type="text" name="q" value={ v.Query } placeholder="Search leaves"/>
+				<lariv-table-enabled-columns slot="actions"><button type="button" data-reset>Reset</button></lariv-table-enabled-columns>
+				if v.CreateHref != "" {
+					<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" shape="square" size="sm" variant="plain" aria-label="New leave"></lariv-button-modal>
+				}
+				<div slot="displays" data-view="list">
+					<lariv-table-list-content>
+						<lariv-table-row header>
+							<span>ID</span><span>User</span><span>Date</span><span>Type</span><span>Status</span>
+						</lariv-table-row>
+						for _, row := range v.Rows {
+							<lariv-table-row href={ row.Href }>
+								<span>{ row.ID }</span><span>{ row.UserName }</span><span>{ row.Date }</span><span>{ row.LeaveType }</span><span>{ row.Status }</span>
+							</lariv-table-row>
+						}
+					</lariv-table-list-content>
+					if len(v.Rows) == 0 {
+						<lariv-field-subtitle>No leave applications yet.</lariv-field-subtitle>
+					}
+				</div>
+			</lariv-table>
+		</lariv-form>
+	</lariv-container-column>
+}
+
+type LeaveDetailView struct {
+	Title               string
+	UserName            string
+	Date                string
+	LeaveType           string
+	Reason              string
+	Status              string
+	RejectionReason     string
+	EditHref            string
+	DeleteHref          string
+	ApproveHref         string
+	RejectHref          string
+	RevokeApprovalHref  string
+	RevokeRejectionHref string
+}
+
+templ LeaveDetail(v LeaveDetailView) {
+	<lariv-detail-header title={ v.Title }>
+		if v.ApproveHref != "" {
+			<lariv-button-modal href={ v.ApproveHref } label="Approve" variant="primary">Approve</lariv-button-modal>
+		}
+		if v.RejectHref != "" {
+			<lariv-button-modal href={ v.RejectHref } label="Reject" variant="plain">Reject</lariv-button-modal>
+		}
+		if v.RevokeApprovalHref != "" {
+			<lariv-button-modal href={ v.RevokeApprovalHref } label="Revoke approval" variant="plain">Revoke approval</lariv-button-modal>
+		}
+		if v.RevokeRejectionHref != "" {
+			<lariv-button-modal href={ v.RevokeRejectionHref } label="Revoke rejection" variant="plain">Revoke rejection</lariv-button-modal>
+		}
+		if v.EditHref != "" {
+			<lariv-button-modal href={ v.EditHref } icon="pencil" aria-label="Edit" title="Edit" shape="square" variant="plain"></lariv-button-modal>
+		}
+		if v.DeleteHref != "" {
+			<lariv-button-modal href={ v.DeleteHref } icon="trash" aria-label="Delete" title="Delete" shape="square" variant="plain"></lariv-button-modal>
+		}
+	</lariv-detail-header>
+	<lariv-detail>
+		<lariv-container-column>
+			<lariv-field-text label="User">{ v.UserName }</lariv-field-text>
+			<lariv-field-text label="Status">{ v.Status }</lariv-field-text>
+			<lariv-field-text label="Date">{ v.Date }</lariv-field-text>
+			<lariv-field-text label="Leave Type">{ v.LeaveType }</lariv-field-text>
+			if v.Reason != "" {
+				<lariv-field-text label="Reason">{ v.Reason }</lariv-field-text>
+			}
+			if v.RejectionReason != "" {
+				<lariv-field-text label="Rejection Reason">{ v.RejectionReason }</lariv-field-text>
+			}
+		</lariv-container-column>
+	</lariv-detail>
+}
+
+type LeaveFormView struct {
+	Title     string
+	Action    string
+	UserID    string
+	Date      string
+	LeaveType string
+	Reason    string
+	Users     []UserOption
+	Error     string
+}
+
+templ LeaveForm(v LeaveFormView) {
+	<lariv-form method="POST" action={ v.Action }>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-field-title slot="inputs" label={ v.Title }></lariv-field-title>
+		<lariv-input-select slot="inputs" name="applied_by_id" label="User" value={ v.UserID } required>
+			<option value="">-</option>
+			for _, u := range v.Users {
+				<option value={ u.ID }>{ u.Label }</option>
+			}
+		</lariv-input-select>
+		<lariv-input-date slot="inputs" name="date" label="Date" value={ v.Date } required></lariv-input-date>
+		<lariv-input-select slot="inputs" name="leave_type" label="Leave Type" value={ v.LeaveType } required>
+			<option value="casual">casual</option>
+			<option value="sick">sick</option>
+			<option value="privilege">privilege</option>
+		</lariv-input-select>
+		<lariv-input-textarea slot="inputs" name="reason" label="Reason" value={ v.Reason }></lariv-input-textarea>
+		<lariv-button-submit slot="actions">Save</lariv-button-submit>
+	</lariv-form>
+}
+
+templ RejectForm(action string, errMsg string) {
+	<lariv-form method="POST" action={ action }>
+		if errMsg != "" {
+			<lariv-container-error slot="inputs" message={ errMsg }></lariv-container-error>
+		}
+		<lariv-field-title slot="inputs" label="Reject leave"></lariv-field-title>
+		<lariv-input-textarea slot="inputs" name="reason" label="Reason (optional)"></lariv-input-textarea>
+		<lariv-button-submit slot="actions">Reject</lariv-button-submit>
+	</lariv-form>
+}
+
+templ ConfirmAction(title string, action string, message string, submitLabel string, errMsg string) {
+	<lariv-form method="POST" action={ action }>
+		if errMsg != "" {
+			<lariv-container-error slot="inputs" message={ errMsg }></lariv-container-error>
+		}
+		<lariv-field-title slot="inputs" label={ title }></lariv-field-title>
+		<p slot="inputs">{ message }</p>
+		<lariv-button-submit slot="actions">{ submitLabel }</lariv-button-submit>
+	</lariv-form>
+}

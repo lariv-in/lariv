@@ -169,6 +169,11 @@ export class LarivInputSelect extends LarivInputText {
     this.#renderList(true);
   }
 
+  refreshMatches() {
+    this.#highlight = 0;
+    this.#renderList(true);
+  }
+
   #renderList(open) {
     const list = this.shadowRoot.querySelector('[part="list"]');
     const control = this.shadowRoot.querySelector('[part="control"]');

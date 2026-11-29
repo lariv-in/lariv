@@ -44,6 +44,10 @@ func (InitialiseDatabaseConnection) Begin(app *core.App) error {
 	if err != nil {
 		return err
 	}
+	if _, err := pgPool.Exec(ctx, `CREATE COLLATION IF NOT EXISTS public.natural_sort (provider = icu, locale = 'en-u-kn-true')`); err != nil {
+		pgPool.Close()
+		return err
+	}
 	app.SetItem(pgPool, "db", "pg")
 	return nil
 }

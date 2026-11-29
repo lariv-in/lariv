@@ -100,12 +100,16 @@ func queryTaxesTable(app *core.App, w http.ResponseWriter, r *http.Request, pick
 			internalError(w, "queryTaxesTable scan", err)
 			return
 		}
+		displayKind := kind
+		if len(kind) > 0 {
+			displayKind = strings.ToUpper(kind[:1]) + kind[1:]
+		}
 		tableRows = append(tableRows, fragments.TaxRow{
 			IDText:     formatID(id),
 			Href:       routePath(app, nameDetail, "id", formatID(id)),
 			Name:       name,
 			Percentage: pct.String(),
-			TaxType:    kind,
+			TaxType:    displayKind,
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -234,12 +238,17 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 
 	idStr := formatID(id)
+	var warning string
+	if hundred, err := formula.ParseDecimal("100"); err == nil && t.Percentage.Cmp(hundred) > 0 {
+		warning = fmt.Sprintf("Warning: tax percentage (%s%%) exceeds 100%%.", t.Percentage.String())
+	}
 	renderPage(app, w, r, fragments.Page{
 		Title:   t.Name,
 		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: "Taxes", Href: routePath(app, nameList)}, {Label: t.Name}},
 		Sidebar: accountingSidebar(app),
 		Main: fragments.DetailPage(fragments.DetailView{
 			Title:        t.Name,
+			Warning:      warning,
 			Name:         t.Name,
 			Percentage:   t.Percentage.String(),
 			TaxType:      string(t.TaxType),
@@ -252,18 +261,51 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 }
 
 func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	journalID, journalDisplay, linesJSON := "", "", "[]"
+	if pool, err := poolFromBus(app); err == nil {
+		var jid int64
+		if err := pool.QueryRow(r.Context(), `
+			SELECT journal_id FROM finance_taxes.tax_preference_journal_items
+			WHERE tax_preferences_id = 1 ORDER BY id LIMIT 1`).Scan(&jid); err == nil && jid > 0 {
+			journalID = formatID(jid)
+			if fn, ok := app.GetItem[financeaccounts.JournalLabelsFunc]("finance_accounts", "services", "journal_labels"); ok && fn != nil {
+				if m, err := fn(r.Context(), []int64{jid}); err == nil {
+					journalDisplay = m[jid]
+				}
+			}
+		}
+		if rows, err := pool.Query(r.Context(), `
+			SELECT account_id, formula FROM finance_taxes.tax_preference_journal_items
+			WHERE tax_preferences_id = 1 ORDER BY id`); err == nil {
+			defer rows.Close()
+			var specs []financecommon.TemplateLineSpec
+			for rows.Next() {
+				var l financecommon.TemplateLineSpec
+				if rows.Scan(&l.AccountID, &l.Formula) == nil {
+					specs = append(specs, l)
+				}
+			}
+			if len(specs) > 0 {
+				if b, err := json.Marshal(specs); err == nil {
+					linesJSON = string(b)
+				}
+			}
+		}
+	}
 	renderPage(app, w, r, fragments.Page{
 		Title:   "New Tax",
 		Sidebar: accountingSidebar(app),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.TaxForm(fragments.FormView{
-			Title:         "New Tax",
-			Action:        routePath(app, nameCreateSubmit),
-			Submit:        "Create",
-			Cancel:        routePath(app, nameList),
-			TaxType:       string(TaxKindLevied),
-			JournalPicker: "/dashboard/finance/journals/select",
-			LinesJSON:     "[]",
+			Title:          "New Tax",
+			Action:         routePath(app, nameCreateSubmit),
+			Submit:         "Create",
+			Cancel:         routePath(app, nameList),
+			TaxType:        string(TaxKindLevied),
+			JournalID:      journalID,
+			JournalDisplay: journalDisplay,
+			JournalPicker:  "/dashboard/finance/journals/select?for=journal",
+			LinesJSON:      linesJSON,
 		}),
 	})
 }
@@ -290,7 +332,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				Percentage:    pctStr,
 				TaxType:       kindStr,
 				JournalID:     vals.Get("journal_id"),
-				JournalPicker: "/dashboard/finance/journals/select",
+				JournalPicker: "/dashboard/finance/journals/select?for=journal",
 				LinesJSON:     linesRaw,
 			}),
 		})
@@ -432,7 +474,7 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Edit Tax",
 		Sidebar: accountingSidebar(app),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.TaxForm(fragments.FormView{
 			Title:         "Edit Tax",
 			Action:        routePath(app, nameEditSubmit, "id", idStr),
@@ -442,7 +484,7 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Percentage:    t.Percentage.String(),
 			TaxType:       kind,
 			JournalID:     jidStr,
-			JournalPicker: "/dashboard/finance/journals/select",
+			JournalPicker: "/dashboard/finance/journals/select?for=journal",
 			LinesJSON:     string(linesJSON),
 		}),
 	})
@@ -472,7 +514,7 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				Percentage:    pctStr,
 				TaxType:       kindStr,
 				JournalID:     vals.Get("journal_id"),
-				JournalPicker: "/dashboard/finance/journals/select",
+				JournalPicker: "/dashboard/finance/journals/select?for=journal",
 				LinesJSON:     linesRaw,
 			}),
 		})
@@ -573,7 +615,7 @@ func deleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Delete Tax",
 		Sidebar: accountingSidebar(app),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.DeleteForm(fragments.DeleteView{
 			Title:   "Delete Tax",
 			Message: "Delete this tax? Taxes referenced by products, invoices, or purchases cannot be deleted.",

@@ -73,7 +73,7 @@ func installRoutes(app *core.App) error {
 	return nil
 }
 
-func roleAllowed(actor Actor) bool {
+func roleAllowed(actor usersLib.Actor) bool {
 	if actor.Superuser {
 		return true
 	}

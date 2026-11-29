@@ -10,6 +10,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
+	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	"github.com/lariv-in/lariv/plugins/finance_invoices/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
@@ -49,21 +50,16 @@ func renderBody(app *core.App, ctx context.Context) templ.Component {
 	return webcomponents.Document(app, reg, fragments.Body(fragments.PageFrom(ctx)))
 }
 
-func wantsDocument(r *http.Request) bool {
-	if r.Method == httplib.MethodQuery {
-		return false
-	}
-	dest := r.Header.Get("Sec-Fetch-Dest")
-	return dest == "" || dest == "document"
-}
-
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, page fragments.Page) {
+	w.Header().Set("Cache-Control", "no-store")
+	isPartial := httplib.IsPartial(r)
 	name := fragments.FragDocument
 	if httplib.IsNav(r) {
 		name = fragments.FragNav
-	} else if httplib.IsPartial(r) || !wantsDocument(r) {
+	} else if isPartial {
 		name = fragments.FragBody
 	}
+	page.Modal = page.Modal && r.Method == http.MethodGet && isPartial
 	ctx := fragments.WithPage(httplib.ContextWithApp(r.Context(), app), page)
 	httplib.HTMLFragHandler(name).ServeHTTP(w, r.WithContext(ctx))
 }
@@ -72,7 +68,7 @@ func renderFormError(app *core.App, w http.ResponseWriter, r *http.Request, page
 	page.Modal = false
 	ctx := fragments.WithPage(httplib.ContextWithApp(r.Context(), app), page)
 	var doc templ.Component
-	if httplib.IsPartial(r) || !wantsDocument(r) {
+	if httplib.IsPartial(r) {
 		doc = renderBody(app, ctx)
 	} else {
 		doc = renderDocument(app, ctx)
@@ -84,8 +80,38 @@ func renderFormError(app *core.App, w http.ResponseWriter, r *http.Request, page
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusUnprocessableEntity)
 	_, _ = w.Write(buf.Bytes())
+}
+
+func resolveAccountingSidebarItem(app *core.App, it financeaccounts.SidebarItem, activeKey string) (fragments.SidebarItem, bool) {
+	if len(it.Children) > 0 {
+		out := fragments.SidebarItem{Title: it.Label}
+		for _, ch := range it.Children {
+			resolved, ok := resolveAccountingSidebarItem(app, ch, activeKey)
+			if !ok {
+				continue
+			}
+			if resolved.Active {
+				out.Open = true
+			}
+			out.Children = append(out.Children, resolved)
+		}
+		if len(out.Children) == 0 {
+			return fragments.SidebarItem{}, false
+		}
+		return out, true
+	}
+	href, err := httplib.PathForKey(app, it.RouteKey)
+	if err != nil || href == "" {
+		return fragments.SidebarItem{}, false
+	}
+	return fragments.SidebarItem{
+		Title:  it.Label,
+		Href:   href,
+		Active: it.Key == activeKey,
+	}, true
 }
 
 func invoiceSidebar(app *core.App, kind DetailKind, id int64) templ.Component {
@@ -105,17 +131,22 @@ func invoiceSidebar(app *core.App, kind DetailKind, id int64) templ.Component {
 			sections = append(sections, sec)
 		}
 	}
+	activeKey := ""
+	switch kind {
+	case KindQuotation:
+		activeKey = "invoices-quotations"
+	case KindDraft:
+		activeKey = "invoices-drafts"
+	case KindPosted:
+		activeKey = "invoices-posted"
+	case KindCancelled:
+		activeKey = "invoices-cancelled"
+	}
 	accSec := fragments.SidebarSection{Title: "Accounting"}
 	for _, it := range collectAccountingSidebar(app) {
-		href, err := httplib.PathForKey(app, it.RouteKey)
-		if err != nil || href == "" {
-			continue
+		if resolved, ok := resolveAccountingSidebarItem(app, it, activeKey); ok {
+			accSec.Items = append(accSec.Items, resolved)
 		}
-		accSec.Items = append(accSec.Items, fragments.SidebarItem{
-			Title:  it.Label,
-			Href:   href,
-			Active: it.Key == "invoices",
-		})
 	}
 	sections = append(sections, accSec)
 	return fragments.Sidebar(fragments.SidebarView{Sections: sections})

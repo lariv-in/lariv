@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 func setupTestDB(t *testing.T) (*core.App, *pgxpool.Pool) {
@@ -82,9 +83,9 @@ func TestCompanyDBLifecycleAndScoping(t *testing.T) {
 	}
 
 	// Owner sees company, non-member does not, superuser sees all.
-	ada := Actor{UserID: 1, Role: "admin", Superuser: false}
-	grace := Actor{UserID: 2, Role: "admin", Superuser: false}
-	root := Actor{UserID: 99, Role: "superuser", Superuser: true}
+	ada := usersLib.Actor{UserID: 1, Role: "admin", Superuser: false}
+	grace := usersLib.Actor{UserID: 2, Role: "admin", Superuser: false}
+	root := usersLib.Actor{UserID: 99, Role: "superuser", Superuser: true}
 
 	if _, total, err := listCompanies(ctx, pool, model, ada, "name:Acme", "", 1, 25, nil); err != nil || total != 1 {
 		t.Fatalf("ada list = (%d, %v), want 1", total, err)

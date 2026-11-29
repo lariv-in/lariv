@@ -12,6 +12,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -20,7 +21,7 @@ type testActorKey struct{}
 func testGuard(_ *core.App, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		parts := strings.Split(r.Header.Get("X-Test-User"), ":")
-		var actor Actor
+		var actor usersLib.Actor
 		if len(parts) > 0 {
 			actor.UserID, _ = strconv.ParseInt(parts[0], 10, 64)
 		}
@@ -35,7 +36,7 @@ func testGuard(_ *core.App, next http.Handler) http.Handler {
 }
 
 func testCurrentUser(ctx context.Context) (int64, string, bool, bool) {
-	actor, ok := ctx.Value(testActorKey{}).(Actor)
+	actor, ok := ctx.Value(testActorKey{}).(usersLib.Actor)
 	if !ok || actor.UserID == 0 {
 		return 0, "", false, false
 	}

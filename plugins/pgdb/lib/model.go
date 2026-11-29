@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -28,6 +29,19 @@ type Model struct {
 	// LuceneExclude lists column names that Lucene queries must not reference. They are hidden
 	// from parsing, from error messages, and from the editor schema from LuceneSchema.
 	LuceneExclude []string
+}
+
+// Title returns a human-readable title derived from the model's table name.
+// For example, "lead_tags" becomes "Lead tags".
+func (m *Model) Title() string {
+	if m == nil || m.Table == "" {
+		return ""
+	}
+	title := strings.ReplaceAll(m.Table, "_", " ")
+	if title == "" {
+		return ""
+	}
+	return strings.ToUpper(title[:1]) + title[1:]
 }
 
 // luceneView returns a shallow copy of m whose Fields omit LuceneExclude and computed fields that

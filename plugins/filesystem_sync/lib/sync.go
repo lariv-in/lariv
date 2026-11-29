@@ -15,6 +15,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	fsLib "github.com/lariv-in/lariv/plugins/filesystem/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 const (
@@ -336,7 +337,7 @@ func planDiff(existing []fsLib.Node, desiredOrder []desiredNode, desiredByPath m
 	return plan
 }
 
-func verifyChangeAuth(existing []fsLib.Node, deletes []fsLib.Node, updates []fileMatch, authorizeChange fsLib.AuthorizeChangeFunc, actor fsLib.Actor) error {
+func verifyChangeAuth(existing []fsLib.Node, deletes []fsLib.Node, updates []fileMatch, authorizeChange fsLib.AuthorizeChangeFunc, actor usersLib.Actor) error {
 	for _, u := range updates {
 		if !authorizeChange(u.existing, actor) {
 			return &SyncError{Code: ErrCodeForbidden, Message: "you do not have access to this item"}

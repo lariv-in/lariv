@@ -1,0 +1,73 @@
+package lib
+
+import (
+	"net/http"
+
+	"github.com/lariv-in/lariv/core"
+	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	hr "github.com/lariv-in/lariv/plugins/hr/lib"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
+)
+
+var routes = []struct {
+	name, method, path string
+	h                  func(*core.App, http.ResponseWriter, *http.Request)
+	allow              string
+}{
+	{"list", http.MethodGet, "/dashboard/hr/attendances", list, "hr_attendance.view"},
+	{"list_query", httplib.MethodQuery, "/dashboard/hr/attendances", list, "hr_attendance.view"},
+	{"create", http.MethodGet, "/dashboard/hr/attendances/create", createForm, "hr_attendance.mutate"},
+	{"create_submit", http.MethodPost, "/dashboard/hr/attendances/create", createSubmit, "hr_attendance.mutate"},
+	{"punch_in", http.MethodPost, "/dashboard/hr/attendances/punch-in", punchIn, "hr_attendance.view"},
+	{"punch_out", http.MethodPost, "/dashboard/hr/attendances/punch-out", punchOut, "hr_attendance.view"},
+	{"detail", http.MethodGet, "/dashboard/hr/attendances/{id}", detail, "hr_attendance.view"},
+	{"edit", http.MethodGet, "/dashboard/hr/attendances/{id}/edit", editForm, "hr_attendance.mutate"},
+	{"edit_submit", http.MethodPost, "/dashboard/hr/attendances/{id}/edit", editSubmit, "hr_attendance.mutate"},
+	{"delete", http.MethodGet, "/dashboard/hr/attendances/{id}/delete", deleteForm, "hr_attendance.mutate"},
+	{"delete_submit", http.MethodPost, "/dashboard/hr/attendances/{id}/delete", deleteSubmit, "hr_attendance.mutate"},
+}
+
+func Install(app *core.App) error {
+	if err := installFragments(app); err != nil {
+		return err
+	}
+	for _, spec := range routes {
+		spec := spec
+		factory := func(a *core.App) (http.Handler, error) {
+			g, ok := a.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", "auth")
+			if !ok || g == nil {
+				g = func(a *core.App, n http.Handler) http.Handler { return n }
+			}
+			inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { spec.h(a, w, r) })
+			return g(a, inner), nil
+		}
+		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, factory); err != nil {
+			return err
+		}
+		if spec.method == http.MethodGet || spec.method == httplib.MethodQuery {
+			if _, err := httplib.Mount(app, routeOwner, spec.name+"_partial", spec.method, httplib.PartialPath(spec.path), factory); err != nil {
+				return err
+			}
+		}
+		if spec.method == http.MethodGet {
+			if _, err := httplib.Mount(app, routeOwner, spec.name+"_nav", http.MethodGet, httplib.NavPath(spec.path), factory); err != nil {
+				return err
+			}
+		}
+	}
+	_ = usersLib.SetAllowlist(app, "hr_attendance.view", []string{usersLib.RoleUnassigned})
+	_ = usersLib.SetAllowlist(app, "hr_attendance.mutate", []string{})
+	app.SetItem(hr.SidebarItem{Key: "attendance", Section: "attendance", Label: "Attendance", URL: routePath(app, "list"), Order: 40, Icon: "clock"}, "hr", "sidebar_items", "attendance")
+	apps, ok := app.GetItem[*map[string]any]("dashboard", "apps")
+	if ok && apps != nil {
+		k, _ := httplib.Key(app, routeOwner, "list")
+		(*apps)["p_hr_attendance"] = dashboard.AppTile{Key: "p_hr_attendance", VerboseName: "Attendance", Route: k, Icon: "clock", Type: dashboard.PluginTypeAddon, Roles: []string{usersLib.RoleUnassigned}}
+	}
+	return nil
+}
+
+func routePath(app *core.App, name string, values ...string) string {
+	p, _ := httplib.Path(app, routeOwner, name, values...)
+	return p
+}

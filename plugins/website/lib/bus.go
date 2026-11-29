@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	fsLib "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // The website plugin reads and publishes these keys on core.App. Cross-plugin imports are
@@ -61,13 +62,6 @@ const (
 	pluginOwner = "lariv.website"
 )
 
-// Actor identifies the authenticated request principal resolved from the users bus.
-type Actor struct {
-	UserID    int64
-	Role      string
-	Superuser bool
-}
-
 type currentUserFunc = func(context.Context) (int64, string, bool, bool)
 type guardMiddleware = func(*core.App, http.Handler) http.Handler
 
@@ -99,19 +93,19 @@ func AllowedRoles(app *core.App) []string {
 	return roles
 }
 
-func actorFromBus(app *core.App, ctx context.Context) (Actor, bool) {
+func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
 	if !ok || fn == nil {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
 	id, role, superuser, ok := fn(ctx)
 	if !ok {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
-	return Actor{UserID: id, Role: role, Superuser: superuser}, true
+	return usersLib.Actor{UserID: id, Role: role, Superuser: superuser}, true
 }
 
-func userCanAccessAdmin(app *core.App, actor Actor) bool {
+func userCanAccessAdmin(app *core.App, actor usersLib.Actor) bool {
 	return actor.Superuser || slices.Contains(AllowedRoles(app), actor.Role)
 }
 

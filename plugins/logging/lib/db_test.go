@@ -141,7 +141,7 @@ func TestLoggingPostgresTriggersAndQueries(t *testing.T) {
 	}
 
 	// Authenticated actor context stamps app.user_id via PrepareConn.
-	actorCtx := context.WithValue(ctx, testActorKey{}, Actor{UserID: 10, Role: usersLib.RoleAdmin})
+	actorCtx := context.WithValue(ctx, testActorKey{}, usersLib.Actor{UserID: 10, Role: usersLib.RoleAdmin})
 	var itemID int64
 	if err := pool.QueryRow(actorCtx, `INSERT INTO sample.items (title) VALUES ('First') RETURNING id`).Scan(&itemID); err != nil {
 		t.Fatalf("insert sample.items: %v", err)

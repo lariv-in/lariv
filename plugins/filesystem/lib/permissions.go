@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // Permissions are Unix-style access bits for one node. They match the Rust NodePermissions
@@ -64,17 +66,10 @@ func ForKind(isDirectory bool) Permissions {
 	return ForFile()
 }
 
-// Actor is the effective principal of a request. UserID 0 means anonymous. Role "" means no role.
-type Actor struct {
-	UserID    int64
-	Role      string
-	Superuser bool
-}
-
 // Allows reports whether an actor holds right. A superuser always does. Otherwise the
 // class is exclusive: the owner uses only user bits, a role match uses only role bits,
 // and everyone else uses only other bits. The all bits apply to everyone.
-func (p Permissions) Allows(right Right, isOwner, inGroup bool, actor Actor) bool {
+func (p Permissions) Allows(right Right, isOwner, inGroup bool, actor usersLib.Actor) bool {
 	if actor.Superuser {
 		return true
 	}
@@ -196,29 +191,29 @@ func validationf(format string, args ...any) error {
 }
 
 // nodeAllows checks one node's bits for an actor, using the node's owner and role.
-func nodeAllows(bits Permissions, owner *int64, role *string, right Right, actor Actor) bool {
+func nodeAllows(bits Permissions, owner *int64, role *string, right Right, actor usersLib.Actor) bool {
 	isOwner := actor.UserID != 0 && owner != nil && *owner == actor.UserID
 	inGroup := actor.Role != "" && role != nil && *role == actor.Role
 	return bits.Allows(right, isOwner, inGroup, actor)
 }
 
 // AuthorizeView: view on the node itself. Parent bits are never checked.
-func AuthorizeView(n Node, actor Actor) error {
+func AuthorizeView(n Node, actor usersLib.Actor) error {
 	return requireNode(n, RightRead, actor)
 }
 
 // AuthorizeOpen: entering a folder, or opening a file, needs execute on the node itself.
-func AuthorizeOpen(n Node, actor Actor) error {
+func AuthorizeOpen(n Node, actor usersLib.Actor) error {
 	return requireNode(n, RightExecute, actor)
 }
 
 // AuthorizeChange: change or remove the node itself. Used for write, rename, delete, and move.
-func AuthorizeChange(n Node, actor Actor) error {
+func AuthorizeChange(n Node, actor usersLib.Actor) error {
 	return requireNode(n, RightWrite, actor)
 }
 
 // AuthorizeSetAccess: only the owner or a superuser may replace owner, role, and access.
-func AuthorizeSetAccess(n Node, actor Actor) error {
+func AuthorizeSetAccess(n Node, actor usersLib.Actor) error {
 	if actor.Superuser || (actor.UserID != 0 && n.OwnerID != nil && *n.OwnerID == actor.UserID) {
 		return nil
 	}
@@ -226,7 +221,7 @@ func AuthorizeSetAccess(n Node, actor Actor) error {
 }
 
 // AuthorizeViewTree checks view on every node. Used for folder and bulk downloads.
-func AuthorizeViewTree(nodes []Node, actor Actor) error {
+func AuthorizeViewTree(nodes []Node, actor usersLib.Actor) error {
 	for _, n := range nodes {
 		if err := AuthorizeView(n, actor); err != nil {
 			return err
@@ -236,12 +231,12 @@ func AuthorizeViewTree(nodes []Node, actor Actor) error {
 }
 
 // RootAllows checks the filesystem root's global bits.
-func RootAllows(root Preferences, right Right, actor Actor) bool {
+func RootAllows(root Preferences, right Right, actor usersLib.Actor) bool {
 	return nodeAllows(root.Permissions, root.OwnerID, root.Role, right, actor)
 }
 
 // AuthorizeViewRoot: view on the filesystem root.
-func AuthorizeViewRoot(root Preferences, actor Actor) error {
+func AuthorizeViewRoot(root Preferences, actor usersLib.Actor) error {
 	if RootAllows(root, RightRead, actor) {
 		return nil
 	}
@@ -250,7 +245,7 @@ func AuthorizeViewRoot(root Preferences, actor Actor) error {
 
 // AuthorizeCreateIn: create inside parent. A nil parent is the root, which needs execute and
 // write on the root bits. A folder needs execute and write on the folder itself.
-func AuthorizeCreateIn(parent *Node, root Preferences, actor Actor) error {
+func AuthorizeCreateIn(parent *Node, root Preferences, actor usersLib.Actor) error {
 	if parent == nil {
 		if RootAllows(root, RightExecute, actor) && RootAllows(root, RightWrite, actor) {
 			return nil
@@ -264,14 +259,14 @@ func AuthorizeCreateIn(parent *Node, root Preferences, actor Actor) error {
 }
 
 // AuthorizeSetRootAccess: the root owner or a superuser may replace the root's access.
-func AuthorizeSetRootAccess(root Preferences, actor Actor) error {
+func AuthorizeSetRootAccess(root Preferences, actor usersLib.Actor) error {
 	if actor.Superuser || (actor.UserID != 0 && root.OwnerID != nil && *root.OwnerID == actor.UserID) {
 		return nil
 	}
 	return ErrForbidden
 }
 
-func requireNode(n Node, right Right, actor Actor) error {
+func requireNode(n Node, right Right, actor usersLib.Actor) error {
 	if nodeAllows(n.Permissions, n.OwnerID, n.Role, right, actor) {
 		return nil
 	}

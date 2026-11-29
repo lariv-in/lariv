@@ -44,27 +44,20 @@ const (
 	busAllowedRoles = "allowed_roles"
 )
 
-// Actor is the effective user making a request.
-type Actor struct {
-	UserID    int64
-	Role      string
-	Superuser bool
-}
-
 // currentUserFunc is the unnamed type users publishes as users.current_user.
 type currentUserFunc = func(context.Context) (int64, string, bool, bool)
 
 // actorFromBus resolves the effective principal for ctx. ok is false without a session.
-func actorFromBus(app *core.App, ctx context.Context) (Actor, bool) {
+func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
 	if !ok || fn == nil {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
 	id, role, superuser, ok := fn(ctx)
 	if !ok {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
-	return Actor{UserID: id, Role: role, Superuser: superuser}, true
+	return usersLib.Actor{UserID: id, Role: role, Superuser: superuser}, true
 }
 
 // SetAllowedRoles replaces the role names allowed to view the global audit log.
@@ -81,7 +74,7 @@ func allowedRoles(app *core.App) []string {
 	return roles
 }
 
-func canViewLogs(app *core.App, actor Actor) bool {
+func canViewLogs(app *core.App, actor usersLib.Actor) bool {
 	if actor.Superuser {
 		return true
 	}

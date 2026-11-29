@@ -1,6 +1,11 @@
 package fragments
 
 import (
+	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+import (
 	"context"
 	"strconv"
 
@@ -32,9 +37,11 @@ type Crumb struct {
 }
 
 type SidebarItem struct {
-	Title  string
-	Href   string
-	Active bool
+	Title    string
+	Href     string
+	Active   bool
+	Open     bool
+	Children []SidebarItem
 }
 
 type SidebarSection struct {
@@ -62,8 +69,14 @@ type ListView struct {
 	Rows       []PaymentRow
 	Page       int
 	Pages      int
-	PrevHref   string
-	NextHref   string
+	PrevHref     string
+	NextHref     string
+	Columns      []webcomponents.ColumnOption
+	Enabled      map[string]bool
+	SortNumber   financecommon.SortHeader
+	SortCustomer financecommon.SortHeader
+	SortAmount   financecommon.SortHeader
+	SortDate     financecommon.SortHeader
 }
 
 type DetailView struct {

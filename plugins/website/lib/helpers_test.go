@@ -51,13 +51,13 @@ func testOptionalAuthGuard(_ *core.App, next http.Handler) http.Handler {
 	})
 }
 
-func parseActorHeader(raw string) (Actor, bool) {
+func parseActorHeader(raw string) (usersLib.Actor, bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
 	parts := strings.Split(raw, ":")
-	var actor Actor
+	var actor usersLib.Actor
 	if len(parts) > 0 {
 		actor.UserID, _ = strconv.ParseInt(parts[0], 10, 64)
 	}
@@ -68,13 +68,13 @@ func parseActorHeader(raw string) (Actor, bool) {
 		actor.Superuser = parts[2] == "1"
 	}
 	if actor.UserID <= 0 {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
 	return actor, true
 }
 
 func testCurrentUser(ctx context.Context) (int64, string, bool, bool) {
-	actor, ok := ctx.Value(testActorKey{}).(Actor)
+	actor, ok := ctx.Value(testActorKey{}).(usersLib.Actor)
 	if !ok || actor.UserID <= 0 {
 		return 0, "", false, false
 	}

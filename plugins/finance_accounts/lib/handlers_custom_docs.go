@@ -50,7 +50,7 @@ func customDocsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var total int
-	if err := pool.QueryRow(r.Context(), fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s`, m.TableIdent(), whereSQL), args...).Scan(&total); err != nil {
+	if err := pool.QueryRow(r.Context(), fmt.Sprintf(`SELECT COUNT(*) FROM %s AS c WHERE %s`, m.TableIdent(), whereSQL), args...).Scan(&total); err != nil {
 		internalError(w, "customDocsListPage count", err)
 		return
 	}
@@ -87,7 +87,7 @@ func customDocsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			IDText: formatID(id),
 			Href:   routePath(app, nameCustomDocDetail, "id", formatID(id)),
 			Title:  title,
-			Cells:  []string{title, dt.Format(time.RFC3339)},
+			Cells:  []string{title, dt.Local().Format("2006-01-02 15:04")},
 		})
 	}
 	action := routePath(app, nameCustomDocsList)
@@ -158,20 +158,31 @@ func customDocDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 }
 
 func customDocCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	journalID, journalDisplay := "", ""
+	if pool, err := poolFromBus(app); err == nil {
+		var jid int64
+		var jname string
+		if err := pool.QueryRow(r.Context(), `SELECT id, name FROM finance_accounts.journals WHERE name = 'General' LIMIT 1`).Scan(&jid, &jname); err == nil && jid > 0 {
+			journalID = formatID(jid)
+			journalDisplay = jname
+		}
+	}
 	renderPage(app, w, r, fragments.Page{
 		Title:   "New Transaction",
 		Sidebar: accountingSidebar(app, "custom-source-docs"),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.CustomDocForm(fragments.CustomDocFormView{
-			Title:         "New Transaction",
-			Action:        routePath(app, nameCustomDocCreateSubmit),
-			Submit:        "Create",
-			Cancel:        routePath(app, nameCustomDocsList),
-			Datetime:      time.Now().UTC().Format(time.RFC3339),
-			JournalPicker: routePath(app, nameJournalSelect),
-			VNodePicker:   "/dashboard/filesystem/pick",
-			LinesJSON:     "[]",
-			AccountPicker: routePath(app, nameAccountSelect) + "?leaf=1",
+			Title:          "New Transaction",
+			Action:         routePath(app, nameCustomDocCreateSubmit),
+			Submit:         "Create",
+			Cancel:         routePath(app, nameCustomDocsList),
+			Datetime:       financecommon.FormatDatetimeLocal(time.Now()),
+			JournalID:      journalID,
+			JournalDisplay: journalDisplay,
+			JournalPicker:  routePath(app, nameJournalSelect) + "?for=journal",
+			VNodePicker:    "/dashboard/filesystem/pick?for=vnode",
+			LinesJSON:      "[]",
+			AccountPicker:  routePath(app, nameAccountSelect) + "?leaf=1",
 		}),
 	})
 }
@@ -221,7 +232,7 @@ func customDocCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request
 		renderErr("Title is required.")
 		return
 	}
-	dt, err := time.Parse(time.RFC3339, dtStr)
+	dt, err := financecommon.ParseDatetime(dtStr)
 	if err != nil {
 		renderErr("Date & Time must be valid RFC3339.")
 		return
@@ -364,7 +375,7 @@ func customDocDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) 
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Delete Transaction",
 		Sidebar: accountingSidebar(app, "custom-source-docs"),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
 			Title:   "Delete Transaction",
 			Message: "Delete this transaction?",
@@ -470,7 +481,7 @@ func queryTemplatesTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 		}
 	}
 	var total int
-	if err := pool.QueryRow(r.Context(), fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s`, m.TableIdent(), whereSQL), args...).Scan(&total); err != nil {
+	if err := pool.QueryRow(r.Context(), fmt.Sprintf(`SELECT COUNT(*) FROM %s AS c WHERE %s`, m.TableIdent(), whereSQL), args...).Scan(&total); err != nil {
 		internalError(w, "templates count", err)
 		return
 	}
@@ -483,7 +494,7 @@ func queryTemplatesTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 	}
 	offset := (page - 1) * size
 	rows, err := pool.Query(r.Context(),
-		fmt.Sprintf(`SELECT id, name, COALESCE(remarks, '') FROM %s WHERE %s ORDER BY id DESC LIMIT $%d OFFSET $%d`, m.TableIdent(), whereSQL, len(args)+1, len(args)+2),
+		fmt.Sprintf(`SELECT id, name, COALESCE(remarks, '') FROM %s AS c WHERE %s ORDER BY id DESC LIMIT $%d OFFSET $%d`, m.TableIdent(), whereSQL, len(args)+1, len(args)+2),
 		append(args, size, offset)...,
 	)
 	if err != nil {
@@ -604,7 +615,7 @@ func templateCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, fragments.Page{
 		Title:   "New Transaction Template",
 		Sidebar: accountingSidebar(app, "transaction-templates"),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.TemplateForm(fragments.TemplateFormView{
 			Title:         "New Transaction Template",
 			Action:        routePath(app, nameTemplateCreateSubmit),
@@ -758,7 +769,7 @@ func templateEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Edit Transaction Template",
 		Sidebar: accountingSidebar(app, "transaction-templates"),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.TemplateForm(fragments.TemplateFormView{
 			Title:         "Edit Transaction Template",
 			Action:        routePath(app, nameTemplateEditSubmit, "id", idStr),
@@ -881,7 +892,7 @@ func templateDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Delete Transaction Template",
 		Sidebar: accountingSidebar(app, "transaction-templates"),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
 			Title:   "Delete Transaction Template",
 			Message: "Delete this transaction template?",

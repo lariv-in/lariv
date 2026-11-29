@@ -7,6 +7,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	fsLib "github.com/lariv-in/lariv/plugins/filesystem/lib"
 	syncLib "github.com/lariv-in/lariv/plugins/filesystem_sync/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // The filesystem_sync_archive plugin reads and publishes these keys on core.App.
@@ -40,16 +41,16 @@ const (
 
 type currentUserFunc = func(context.Context) (int64, string, bool, bool)
 
-func actorFromBus(app *core.App, ctx context.Context) (fsLib.Actor, bool) {
+func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
 	if !ok || fn == nil {
-		return fsLib.Actor{}, false
+		return usersLib.Actor{}, false
 	}
 	id, role, superuser, ok := fn(ctx)
 	if !ok {
-		return fsLib.Actor{}, false
+		return usersLib.Actor{}, false
 	}
-	return fsLib.Actor{UserID: id, Role: role, Superuser: superuser}, true
+	return usersLib.Actor{UserID: id, Role: role, Superuser: superuser}, true
 }
 
 func syncDirectoryFromBus(app *core.App) (syncLib.SyncDirectoryFunc, error) {

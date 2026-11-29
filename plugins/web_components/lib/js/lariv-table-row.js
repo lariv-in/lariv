@@ -66,7 +66,7 @@ class LarivTableRow extends HTMLElement {
       if (this.hasAttribute("header")) return;
       if (e.target.closest("button, input, select, textarea, summary, a[href]")) return;
       const multi = this.hasAttribute("multi");
-      const forId = this.getAttribute("for");
+      const forId = this.getAttribute("for") || this.closest("lariv-modal")?.getAttribute("for");
       const value = this.getAttribute("value");
       const display = this.getAttribute("display") || this.textContent.trim();
       const target = forId ? document.getElementById(forId) : null;
@@ -86,13 +86,21 @@ class LarivTableRow extends HTMLElement {
         this.closest("lariv-modal")?.remove();
         return;
       }
-      this.closest("lariv-modal")?.remove();
       const rowLink = this.querySelector("a[href]:not([data-lariv-sort])");
-      if (rowLink) {
+      if (rowLink?.hasAttribute("data-lariv-reload")) {
         rowLink.click();
         return;
       }
       const href = this.getAttribute("href") || "";
+      if (href && (this.hasAttribute("data-lariv-reload") || (this.closest("lariv-modal")?.hasAttribute("for") && !this.hasAttribute("value")))) {
+        this.closest("lariv-table")?.dispatchEvent(new CustomEvent("lariv-table-reload", { detail: { href } }));
+        return;
+      }
+      this.closest("lariv-modal")?.remove();
+      if (rowLink) {
+        rowLink.click();
+        return;
+      }
       if (href) navigateTo(href);
     });
 

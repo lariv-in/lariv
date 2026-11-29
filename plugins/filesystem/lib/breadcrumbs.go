@@ -6,6 +6,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 const filesystemCrumb = "Filesystem"
@@ -44,7 +45,7 @@ func nodeHref(app *core.App, n Node) (string, error) {
 
 // collapsedCrumbs turns nodes into crumbs. A run of nodes the viewer cannot read becomes one
 // unlinked "..." crumb, so no hidden name reaches the page.
-func collapsedCrumbs(nodes []Node, actor Actor, hrefOf func(Node) (string, error)) ([]fragments.Crumb, error) {
+func collapsedCrumbs(nodes []Node, actor usersLib.Actor, hrefOf func(Node) (string, error)) ([]fragments.Crumb, error) {
 	var out []fragments.Crumb
 	hidden := false
 	for _, n := range nodes {
@@ -67,7 +68,7 @@ func collapsedCrumbs(nodes []Node, actor Actor, hrefOf func(Node) (string, error
 
 // folderTrail is the trail for a listing. chain is the ancestors of the folder, root first,
 // including the folder itself. An empty chain is the root listing.
-func folderTrail(app *core.App, chain []Node, actor Actor) ([]fragments.Crumb, error) {
+func folderTrail(app *core.App, chain []Node, actor usersLib.Actor) ([]fragments.Crumb, error) {
 	crumbs := []fragments.Crumb{rootCrumb(app)}
 	rest, err := collapsedCrumbs(chain, actor, func(n Node) (string, error) {
 		return folderHref(app, n)
@@ -80,7 +81,7 @@ func folderTrail(app *core.App, chain []Node, actor Actor) ([]fragments.Crumb, e
 
 // nodeTrail is the trail for a node's page. chain is the ancestors of the node, root first,
 // ending with the node itself. tail adds crumbs such as an action label after the node.
-func nodeTrail(app *core.App, chain []Node, actor Actor, tail ...fragments.Crumb) ([]fragments.Crumb, error) {
+func nodeTrail(app *core.App, chain []Node, actor usersLib.Actor, tail ...fragments.Crumb) ([]fragments.Crumb, error) {
 	if len(chain) == 0 {
 		return nil, errors.New("node trail needs the node itself")
 	}

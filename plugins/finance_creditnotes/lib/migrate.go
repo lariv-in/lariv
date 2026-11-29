@@ -32,8 +32,8 @@ func createFinanceCreditnotesUp(ctx context.Context, tx pgx.Tx) error {
 			updated_at timestamptz,
 			datetime timestamptz NOT NULL,
 			reason text,
-			credit_note_number text NOT NULL UNIQUE,
-			original_note_number text,
+			credit_note_number text COLLATE public.natural_sort NOT NULL UNIQUE,
+			original_note_number text COLLATE public.natural_sort,
 			original_note_date date,
 			journal_entry_id bigint NOT NULL REFERENCES finance_accounts.journal_entries(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			reversed_journal_entry_id bigint NOT NULL REFERENCES finance_accounts.journal_entries(id) ON UPDATE CASCADE ON DELETE RESTRICT

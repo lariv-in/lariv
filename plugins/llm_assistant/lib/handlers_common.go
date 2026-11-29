@@ -25,29 +25,22 @@ import (
 
 const maxFormBytes = 10 << 20
 
-// Actor is the signed-in user extracted from users.current_user.
-type Actor struct {
-	UserID    int64
-	Role      string
-	Superuser bool
-}
-
-func currentActor(app *core.App, r *http.Request) (Actor, bool) {
+func currentActor(app *core.App, r *http.Request) (usersLib.Actor, bool) {
 	if app == nil {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
 	fn, ok := app.GetItem[func(context.Context) (int64, string, bool, bool)]("users", "current_user")
 	if !ok || fn == nil {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
 	uid, role, su, signedIn := fn(r.Context())
 	if !signedIn {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
-	return Actor{UserID: uid, Role: role, Superuser: su}, true
+	return usersLib.Actor{UserID: uid, Role: role, Superuser: su}, true
 }
 
-func canMutateSkills(a Actor) bool {
+func canMutateSkills(a usersLib.Actor) bool {
 	return a.Superuser || a.Role == usersLib.RoleAdmin
 }
 
@@ -222,7 +215,7 @@ func routeHref(app *core.App, name string, values ...any) string {
 	return p
 }
 
-func buildSidebarMenus(app *core.App, actor Actor, active string) []fragments.SidebarMenu {
+func buildSidebarMenus(app *core.App, actor usersLib.Actor, active string) []fragments.SidebarMenu {
 	items := []fragments.SidebarItem{
 		{Label: "History", Href: routeHref(app, nameHistory), Icon: "history", Active: active == "history"},
 		{Label: "Skills", Href: routeHref(app, nameSkills), Icon: "wand", Active: active == "skills"},

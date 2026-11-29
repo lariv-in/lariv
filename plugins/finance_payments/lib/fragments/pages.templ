@@ -1,25 +1,47 @@
 package fragments
 
+import (
+	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
 templ ListPage(v ListView) {
 	<lariv-form method="QUERY" action={ v.Action }>
 		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
 			if v.CreateHref != "" {
 				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New payment" shape="square" size="sm" variant="plain"></lariv-button-modal>
 			}
+			@tableColumnPicker(v.Columns)
 			<div slot="displays" data-view="list">
 				<lariv-table-list-content>
 					<lariv-table-row header>
-						<span>Number</span>
-						<span>Customer</span>
-						<span>Amount</span>
-						<span>Date</span>
+						if colEnabled(v.Enabled, "number") {
+							@sortLink(v.SortNumber, "Number")
+						}
+						if colEnabled(v.Enabled, "customer") {
+							@sortLink(v.SortCustomer, "Customer")
+						}
+						if colEnabled(v.Enabled, "amount") {
+							@sortLink(v.SortAmount, "Amount")
+						}
+						if colEnabled(v.Enabled, "date") {
+							@sortLink(v.SortDate, "Date")
+						}
 					</lariv-table-row>
 					for _, row := range v.Rows {
 						<lariv-table-row href={ row.Href }>
-							<span>{ row.Number }</span>
-							<span>{ row.Customer }</span>
-							<span>{ row.Amount }</span>
-							<span>{ row.Date }</span>
+							if colEnabled(v.Enabled, "number") {
+								<span>{ row.Number }</span>
+							}
+							if colEnabled(v.Enabled, "customer") {
+								<span>{ row.Customer }</span>
+							}
+							if colEnabled(v.Enabled, "amount") {
+								<span>{ row.Amount }</span>
+							}
+							if colEnabled(v.Enabled, "date") {
+								<span>{ row.Date }</span>
+							}
 						</lariv-table-row>
 					}
 				</lariv-table-list-content>
@@ -40,6 +62,36 @@ templ ListPage(v ListView) {
 			}
 		</lariv-table>
 	</lariv-form>
+}
+
+templ sortLink(h financecommon.SortHeader, fallback string) {
+	if h.Href == "" {
+		<span>{ fallback }</span>
+	} else if h.Dir == "desc" {
+		<a data-lariv-sort data-sort="desc" aria-sort="descending" href={ h.Href }>{ h.Label }<lariv-icon name="arrow-down"></lariv-icon></a>
+	} else if h.Dir == "asc" {
+		<a data-lariv-sort data-sort="asc" aria-sort="ascending" href={ h.Href }>{ h.Label }<lariv-icon name="arrow-up"></lariv-icon></a>
+	} else {
+		<a data-lariv-sort href={ h.Href }>{ h.Label }</a>
+	}
+}
+
+func colEnabled(enabled map[string]bool, key string) bool {
+	if len(enabled) == 0 {
+		return true
+	}
+	return enabled[key]
+}
+
+templ tableColumnPicker(columns []webcomponents.ColumnOption) {
+	if len(columns) > 0 {
+		<lariv-table-enabled-columns slot="actions">
+			for _, col := range columns {
+				<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>
+			}
+			<button type="button" data-reset>Reset</button>
+		</lariv-table-enabled-columns>
+	}
 }
 
 templ DetailPage(v DetailView) {
@@ -75,7 +127,7 @@ templ PaymentForm(v FormView) {
 				placeholder="Select customer…"
 			></lariv-input-foreign-key>
 			<lariv-input-text name="amount" label="Amount" value={ v.Amount } required></lariv-input-text>
-			<lariv-input-text name="datetime" label="Date & Time (RFC3339)" value={ v.Datetime } required></lariv-input-text>
+			<lariv-input-datetime name="datetime" label="Date & Time" value={ v.Datetime } required></lariv-input-datetime>
 			<lariv-input-foreign-key
 				id="taxes"
 				name="tax_ids"
@@ -93,7 +145,7 @@ templ PaymentForm(v FormView) {
 				href={ v.JournalPicker }
 				placeholder="Select journal…"
 			></lariv-input-foreign-key>
-			<lariv-input-code-textarea name="lines" label="Custom Journal Lines JSON (optional, [{account_id, amount}])" language="json" value={ v.LinesJSON }></lariv-input-code-textarea>
+			<lariv-input-journal-lines id="lines" name="lines" label="Custom Journal Lines (optional)" account-href="/dashboard/finance/accounts/select?leaf=1" items={ v.LinesJSON } optional></lariv-input-journal-lines>
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label="Create Payment"></lariv-button-submit>

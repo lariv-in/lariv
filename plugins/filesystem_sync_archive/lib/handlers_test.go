@@ -18,6 +18,7 @@ import (
 	fsLib "github.com/lariv-in/lariv/plugins/filesystem/lib"
 	syncLib "github.com/lariv-in/lariv/plugins/filesystem_sync/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -26,7 +27,7 @@ type testActorKey struct{}
 func testGuard(_ *core.App, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw := r.Header.Get("X-Test-User")
-		var actor fsLib.Actor
+		var actor usersLib.Actor
 		parts := strings.Split(raw, ":")
 		if len(parts) > 0 {
 			actor.UserID, _ = strconv.ParseInt(parts[0], 10, 64)
@@ -42,7 +43,7 @@ func testGuard(_ *core.App, next http.Handler) http.Handler {
 }
 
 func testCurrentUser(ctx context.Context) (int64, string, bool, bool) {
-	actor, ok := ctx.Value(testActorKey{}).(fsLib.Actor)
+	actor, ok := ctx.Value(testActorKey{}).(usersLib.Actor)
 	if !ok || actor.UserID == 0 {
 		return 0, "", false, false
 	}
@@ -87,13 +88,13 @@ func newTestApp(t *testing.T, syncFn syncLib.SyncDirectoryFunc, allow bool) *cor
 		t.Fatal(err)
 	}
 
-	app.SetItem(fsLib.AuthorizeCreateInFunc(func(context.Context, int64, fsLib.Actor) (bool, error) {
+	app.SetItem(fsLib.AuthorizeCreateInFunc(func(context.Context, int64, usersLib.Actor) (bool, error) {
 		return allow, nil
 	}), "filesystem", "services", "authorize_create_in")
-	app.SetItem(fsLib.FolderSidebarFunc(func(context.Context, fsLib.Actor, int64, string) templ.Component {
+	app.SetItem(fsLib.FolderSidebarFunc(func(context.Context, usersLib.Actor, int64, string) templ.Component {
 		return templ.Raw("<lariv-sidebar-menu title=\"Filesystem\"></lariv-sidebar-menu>")
 	}), "filesystem", "services", "folder_sidebar")
-	app.SetItem(fsLib.FolderCrumbsFunc(func(_ context.Context, _ fsLib.Actor, folderID int64) ([]fsLib.CrumbInfo, error) {
+	app.SetItem(fsLib.FolderCrumbsFunc(func(_ context.Context, _ usersLib.Actor, folderID int64) ([]fsLib.CrumbInfo, error) {
 		out := []fsLib.CrumbInfo{{Label: "Filesystem", Href: "/dashboard/filesystem"}}
 		if folderID > 0 {
 			out = append(out, fsLib.CrumbInfo{Label: "docs", Href: "/dashboard/filesystem/" + strconv.FormatInt(folderID, 10)})
@@ -148,7 +149,7 @@ func multipartArchive(t *testing.T, filename string, archive []byte) (io.Reader,
 }
 
 func TestSidebarItemRespectsPermissions(t *testing.T) {
-	ctx := context.WithValue(context.Background(), testActorKey{}, fsLib.Actor{UserID: 1})
+	ctx := context.WithValue(context.Background(), testActorKey{}, usersLib.Actor{UserID: 1})
 
 	allowedApp := newTestApp(t, nil, true)
 	coll, _ := allowedApp.GetItem[*map[string]any]("filesystem", "sidebar_items")

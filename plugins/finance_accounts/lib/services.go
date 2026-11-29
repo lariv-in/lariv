@@ -39,22 +39,7 @@ func installServices(app *core.App) {
 		if !ok {
 			return 0, nil, errors.New("datetime must be time.Time")
 		}
-		if len(lines) == 0 {
-			return 0, nil, errors.New("at least one journal line is required")
-		}
-		eval := make([]financecommon.EvaluatedTemplateLine, 0, len(lines))
-		accountIDs := make([]int64, 0, len(lines))
-		for _, l := range lines {
-			if l.AccountID <= 0 {
-				return 0, nil, errors.New("journal line account_id must be positive")
-			}
-			eval = append(eval, financecommon.EvaluatedTemplateLine{AccountID: l.AccountID, Amount: l.Amount})
-			accountIDs = append(accountIDs, l.AccountID)
-		}
-		if err := financecommon.ValidateLinesBalanced(eval); err != nil {
-			return 0, nil, err
-		}
-		if err := ensureLeafAccountsTx(ctx, tx, accountIDs); err != nil {
+		if err := validateJournalLinesTx(ctx, tx, lines); err != nil {
 			return 0, nil, err
 		}
 
@@ -348,4 +333,83 @@ func computeAccountBalance(ctx context.Context, pool *pgxpool.Pool, accountID in
 		FROM finance_accounts.journal_entry_items jei
 		JOIN sub ON sub.id = jei.account_id`, accountID).Scan(&bal)
 	return bal, err
+}
+
+func validateJournalLinesTx(ctx context.Context, tx pgx.Tx, lines []JournalLineSpec) error {
+	if len(lines) == 0 {
+		return errors.New("at least one journal line is required")
+	}
+	eval := make([]financecommon.EvaluatedTemplateLine, 0, len(lines))
+	accountIDs := make([]int64, 0, len(lines))
+	for _, l := range lines {
+		if l.AccountID <= 0 {
+			return errors.New("journal line account_id must be positive")
+		}
+		eval = append(eval, financecommon.EvaluatedTemplateLine{AccountID: l.AccountID, Amount: l.Amount})
+		accountIDs = append(accountIDs, l.AccountID)
+	}
+	if err := financecommon.ValidateLinesBalanced(eval); err != nil {
+		return err
+	}
+	return ensureLeafAccountsTx(ctx, tx, accountIDs)
+}
+
+func updateJournalEntryItems(ctx context.Context, pool *pgxpool.Pool, entryID int64, lines []JournalLineSpec) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var dt time.Time
+	if err := tx.QueryRow(ctx, `SELECT datetime FROM finance_accounts.journal_entries WHERE id = $1 FOR UPDATE`, entryID).Scan(&dt); err != nil {
+		return err
+	}
+	if err := validateJournalLinesTx(ctx, tx, lines); err != nil {
+		return err
+	}
+
+	rows, err := tx.Query(ctx, `SELECT id FROM finance_accounts.journal_entry_items WHERE journal_entry_id = $1 ORDER BY id ASC`, entryID)
+	if err != nil {
+		return err
+	}
+	var oldIDs []int64
+	for rows.Next() {
+		var oid int64
+		if err := rows.Scan(&oid); err != nil {
+			rows.Close()
+			return err
+		}
+		oldIDs = append(oldIDs, oid)
+	}
+	rows.Close()
+
+	common := len(oldIDs)
+	if len(lines) < common {
+		common = len(lines)
+	}
+	for i := 0; i < common; i++ {
+		if _, err := tx.Exec(ctx, `
+			UPDATE finance_accounts.journal_entry_items
+			SET updated_at = now(), account_id = $1, amount = $2
+			WHERE id = $3`, lines[i].AccountID, lines[i].Amount.NumericValue(), oldIDs[i]); err != nil {
+			return err
+		}
+	}
+	for i := common; i < len(lines); i++ {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO finance_accounts.journal_entry_items (created_at, updated_at, datetime, account_id, amount, journal_entry_id)
+			VALUES (now(), now(), $1, $2, $3, $4)`, dt, lines[i].AccountID, lines[i].Amount.NumericValue(), entryID); err != nil {
+			return err
+		}
+	}
+	if len(oldIDs) > len(lines) {
+		if _, err := tx.Exec(ctx, `DELETE FROM finance_accounts.journal_entry_items WHERE id = ANY($1)`, oldIDs[len(lines):]); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE finance_accounts.journal_entries SET updated_at = now() WHERE id = $1`, entryID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

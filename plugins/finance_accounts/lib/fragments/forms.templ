@@ -30,6 +30,8 @@ templ AccountForm(v AccountFormView) {
 	</lariv-form>
 }
 
+
+
 templ CurrencyForm(v CurrencyFormView) {
 	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
 		<lariv-container-column slot="inputs">
@@ -47,6 +49,8 @@ templ CurrencyForm(v CurrencyFormView) {
 		</lariv-container-row>
 	</lariv-form>
 }
+
+
 
 templ JournalForm(v JournalFormView) {
 	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
@@ -74,12 +78,14 @@ templ JournalForm(v JournalFormView) {
 	</lariv-form>
 }
 
+
+
 templ JournalEntryForm(v JournalEntryFormView) {
 	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
 		<lariv-container-column slot="inputs">
 			<lariv-container-error message={ v.Error }></lariv-container-error>
-			<lariv-input-text name="datetime" label="Date & Time (RFC3339)" value={ v.Datetime } required></lariv-input-text>
-			<lariv-input-code-textarea name="lines" label="Journal Lines JSON ([{account_id, amount}])" language="json" value={ v.LinesJSON }></lariv-input-code-textarea>
+			<lariv-input-datetime name="datetime" label="Date & Time" value={ v.Datetime } required></lariv-input-datetime>
+			<lariv-input-journal-lines id="lines" name="lines" label="Journal Lines" account-href="/dashboard/finance/accounts/select?leaf=1" items={ v.LinesJSON }></lariv-input-journal-lines>
 			<lariv-field-subtitle>Pick account IDs via Accounts picker: { v.AccountPicker }</lariv-field-subtitle>
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
@@ -91,13 +97,34 @@ templ JournalEntryForm(v JournalEntryFormView) {
 	</lariv-form>
 }
 
+templ JournalEntryEditForm(v JournalEntryEditFormView) {
+	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
+		<lariv-container-column slot="inputs">
+			if v.Subtitle != "" {
+				<lariv-field-subtitle>{ v.Subtitle }</lariv-field-subtitle>
+			}
+			<lariv-container-error message={ v.Error }></lariv-container-error>
+			<lariv-input-journal-lines id="lines" name="lines" label="Lines" account-href="/dashboard/finance/accounts/select?leaf=1" items={ v.LinesJSON }></lariv-input-journal-lines>
+			<lariv-field-subtitle>Debits must equal credits. Use a leaf account on each line.</lariv-field-subtitle>
+		</lariv-container-column>
+		<lariv-container-row slot="actions">
+			<lariv-button-submit fit label="Save" variant="primary"></lariv-button-submit>
+			if v.Cancel != "" {
+				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
+			}
+		</lariv-container-row>
+	</lariv-form>
+}
+
+
+
 templ CustomDocForm(v CustomDocFormView) {
 	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
 		<lariv-container-column slot="inputs">
 			<lariv-container-error message={ v.Error }></lariv-container-error>
 			<lariv-input-text name="title" label="Title" value={ v.DocTitle } required></lariv-input-text>
 			<lariv-input-textarea name="content" label="Content" value={ v.Content }></lariv-input-textarea>
-			<lariv-input-text name="datetime" label="Date & Time (RFC3339)" value={ v.Datetime } required></lariv-input-text>
+			<lariv-input-datetime name="datetime" label="Date & Time" value={ v.Datetime } required></lariv-input-datetime>
 			<lariv-input-foreign-key
 				id="journal"
 				name="journal_id"
@@ -116,7 +143,7 @@ templ CustomDocForm(v CustomDocFormView) {
 				href={ v.VNodePicker }
 				placeholder="Select file…"
 			></lariv-input-foreign-key>
-			<lariv-input-code-textarea name="lines" label="Journal Lines JSON ([{account_id, amount}])" language="json" value={ v.LinesJSON }></lariv-input-code-textarea>
+			<lariv-input-journal-lines id="lines" name="lines" label="Journal Lines" account-href="/dashboard/finance/accounts/select?leaf=1" items={ v.LinesJSON }></lariv-input-journal-lines>
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
@@ -127,14 +154,16 @@ templ CustomDocForm(v CustomDocFormView) {
 	</lariv-form>
 }
 
+
+
 templ TemplateForm(v TemplateFormView) {
 	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
 		<lariv-container-column slot="inputs">
 			<lariv-container-error message={ v.Error }></lariv-container-error>
 			<lariv-input-text name="name" label="Name" value={ v.Name } required></lariv-input-text>
 			<lariv-input-textarea name="remarks" label="Remarks" value={ v.Remarks }></lariv-input-textarea>
-			<lariv-input-code-textarea name="variables" label="Variables Schema JSON" language="json" value={ v.VariablesJSON }></lariv-input-code-textarea>
-			<lariv-input-code-textarea name="lines" label="Template Lines JSON ([{account_id, formula}])" language="json" value={ v.LinesJSON }></lariv-input-code-textarea>
+			<lariv-input-variables-schema name="variables" label="Variables" value={ v.VariablesJSON }></lariv-input-variables-schema>
+			<lariv-input-journal-template id="lines" name="lines" label="Template Lines" account-href="/dashboard/finance/accounts/select?leaf=1" items={ v.LinesJSON }></lariv-input-journal-template>
 			<lariv-input-foreign-key
 				id="vnode"
 				name="attached_vnode_id"
@@ -153,6 +182,8 @@ templ TemplateForm(v TemplateFormView) {
 		</lariv-container-row>
 	</lariv-form>
 }
+
+
 
 templ DeleteConfirmForm(v DeleteConfirmView) {
 	<lariv-form method="POST" action={ v.Action } title={ v.Title }>

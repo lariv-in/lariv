@@ -12,6 +12,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 func TestSidebarItemsSortByOrderThenKey(t *testing.T) {
@@ -102,7 +103,7 @@ func TestCollapsedCrumbsHideUnreadableAncestors(t *testing.T) {
 	owner := int64(1)
 	vault := mustNode(t, "vault", true, &owner, UserRead|UserWrite|UserExecute)
 	inner := mustNode(t, "vault.inner", true, nil, OtherRead|OtherExec)
-	reader := Actor{UserID: 2}
+	reader := usersLib.Actor{UserID: 2}
 
 	crumbs, err := folderTrail(app, []Node{vault, inner}, reader)
 	if err != nil {
@@ -132,7 +133,7 @@ func TestCollapsedCrumbsKeepReadableAncestors(t *testing.T) {
 	a := mustNode(t, "a", true, nil, Legacy())
 	b := mustNode(t, "a.b", true, nil, Legacy())
 	c := mustNode(t, "a.b.c", true, nil, Legacy())
-	crumbs, err := folderTrail(app, []Node{a, b, c}, Actor{UserID: 9})
+	crumbs, err := folderTrail(app, []Node{a, b, c}, usersLib.Actor{UserID: 9})
 	if err != nil {
 		t.Fatal(err)
 	}

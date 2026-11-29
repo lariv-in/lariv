@@ -3,8 +3,6 @@ package lib
 import (
 	"context"
 	"errors"
-	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -49,14 +47,10 @@ func installServices(app *core.App) {
 		if err := tx.QueryRow(ctx, `SELECT nextval('finance_creditnotes.credit_note_number_seq')`).Scan(&seq); err != nil {
 			return 0, "", err
 		}
-		fy := financecommon.FiscalYearForTime(in.Datetime)
-		num := strings.NewReplacer(
-			"{{FISCAL_CODE}}", fy.Code,
-			"{{YYYY}}", fmt.Sprintf("%04d", in.Datetime.UTC().Year()),
-			"{{YY}}", fmt.Sprintf("%02d", in.Datetime.UTC().Year()%100),
-			"{{POSTED_SEQ}}", strconv.FormatInt(seq, 10),
-			"{{FISCAL_POSTED_SEQ}}", strconv.FormatInt(seq, 10),
-		).Replace(fmtStr)
+		num, err := financecommon.RenderNumberTemplate(fmtStr, financecommon.NewNumberTemplateData(seq, in.Datetime, "CN"))
+		if err != nil {
+			return 0, "", err
+		}
 
 		var reasonArg, origNumArg, origDateArg any
 		if strings.TrimSpace(in.Reason) != "" {

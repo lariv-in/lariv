@@ -33,7 +33,7 @@ func createFinancePaymentsUp(ctx context.Context, tx pgx.Tx) error {
 			customer_id bigint NOT NULL REFERENCES customer.customers(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			amount numeric(19,6) NOT NULL,
 			datetime timestamptz NOT NULL,
-			number text NOT NULL UNIQUE,
+			number text COLLATE public.natural_sort NOT NULL UNIQUE,
 			journal_entry_id bigint NOT NULL REFERENCES finance_accounts.journal_entries(id) ON UPDATE CASCADE ON DELETE RESTRICT
 		)`,
 		`CREATE INDEX idx_payments_customer_id ON payments (customer_id)`,

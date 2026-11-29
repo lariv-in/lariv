@@ -1,0 +1,51 @@
+package lib
+
+import (
+	"context"
+
+	"github.com/lariv-in/lariv/core"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
+)
+
+// The bank_accounts plugin reads and publishes these keys on core.App. Other plugins
+// never import its functions; they use the keys, route names, and fragment names below.
+//
+// Consumed:
+//
+//	db.pg                                   *pgxpool.Pool, set by lariv.pgdb.
+//	routes                                  map of route name to getter, set by lariv.http_server.
+//	html_frags                              fragment registry, set by lariv.http_server.
+//	migrations                              *migration.Registry, set by lariv.migration.
+//	dashboard.apps                          the launchpad tile collection.
+//	users.guards.auth                       RequireAuth. Unauthenticated requests are redirected.
+//	users.current_user                      effective user ID, role, and superuser flag.
+//	users.RoleAdmin, users.RoleUnassigned   role constants from plugins/users/lib.
+//
+// Published:
+//
+//	routes                                      "GET /dashboard/bank-accounts" and all routes in routes.go.
+//	html_frags                                  "lariv.bank_accounts.document", "lariv.bank_accounts.nav", "lariv.bank_accounts.body".
+//	dashboard.apps["lariv.bank_accounts"]       the app tile.
+//	migrations["bank_accounts"]                 schema migration (via the migration registry).
+//	models.lariv.bank_account                   *pgdb.Model for bank_accounts.bank_accounts.
+//	bank_accounts.services.create_bank_account  CreateBankAccountFunc
+//	bank_accounts.services.update_bank_account  UpdateBankAccountFunc
+//	bank_accounts.services.delete_bank_account  DeleteBankAccountFunc
+//	bank_accounts.services.get_bank_account     GetBankAccountFunc
+//	bank_accounts.services.list_bank_accounts   ListBankAccountsFunc
+const busNamespace = "bank_accounts"
+
+// currentUserFunc is the unnamed type users publishes as users.current_user.
+type currentUserFunc = func(context.Context) (int64, string, bool, bool)
+
+func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
+	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
+	if !ok || fn == nil {
+		return usersLib.Actor{}, false
+	}
+	id, role, superuser, ok := fn(ctx)
+	if !ok {
+		return usersLib.Actor{}, false
+	}
+	return usersLib.Actor{UserID: id, Role: role, Superuser: superuser}, true
+}

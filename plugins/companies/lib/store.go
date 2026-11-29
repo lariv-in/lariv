@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // ValidationError reports bad user input and maps to HTTP 422.
@@ -72,7 +73,7 @@ func scanCompany(row pgx.Row) (Company, error) {
 	return c, err
 }
 
-func visibleCondition(actor Actor, nextArg int) (string, []any, int) {
+func visibleCondition(actor usersLib.Actor, nextArg int) (string, []any, int) {
 	if actor.Superuser || actor.UserID <= 0 {
 		return "", nil, nextArg
 	}
@@ -109,7 +110,7 @@ func orderByClause(sort string) string {
 	return col + " ASC NULLS LAST, id ASC"
 }
 
-func listCompanies(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, actor Actor, luceneQuery, sort string, page, pageSize int, enabled map[string]bool) ([]Company, int64, error) {
+func listCompanies(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, actor usersLib.Actor, luceneQuery, sort string, page, pageSize int, enabled map[string]bool) ([]Company, int64, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -240,7 +241,7 @@ func shiftPlaceholders(sql string, offset int) string {
 	return b.String()
 }
 
-func findCompanyScoped(ctx context.Context, q dbQuerier, actor Actor, id int64) (Company, bool, error) {
+func findCompanyScoped(ctx context.Context, q dbQuerier, actor usersLib.Actor, id int64) (Company, bool, error) {
 	if id <= 0 {
 		return Company{}, false, nil
 	}
@@ -343,7 +344,7 @@ func deleteCompany(ctx context.Context, q dbQuerier, companyID int64) error {
 	return nil
 }
 
-func searchCompanies(ctx context.Context, q dbQuerier, actor Actor, query string, limit int) ([]Company, error) {
+func searchCompanies(ctx context.Context, q dbQuerier, actor usersLib.Actor, query string, limit int) ([]Company, error) {
 	if limit <= 0 {
 		limit = 20
 	}

@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/lariv-in/lariv/core"
+	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
@@ -81,9 +82,5 @@ func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
 }
 
 func routePath(app *core.App, name string, values ...string) string {
-	p, err := httplib.Path(app, routeOwner, name, values...)
-	if err != nil {
-		return ""
-	}
-	return p
+	return financecommon.RoutePath(app, routeOwner, name, values...)
 }

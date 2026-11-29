@@ -13,9 +13,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
+	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	financeinvoices "github.com/lariv-in/lariv/plugins/finance_invoices/lib"
 	"github.com/lariv-in/lariv/plugins/finance_invoices_log/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -28,24 +30,18 @@ const (
 	nameCancelledLogs = "cancelled_logs"
 )
 
-type Actor struct {
-	UserID    int64
-	Role      string
-	Superuser bool
-}
-
 type currentUserFunc = func(context.Context) (int64, string, bool, bool)
 
-func actorFromBus(app *core.App, ctx context.Context) (Actor, bool) {
+func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
 	if !ok || fn == nil {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
 	id, role, superuser, ok := fn(ctx)
 	if !ok {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
-	return Actor{UserID: id, Role: role, Superuser: superuser}, true
+	return usersLib.Actor{UserID: id, Role: role, Superuser: superuser}, true
 }
 
 func Install(app *core.App) error {
@@ -284,9 +280,5 @@ func logsPage(app *core.App, w http.ResponseWriter, r *http.Request, kind financ
 }
 
 func routePath(app *core.App, name string, values ...string) string {
-	p, err := httplib.Path(app, routeOwner, name, values...)
-	if err != nil {
-		return ""
-	}
-	return p
+	return financecommon.RoutePath(app, routeOwner, name, values...)
 }

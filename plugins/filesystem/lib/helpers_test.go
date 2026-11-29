@@ -28,9 +28,9 @@ func testGuard(_ *core.App, next http.Handler) http.Handler {
 	})
 }
 
-func actorFromHeader(raw string) Actor {
+func actorFromHeader(raw string) usersLib.Actor {
 	parts := strings.Split(raw, ":")
-	var actor Actor
+	var actor usersLib.Actor
 	if len(parts) > 0 {
 		actor.UserID, _ = strconv.ParseInt(parts[0], 10, 64)
 	}
@@ -45,7 +45,7 @@ func actorFromHeader(raw string) Actor {
 
 // testCurrentUser stands in for users.current_user.
 func testCurrentUser(ctx context.Context) (int64, string, bool, bool) {
-	actor, ok := ctx.Value(testActorKey{}).(Actor)
+	actor, ok := ctx.Value(testActorKey{}).(usersLib.Actor)
 	if !ok || actor.UserID == 0 {
 		return 0, "", false, false
 	}

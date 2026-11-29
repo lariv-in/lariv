@@ -56,11 +56,21 @@ func CompileTypstPDF(ctx context.Context, source string, assets map[string][]byt
 	return pdf, nil
 }
 
-// TypstEscape escapes a string for safe interpolation inside Typst string literals ("...").
+// TypstEscape escapes a string for safe interpolation inside Typst markup or string literals.
 func TypstEscape(s string) string {
 	r := strings.NewReplacer(
 		`\`, `\\`,
 		`"`, `\"`,
+		`#`, `\#`,
+		`[`, `\[`,
+		`]`, `\]`,
+		`<`, `\<`,
+		`>`, `\>`,
+		`*`, `\*`,
+		`_`, `\_`,
+		`$`, `\$`,
+		`@`, `\@`,
+		"`", "\\`",
 		"\r", "",
 		"\n", `\n`,
 	)
@@ -89,6 +99,8 @@ func intToWords(n int64) string {
 		val  int64
 		name string
 	}{
+		{1_000_000_000_000_000, "Quadrillion"},
+		{1_000_000_000_000, "Trillion"},
 		{1_000_000_000, "Billion"},
 		{1_000_000, "Million"},
 		{1_000, "Thousand"},
@@ -106,6 +118,9 @@ func intToWords(n int64) string {
 }
 
 func belowThousand(n int64) string {
+	if n >= 1000 {
+		return intToWords(n)
+	}
 	var parts []string
 	if n >= 100 {
 		parts = append(parts, onesWords[n/100]+" Hundred")

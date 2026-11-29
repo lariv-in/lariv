@@ -171,7 +171,7 @@ templ ProductForm(v FormView) {
 			<lariv-input-text name="hsn_code" label="HSN / SAC Code" value={ v.HSNCode }></lariv-input-text>
 			<lariv-input-textarea name="remarks" label="Remarks" value={ v.Remarks }></lariv-input-textarea>
 			<lariv-input-text name="sales_price_formula" label="Sales Price Formula" value={ v.SalesPriceFormula } required></lariv-input-text>
-			<lariv-input-code-textarea name="variables" label="Variables Schema JSON" language="json" value={ v.VariablesJSON }></lariv-input-code-textarea>
+			<lariv-input-variables-schema name="variables" label="Variables" value={ v.VariablesJSON }></lariv-input-variables-schema>
 			<lariv-input-foreign-key
 				id="taxes"
 				name="tax_ids"
@@ -191,7 +191,7 @@ templ ProductForm(v FormView) {
 				href={ v.JournalPicker }
 				placeholder="Select journal…"
 			></lariv-input-foreign-key>
-			<lariv-input-code-textarea name="lines" label="Journal Template Lines JSON ([{account_id, formula}])" language="json" value={ v.LinesJSON }></lariv-input-code-textarea>
+			<lariv-input-journal-template id="lines" name="lines" label="Journal Template Lines" account-href="/dashboard/finance/accounts/select?leaf=1" formula-placeholder="e.g. pre_tax or -pre_tax" items={ v.LinesJSON }></lariv-input-journal-template>
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>

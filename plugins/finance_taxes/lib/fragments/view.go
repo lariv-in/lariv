@@ -33,9 +33,11 @@ type Crumb struct {
 }
 
 type SidebarItem struct {
-	Title  string
-	Href   string
-	Active bool
+	Title    string
+	Href     string
+	Active   bool
+	Open     bool
+	Children []SidebarItem
 }
 
 type SidebarSection struct {
@@ -94,6 +96,7 @@ type PickerView struct {
 
 type DetailView struct {
 	Title        string
+	Warning      string
 	Name         string
 	Percentage   string
 	TaxType      string

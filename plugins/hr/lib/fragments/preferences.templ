@@ -1,0 +1,35 @@
+package fragments
+
+// PreferencesView renders the HR preferences form.
+type PreferencesView struct {
+	Action           string
+	Error            string
+	EmployeeIDFormat string
+	Hint             string
+	Latitude         string
+	Longitude        string
+	RangeMeters      string
+	LeaveSummary     string
+}
+
+templ PreferencesForm(v PreferencesView) {
+	<lariv-form method="POST" action={ v.Action }>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-field-title slot="inputs" label="Preferences"></lariv-field-title>
+		<lariv-label-newline slot="inputs" title="Employee IDs">
+			<lariv-input-text name="employee_id_format" label="Employee ID format" value={ v.EmployeeIDFormat }></lariv-input-text>
+			<p>{ v.Hint }</p>
+		</lariv-label-newline>
+		<lariv-label-newline slot="inputs" title="Attendance zone">
+			<lariv-input-text name="attendance_latitude" label="Latitude" value={ v.Latitude }></lariv-input-text>
+			<lariv-input-text name="attendance_longitude" label="Longitude" value={ v.Longitude }></lariv-input-text>
+			<lariv-input-text name="attendance_range_meters" label="Range (meters)" value={ v.RangeMeters }></lariv-input-text>
+		</lariv-label-newline>
+		<lariv-label-newline slot="inputs" title="Leave calculation">
+			<p>{ v.LeaveSummary }</p>
+		</lariv-label-newline>
+		<lariv-button-submit slot="actions">Save</lariv-button-submit>
+	</lariv-form>
+}

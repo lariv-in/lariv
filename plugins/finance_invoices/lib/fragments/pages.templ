@@ -1,66 +1,127 @@
 package fragments
 
+import (
+	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
 templ HubPage(v HubView) {
-	<lariv-container-column>
-		<lariv-container-row>
-			<lariv-button-link href={ v.QuotHref } label="Quotations" variant={ tabVariant(v.Tab == "quotations") } fit></lariv-button-link>
-			<lariv-button-link href={ v.DraftsHref } label="Drafts" variant={ tabVariant(v.Tab == "drafts") } fit></lariv-button-link>
-			<lariv-button-link href={ v.PostedHref } label="Posted" variant={ tabVariant(v.Tab == "posted") } fit></lariv-button-link>
-			<lariv-button-link href={ v.CancelHref } label="Cancelled" variant={ tabVariant(v.Tab == "cancelled") } fit></lariv-button-link>
-		</lariv-container-row>
-		<lariv-form method="QUERY" action={ v.Action }>
-			<input type="hidden" name="tab" value={ v.Tab } slot="inputs"/>
-			<lariv-table slot="body" title="Invoices" views="Grid,list" view="list" storage-key={ "finance-invoices-" + v.Tab }>
-				<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema="{}" value={ v.Query } placeholder="Search invoices"></lariv-codemirror-singleline>
-				if v.Tab == "quotations" {
-					<lariv-button-modal slot="actions" href={ v.CreateQuotHref } icon="plus" aria-label="New quotation" shape="square" size="sm" variant="plain"></lariv-button-modal>
-				} else {
-					<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New draft invoice" shape="square" size="sm" variant="plain"></lariv-button-modal>
-				}
-				<div slot="displays" data-view="list">
-					<lariv-table-list-content>
-						<lariv-table-row header>
-							<span>Number</span>
-							<span>Customer</span>
-							<span>Date</span>
-							<span>Total</span>
-						</lariv-table-row>
-						for _, row := range v.Rows {
-							<lariv-table-row href={ row.Href }>
-								<span>{ row.Number }</span>
-								<span>{ row.Customer }</span>
-								<span>{ row.Date }</span>
-								<span>{ row.Total }</span>
-							</lariv-table-row>
+	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema="{}" value={ v.Query } placeholder="Search invoices"></lariv-codemirror-singleline>
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label={ v.CreateLabel } shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			if v.ExportHref != "" {
+				<lariv-button-link slot="actions" href={ v.ExportHref } label="Export Excel" variant="neutral" fit></lariv-button-link>
+			}
+			@tableColumnPicker(v.Columns)
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if lineColEnabled(v.Enabled, "number") {
+							@sortLink(v.SortNumber, "Number")
 						}
-					</lariv-table-list-content>
-					if len(v.Rows) == 0 {
-						<lariv-field-subtitle>No invoices found.</lariv-field-subtitle>
+						if lineColEnabled(v.Enabled, "customer") {
+							@sortLink(v.SortCustomer, "Customer")
+						}
+						if lineColEnabled(v.Enabled, "date") {
+							@sortLink(v.SortDate, "Date")
+						}
+						if lineColEnabled(v.Enabled, "delivery_date") {
+							@sortLink(v.SortDeliveryDate, "Delivery Date")
+						}
+						if lineColEnabled(v.Enabled, "reference") {
+							@sortLink(v.SortReference, "Reference")
+						}
+						if lineColEnabled(v.Enabled, "eway_bill_number") {
+							@sortLink(v.SortEWayBillNumber, "E-Way Bill")
+						}
+						if lineColEnabled(v.Enabled, "payment_reference") {
+							@sortLink(v.SortPaymentReference, "Payment Ref")
+						}
+						if lineColEnabled(v.Enabled, "bank_account") {
+							@sortLink(v.SortBankAccount, "Bank Account")
+						}
+						if lineColEnabled(v.Enabled, "remarks") {
+							@sortLink(v.SortRemarks, "Remarks")
+						}
+						if lineColEnabled(v.Enabled, "total") {
+							@sortLink(v.SortTotal, "Total")
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row href={ row.Href }>
+							if lineColEnabled(v.Enabled, "number") {
+								<span>{ row.Number }</span>
+							}
+							if lineColEnabled(v.Enabled, "customer") {
+								<span>{ row.Customer }</span>
+							}
+							if lineColEnabled(v.Enabled, "date") {
+								<span>{ row.Date }</span>
+							}
+							if lineColEnabled(v.Enabled, "delivery_date") {
+								<span>{ row.DeliveryDate }</span>
+							}
+							if lineColEnabled(v.Enabled, "reference") {
+								<span>{ row.Reference }</span>
+							}
+							if lineColEnabled(v.Enabled, "eway_bill_number") {
+								<span>{ row.EWayBillNumber }</span>
+							}
+							if lineColEnabled(v.Enabled, "payment_reference") {
+								<span>{ row.PaymentReference }</span>
+							}
+							if lineColEnabled(v.Enabled, "bank_account") {
+								<span>{ row.BankAccount }</span>
+							}
+							if lineColEnabled(v.Enabled, "remarks") {
+								<span>{ row.Remarks }</span>
+							}
+							if lineColEnabled(v.Enabled, "total") {
+								<span>{ row.Total }</span>
+							}
+						</lariv-table-row>
 					}
-				</div>
-			</lariv-table>
-		</lariv-form>
-	</lariv-container-column>
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>{ v.EmptyText }</lariv-field-subtitle>
+				}
+			</div>
+		</lariv-table>
+	</lariv-form>
 }
 
-func tabVariant(active bool) string {
-	if active {
-		return "primary"
+templ sortLink(h financecommon.SortHeader, fallback string) {
+	if h.Href == "" {
+		<span>{ fallback }</span>
+	} else if h.Dir == "desc" {
+		<a data-lariv-sort data-sort="desc" aria-sort="descending" href={ h.Href }>{ h.Label }<lariv-icon name="arrow-down"></lariv-icon></a>
+	} else if h.Dir == "asc" {
+		<a data-lariv-sort data-sort="asc" aria-sort="ascending" href={ h.Href }>{ h.Label }<lariv-icon name="arrow-up"></lariv-icon></a>
+	} else {
+		<a data-lariv-sort href={ h.Href }>{ h.Label }</a>
 	}
-	return "neutral"
 }
 
 templ DetailPage(v DetailView) {
 	<lariv-container-column>
 		<lariv-detail-header title={ v.Title }>
 			if v.PDFHref != "" {
-				<lariv-button-link slot="actions" href={ v.PDFHref } label="PDF" variant="neutral" fit></lariv-button-link>
+				<lariv-button-modal slot="actions" href={ v.PDFHref } label="PDF" variant="neutral" fit></lariv-button-modal>
 			}
 			if v.EditHref != "" {
 				<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="primary" fit></lariv-button-modal>
 			}
+			if v.CreateDraftHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateDraftHref } label="Create Draft" variant="primary" fit></lariv-button-modal>
+			}
 			if v.PostHref != "" {
 				<lariv-button-modal slot="actions" href={ v.PostHref } label="Post" variant="primary" fit></lariv-button-modal>
+			}
+			if v.ResetDraftHref != "" {
+				<lariv-button-modal slot="actions" href={ v.ResetDraftHref } label="Reset to Draft" variant="neutral" fit></lariv-button-modal>
 			}
 			if v.PayHref != "" {
 				<lariv-button-modal slot="actions" href={ v.PayHref } label="Record Payment" variant="primary" fit></lariv-button-modal>
@@ -74,22 +135,97 @@ templ DetailPage(v DetailView) {
 		</lariv-detail-header>
 		<lariv-detail>
 			<lariv-field-text label="Number">{ v.Number }</lariv-field-text>
-			<lariv-field-text label="Customer">{ v.Customer }</lariv-field-text>
-			<lariv-field-text label="Date">{ v.Date }</lariv-field-text>
 			if v.Reference != "" {
 				<lariv-field-text label="Reference">{ v.Reference }</lariv-field-text>
+			}
+			if v.EWayBillNumber != "" {
+				<lariv-field-text label="E-Way bill number">{ v.EWayBillNumber }</lariv-field-text>
+			}
+			if v.PaymentReference != "" {
+				<lariv-field-text label="Payment reference">{ v.PaymentReference }</lariv-field-text>
+			}
+			if v.BankAccount != "" {
+				if v.BankAccountHref != "" {
+					<lariv-field-link label="Bank Account" href={ v.BankAccountHref }>{ v.BankAccount }</lariv-field-link>
+				} else {
+					<lariv-field-text label="Bank Account" style="white-space: pre-wrap;">{ v.BankAccount }</lariv-field-text>
+				}
 			}
 			if v.Remarks != "" {
 				<lariv-field-text label="Remarks" style="white-space: pre-wrap;">{ v.Remarks }</lariv-field-text>
 			}
+			<lariv-field-text label="Date">{ v.Date }</lariv-field-text>
+			if v.DeliveryDate != "" {
+				<lariv-field-text label="Delivery date">{ v.DeliveryDate }</lariv-field-text>
+			}
+			if v.CustomerHref != "" {
+				<lariv-field-link label="Customer" href={ v.CustomerHref }>{ v.Customer }</lariv-field-link>
+			} else {
+				<lariv-field-text label="Customer">{ v.Customer }</lariv-field-text>
+			}
+			if v.TaxLabels != "" {
+				<lariv-field-text label="Taxes">{ v.TaxLabels }</lariv-field-text>
+			}
 			<lariv-field-text label="Pre-Tax Total">{ v.Total }</lariv-field-text>
 			if v.EntryHref != "" {
-				<lariv-field-link label="Journal Entry" href={ v.EntryHref }>Entry #{ v.EntryID }</lariv-field-link>
+				<lariv-field-link label="Journal entry" href={ v.EntryHref }>Entry #{ v.EntryID }</lariv-field-link>
 			}
 			if v.CreditHref != "" {
-				<lariv-field-link label="Credit Note" href={ v.CreditHref }>Credit Note #{ v.CreditID }</lariv-field-link>
+				<lariv-field-link label="Credit note" href={ v.CreditHref }>Credit Note #{ v.CreditID }</lariv-field-link>
 			}
 		</lariv-detail>
+		<lariv-table title="Lines" views="list" view="list" storage-key="finance-invoice-detail-lines">
+			@tableColumnPicker(v.LineColumns)
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if lineColEnabled(v.LineEnabled, "product") {
+							<span>Product</span>
+						}
+						if lineColEnabled(v.LineEnabled, "remarks") {
+							<span>Remarks</span>
+						}
+						if lineColEnabled(v.LineEnabled, "qty") {
+							<span>Qty</span>
+						}
+						if lineColEnabled(v.LineEnabled, "rate") {
+							<span>Rate</span>
+						}
+						if lineColEnabled(v.LineEnabled, "taxes") {
+							<span>Taxes</span>
+						}
+						if lineColEnabled(v.LineEnabled, "amount") {
+							<span>Amount</span>
+						}
+					</lariv-table-row>
+					for _, ln := range v.Lines {
+						<lariv-table-row>
+							if lineColEnabled(v.LineEnabled, "product") {
+								<span>{ ln.Product }</span>
+							}
+							if lineColEnabled(v.LineEnabled, "remarks") {
+								<span>{ ln.Remarks }</span>
+							}
+							if lineColEnabled(v.LineEnabled, "qty") {
+								<span>{ ln.Qty }</span>
+							}
+							if lineColEnabled(v.LineEnabled, "rate") {
+								<span>{ ln.Rate }</span>
+							}
+							if lineColEnabled(v.LineEnabled, "taxes") {
+								<span>{ ln.Taxes }</span>
+							}
+							if lineColEnabled(v.LineEnabled, "amount") {
+								<span>{ ln.PreTax }</span>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Lines) == 0 {
+					<lariv-field-subtitle>No lines.</lariv-field-subtitle>
+				}
+			</div>
+		</lariv-table>
 	</lariv-container-column>
 }
 
@@ -98,11 +234,12 @@ templ InvoiceForm(v InvoiceFormView) {
 		<lariv-container-column slot="inputs">
 			<lariv-container-error message={ v.Error }></lariv-container-error>
 			<lariv-input-foreign-key id="customer" name="customer_id" label="Customer" value={ v.CustomerID } href={ v.CustomerPicker } placeholder="Select customer…"></lariv-input-foreign-key>
-			<lariv-input-text name="datetime" label="Date & Time (RFC3339)" value={ v.Datetime } required></lariv-input-text>
+			<lariv-input-foreign-key id="bank_account" name="bank_account_id" label="Bank Account" value={ v.BankAccountID } display={ v.BankAccountDisplay } href="/dashboard/bank-accounts/pick?for=bank_account" placeholder="Select bank account…"></lariv-input-foreign-key>
+			<lariv-input-datetime name="datetime" label="Date & Time" value={ v.Datetime } required></lariv-input-datetime>
 			<lariv-input-text name="number" label="Number (optional)" value={ v.Number }></lariv-input-text>
 			<lariv-input-text name="reference" label="Reference" value={ v.Reference }></lariv-input-text>
 			<lariv-input-textarea name="remarks" label="Remarks" value={ v.Remarks }></lariv-input-textarea>
-			<lariv-input-code-textarea name="lines" label="Lines JSON ([{product_id, quantity, rate, variable_values, tax_ids}])" language="json" value={ v.LinesJSON }></lariv-input-code-textarea>
+			<lariv-input-invoice-lines id="lines" name="lines" label="Line Items" value={ v.LinesJSON }></lariv-input-invoice-lines>
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
@@ -131,12 +268,58 @@ templ ConfirmForm(v ConfirmFormView) {
 	</lariv-form>
 }
 
+templ PostForm(v PostFormView) {
+	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
+		<lariv-container-column slot="inputs">
+			<lariv-field-subtitle>These lines are filled from product and tax templates. Change them before posting. Saved lines are whatever you submit, and debits must equal credits.</lariv-field-subtitle>
+			<lariv-container-error message={ v.Error }></lariv-container-error>
+			<lariv-input-foreign-key
+				id="post_journal"
+				name="journal_id"
+				label="Journal"
+				value={ v.JournalID }
+				display={ v.JournalDisplay }
+				href="/dashboard/finance/journals/select?for=post_journal"
+				placeholder="Select journal…"
+				required
+			></lariv-input-foreign-key>
+			<lariv-input-datetime name="datetime" label="Posting Date & Time" value={ v.Datetime } required></lariv-input-datetime>
+			<lariv-input-journal-lines id="lines" name="lines" label="Journal Lines" account-href="/dashboard/finance/accounts/select?leaf=1" items={ v.LinesJSON }></lariv-input-journal-lines>
+		</lariv-container-column>
+		<lariv-container-row slot="actions">
+			<lariv-button-submit fit label={ v.Submit } variant="primary"></lariv-button-submit>
+			if v.Cancel != "" {
+				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
+			}
+		</lariv-container-row>
+	</lariv-form>
+}
+
 templ PayForm(v PayFormView) {
 	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
 		<lariv-container-column slot="inputs">
 			<lariv-container-error message={ v.Error }></lariv-container-error>
-			<lariv-input-text name="amount" label="Amount" value={ v.Amount } required></lariv-input-text>
-			<lariv-input-text name="datetime" label="Date & Time (RFC3339)" value={ v.Datetime } required></lariv-input-text>
+			<lariv-input-text name="amount" label="Settlement Amount" value={ v.Amount } required></lariv-input-text>
+			<lariv-input-datetime name="datetime" label="Payment Date & Time" value={ v.Datetime } required></lariv-input-datetime>
+			<lariv-input-many-to-many
+				id="pay_taxes"
+				name="tax_ids"
+				label="Withholding Taxes"
+				value={ v.TaxIDs }
+				displays={ v.TaxDisplays }
+				href={ v.TaxPicker }
+				placeholder="Optional withholding at collection…"
+			></lariv-input-many-to-many>
+			<lariv-input-foreign-key
+				id="pay_journal"
+				name="journal_id"
+				label="Journal"
+				value={ v.JournalID }
+				display={ v.JournalDisplay }
+				href={ v.JournalPicker }
+				placeholder="Select journal…"
+			></lariv-input-foreign-key>
+			<lariv-input-journal-lines id="lines" name="lines" label="Journal Lines" account-href="/dashboard/finance/accounts/select?leaf=1" items={ v.LinesJSON } optional></lariv-input-journal-lines>
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label="Record Payment"></lariv-button-submit>
@@ -145,4 +328,32 @@ templ PayForm(v PayFormView) {
 			}
 		</lariv-container-row>
 	</lariv-form>
+}
+
+func lineColEnabled(enabled map[string]bool, key string) bool {
+	if len(enabled) == 0 {
+		return true
+	}
+	return enabled[key]
+}
+
+templ tableColumnPicker(columns []webcomponents.ColumnOption) {
+	if len(columns) > 0 {
+		<lariv-table-enabled-columns slot="actions">
+			for _, col := range columns {
+				<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>
+			}
+			<button type="button" data-reset>Reset</button>
+		</lariv-table-enabled-columns>
+	}
+}
+
+templ PDFPreviewModal(title string, fileHref string) {
+	<lariv-container-column>
+		<lariv-container-row>
+			<lariv-field-title title={ title }></lariv-field-title>
+			<lariv-button-link href={ fileHref } label="Open / Download" variant="neutral" fit></lariv-button-link>
+		</lariv-container-row>
+		<iframe src={ fileHref } style="width: 100%; min-width: min(75vw, 56rem); height: 75vh; border: none; border-radius: 0.25rem;"></iframe>
+	</lariv-container-column>
 }

@@ -1,0 +1,195 @@
+import "./lariv-icon.js";
+import "./lariv-input-foreign-key.js";
+import "./lariv-input-number.js";
+import "./lariv-input-text.js";
+
+class LarivInputInvoiceLines extends HTMLElement {
+  static formAssociated = true;
+
+  #rowSeq = 0;
+
+  constructor() {
+    super();
+    this.internals_ = this.attachInternals();
+    this.attachShadow({ mode: "open" });
+  }
+
+  connectedCallback() {
+    if (this.shadowRoot.childElementCount > 0) return;
+    this.shadowRoot.innerHTML = `<style>
+:host { display: block; margin-block: 0.25rem; color: var(--lariv-base-content, #18181b); font: inherit; font-family: Satoshi, sans-serif; }
+:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
+label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; padding: 0; margin-bottom: 0.25rem; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }
+:host-context([data-theme="dark"]) label[part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
+[part="rows"] { display: flex; flex-direction: column; gap: 0.75rem; }
+::slotted([data-row]) { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; padding: 0.5rem; border: 1px solid color-mix(in srgb, currentColor 15%, transparent); border-radius: 0.375rem; }
+[part="footer"] { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.5rem; }
+[part="add"] { display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; height: 2rem; padding-inline: 0.75rem; border-radius: 0.25rem; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 20%, transparent); background: transparent; color: var(--lariv-base-content, #18181b); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+:host-context([data-theme="dark"]) [part="add"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); color: var(--lariv-base-content, #a6adbb); }
+[part="add"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #18181b) 10%, transparent); }
+[part="summary"] { font-size: 0.8125rem; font-weight: 600; opacity: 0.85; }
+</style>
+<label part="label"></label>
+<div part="rows"><slot></slot></div>
+<div part="footer">
+  <button part="add" type="button">+ Add line</button>
+  <span part="summary"></span>
+</div>`;
+
+    this.shadowRoot.querySelector('[part="label"]').textContent = this.getAttribute("label") || "Line Items";
+    this.shadowRoot.querySelector('[part="add"]').addEventListener("click", () => {
+      this.#addRow();
+      this.#sync();
+    });
+
+    const syncHandler = () => this.#sync();
+    this.addEventListener("input", syncHandler);
+    this.addEventListener("change", syncHandler);
+    this.addEventListener("lariv-selection-changed", syncHandler);
+    this.addEventListener("lariv-select", syncHandler);
+
+    let items = [];
+    try {
+      const parsed = JSON.parse(this.getAttribute("value") || "[]");
+      if (Array.isArray(parsed)) items = parsed;
+    } catch {
+      items = [];
+    }
+
+    if (items.length > 0) {
+      for (const item of items) {
+        this.#addRow(item);
+      }
+    } else {
+      this.#addRow();
+    }
+    this.#sync();
+  }
+
+  get value() {
+    const out = [];
+    for (const row of this.querySelectorAll(":scope > [data-row]")) {
+      const prodEl = row.querySelector('[data-field="product"]');
+      const qtyEl = row.querySelector('[data-field="quantity"]');
+      const rateEl = row.querySelector('[data-field="rate"]');
+      const taxEl = row.querySelector('[data-field="taxes"]');
+      const remEl = row.querySelector('[data-field="remarks"]');
+      const rawProd = (prodEl?.value || "").trim();
+      const qty = (qtyEl?.value || "1").trim() || "1";
+      const rate = (rateEl?.value || "0").trim() || "0";
+      if (!rawProd) continue;
+      const productId = Number.parseInt(rawProd, 10);
+      const taxIds = (taxEl?.value || "")
+        .split(",")
+        .map((s) => Number.parseInt(s.trim(), 10))
+        .filter((n) => Number.isFinite(n) && n > 0);
+      out.push({
+        product_id: Number.isFinite(productId) && productId > 0 ? productId : 0,
+        quantity: qty,
+        rate,
+        variable_values: "{}",
+        tax_ids: taxIds,
+        remarks: (remEl?.value || "").trim(),
+      });
+    }
+    return JSON.stringify(out);
+  }
+
+  #addRow(item = {}) {
+    const seq = ++this.#rowSeq;
+    const baseId = this.id || this.getAttribute("name") || "invoice-lines";
+    const prodId = `${baseId}_prod_${seq}`;
+    const taxId = `${baseId}_taxes_${seq}`;
+    const prodHref = this.getAttribute("product-href") || "/dashboard/finance-products/pick-product";
+    const taxHref = this.getAttribute("tax-href") || "/dashboard/finance-taxes/multi-select?multi=1";
+
+    const row = document.createElement("div");
+    row.setAttribute("data-row", "");
+
+    const prod = document.createElement("lariv-input-foreign-key");
+    prod.id = prodId;
+    prod.setAttribute("data-field", "product");
+    prod.setAttribute("label", "Product");
+    prod.setAttribute("placeholder", "Select product…");
+    prod.setAttribute("href", `${prodHref}${prodHref.includes("?") ? "&" : "?"}for=${encodeURIComponent(prodId)}`);
+    if (item?.product_id) prod.setAttribute("value", String(item.product_id));
+    if (item?.product_display) prod.setAttribute("display", item.product_display);
+    prod.style.flex = "1 1 13rem";
+    prod.style.minWidth = "0";
+
+    const qty = document.createElement("lariv-input-number");
+    qty.setAttribute("data-field", "quantity");
+    qty.setAttribute("label", "Qty");
+    qty.setAttribute("min", "0.0001");
+    qty.setAttribute("step", "any");
+    qty.setAttribute("value", item?.quantity ? String(item.quantity) : "1");
+    qty.style.flex = "0 1 6.5rem";
+
+    const rate = document.createElement("lariv-input-number");
+    rate.setAttribute("data-field", "rate");
+    rate.setAttribute("label", "Rate");
+    rate.setAttribute("min", "0");
+    rate.setAttribute("step", "0.01");
+    rate.setAttribute("value", item?.rate != null && item?.rate !== "" ? String(item.rate) : "0");
+    rate.style.flex = "0 1 7.5rem";
+
+    const taxes = document.createElement("lariv-input-foreign-key");
+    taxes.id = taxId;
+    taxes.setAttribute("data-field", "taxes");
+    taxes.setAttribute("label", "Taxes");
+    taxes.setAttribute("multi", "");
+    taxes.setAttribute("placeholder", "Select taxes…");
+    taxes.setAttribute("href", `${taxHref}${taxHref.includes("?") ? "&" : "?"}for=${encodeURIComponent(taxId)}`);
+    if (Array.isArray(item?.tax_ids) && item.tax_ids.length > 0) {
+      taxes.setAttribute("value", item.tax_ids.join(","));
+    }
+    taxes.style.flex = "1 1 12rem";
+    taxes.style.minWidth = "0";
+
+    const remarks = document.createElement("lariv-input-text");
+    remarks.setAttribute("data-field", "remarks");
+    remarks.setAttribute("label", "Remarks");
+    if (item?.remarks) remarks.setAttribute("value", item.remarks);
+    remarks.style.flex = "1 1 10rem";
+    remarks.style.minWidth = "0";
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.setAttribute("aria-label", "Remove line");
+    remove.style.cssText = "display:inline-flex;align-items:center;justify-content:center;flex:none;width:2.5rem;height:2.5rem;margin-block:0.25rem;padding:0;border-radius:0.25rem;border:1px solid color-mix(in srgb, currentColor 20%, transparent);background:transparent;color:inherit;cursor:pointer;";
+    const icon = document.createElement("lariv-icon");
+    icon.setAttribute("name", "x");
+    icon.style.cssText = "width:1.25rem;height:1.25rem;";
+    remove.append(icon);
+    remove.addEventListener("click", () => {
+      row.remove();
+      if (this.querySelectorAll(":scope > [data-row]").length === 0) {
+        this.#addRow();
+      }
+      this.#sync();
+    });
+
+    row.append(prod, qty, rate, taxes, remarks, remove);
+    this.appendChild(row);
+  }
+
+  #sync() {
+    const val = this.value;
+    this.internals_.setFormValue(val);
+    this.setAttribute("value", val);
+    let subtotal = 0;
+    for (const row of this.querySelectorAll(":scope > [data-row]")) {
+      const q = Number.parseFloat(row.querySelector('[data-field="quantity"]')?.value || "0") || 0;
+      const r = Number.parseFloat(row.querySelector('[data-field="rate"]')?.value || "0") || 0;
+      subtotal += q * r;
+    }
+    const summary = this.shadowRoot.querySelector('[part="summary"]');
+    if (summary) {
+      summary.textContent = `Subtotal: ${subtotal.toFixed(2)}`;
+    }
+  }
+}
+
+if (!customElements.get("lariv-input-invoice-lines")) {
+  customElements.define("lariv-input-invoice-lines", LarivInputInvoiceLines);
+}

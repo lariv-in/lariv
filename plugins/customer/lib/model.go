@@ -8,13 +8,6 @@ import (
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
-// Actor identifies the effective signed-in user for a request.
-type Actor struct {
-	UserID    int64
-	Role      string
-	Superuser bool
-}
-
 // Customer is one row of customer.customers.
 // Exactly one of CompanyID or IndividualID is non-nil, matching IsIndividual.
 type Customer struct {

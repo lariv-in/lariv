@@ -33,9 +33,11 @@ type Crumb struct {
 }
 
 type SidebarItem struct {
-	Title  string
-	Href   string
-	Active bool
+	Title    string
+	Href     string
+	Active   bool
+	Open     bool
+	Children []SidebarItem
 }
 
 type SidebarSection struct {
@@ -53,10 +55,17 @@ type Column struct {
 }
 
 type TableRow struct {
-	IDText string
-	Href   string
-	Cells  []string
-	Title  string
+	IDText    string
+	Href      string
+	DrillHref string
+	Cells     []string
+	Title     string
+}
+
+type PageLink struct {
+	Label   string
+	Href    string
+	Current bool
 }
 
 type ListView struct {
@@ -77,6 +86,7 @@ type ListView struct {
 	Pages       int
 	PrevHref    string
 	NextHref    string
+	PageLinks   []PageLink
 	EmptyText   string
 }
 
@@ -85,6 +95,9 @@ type PickerView struct {
 	StorageKey string
 	Action     string
 	ForID      string
+	ExcludeID  string
+	OnlyGroup  bool
+	OnlyLeaf   bool
 	Multi      bool
 	Query      string
 	Schema     string
@@ -99,6 +112,7 @@ type PickerView struct {
 	Pages      int
 	PrevHref   string
 	NextHref   string
+	PageLinks  []PageLink
 	EmptyText  string
 }
 
@@ -172,6 +186,15 @@ type JournalEntryFormView struct {
 	Datetime      string
 	LinesJSON     string
 	AccountPicker string
+}
+
+type JournalEntryEditFormView struct {
+	Title     string
+	Subtitle  string
+	Action    string
+	Cancel    string
+	Error     string
+	LinesJSON string
 }
 
 type CustomDocFormView struct {

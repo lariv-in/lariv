@@ -1,0 +1,353 @@
+package fragments
+
+import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+
+templ tableColumnPicker(columns []webcomponents.ColumnOption) {
+	<lariv-table-enabled-columns slot="actions">
+		for _, col := range columns {
+			<label>
+				<input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/>
+				<span>{ col.Label }</span>
+			</label>
+		}
+		<button type="button" data-reset>Reset</button>
+	</lariv-table-enabled-columns>
+}
+
+templ LeadTableSection(v LeadTableView, storageKey string, showCreate bool) {
+	<lariv-container-column>
+		<lariv-form method="QUERY" action={ v.Action }>
+			if v.Error != "" {
+				<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+			}
+			<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ storageKey }>
+				<lariv-codemirror-singleline
+					slot="search"
+					name="q"
+					language="lucene"
+					schema={ v.Schema }
+					value={ v.Query }
+					placeholder="Search leads, e.g. source:referral OR notes:urgent"
+					style="width: min(24rem, 100%)"
+				></lariv-codemirror-singleline>
+				<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+				@tableColumnPicker(v.Columns)
+				if showCreate && v.CreateHref != "" {
+					<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New lead" shape="square" size="sm" variant="plain"></lariv-button-modal>
+				}
+				<div slot="displays" data-view="list">
+					<lariv-table-list-content>
+						<lariv-table-row header>
+							if colEnabled(v.Enabled, "name") {
+								<a data-lariv-sort href={ v.NameHref }>Name</a>
+							}
+							if colEnabled(v.Enabled, "company") {
+								<a data-lariv-sort href={ v.CompanyHref }>Company</a>
+							}
+							if colEnabled(v.Enabled, "email") {
+								<a data-lariv-sort href={ v.EmailHref }>Email</a>
+							}
+							if colEnabled(v.Enabled, "source") {
+								<a data-lariv-sort href={ v.SourceHref }>Source</a>
+							}
+							if colEnabled(v.Enabled, "status") {
+								<span>Status</span>
+							}
+						</lariv-table-row>
+						for _, row := range v.Rows {
+							<lariv-table-row href={ row.Href }>
+								if colEnabled(v.Enabled, "name") {
+									<span>{ row.Name }</span>
+								}
+								if colEnabled(v.Enabled, "company") {
+									<span>{ row.Company }</span>
+								}
+								if colEnabled(v.Enabled, "email") {
+									<span>{ row.Email }</span>
+								}
+								if colEnabled(v.Enabled, "source") {
+									<span>{ row.Source }</span>
+								}
+								if colEnabled(v.Enabled, "status") {
+									<span>{ row.Status }</span>
+								}
+							</lariv-table-row>
+						}
+					</lariv-table-list-content>
+					if len(v.Rows) == 0 {
+						<lariv-field-subtitle>No leads yet.</lariv-field-subtitle>
+					}
+				</div>
+				if v.Pages > 1 {
+					<lariv-table-pagination slot="pagination">
+						if v.PrevHref != "" {
+							<a href={ v.PrevHref }>Previous</a>
+						}
+						<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
+						if v.NextHref != "" {
+							<a href={ v.NextHref }>Next</a>
+						}
+					</lariv-table-pagination>
+				}
+			</lariv-table>
+		</lariv-form>
+	</lariv-container-column>
+}
+
+templ LeadsHubPage(v LeadTableView) {
+	@LeadTableSection(v, "crm-leads-list", true)
+}
+
+templ LeadDetailPage(v LeadDetailView) {
+	<lariv-detail>
+		<lariv-container-column>
+			<lariv-detail-header title={ v.DisplayName }>
+				if v.Status == "active" {
+					<lariv-button-modal slot="actions" href={ v.ConvertHref } label="Convert" variant="primary" fit></lariv-button-modal>
+					<lariv-button-modal slot="actions" href={ v.FailHref } label="Mark failed" variant="outline" fit></lariv-button-modal>
+				} else if v.Status == "converted" {
+					<lariv-button-post slot="actions" action={ v.ReactivateAction } label="Make active again" variant="primary" fit></lariv-button-post>
+					<lariv-button-modal slot="actions" href={ v.FailHref } label="Mark failed" variant="outline" fit></lariv-button-modal>
+				} else if v.Status == "failed" {
+					<lariv-button-post slot="actions" action={ v.ReactivateAction } label="Reactivate" variant="primary" fit></lariv-button-post>
+				}
+				<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="outline" fit></lariv-button-modal>
+				if v.Status == "active" && v.DeleteHref != "" {
+					<lariv-button-modal slot="actions" href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
+				}
+			</lariv-detail-header>
+			<lariv-field-text label="Status" value={ v.Status }></lariv-field-text>
+			if v.ConvertedAt != "" {
+				<lariv-field-text label="Converted at" value={ v.ConvertedAt }></lariv-field-text>
+			}
+			if v.FailedAt != "" {
+				<lariv-field-text label="Failed at" value={ v.FailedAt }></lariv-field-text>
+			}
+			if v.FailedReason != "" {
+				<lariv-field-text label="Failure reason" value={ v.FailedReason }></lariv-field-text>
+			}
+			if v.CustomerHref != "" {
+				<lariv-field-link label="Customer" href={ v.CustomerHref }>{ v.DisplayName }</lariv-field-link>
+			} else {
+				<lariv-field-text label="Customer" value={ v.DisplayName }></lariv-field-text>
+			}
+			if v.CompanyHref != "" {
+				<lariv-field-link label="Company" href={ v.CompanyHref }>{ v.CompanyName }</lariv-field-link>
+			} else if v.CompanyName != "" {
+				<lariv-field-text label="Company" value={ v.CompanyName }></lariv-field-text>
+			}
+			if v.Email != "" {
+				<lariv-field-text label="Email" value={ v.Email }></lariv-field-text>
+			}
+			if v.Source != "" {
+				<lariv-field-text label="Source" value={ v.Source }></lariv-field-text>
+			}
+			if v.Salesperson != "" {
+				<lariv-field-text label="Salesperson" value={ v.Salesperson }></lariv-field-text>
+			}
+			if v.OrderExpectedDate != "" {
+				<lariv-field-text label="Order expected date" value={ v.OrderExpectedDate }></lariv-field-text>
+			}
+			if v.Notes != "" {
+				<lariv-field-text-area label="Notes" value={ v.Notes }></lariv-field-text-area>
+			}
+			if len(v.Tags) > 0 {
+				<lariv-label-newline title="Tags">
+					<lariv-container-row>
+						for _, tag := range v.Tags {
+							<lariv-button-link href={ tag.Href } label={ tag.Name } variant="outline" fit></lariv-button-link>
+						}
+					</lariv-container-row>
+				</lariv-label-newline>
+			}
+			<lariv-label-newline title="Add update">
+				<lariv-form method="POST" action={ v.QuickUpdateAction }>
+					<lariv-container-column slot="inputs">
+						<lariv-input-datetime name="datetime" label="Date & time" value={ v.DefaultDatetime } required?={ true }></lariv-input-datetime>
+						<lariv-input-textarea name="description" label="Description" required?={ true }></lariv-input-textarea>
+					</lariv-container-column>
+					<lariv-container-row slot="actions">
+						<lariv-button-submit fit label="Add update"></lariv-button-submit>
+					</lariv-container-row>
+				</lariv-form>
+			</lariv-label-newline>
+			<lariv-label-newline title="Updates">
+				if len(v.Updates) == 0 {
+					<lariv-field-subtitle>No updates yet.</lariv-field-subtitle>
+				} else {
+					<lariv-container-column>
+						for _, u := range v.Updates {
+							<lariv-container-column>
+								<lariv-field-link label={ u.Datetime } href={ u.DetailHref }>{ u.Description }</lariv-field-link>
+								if u.Author != "" {
+									<lariv-field-subtitle>By { u.Author }</lariv-field-subtitle>
+								}
+							</lariv-container-column>
+						}
+					</lariv-container-column>
+				}
+			</lariv-label-newline>
+			if len(v.Timelines) > 0 {
+				<lariv-label-newline title="Timeline">
+					<lariv-container-column>
+						for _, tl := range v.Timelines {
+							<lariv-field-text label={ tl.CreatedAt } value={ tl.Content }></lariv-field-text>
+						}
+					</lariv-container-column>
+				</lariv-label-newline>
+			}
+		</lariv-container-column>
+	</lariv-detail>
+}
+
+templ LeadTagListPage(v LeadTagListView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key="crm-lead-tags-list">
+			<lariv-codemirror-singleline
+				slot="search"
+				name="q"
+				language="lucene"
+				schema={ v.Schema }
+				value={ v.Query }
+				placeholder="Search tags, e.g. name:enterprise"
+				style="width: min(24rem, 100%)"
+			></lariv-codemirror-singleline>
+			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			@tableColumnPicker(v.Columns)
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New tag" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "name") {
+							<a data-lariv-sort href={ v.NameHref }>Name</a>
+						}
+						if colEnabled(v.Enabled, "color") {
+							<span>Color</span>
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row href={ row.Href }>
+							if colEnabled(v.Enabled, "name") {
+								<span>{ row.Name }</span>
+							}
+							if colEnabled(v.Enabled, "color") {
+								<span>{ row.Color }</span>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No lead tags yet.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				<lariv-table-pagination slot="pagination">
+					if v.PrevHref != "" {
+						<a href={ v.PrevHref }>Previous</a>
+					}
+					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
+					if v.NextHref != "" {
+						<a href={ v.NextHref }>Next</a>
+					}
+				</lariv-table-pagination>
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+templ LeadTagPickerPage(v LeadTagPickerView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		if v.ForID != "" {
+			<lariv-input-text slot="inputs" name="for" value={ v.ForID } hidden></lariv-input-text>
+		}
+		if v.Multi {
+			<lariv-input-text slot="inputs" name="multi" value="1" hidden></lariv-input-text>
+		}
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key="crm-lead-tags-picker">
+			<lariv-codemirror-singleline
+				slot="search"
+				name="q"
+				language="lucene"
+				schema={ v.Schema }
+				value={ v.Query }
+				placeholder="Search tags"
+			></lariv-codemirror-singleline>
+			@tableColumnPicker(v.Columns)
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New tag" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "name") {
+							<span>Name</span>
+						}
+						if colEnabled(v.Enabled, "color") {
+							<span>Color</span>
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row multi?={ v.Multi } for={ v.ForID } value={ row.IDText } display={ row.Name }>
+							if colEnabled(v.Enabled, "name") {
+								<span>{ row.Name }</span>
+							}
+							if colEnabled(v.Enabled, "color") {
+								<span>{ row.Color }</span>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No tags match.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				<lariv-table-pagination slot="pagination">
+					if v.PrevHref != "" {
+						<a href={ v.PrevHref }>Previous</a>
+					}
+					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
+					if v.NextHref != "" {
+						<a href={ v.NextHref }>Next</a>
+					}
+				</lariv-table-pagination>
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+templ LeadTagDetailPage(v LeadTagDetailView) {
+	<lariv-detail>
+		<lariv-container-column>
+			<lariv-detail-header title={ v.Name }>
+				<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="outline" fit></lariv-button-modal>
+				<lariv-button-modal slot="actions" href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
+			</lariv-detail-header>
+			<lariv-field-text label="Color" value={ v.Color }></lariv-field-text>
+			@LeadTableSection(v.Leads, "crm-tag-leads-list", false)
+		</lariv-container-column>
+	</lariv-detail>
+}
+
+templ LeadUpdateDetailPage(v LeadUpdateDetailView) {
+	<lariv-detail>
+		<lariv-container-column>
+			<lariv-detail-header title="Lead update">
+				<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="outline" fit></lariv-button-modal>
+				<lariv-button-modal slot="actions" href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
+			</lariv-detail-header>
+			<lariv-field-link label="Lead" href={ v.LeadHref }>{ v.LeadName }</lariv-field-link>
+			<lariv-field-text label="Created by" value={ v.CreatedBy }></lariv-field-text>
+			<lariv-field-text label="Date & time" value={ v.Datetime }></lariv-field-text>
+			<lariv-field-text-area label="Description" value={ v.Description }></lariv-field-text-area>
+		</lariv-container-column>
+	</lariv-detail>
+}

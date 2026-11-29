@@ -21,8 +21,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
-	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 // MaxTextBytes is the largest file the text editor reads or writes.
@@ -39,7 +40,7 @@ type deps struct {
 	model *pgdb.Model
 	pool  *pgxpool.Pool
 	store Filestore
-	actor Actor
+	actor usersLib.Actor
 	sizes *sizeCache // nil in tests that build deps directly; sizes are then computed each time
 }
 

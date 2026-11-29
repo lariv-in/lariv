@@ -13,6 +13,6 @@ func (ProvidePhase) Begin(app *core.App) error {
 }
 
 func (ProvidePhase) End(app *core.App) error {
-	app.PopItem("finance_customers")
+	delete(*app, "finance_customers")
 	return nil
 }

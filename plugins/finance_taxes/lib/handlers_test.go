@@ -13,6 +13,7 @@ import (
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	codemirror "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -21,7 +22,7 @@ type testActorKey struct{}
 func testGuard(_ *core.App, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		parts := strings.Split(r.Header.Get("X-Test-User"), ":")
-		var actor Actor
+		var actor usersLib.Actor
 		if len(parts) > 0 {
 			actor.UserID, _ = strconv.ParseInt(parts[0], 10, 64)
 		}
@@ -36,7 +37,7 @@ func testGuard(_ *core.App, next http.Handler) http.Handler {
 }
 
 func testCurrentUser(ctx context.Context) (int64, string, bool, bool) {
-	actor, ok := ctx.Value(testActorKey{}).(Actor)
+	actor, ok := ctx.Value(testActorKey{}).(usersLib.Actor)
 	if !ok || actor.UserID == 0 {
 		return 0, "", false, false
 	}
@@ -87,6 +88,10 @@ func routeHandler(t *testing.T, app *core.App, name string) http.Handler {
 func TestTaxRoutesAndValidation422(t *testing.T) {
 	app := newTestApp(t)
 
+	if got := routePath(app, nameDetail, "id", "4"); got != "/dashboard/finance-taxes/t/4" {
+		t.Fatalf("routePath(detail, id, 4) = %q, want /dashboard/finance-taxes/t/4", got)
+	}
+
 	req := httptest.NewRequest(http.MethodGet, routePath(app, nameList), nil)
 	rec := httptest.NewRecorder()
 	routeHandler(t, app, nameList).ServeHTTP(rec, req)
@@ -99,6 +104,14 @@ func TestTaxRoutesAndValidation422(t *testing.T) {
 	req.Header.Set("Sec-Fetch-Dest", "empty")
 	rec = httptest.NewRecorder()
 	routeHandler(t, app, nameCreate).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<lariv-layout-topbar>") {
+		t.Fatalf("GET full-page route with Sec-Fetch-Dest=empty status=%d", rec.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, routePath(app, nameCreate+"_partial"), nil)
+	req.Header.Set("X-Test-User", "1:admin:1")
+	rec = httptest.NewRecorder()
+	routeHandler(t, app, nameCreate+"_partial").ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<lariv-modal>") {
 		t.Fatalf("GET create modal status=%d", rec.Code)
 	}

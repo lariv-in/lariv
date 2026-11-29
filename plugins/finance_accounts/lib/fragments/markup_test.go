@@ -60,4 +60,30 @@ func TestShellAndListMarkup(t *testing.T) {
 	if !strings.Contains(html, `storage-key="finance-accounts-list"`) {
 		t.Fatalf("expected storage-key in rendered HTML")
 	}
+
+	picker := fragments.PickerPage(fragments.PickerView{
+		Title:      "Select account",
+		StorageKey: "finance-accounts-picker",
+		Action:     "/accounts/select",
+		ForID:      "parent_id",
+		OnlyGroup:  true,
+		Schema:     "{}",
+		ColHeaders: []fragments.Column{{Key: "code", Label: "Code"}, {Key: "name", Label: "Name"}},
+		Enabled:    map[string]bool{"code": true, "name": true},
+		Rows: []fragments.TableRow{
+			{Href: "/accounts/select?for=parent_id&group=1", Title: "..", Cells: []string{"", ".."}},
+			{IDText: "10", DrillHref: "/accounts/select?for=parent_id&group=1&parent_id=10", Title: "1000 — Assets", Cells: []string{"1000", "Assets"}},
+		},
+	})
+	var pbuf bytes.Buffer
+	if err := picker.Render(context.Background(), &pbuf); err != nil {
+		t.Fatalf("PickerPage Render: %v", err)
+	}
+	phtml := pbuf.String()
+	if !strings.Contains(phtml, `<lariv-table-row href="/accounts/select?for=parent_id&amp;group=1">`) {
+		t.Fatalf("expected parent-up row in picker HTML: %s", phtml)
+	}
+	if !strings.Contains(phtml, `value="10"`) || !strings.Contains(phtml, `data-lariv-reload>Open</a>`) {
+		t.Fatalf("expected selectable group row with Open drill link in picker HTML: %s", phtml)
+	}
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
+	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
@@ -40,13 +41,16 @@ func Install(app *core.App) error {
 	}
 
 	app.SetItem(financeaccounts.SidebarItem{
-		Key:         "purchases",
-		Label:       "Purchases",
-		Order:       110,
-		Icon:        "shopping-cart",
-		RouteKey:    routeKey(app, nameHub),
-		MatchPrefix: []string{"/dashboard/finance-purchases"},
-		External:    true,
+		Key:      "purchases",
+		Label:    "Purchases",
+		Order:    110,
+		Icon:     "shopping-cart",
+		External: true,
+		Children: []financeaccounts.SidebarItem{
+			{Key: "purchases-drafts", Label: "Draft Purchases", Order: 10, RouteKey: routeKey(app, nameDraftsList)},
+			{Key: "purchases-posted", Label: "Posted Purchases", Order: 20, RouteKey: routeKey(app, namePostedList)},
+			{Key: "purchases-cancelled", Label: "Cancelled Purchases", Order: 30, RouteKey: routeKey(app, nameCancelledList)},
+		},
 	}, "finance_accounts", "sidebar_items", "purchases")
 
 	app.SetItem(financeaccounts.PreferencesAddon{
@@ -89,9 +93,10 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 		return "", err
 	}
 	var fmtStr, tmplStr string
+	var defaultBankAcctID *int64
 	err = pool.QueryRow(ctx, `
-		SELECT COALESCE(purchase_number_format, ''), COALESCE(purchase_pdf_template, '')
-		FROM finance_purchases.purchase_preferences WHERE id = 1`).Scan(&fmtStr, &tmplStr)
+		SELECT COALESCE(purchase_number_format, ''), COALESCE(purchase_pdf_template, ''), default_bank_account_id
+		FROM finance_purchases.purchase_preferences WHERE id = 1`).Scan(&fmtStr, &tmplStr, &defaultBankAcctID)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return "", err
 	}
@@ -101,25 +106,38 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 	if tmplStr == "" {
 		tmplStr = defaultPurchaseTypstTemplate
 	}
+	var bankVal, bankDisp string
+	if defaultBankAcctID != nil && *defaultBankAcctID > 0 {
+		bankVal = strconv.FormatInt(*defaultBankAcctID, 10)
+		bankDisp = financecommon.BankAccountLabel(ctx, pool, *defaultBankAcctID)
+	}
 	return fmt.Sprintf(
 		`<lariv-input-text name="purchase_number_format" label="Purchase Number Format" value="%s"></lariv-input-text>`+
+			`<lariv-input-foreign-key id="purchase_default_bank_account" name="default_bank_account_id" label="Default Bank Account" value="%s" display="%s" href="/dashboard/bank-accounts/pick?for=purchase_default_bank_account" placeholder="Select bank account…"></lariv-input-foreign-key>`+
 			`<lariv-input-code-textarea name="purchase_pdf_template" label="Purchase Typst Template" language="typst" value="%s"></lariv-input-code-textarea>`,
-		html.EscapeString(fmtStr), html.EscapeString(tmplStr),
+		html.EscapeString(fmtStr), html.EscapeString(bankVal), html.EscapeString(bankDisp), html.EscapeString(tmplStr),
 	), nil
 }
 
 func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error {
-	_ = r.ParseForm()
+	_ = financecommon.ParseRequestForm(r)
 	fmtStr := strings.TrimSpace(r.FormValue("purchase_number_format"))
 	if fmtStr == "" {
 		fmtStr = defaultPurchaseNumFmt
 	}
+	if err := financecommon.ValidateNumberTemplate(fmtStr); err != nil {
+		return fmt.Errorf("purchase_number_format: %w", err)
+	}
+	var defaultBankAcctID *int64
+	if bid := parsePositiveInt64(r.FormValue("default_bank_account_id")); bid > 0 {
+		defaultBankAcctID = &bid
+	}
 	tmplStr := r.FormValue("purchase_pdf_template")
 	_, err := tx.Exec(ctx, `
-		INSERT INTO finance_purchases.purchase_preferences (id, created_at, updated_at, purchase_number_format, purchase_pdf_template)
-		VALUES (1, now(), now(), $1, NULLIF($2, ''))
-		ON CONFLICT (id) DO UPDATE SET updated_at = now(), purchase_number_format = EXCLUDED.purchase_number_format, purchase_pdf_template = EXCLUDED.purchase_pdf_template`,
-		fmtStr, tmplStr)
+		INSERT INTO finance_purchases.purchase_preferences (id, created_at, updated_at, purchase_number_format, default_bank_account_id, purchase_pdf_template)
+		VALUES (1, now(), now(), $1, $2, NULLIF($3, ''))
+		ON CONFLICT (id) DO UPDATE SET updated_at = now(), purchase_number_format = EXCLUDED.purchase_number_format, default_bank_account_id = EXCLUDED.default_bank_account_id, purchase_pdf_template = EXCLUDED.purchase_pdf_template`,
+		fmtStr, defaultBankAcctID, tmplStr)
 	return err
 }
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	fsLib "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 func testSanitize(name string) string {
@@ -277,18 +278,18 @@ func TestVerifyChangeAuthChecksUpdatesAndDeletedSubtrees(t *testing.T) {
 		{ID: 2, Path: "root.dir.secret_2etxt", IsDirectory: false},
 		{ID: 3, Path: "root.keep_2etxt", IsDirectory: false},
 	}
-	denyID2 := func(n fsLib.Node, _ fsLib.Actor) bool { return n.ID != 2 }
-	allowAll := func(fsLib.Node, fsLib.Actor) bool { return true }
+	denyID2 := func(n fsLib.Node, _ usersLib.Actor) bool { return n.ID != 2 }
+	allowAll := func(fsLib.Node, usersLib.Actor) bool { return true }
 
-	if err := verifyChangeAuth(existing, []fsLib.Node{{ID: 1, Path: "root.dir"}}, nil, allowAll, fsLib.Actor{}); err != nil {
+	if err := verifyChangeAuth(existing, []fsLib.Node{{ID: 1, Path: "root.dir"}}, nil, allowAll, usersLib.Actor{}); err != nil {
 		t.Fatalf("allowAll failed: %v", err)
 	}
-	err := verifyChangeAuth(existing, []fsLib.Node{{ID: 1, Path: "root.dir"}}, nil, denyID2, fsLib.Actor{})
+	err := verifyChangeAuth(existing, []fsLib.Node{{ID: 1, Path: "root.dir"}}, nil, denyID2, usersLib.Actor{})
 	var se *SyncError
 	if !errors.As(err, &se) || se.Code != ErrCodeForbidden {
 		t.Fatalf("expected ErrCodeForbidden when deleted descendant is unauthorized, got %v", err)
 	}
-	err = verifyChangeAuth(existing, nil, []fileMatch{{existing: fsLib.Node{ID: 2}}}, denyID2, fsLib.Actor{})
+	err = verifyChangeAuth(existing, nil, []fileMatch{{existing: fsLib.Node{ID: 2}}}, denyID2, usersLib.Actor{})
 	if !errors.As(err, &se) || se.Code != ErrCodeForbidden {
 		t.Fatalf("expected ErrCodeForbidden when updated file is unauthorized, got %v", err)
 	}

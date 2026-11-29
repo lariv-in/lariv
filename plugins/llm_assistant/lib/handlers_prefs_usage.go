@@ -11,6 +11,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	"github.com/lariv-in/lariv/plugins/llm_assistant/lib/fragments"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 func populatePreferencesViewOptions(ctx context.Context, app *core.App, prefs Preferences, view *fragments.PreferencesView) {
@@ -245,7 +246,7 @@ func handleUsageCalendar(app *core.App, w http.ResponseWriter, r *http.Request) 
 	handleUsageGet(app, w, r)
 }
 
-func loadUsageFromRequest(app *core.App, actor Actor, r *http.Request) (UsageMonthCalendar, error) {
+func loadUsageFromRequest(app *core.App, actor usersLib.Actor, r *http.Request) (UsageMonthCalendar, error) {
 	now := time.Now().UTC()
 	year := now.Year()
 	month := now.Month()

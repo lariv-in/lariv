@@ -6,6 +6,7 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 const (
@@ -15,24 +16,18 @@ const (
 	defaultPurchaseNumFmt         = "PUR/{{FISCAL_CODE}}/{{POSTED_SEQ}}"
 )
 
-type Actor struct {
-	UserID    int64
-	Role      string
-	Superuser bool
-}
-
 type currentUserFunc = func(context.Context) (int64, string, bool, bool)
 
-func actorFromBus(app *core.App, ctx context.Context) (Actor, bool) {
+func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
 	if !ok || fn == nil {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
 	id, role, superuser, ok := fn(ctx)
 	if !ok {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
-	return Actor{UserID: id, Role: role, Superuser: superuser}, true
+	return usersLib.Actor{UserID: id, Role: role, Superuser: superuser}, true
 }
 
 func SeedExtensions(app *core.App) {
@@ -63,19 +58,25 @@ type DraftPurchaseInput struct {
 	Number           string
 	Reference        string
 	PaymentReference string
-	BankAccount      string
+	BankAccountID    *int64
 	Remarks          string
 	TaxIDs           []int64
 	Lines            []LineInput
 }
 
 type PurchaseSummary struct {
-	ID       int64
-	Kind     string
-	Number   string
-	VendorID int64
-	Datetime time.Time
-	Total    formula.Decimal
+	ID               int64
+	Kind             string
+	Number           string
+	VendorID         int64
+	Datetime         time.Time
+	DeliveryDate     *time.Time
+	Reference        string
+	PaymentReference string
+	BankAccountID    *int64
+	BankAccount      string
+	Remarks          string
+	Total            formula.Decimal
 }
 
 // Service function types published under finance_purchases.services.*

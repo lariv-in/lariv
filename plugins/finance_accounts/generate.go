@@ -1,3 +1,3 @@
-package lib
+package main
 
 //go:generate go generate ./lib/...

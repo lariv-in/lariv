@@ -58,7 +58,7 @@ func handleChat(app *core.App, w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, routeHref(app, nameHistory), http.StatusSeeOther)
 }
 
-func buildChatView(ctx context.Context, app *core.App, pool *pgxpool.Pool, actor Actor, sid int64) (*fragments.ChatView, bool, error) {
+func buildChatView(ctx context.Context, app *core.App, pool *pgxpool.Pool, actor usersLib.Actor, sid int64) (*fragments.ChatView, bool, error) {
 	var sess Session
 	var messages []fragments.ChatMessageView
 	if sid > 0 {

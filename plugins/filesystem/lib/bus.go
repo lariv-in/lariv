@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/lariv-in/lariv/core"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // The filesystem plugin reads and publishes these keys on core.App. Other plugins never
@@ -82,14 +83,14 @@ func StoreFromBus(app *core.App) (Filestore, error) {
 type currentUserFunc = func(context.Context) (int64, string, bool, bool)
 
 // actorFromBus resolves the effective principal for ctx. ok is false without a session.
-func actorFromBus(app *core.App, ctx context.Context) (Actor, bool) {
+func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
 	if !ok || fn == nil {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
 	id, role, superuser, ok := fn(ctx)
 	if !ok {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
-	return Actor{UserID: id, Role: role, Superuser: superuser}, true
+	return usersLib.Actor{UserID: id, Role: role, Superuser: superuser}, true
 }

@@ -12,11 +12,11 @@ import (
 	"github.com/a-h/templ"
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
-	fsLib "github.com/lariv-in/lariv/plugins/filesystem/lib"
 	syncLib "github.com/lariv-in/lariv/plugins/filesystem_sync/lib"
 	"github.com/lariv-in/lariv/plugins/filesystem_sync_archive/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 const archiveAccept = ".zip,.tar,.tgz,.tar.gz,.tar.bz2,.tar.xz,.tar.zst,.7z,.rar,.gz,.bz2,.xz,.zst,.lz4,.br,.sz,.zz"
@@ -140,7 +140,7 @@ func archiveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderArchiveResult(app, w, r, parentID, actor, extracted, summary)
 }
 
-func renderUploadForm(app *core.App, w http.ResponseWriter, r *http.Request, parentID int64, actor fsLib.Actor, errMsg string) {
+func renderUploadForm(app *core.App, w http.ResponseWriter, r *http.Request, parentID int64, actor usersLib.Actor, errMsg string) {
 	cancel, err := folderURL(app, parentID)
 	if err != nil {
 		failPage(app, w, r, actor, err)
@@ -176,7 +176,7 @@ func renderUploadForm(app *core.App, w http.ResponseWriter, r *http.Request, par
 	renderPage(app, w, r, formStatus(errMsg), page)
 }
 
-func renderArchiveResult(app *core.App, w http.ResponseWriter, r *http.Request, parentID int64, actor fsLib.Actor, extracted ExtractResult, summary syncLib.Summary) {
+func renderArchiveResult(app *core.App, w http.ResponseWriter, r *http.Request, parentID int64, actor usersLib.Actor, extracted ExtractResult, summary syncLib.Summary) {
 	back, err := folderURL(app, parentID)
 	if err != nil {
 		failPage(app, w, r, actor, err)
@@ -229,7 +229,7 @@ func resultRows(extracted ExtractResult, summary syncLib.Summary) []fragments.Re
 	return rows
 }
 
-func buildPage(app *core.App, r *http.Request, parentID int64, actor fsLib.Actor, title string, main templ.Component) (fragments.Page, error) {
+func buildPage(app *core.App, r *http.Request, parentID int64, actor usersLib.Actor, title string, main templ.Component) (fragments.Page, error) {
 	var crumbs []fragments.Crumb
 	if crumbsFn, err := folderCrumbsFromBus(app); err == nil {
 		list, err := crumbsFn(r.Context(), actor, parentID)
@@ -254,7 +254,7 @@ func buildPage(app *core.App, r *http.Request, parentID int64, actor fsLib.Actor
 	}, nil
 }
 
-func failPage(app *core.App, w http.ResponseWriter, r *http.Request, actor fsLib.Actor, err error) {
+func failPage(app *core.App, w http.ResponseWriter, r *http.Request, actor usersLib.Actor, err error) {
 	status := statusFor(err)
 	if status == http.StatusInternalServerError {
 		log.Printf("filesystem_sync_archive: %s %s: %v", r.Method, r.URL.Path, err)

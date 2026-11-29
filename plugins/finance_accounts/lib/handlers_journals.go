@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/finance_accounts/lib/fragments"
+	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
@@ -20,6 +21,13 @@ var journalColSpecs = []webcomponents.ColumnSpec{
 	{Key: "currency", Label: "Currency"},
 	{Key: "is_active", Label: "Active"},
 	{Key: "is_mutable", Label: "Mutable"},
+}
+
+func yesNo(b bool) string {
+	if b {
+		return "Yes"
+	}
+	return "No"
 }
 
 func journalsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -61,7 +69,7 @@ func queryJournalsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 	}
 
 	var total int
-	if err := pool.QueryRow(r.Context(), fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s`, m.TableIdent(), whereSQL), args...).Scan(&total); err != nil {
+	if err := pool.QueryRow(r.Context(), fmt.Sprintf(`SELECT COUNT(*) FROM %s AS j WHERE %s`, m.TableIdent(), whereSQL), args...).Scan(&total); err != nil {
 		internalError(w, "journals count", err)
 		return
 	}
@@ -100,7 +108,7 @@ func queryJournalsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 			IDText: formatID(id),
 			Href:   routePath(app, nameJournalDetail, "id", formatID(id)),
 			Title:  name,
-			Cells:  []string{name, sym, fmt.Sprintf("%t", active), fmt.Sprintf("%t", mutable)},
+			Cells:  []string{name, sym, yesNo(active), yesNo(mutable)},
 		})
 	}
 	headers := []fragments.Column{
@@ -114,6 +122,7 @@ func queryJournalsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 		prev, next := buildPaginationHrefs(action, page, pages, q, "", cols)
 		renderPage(app, w, r, fragments.Page{
 			Title: "Select Journal",
+			Modal: true,
 			Main: fragments.PickerPage(fragments.PickerView{
 				Title:      "Select Journal",
 				StorageKey: "finance-journals-picker",
@@ -276,14 +285,14 @@ func journalCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, fragments.Page{
 		Title:   "New Journal",
 		Sidebar: accountingSidebar(app, "journals"),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.JournalForm(fragments.JournalFormView{
 			Title:          "New Journal",
 			Action:         routePath(app, nameJournalCreateSubmit),
 			Submit:         "Create",
 			Cancel:         routePath(app, nameJournalsList),
 			IsActive:       true,
-			CurrencyPicker: routePath(app, nameCurrencySelect),
+			CurrencyPicker: routePath(app, nameCurrencySelect) + "?for=currency",
 		}),
 	})
 }
@@ -314,7 +323,7 @@ func journalCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 				IsActive:       isActive,
 				IsMutable:      isMutable,
 				CurrencyID:     vals.Get("currency_id"),
-				CurrencyPicker: routePath(app, nameCurrencySelect),
+				CurrencyPicker: routePath(app, nameCurrencySelect) + "?for=currency",
 			}),
 		})
 	}
@@ -362,7 +371,7 @@ func journalEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Edit Journal",
 		Sidebar: accountingSidebar(app, "journals"),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.JournalForm(fragments.JournalFormView{
 			Title:           "Edit Journal",
 			Action:          routePath(app, nameJournalEditSubmit, "id", idStr),
@@ -373,7 +382,7 @@ func journalEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			IsMutable:       j.IsMutable,
 			CurrencyID:      formatID(j.CurrencyID),
 			CurrencyDisplay: curName,
-			CurrencyPicker:  routePath(app, nameCurrencySelect),
+			CurrencyPicker:  routePath(app, nameCurrencySelect) + "?for=currency",
 		}),
 	})
 }
@@ -406,7 +415,7 @@ func journalEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				IsActive:       isActive,
 				IsMutable:      isMutable,
 				CurrencyID:     vals.Get("currency_id"),
-				CurrencyPicker: routePath(app, nameCurrencySelect),
+				CurrencyPicker: routePath(app, nameCurrencySelect) + "?for=currency",
 			}),
 		})
 	}
@@ -438,7 +447,7 @@ func journalDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Delete Journal",
 		Sidebar: accountingSidebar(app, "journals"),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
 			Title:   "Delete Journal",
 			Message: "Delete this journal? Journals with entries or templates cannot be deleted.",
@@ -484,13 +493,13 @@ func journalEntryCreateForm(app *core.App, w http.ResponseWriter, r *http.Reques
 	renderPage(app, w, r, fragments.Page{
 		Title:   "New Journal Entry",
 		Sidebar: accountingSidebar(app, "journals"),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.JournalEntryForm(fragments.JournalEntryFormView{
 			Title:         "New Journal Entry",
 			Action:        routePath(app, nameJournalEntryCreateSubmit, "journal_id", jidStr),
 			Submit:        "Create",
 			Cancel:        routePath(app, nameJournalDetail, "id", jidStr),
-			Datetime:      time.Now().UTC().Format(time.RFC3339),
+			Datetime:      financecommon.FormatDatetimeLocal(time.Now()),
 			LinesJSON:     "[]",
 			AccountPicker: routePath(app, nameAccountSelect) + "?leaf=1",
 		}),
@@ -526,7 +535,7 @@ func journalEntryCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Requ
 		})
 	}
 
-	dt, err := time.Parse(time.RFC3339, dtStr)
+	dt, err := financecommon.ParseDatetime(dtStr)
 	if err != nil {
 		renderErr("Date & Time must be valid RFC3339 (e.g. 2026-11-27T10:00:00Z).")
 		return
@@ -639,7 +648,14 @@ func journalEntryDetailPage(app *core.App, w http.ResponseWriter, r *http.Reques
 			Href:  h.DetailHref(app, sdDocID),
 		})
 	}
-	var actions []fragments.DetailAction
+	actions := []fragments.DetailAction{
+		{
+			Label:   "Edit",
+			Href:    routePath(app, nameJournalEntryEdit, "id", formatID(id)),
+			Modal:   true,
+			Variant: "neutral",
+		},
+	}
 	if isMutable {
 		actions = append(actions, fragments.DetailAction{
 			Label:   "Delete",
@@ -679,13 +695,121 @@ func journalEntryDetailPage(app *core.App, w http.ResponseWriter, r *http.Reques
 	})
 }
 
+func journalEntryEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "journalEntryEditForm pool", err)
+		return
+	}
+	id := parsePositiveInt64(r.PathValue("id"))
+	var jid int64
+	var jName string
+	err = pool.QueryRow(r.Context(), `
+		SELECT je.journal_id, j.name
+		FROM finance_accounts.journal_entries je
+		JOIN finance_accounts.journals j ON j.id = je.journal_id
+		WHERE je.id = $1`, id).Scan(&jid, &jName)
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		internalError(w, "journalEntryEditForm query", err)
+		return
+	}
+	rows, err := pool.Query(r.Context(), `
+		SELECT jei.account_id, jei.amount
+		FROM finance_accounts.journal_entry_items jei
+		WHERE jei.journal_entry_id = $1
+		ORDER BY jei.id ASC`, id)
+	if err != nil {
+		internalError(w, "journalEntryEditForm items", err)
+		return
+	}
+	defer rows.Close()
+	var items []financecommon.JournalLineItem
+	for rows.Next() {
+		var it financecommon.JournalLineItem
+		if err := rows.Scan(&it.AccountID, &it.Amount); err != nil {
+			internalError(w, "journalEntryEditForm scan", err)
+			return
+		}
+		items = append(items, it)
+	}
+	_, linesJSON, _ := financecommon.BuildJournalLinesJSON(r.Context(), pool, jid, items)
+	idStr := formatID(id)
+	renderPage(app, w, r, fragments.Page{
+		Title:   fmt.Sprintf("Edit Journal Entry #%d", id),
+		Sidebar: accountingSidebar(app, "journals"),
+		Modal:   true,
+		Main: fragments.JournalEntryEditForm(fragments.JournalEntryEditFormView{
+			Title:     fmt.Sprintf("Edit Journal Entry #%d", id),
+			Subtitle:  fmt.Sprintf("%s (#%d)", jName, jid),
+			Action:    routePath(app, nameJournalEntryEditSubmit, "id", idStr),
+			Cancel:    routePath(app, nameJournalEntryDetail, "id", idStr),
+			LinesJSON: linesJSON,
+		}),
+	})
+}
+
+func journalEntryEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "journalEntryEditSubmit pool", err)
+		return
+	}
+	id := parsePositiveInt64(r.PathValue("id"))
+	idStr := formatID(id)
+	vals := requestValues(r)
+	linesRaw := strings.TrimSpace(vals.Get("lines"))
+	if linesRaw == "" {
+		linesRaw = "[]"
+	}
+	var jid int64
+	var jName string
+	_ = pool.QueryRow(r.Context(), `
+		SELECT je.journal_id, j.name
+		FROM finance_accounts.journal_entries je
+		JOIN finance_accounts.journals j ON j.id = je.journal_id
+		WHERE je.id = $1`, id).Scan(&jid, &jName)
+
+	renderErr := func(msg string) {
+		renderFormError(app, w, r, fragments.Page{
+			Title:   fmt.Sprintf("Edit Journal Entry #%d", id),
+			Sidebar: accountingSidebar(app, "journals"),
+			Main: fragments.JournalEntryEditForm(fragments.JournalEntryEditFormView{
+				Title:     fmt.Sprintf("Edit Journal Entry #%d", id),
+				Subtitle:  fmt.Sprintf("%s (#%d)", jName, jid),
+				Action:    routePath(app, nameJournalEntryEditSubmit, "id", idStr),
+				Cancel:    routePath(app, nameJournalEntryDetail, "id", idStr),
+				Error:     msg,
+				LinesJSON: linesRaw,
+			}),
+		})
+	}
+	var lines []JournalLineSpec
+	if err := json.Unmarshal([]byte(linesRaw), &lines); err != nil {
+		renderErr("Invalid lines JSON: " + err.Error())
+		return
+	}
+	if err := updateJournalEntryItems(r.Context(), pool, id, lines); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
+		renderErr(err.Error())
+		return
+	}
+	http.Redirect(w, r, routePath(app, nameJournalEntryDetail, "id", idStr), http.StatusSeeOther)
+}
+
 func journalEntryDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	id := parsePositiveInt64(r.PathValue("id"))
 	idStr := formatID(id)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Delete Journal Entry",
 		Sidebar: accountingSidebar(app, "journals"),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
 			Title:   "Delete Journal Entry",
 			Message: "Delete this mutable journal entry?",

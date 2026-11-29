@@ -15,6 +15,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -290,7 +291,7 @@ func (d deps) permissionsHref(ctx context.Context, current *Node) (string, error
 }
 
 // canAdmin is true for admins and superusers, the same gate as the permission routes.
-func canAdmin(actor Actor) bool {
+func canAdmin(actor usersLib.Actor) bool {
 	return actor.Superuser || actor.Role == adminRole
 }
 

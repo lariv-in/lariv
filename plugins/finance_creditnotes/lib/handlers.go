@@ -12,6 +12,8 @@ import (
 	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5"
 	"github.com/lariv-in/lariv/core"
+	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
+	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	"github.com/lariv-in/lariv/plugins/finance_creditnotes/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
@@ -52,6 +54,8 @@ func renderBody(app *core.App, ctx context.Context) templ.Component {
 }
 
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, page fragments.Page) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Add("Vary", "Sec-Fetch-Dest")
 	name := fragments.FragDocument
 	if httplib.IsNav(r) {
 		name = fragments.FragNav
@@ -62,19 +66,42 @@ func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, page frag
 	httplib.HTMLFragHandler(name).ServeHTTP(w, r.WithContext(ctx))
 }
 
+func resolveAccountingSidebarItem(app *core.App, it financeaccounts.SidebarItem, activeKey string) (fragments.SidebarItem, bool) {
+	if len(it.Children) > 0 {
+		out := fragments.SidebarItem{Title: it.Label}
+		for _, ch := range it.Children {
+			resolved, ok := resolveAccountingSidebarItem(app, ch, activeKey)
+			if !ok {
+				continue
+			}
+			if resolved.Active {
+				out.Open = true
+			}
+			out.Children = append(out.Children, resolved)
+		}
+		if len(out.Children) == 0 {
+			return fragments.SidebarItem{}, false
+		}
+		return out, true
+	}
+	href, err := httplib.PathForKey(app, it.RouteKey)
+	if err != nil || href == "" {
+		return fragments.SidebarItem{}, false
+	}
+	return fragments.SidebarItem{
+		Title:  it.Label,
+		Href:   href,
+		Active: it.Key == activeKey,
+	}, true
+}
+
 func accountingSidebar(app *core.App) templ.Component {
 	items := collectAccountingSidebar(app)
 	sec := fragments.SidebarSection{Title: "Accounting"}
 	for _, it := range items {
-		href, err := httplib.PathForKey(app, it.RouteKey)
-		if err != nil || href == "" {
-			continue
+		if resolved, ok := resolveAccountingSidebarItem(app, it, "credit-notes"); ok {
+			sec.Items = append(sec.Items, resolved)
 		}
-		sec.Items = append(sec.Items, fragments.SidebarItem{
-			Title:  it.Label,
-			Href:   href,
-			Active: it.Key == "credit-notes",
-		})
 	}
 	return fragments.Sidebar(fragments.SidebarView{Sections: []fragments.SidebarSection{sec}})
 }
@@ -85,11 +112,12 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "listPage pool", err)
 		return
 	}
+	vals := financecommon.RequestValues(r)
 	page := 1
-	if p, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && p > 0 {
+	if p, err := strconv.Atoi(vals.Get("page")); err == nil && p > 0 {
 		page = p
 	}
-	size := 25
+	size := 12
 	var total int
 	if err := pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM finance_creditnotes.credit_notes`).Scan(&total); err != nil {
 		internalError(w, "listPage count", err)
@@ -103,10 +131,39 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		page = pages
 	}
 	offset := (page - 1) * size
-	rows, err := pool.Query(r.Context(), `
-		SELECT id, credit_note_number, datetime, COALESCE(reason, '')
+	sortKey, sortExpr, sortDir := financecommon.ParseSort(vals.Get("sort"), map[string]string{
+		"id":                   "id",
+		"number":               "credit_note_number",
+		"date":                 "datetime",
+		"original_note_number": "COALESCE(original_note_number, '')",
+		"original_note_date":   "original_note_date",
+		"original_entry":       "reversed_journal_entry_id",
+		"reversal_entry":       "journal_entry_id",
+		"reason":               "COALESCE(reason, '')",
+	}, "id", "desc")
+	cols, enabledCols, _ := webcomponents.ParseColumns(vals.Get("columns"), []webcomponents.ColumnSpec{
+		{Key: "number", Label: "Number"},
+		{Key: "date", Label: "Date"},
+		{Key: "original_note_number", Label: "Original Note #"},
+		{Key: "original_note_date", Label: "Original Note Date"},
+		{Key: "original_entry", Label: "Original entry"},
+		{Key: "reversal_entry", Label: "Reversal entry"},
+		{Key: "reason", Label: "Reason"},
+	})
+	orderDir := "DESC"
+	if sortDir == "asc" {
+		orderDir = "ASC"
+	}
+	orderBy := fmt.Sprintf("%s %s, id %s", sortExpr, orderDir, orderDir)
+	if sortKey == "original_note_date" {
+		orderBy = fmt.Sprintf("original_note_date %s NULLS LAST, id %s", orderDir, orderDir)
+	} else if sortKey == "id" {
+		orderBy = "id " + orderDir
+	}
+	rows, err := pool.Query(r.Context(), fmt.Sprintf(`
+		SELECT id, credit_note_number, datetime, COALESCE(original_note_number, ''), original_note_date, COALESCE(reason, ''), journal_entry_id, reversed_journal_entry_id
 		FROM finance_creditnotes.credit_notes
-		ORDER BY id DESC LIMIT $1 OFFSET $2`, size, offset)
+		ORDER BY %s LIMIT $1 OFFSET $2`, orderBy), size, offset)
 	if err != nil {
 		internalError(w, "listPage query", err)
 		return
@@ -115,41 +172,59 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 	var items []fragments.CreditNoteRow
 	for rows.Next() {
-		var id int64
-		var num, reason string
+		var id, jeID, revID int64
+		var num, origNum, reason string
 		var dt time.Time
-		if err := rows.Scan(&id, &num, &dt, &reason); err != nil {
+		var origDate *time.Time
+		if err := rows.Scan(&id, &num, &dt, &origNum, &origDate, &reason, &jeID, &revID); err != nil {
 			internalError(w, "listPage scan", err)
 			return
 		}
+		origDateStr := ""
+		if origDate != nil {
+			origDateStr = origDate.Format("2006-01-02")
+		}
 		items = append(items, fragments.CreditNoteRow{
-			Href:   routePath(app, nameDetail, "id", strconv.FormatInt(id, 10)),
-			Number: num,
-			Date:   dt.Format("2006-01-02 15:04"),
-			Reason: reason,
+			Href:               routePath(app, nameDetail, "id", strconv.FormatInt(id, 10)),
+			Number:             num,
+			Date:               dt.Format("2006-01-02 15:04"),
+			OriginalNoteNumber: origNum,
+			OriginalNoteDate:   origDateStr,
+			Reason:             reason,
+			OriginalEntry:      fmt.Sprintf("Entry #%d", revID),
+			ReversalEntry:      fmt.Sprintf("Entry #%d", jeID),
 		})
 	}
 	base := routePath(app, nameList)
 	var prev, next string
 	if page > 1 {
-		prev = fmt.Sprintf("%s?page=%d", base, page-1)
+		prev = financecommon.PageHref(base, vals, page-1)
 	}
 	if page < pages {
-		next = fmt.Sprintf("%s?page=%d", base, page+1)
+		next = financecommon.PageHref(base, vals, page+1)
 	}
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Credit Notes",
 		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: "Credit Notes"}},
 		Sidebar: accountingSidebar(app),
 		Main: fragments.ListPage(fragments.ListView{
-			Title:      "Credit Notes",
-			StorageKey: "finance-credit-notes-list",
-			Action:     base,
-			Rows:       items,
-			Page:       page,
-			Pages:      pages,
-			PrevHref:   prev,
-			NextHref:   next,
+			Title:                  "Credit Notes",
+			StorageKey:             "finance-credit-notes-list",
+			Action:                 base,
+			Columns:                cols,
+			Enabled:                enabledCols,
+			Rows:                   items,
+			Page:                   page,
+			Pages:                  pages,
+			PrevHref:               prev,
+			NextHref:               next,
+			SortNumber:             financecommon.BuildSortHeader(base, vals, "Number", "number", sortKey, sortDir),
+			SortDate:               financecommon.BuildSortHeader(base, vals, "Date", "date", sortKey, sortDir),
+			SortOriginalNoteNumber: financecommon.BuildSortHeader(base, vals, "Original Note #", "original_note_number", sortKey, sortDir),
+			SortOriginalNoteDate:   financecommon.BuildSortHeader(base, vals, "Original Note Date", "original_note_date", sortKey, sortDir),
+			SortOriginalEntry:      financecommon.BuildSortHeader(base, vals, "Original entry", "original_entry", sortKey, sortDir),
+			SortReversalEntry:      financecommon.BuildSortHeader(base, vals, "Reversal entry", "reversal_entry", sortKey, sortDir),
+			SortReason:             financecommon.BuildSortHeader(base, vals, "Reason", "reason", sortKey, sortDir),
 		}),
 	})
 }

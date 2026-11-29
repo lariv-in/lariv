@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/lariv-in/lariv/core"
+	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
@@ -51,6 +52,8 @@ const (
 	nameJournalEntryCreate       = "journal_entry_create"
 	nameJournalEntryCreateSubmit = "journal_entry_create_submit"
 	nameJournalEntryDetail       = "journal_entry_detail"
+	nameJournalEntryEdit         = "journal_entry_edit"
+	nameJournalEntryEditSubmit   = "journal_entry_edit_submit"
 	nameJournalEntryDelete       = "journal_entry_delete"
 	nameJournalEntryDeleteSubmit = "journal_entry_delete_submit"
 	nameJournalEntrySelect       = "journal_entry_select"
@@ -136,6 +139,8 @@ var routeTable = []routeSpec{
 	{nameJournalEntrySelect, http.MethodGet, "/dashboard/finance/journal-entries/select", journalEntrySelectPage},
 	{nameJournalEntrySelectQuery, httplib.MethodQuery, "/dashboard/finance/journal-entries/select", journalEntrySelectPage},
 	{nameJournalEntryDetail, http.MethodGet, "/dashboard/finance/journal-entries/{id}", journalEntryDetailPage},
+	{nameJournalEntryEdit, http.MethodGet, "/dashboard/finance/journal-entries/{id}/edit", journalEntryEditForm},
+	{nameJournalEntryEditSubmit, http.MethodPost, "/dashboard/finance/journal-entries/{id}/edit", journalEntryEditSubmit},
 	{nameJournalEntryDelete, http.MethodGet, "/dashboard/finance/journal-entries/{id}/delete", journalEntryDeleteForm},
 	{nameJournalEntryDeleteSubmit, http.MethodPost, "/dashboard/finance/journal-entries/{id}/delete", journalEntryDeleteSubmit},
 
@@ -210,9 +215,5 @@ func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
 }
 
 func routePath(app *core.App, name string, values ...string) string {
-	p, err := httplib.Path(app, routeOwner, name, values...)
-	if err != nil {
-		return ""
-	}
-	return p
+	return financecommon.RoutePath(app, routeOwner, name, values...)
 }

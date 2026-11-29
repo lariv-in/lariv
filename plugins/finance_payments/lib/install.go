@@ -122,6 +122,12 @@ func Install(app *core.App) error {
 	return nil
 }
 
+type preferenceTemplateItem struct {
+	AccountID      int64  `json:"account_id"`
+	AccountDisplay string `json:"account_display,omitempty"`
+	Formula        string `json:"formula"`
+}
+
 func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) {
 	pool, err := poolFromBus(app)
 	if err != nil {
@@ -145,6 +151,7 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 	defer rows.Close()
 	var jid int64
 	var lines []financecommon.TemplateLineSpec
+	var acctIDs []int64
 	for rows.Next() {
 		var j int64
 		var l financecommon.TemplateLineSpec
@@ -155,9 +162,41 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 			jid = j
 		}
 		lines = append(lines, l)
+		if l.AccountID > 0 {
+			acctIDs = append(acctIDs, l.AccountID)
+		}
 	}
-	b, _ := json.Marshal(lines)
-	if len(lines) == 0 {
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+
+	journalDisplay := ""
+	if jid > 0 {
+		if fn, ok := app.GetItem[financeaccounts.JournalLabelsFunc]("finance_accounts", "services", "journal_labels"); ok && fn != nil {
+			if jm, err := fn(ctx, []int64{jid}); err == nil {
+				journalDisplay = jm[jid]
+			}
+		}
+	}
+	acctLabels := map[int64]string{}
+	if len(acctIDs) > 0 {
+		if fn, ok := app.GetItem[financeaccounts.AccountLabelsFunc]("finance_accounts", "services", "account_labels"); ok && fn != nil {
+			if am, err := fn(ctx, acctIDs); err == nil {
+				acctLabels = am
+			}
+		}
+	}
+
+	items := make([]preferenceTemplateItem, 0, len(lines))
+	for _, l := range lines {
+		items = append(items, preferenceTemplateItem{
+			AccountID:      l.AccountID,
+			AccountDisplay: acctLabels[l.AccountID],
+			Formula:        l.Formula,
+		})
+	}
+	b, _ := json.Marshal(items)
+	if len(items) == 0 {
 		b = []byte("[]")
 	}
 	jidStr := ""
@@ -166,17 +205,20 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 	}
 	return fmt.Sprintf(
 		`<lariv-input-text name="payment_number_format" label="Payment Number Format" value="%s"></lariv-input-text>`+
-			`<lariv-input-text name="payment_pref_journal_id" label="Default Payment Journal ID" value="%s"></lariv-input-text>`+
-			`<lariv-input-code-textarea name="payment_pref_lines" label="Default Payment Journal Template JSON" language="json" value="%s"></lariv-input-code-textarea>`,
-		html.EscapeString(fmtStr), html.EscapeString(jidStr), html.EscapeString(string(b)),
+			`<lariv-input-foreign-key id="payment_pref_journal" name="payment_pref_journal_id" label="Default Payment Journal" value="%s" display="%s" href="/dashboard/finance/journals/select?for=payment_pref_journal" placeholder="Select journal…"></lariv-input-foreign-key>`+
+			`<lariv-input-journal-template id="payment_pref_lines" name="payment_pref_lines" label="Default Payment Journal Template" account-href="/dashboard/finance/accounts/select?leaf=1" formula-placeholder="e.g. amount or -amount" items="%s"></lariv-input-journal-template>`,
+		html.EscapeString(fmtStr), html.EscapeString(jidStr), html.EscapeString(journalDisplay), html.EscapeString(string(b)),
 	), nil
 }
 
 func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error {
-	_ = r.ParseForm()
+	_ = financecommon.ParseRequestForm(r)
 	fmtStr := strings.TrimSpace(r.FormValue("payment_number_format"))
 	if fmtStr == "" {
 		fmtStr = defaultPaymentNumFmt
+	}
+	if err := financecommon.ValidateNumberTemplate(fmtStr); err != nil {
+		return fmt.Errorf("payment_number_format: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO finance_payments.payment_preferences (id, created_at, updated_at, payment_number_format)
@@ -187,6 +229,9 @@ func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error
 	jid := parsePositiveInt64(r.FormValue("payment_pref_journal_id"))
 	linesRaw := strings.TrimSpace(r.FormValue("payment_pref_lines"))
 	if jid == 0 && (linesRaw == "" || linesRaw == "[]") {
+		if _, err := tx.Exec(ctx, `DELETE FROM finance_payments.payment_journal_entry_item_templates WHERE payment_preferences_id = 1`); err != nil {
+			return err
+		}
 		return nil
 	}
 	if jid <= 0 {

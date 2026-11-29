@@ -15,6 +15,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
+	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
@@ -93,10 +94,13 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 }
 
 func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error {
-	_ = r.ParseForm()
+	_ = financecommon.ParseRequestForm(r)
 	fmtStr := strings.TrimSpace(r.FormValue("credit_note_number_format"))
 	if fmtStr == "" {
 		fmtStr = defaultCreditNoteNumFmt
+	}
+	if err := financecommon.ValidateNumberTemplate(fmtStr); err != nil {
+		return fmt.Errorf("credit_note_number_format: %w", err)
 	}
 	_, err := tx.Exec(ctx, `
 		INSERT INTO finance_creditnotes.credit_note_preferences (id, created_at, updated_at, credit_note_number_format)

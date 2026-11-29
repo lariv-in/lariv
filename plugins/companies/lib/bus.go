@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/lariv-in/lariv/core"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // The companies plugin reads and publishes these keys on core.App. Other plugins never
@@ -76,14 +77,14 @@ func runAfterCreate(app *core.App, ctx context.Context, companyID, ownerUserID i
 // currentUserFunc is the unnamed type users publishes as users.current_user.
 type currentUserFunc = func(context.Context) (int64, string, bool, bool)
 
-func actorFromBus(app *core.App, ctx context.Context) (Actor, bool) {
+func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
 	if !ok || fn == nil {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
 	id, role, superuser, ok := fn(ctx)
 	if !ok {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
-	return Actor{UserID: id, Role: role, Superuser: superuser}, true
+	return usersLib.Actor{UserID: id, Role: role, Superuser: superuser}, true
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/lariv-in/lariv/core"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // The finance_accounts plugin reads and publishes these keys on core.App.
@@ -46,28 +47,21 @@ import (
 //	finance_accounts.services.account_balance               AccountBalanceFunc
 const busNamespace = "finance_accounts"
 
-// Actor identifies the effective signed-in user for a request.
-type Actor struct {
-	UserID    int64
-	Role      string
-	Superuser bool
-}
-
 type currentUserFunc = func(context.Context) (int64, string, bool, bool)
 
-func actorFromBus(app *core.App, ctx context.Context) (Actor, bool) {
+func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
 	if !ok || fn == nil {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
 	id, role, superuser, ok := fn(ctx)
 	if !ok {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
-	return Actor{UserID: id, Role: role, Superuser: superuser}, true
+	return usersLib.Actor{UserID: id, Role: role, Superuser: superuser}, true
 }
 
-// SidebarItem registers a link in the shared Accounting sidebar.
+// SidebarItem registers a link or dropdown group in the shared Accounting sidebar.
 type SidebarItem struct {
 	Key         string
 	Label       string
@@ -76,6 +70,7 @@ type SidebarItem struct {
 	RouteKey    string
 	MatchPrefix []string
 	External    bool
+	Children    []SidebarItem
 }
 
 // PreferencesAddon registers a section on /dashboard/finance/preferences.

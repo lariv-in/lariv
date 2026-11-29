@@ -5,6 +5,7 @@ import (
 	"io"
 
 	fsLib "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // EntryKind distinguishes directories and files in a sync tree.
@@ -30,7 +31,7 @@ type Entry struct {
 // Options configures a SyncDirectory call.
 type Options struct {
 	ParentID    int64
-	Actor       fsLib.Actor
+	Actor       usersLib.Actor
 	EnforceAuth bool
 	OwnerID     *int64
 	Role        *string

@@ -17,7 +17,7 @@ func TestBaseServiceWorkerRegisteredByInstall(t *testing.T) {
 	if !ok {
 		t.Fatal("default /sw/pwa.js not registered")
 	}
-	for _, want := range []string{"/offline", "lariv-pwa-v1", "larivPwaCacheName", "larivOfflineUrl", "self.registration.scope"} {
+	for _, want := range []string{"/offline", "lariv-pwa-v1", "larivPwaCacheName", "larivOfflineUrl", "self.registration.scope", "/web-components/"} {
 		if !strings.Contains(src, want) {
 			t.Fatalf("default_sw.js missing %q", want)
 		}

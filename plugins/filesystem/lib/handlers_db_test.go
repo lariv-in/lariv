@@ -14,6 +14,7 @@ import (
 
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // do sends a request through the mounted routes as the given actor ("id:role:superuser").
@@ -595,7 +596,7 @@ func TestFolderChoicesJSONFlattensAndExcludes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := deps{app: app, model: m, pool: pool, store: store, actor: Actor{UserID: 1}}
+	d := deps{app: app, model: m, pool: pool, store: store, actor: usersLib.Actor{UserID: 1}}
 
 	allJSON, err := d.folderChoicesJSON(context.Background(), nil)
 	if err != nil {
@@ -716,7 +717,7 @@ func TestHiddenAncestorNeverReachesTheTrail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reader := Actor{UserID: 2}
+	reader := usersLib.Actor{UserID: 2}
 	crumbs, err := folderTrail(newTestApp(t), chain, reader)
 	if err != nil {
 		t.Fatal(err)

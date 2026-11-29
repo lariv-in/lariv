@@ -1,0 +1,42 @@
+package main
+
+import (
+	"runtime"
+
+	"github.com/google/uuid"
+	"github.com/lariv-in/lariv/core"
+)
+
+func GetPlugin() core.Plugin {
+	return core.Plugin{
+		Name:            "lariv.crm_script_env",
+		Version:         "v0.0.1",
+		CompilerVersion: runtime.Version(),
+		Fingerprint:     uuid.MustParse("8de47201-7ac1-4fb8-9568-d2f8ff9b9a42"),
+		Url:             "https://github.com/lariv-in/lariv/plugins/crm_script_env",
+		Dependencies: []core.PluginMeta{
+			{
+				Name:            "lariv.crm",
+				Version:         "v0.0.1",
+				CompilerVersion: runtime.Version(),
+				Fingerprint:     uuid.MustParse("55507b4a-b9a6-4f14-a091-a3b994408113"),
+				Url:             "https://github.com/lariv-in/lariv/plugins/crm",
+			},
+			{
+				Name:            "lariv.script_env",
+				Version:         "v0.0.1",
+				CompilerVersion: runtime.Version(),
+				Fingerprint:     uuid.MustParse("78e58945-58c0-41e5-936b-2f3415654750"),
+				Url:             "https://github.com/lariv-in/lariv/plugins/script_env",
+			},
+			{
+				Name:            "lariv.llm_assistant",
+				Version:         "v0.0.1",
+				CompilerVersion: runtime.Version(),
+				Fingerprint:     uuid.MustParse("3240a284-125c-4873-8112-cbf265b98a59"),
+				Url:             "https://github.com/lariv-in/lariv/plugins/llm_assistant",
+			},
+		},
+		Register: []core.Phase{RegisterPhase{}},
+	}
+}

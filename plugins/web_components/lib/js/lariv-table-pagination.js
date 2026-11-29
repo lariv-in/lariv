@@ -21,9 +21,9 @@ class LarivTablePagination extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: flex; justify-content: center; padding: 1rem; font-family: Satoshi, sans-serif; }
-[part="nav"] { display: flex; flex-wrap: wrap; }
-::slotted(a), [part="page"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; margin-left: -1px; border: 1px solid var(--lariv-base-300, #e5e6e6); background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #1f2937); text-decoration: none; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+:host { display: flex; justify-content: flex-start; max-width: 100%; min-width: 0; padding: 0.5rem 0; box-sizing: border-box; font-family: Satoshi, sans-serif; }
+[part="nav"] { display: flex; flex-wrap: nowrap; margin-inline: auto; max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
+::slotted(a), [part="page"] { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; margin-left: -1px; border: 1px solid var(--lariv-base-300, #e5e6e6); background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #1f2937); text-decoration: none; font-weight: 600; font-size: 0.875rem; cursor: pointer; white-space: nowrap; }
 :host-context([data-theme="dark"]) ::slotted(a), :host-context([data-theme="dark"]) [part="page"] { border-color: var(--lariv-base-300, #15191e); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
 ::slotted(a:first-child) { margin-left: 0; border-radius: 0.25rem 0 0 0.25rem; }
 ::slotted(a:last-child) { border-radius: 0 0.25rem 0.25rem 0; }
@@ -32,6 +32,16 @@ class LarivTablePagination extends HTMLElement {
 :host-context([data-theme="dark"]) ::slotted(a[data-current]), :host-context([data-theme="dark"]) [part="page"][data-current] { background: var(--lariv-primary, #661ae6); border-color: var(--lariv-primary, #661ae6); }
 </style>
 <nav part="nav"><slot></slot></nav>`;
+
+    const nav = this.shadowRoot.querySelector('[part="nav"]');
+    const slot = this.shadowRoot.querySelector("slot");
+    const centerCurrent = () => {
+      const current = this.querySelector("[data-current]");
+      if (!current || nav.scrollWidth <= nav.clientWidth) return;
+      nav.scrollLeft = current.offsetLeft - nav.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2;
+    };
+    slot.addEventListener("slotchange", () => requestAnimationFrame(centerCurrent));
+    requestAnimationFrame(centerCurrent);
 
     this.addEventListener("click", async (e) => {
       if (this.closest("lariv-table")) return;

@@ -53,12 +53,15 @@ func renderBody(app *core.App, ctx context.Context) templ.Component {
 }
 
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, page fragments.Page) {
+	w.Header().Set("Cache-Control", "no-store")
+	isPartial := httplib.IsPartial(r)
 	name := fragments.FragDocument
 	if httplib.IsNav(r) {
 		name = fragments.FragNav
-	} else if httplib.IsPartial(r) || !wantsDocument(r) {
+	} else if isPartial {
 		name = fragments.FragBody
 	}
+	page.Modal = page.Modal && r.Method == http.MethodGet && isPartial
 	ctx := fragments.WithPage(httplib.ContextWithApp(r.Context(), app), page)
 	httplib.HTMLFragHandler(name).ServeHTTP(w, r.WithContext(ctx))
 }
@@ -67,7 +70,7 @@ func renderFormError(app *core.App, w http.ResponseWriter, r *http.Request, page
 	page.Modal = false
 	ctx := fragments.WithPage(httplib.ContextWithApp(r.Context(), app), page)
 	var doc templ.Component
-	if httplib.IsPartial(r) || !wantsDocument(r) {
+	if httplib.IsPartial(r) {
 		doc = renderBody(app, ctx)
 	} else {
 		doc = renderDocument(app, ctx)
@@ -79,23 +82,47 @@ func renderFormError(app *core.App, w http.ResponseWriter, r *http.Request, page
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusUnprocessableEntity)
 	_, _ = w.Write(buf.Bytes())
+}
+
+func resolveAccountingSidebarItem(app *core.App, it SidebarItem, activeKey string) (fragments.SidebarItem, bool) {
+	if len(it.Children) > 0 {
+		out := fragments.SidebarItem{Title: it.Label}
+		for _, ch := range it.Children {
+			resolved, ok := resolveAccountingSidebarItem(app, ch, activeKey)
+			if !ok {
+				continue
+			}
+			if resolved.Active {
+				out.Open = true
+			}
+			out.Children = append(out.Children, resolved)
+		}
+		if len(out.Children) == 0 {
+			return fragments.SidebarItem{}, false
+		}
+		return out, true
+	}
+	href, err := httplib.PathForKey(app, it.RouteKey)
+	if err != nil || href == "" {
+		return fragments.SidebarItem{}, false
+	}
+	return fragments.SidebarItem{
+		Title:  it.Label,
+		Href:   href,
+		Active: it.Key == activeKey,
+	}, true
 }
 
 func accountingSidebar(app *core.App, activeKey string) templ.Component {
 	items := collectSidebarItems(app)
 	sec := fragments.SidebarSection{Title: "Accounting"}
 	for _, it := range items {
-		href, err := httplib.PathForKey(app, it.RouteKey)
-		if err != nil || href == "" {
-			continue
+		if resolved, ok := resolveAccountingSidebarItem(app, it, activeKey); ok {
+			sec.Items = append(sec.Items, resolved)
 		}
-		sec.Items = append(sec.Items, fragments.SidebarItem{
-			Title:  it.Label,
-			Href:   href,
-			Active: it.Key == activeKey,
-		})
 	}
 	return fragments.Sidebar(fragments.SidebarView{Sections: []fragments.SidebarSection{sec}})
 }
@@ -116,37 +143,53 @@ func formatID(id int64) string {
 	return strconv.FormatInt(id, 10)
 }
 
-func buildPaginationHrefs(base string, page, pages int, query, sort string, cols []webcomponents.ColumnOption) (string, string) {
-	mk := func(p int) string {
-		params := fmt.Sprintf("page=%d", p)
-		if query != "" {
-			params += "&q=" + url.QueryEscape(query)
-		}
-		if sort != "" {
-			params += "&sort=" + url.QueryEscape(sort)
-		}
-		var enabled []string
-		for _, c := range cols {
-			if c.Enabled {
-				enabled = append(enabled, c.Key)
-			}
-		}
-		if len(enabled) > 0 {
-			params += "&columns=" + url.QueryEscape(strings.Join(enabled, ","))
-		}
-		if strings.Contains(base, "?") {
-			return base + "&" + params
-		}
-		return base + "?" + params
+func pageHref(base string, page int, query, sort string, cols []webcomponents.ColumnOption) string {
+	params := fmt.Sprintf("page=%d", page)
+	if query != "" {
+		params += "&q=" + url.QueryEscape(query)
 	}
+	if sort != "" {
+		params += "&sort=" + url.QueryEscape(sort)
+	}
+	var enabled []string
+	for _, c := range cols {
+		if c.Enabled {
+			enabled = append(enabled, c.Key)
+		}
+	}
+	if len(enabled) > 0 {
+		params += "&columns=" + url.QueryEscape(strings.Join(enabled, ","))
+	}
+	if strings.Contains(base, "?") {
+		return base + "&" + params
+	}
+	return base + "?" + params
+}
+
+func buildPaginationHrefs(base string, page, pages int, query, sort string, cols []webcomponents.ColumnOption) (string, string) {
 	var prev, next string
 	if page > 1 {
-		prev = mk(page - 1)
+		prev = pageHref(base, page-1, query, sort, cols)
 	}
 	if page < pages {
-		next = mk(page + 1)
+		next = pageHref(base, page+1, query, sort, cols)
 	}
 	return prev, next
+}
+
+func buildPageLinks(base string, page, pages int, query, sort string, cols []webcomponents.ColumnOption) []fragments.PageLink {
+	if pages <= 1 {
+		return nil
+	}
+	links := make([]fragments.PageLink, 0, pages)
+	for p := 1; p <= pages; p++ {
+		links = append(links, fragments.PageLink{
+			Label:   strconv.Itoa(p),
+			Href:    pageHref(base, p, query, sort, cols),
+			Current: p == page,
+		})
+	}
+	return links
 }
 
 func modelByName(app *core.App, name string) (*pgdb.Model, error) {

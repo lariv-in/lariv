@@ -274,20 +274,53 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 }
 
 func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	journalID, journalDisplay, linesJSON := "", "", "[]"
+	if pool, err := poolFromBus(app); err == nil {
+		var jid int64
+		if err := pool.QueryRow(r.Context(), `
+			SELECT journal_id FROM finance_products.product_preference_journal_items
+			WHERE product_preferences_id = 1 ORDER BY id LIMIT 1`).Scan(&jid); err == nil && jid > 0 {
+			journalID = formatID(jid)
+			if fn, ok := app.GetItem[financeaccounts.JournalLabelsFunc]("finance_accounts", "services", "journal_labels"); ok && fn != nil {
+				if m, err := fn(r.Context(), []int64{jid}); err == nil {
+					journalDisplay = m[jid]
+				}
+			}
+		}
+		if rows, err := pool.Query(r.Context(), `
+			SELECT account_id, formula FROM finance_products.product_preference_journal_items
+			WHERE product_preferences_id = 1 ORDER BY id`); err == nil {
+			defer rows.Close()
+			var specs []financecommon.TemplateLineSpec
+			for rows.Next() {
+				var l financecommon.TemplateLineSpec
+				if rows.Scan(&l.AccountID, &l.Formula) == nil {
+					specs = append(specs, l)
+				}
+			}
+			if len(specs) > 0 {
+				if b, err := json.Marshal(specs); err == nil {
+					linesJSON = string(b)
+				}
+			}
+		}
+	}
 	renderPage(app, w, r, fragments.Page{
 		Title:   "New Product",
 		Sidebar: accountingSidebar(app),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.ProductForm(fragments.FormView{
-			Title:         "New Product",
-			Action:        routePath(app, nameCreateSubmit),
-			Submit:        "Create",
-			Cancel:        routePath(app, nameList),
-			ProductKind:   string(ProductKindGoods),
-			VariablesJSON: "{}",
-			TaxPicker:     "/dashboard/finance-taxes/multi-select?multi=1",
-			JournalPicker: "/dashboard/finance/journals/select",
-			LinesJSON:     "[]",
+			Title:          "New Product",
+			Action:         routePath(app, nameCreateSubmit),
+			Submit:         "Create",
+			Cancel:         routePath(app, nameList),
+			ProductKind:    string(ProductKindGoods),
+			VariablesJSON:  "{}",
+			TaxPicker:      "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
+			JournalID:      journalID,
+			JournalDisplay: journalDisplay,
+			JournalPicker:  "/dashboard/finance/journals/select?for=journal",
+			LinesJSON:      linesJSON,
 		}),
 	})
 }
@@ -321,9 +354,9 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				VariablesJSON:     varsRaw,
 				SalesPriceFormula: pf,
 				TaxIDs:            vals.Get("tax_ids"),
-				TaxPicker:         "/dashboard/finance-taxes/multi-select?multi=1",
+				TaxPicker:         "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
 				JournalID:         vals.Get("journal_id"),
-				JournalPicker:     "/dashboard/finance/journals/select",
+				JournalPicker:     "/dashboard/finance/journals/select?for=journal",
 				LinesJSON:         linesRaw,
 			}),
 		})
@@ -490,7 +523,7 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Edit Product",
 		Sidebar: accountingSidebar(app),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.ProductForm(fragments.FormView{
 			Title:             "Edit Product",
 			Action:            routePath(app, nameEditSubmit, "id", idStr),
@@ -503,9 +536,9 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			VariablesJSON:     p.Variables,
 			SalesPriceFormula: p.SalesPriceFormula,
 			TaxIDs:            strings.Join(taxIDStrs, ","),
-			TaxPicker:         "/dashboard/finance-taxes/multi-select?multi=1",
+			TaxPicker:         "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
 			JournalID:         jidStr,
-			JournalPicker:     "/dashboard/finance/journals/select",
+			JournalPicker:     "/dashboard/finance/journals/select?for=journal",
 			LinesJSON:         string(linesJSON),
 		}),
 	})
@@ -542,9 +575,9 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				VariablesJSON:     varsRaw,
 				SalesPriceFormula: pf,
 				TaxIDs:            vals.Get("tax_ids"),
-				TaxPicker:         "/dashboard/finance-taxes/multi-select?multi=1",
+				TaxPicker:         "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
 				JournalID:         vals.Get("journal_id"),
-				JournalPicker:     "/dashboard/finance/journals/select",
+				JournalPicker:     "/dashboard/finance/journals/select?for=journal",
 				LinesJSON:         linesRaw,
 			}),
 		})
@@ -664,7 +697,7 @@ func deleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Delete Product",
 		Sidebar: accountingSidebar(app),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.DeleteForm(fragments.DeleteView{
 			Title:   "Delete Product",
 			Message: "Delete this product? Products referenced by drafts, quotations, or posted lines cannot be deleted.",

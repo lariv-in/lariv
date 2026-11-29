@@ -4,6 +4,7 @@ templ ListPage(v ListView) {
 	<lariv-form method="QUERY" action={ v.Action }>
 		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
 			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema="{}" value={ v.Query } placeholder="Search customers"></lariv-codemirror-singleline>
+			<lariv-button-modal slot="actions" href="/dashboard/customers/create" icon="plus" aria-label="New customer" shape="square" size="sm" variant="plain"></lariv-button-modal>
 			<div slot="displays" data-view="list">
 				<lariv-table-list-content>
 					<lariv-table-row header>

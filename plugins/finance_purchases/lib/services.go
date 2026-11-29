@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -70,11 +69,11 @@ func createDraftPurchase(ctx context.Context, app *core.App, pool *pgxpool.Pool,
 	var id int64
 	err = tx.QueryRow(ctx, `
 		INSERT INTO finance_purchases.draft_purchases (
-			created_at, updated_at, number, reference, payment_reference, bank_account, remarks, datetime, delivery_date, vendor_id
-		) VALUES (now(), now(), NULLIF($1, ''), NULLIF($2, ''), NULLIF($3, ''), NULLIF($4, ''), NULLIF($5, ''), $6, $7, $8)
+			created_at, updated_at, number, reference, payment_reference, bank_account_id, remarks, datetime, delivery_date, vendor_id
+		) VALUES (now(), now(), NULLIF($1, ''), NULLIF($2, ''), NULLIF($3, ''), $4, NULLIF($5, ''), $6, $7, $8)
 		RETURNING id`,
 		strings.TrimSpace(in.Number), strings.TrimSpace(in.Reference), strings.TrimSpace(in.PaymentReference),
-		strings.TrimSpace(in.BankAccount), strings.TrimSpace(in.Remarks), in.Datetime, in.DeliveryDate, in.VendorID,
+		in.BankAccountID, strings.TrimSpace(in.Remarks), in.Datetime, in.DeliveryDate, in.VendorID,
 	).Scan(&id)
 	if err != nil {
 		return 0, err
@@ -110,10 +109,10 @@ func updateDraftPurchase(ctx context.Context, app *core.App, pool *pgxpool.Pool,
 	tag, err := tx.Exec(ctx, `
 		UPDATE finance_purchases.draft_purchases
 		SET updated_at = now(), number = NULLIF($1, ''), reference = NULLIF($2, ''), payment_reference = NULLIF($3, ''),
-		    bank_account = NULLIF($4, ''), remarks = NULLIF($5, ''), datetime = $6, delivery_date = $7, vendor_id = $8
+		    bank_account_id = $4, remarks = NULLIF($5, ''), datetime = $6, delivery_date = $7, vendor_id = $8
 		WHERE id = $9`,
 		strings.TrimSpace(in.Number), strings.TrimSpace(in.Reference), strings.TrimSpace(in.PaymentReference),
-		strings.TrimSpace(in.BankAccount), strings.TrimSpace(in.Remarks), in.Datetime, in.DeliveryDate, in.VendorID, id,
+		in.BankAccountID, strings.TrimSpace(in.Remarks), in.Datetime, in.DeliveryDate, in.VendorID, id,
 	)
 	if err != nil {
 		return err
@@ -145,6 +144,9 @@ func insertDraftLinesAndTaxes(ctx context.Context, tx pgx.Tx, draftID int64, in 
 		}
 		if l.Quantity.Sign() <= 0 {
 			return errors.New("line quantity must be positive")
+		}
+		if l.Rate.Sign() < 0 {
+			return errors.New("line rate must be non-negative")
 		}
 		vars := strings.TrimSpace(l.VariableValues)
 		if vars == "" {
@@ -201,7 +203,90 @@ func deleteDraftPurchase(ctx context.Context, pool *pgxpool.Pool, id int64) erro
 	return tx.Commit(ctx)
 }
 
+type postJEOverride struct {
+	JournalID int64
+	Datetime  time.Time
+	Lines     []financeaccounts.JournalLineSpec
+}
+
+func previewDraftPurchasePost(ctx context.Context, app *core.App, pool *pgxpool.Pool, draftID int64) (int64, string, time.Time, string, error) {
+	evalProd, _ := app.GetItem[financeproducts.EvaluateProductTemplateFunc]("finance_products", "services", "evaluate_template_lines")
+	evalTax, _ := app.GetItem[financetaxes.EvaluateTaxFunc]("finance_taxes", "services", "evaluate_tax")
+
+	var dt time.Time
+	if err := pool.QueryRow(ctx, `SELECT datetime FROM finance_purchases.draft_purchases WHERE id = $1`, draftID).Scan(&dt); err != nil {
+		return 0, "", time.Time{}, "[]", err
+	}
+	rows, err := pool.Query(ctx, `
+		SELECT id, product_id, rate, quantity, variable_values, pre_tax_amount
+		FROM finance_purchases.draft_purchase_lines WHERE draft_purchase_id = $1 ORDER BY id`, draftID)
+	if err != nil {
+		return 0, "", dt, "[]", err
+	}
+	type previewLine struct {
+		id, prodID     int64
+		rate, qty, pre formula.Decimal
+		vars           string
+	}
+	var dLines []previewLine
+	for rows.Next() {
+		var dl previewLine
+		if err := rows.Scan(&dl.id, &dl.prodID, &dl.rate, &dl.qty, &dl.vars, &dl.pre); err != nil {
+			rows.Close()
+			return 0, "", dt, "[]", err
+		}
+		dLines = append(dLines, dl)
+	}
+	rows.Close()
+
+	var journalID int64
+	var items []financecommon.JournalLineItem
+	for _, dl := range dLines {
+		if evalProd != nil {
+			jid, pEval, err := evalProd(ctx, dl.prodID, dl.qty, dl.rate, dl.pre, dl.vars)
+			if err != nil {
+				return 0, "", dt, "[]", err
+			}
+			if journalID == 0 {
+				journalID = jid
+			}
+			for _, el := range pEval {
+				items = append(items, financecommon.JournalLineItem{AccountID: el.AccountID, Amount: el.Amount})
+			}
+		}
+		if evalTax != nil {
+			tRows, err := pool.Query(ctx, `SELECT tax_id FROM finance_purchases.draft_purchase_line_taxes WHERE draft_purchase_line_id = $1`, dl.id)
+			if err != nil {
+				return 0, "", dt, "[]", err
+			}
+			var tids []int64
+			for tRows.Next() {
+				var tid int64
+				if err := tRows.Scan(&tid); err == nil {
+					tids = append(tids, tid)
+				}
+			}
+			tRows.Close()
+			for _, tid := range tids {
+				_, tEval, err := evalTax(ctx, tid, dl.pre)
+				if err != nil {
+					return 0, "", dt, "[]", err
+				}
+				for _, el := range tEval {
+					items = append(items, financecommon.JournalLineItem{AccountID: el.AccountID, Amount: el.Amount})
+				}
+			}
+		}
+	}
+	jDisp, linesJSON, err := financecommon.BuildJournalLinesJSON(ctx, pool, journalID, items)
+	return journalID, jDisp, dt, linesJSON, err
+}
+
 func postDraftPurchase(ctx context.Context, app *core.App, pool *pgxpool.Pool, draftID int64) (int64, error) {
+	return postDraftPurchaseWithJE(ctx, app, pool, draftID, nil)
+}
+
+func postDraftPurchaseWithJE(ctx context.Context, app *core.App, pool *pgxpool.Pool, draftID int64, override *postJEOverride) (int64, error) {
 	evalProd, ok := app.GetItem[financeproducts.EvaluateProductTemplateFunc]("finance_products", "services", "evaluate_template_lines")
 	if !ok || evalProd == nil {
 		return 0, errors.New("finance_products.services.evaluate_template_lines not available")
@@ -232,11 +317,12 @@ func postDraftPurchase(ctx context.Context, app *core.App, pool *pgxpool.Pool, d
 	var dt time.Time
 	var delDate *time.Time
 	var vendorID int64
-	var num, ref, payRef, bankAcct, remarks string
+	var num, ref, payRef, remarks string
+	var bankAcctID *int64
 	err = tx.QueryRow(ctx, `
-		SELECT datetime, delivery_date, vendor_id, COALESCE(number, ''), COALESCE(reference, ''), COALESCE(payment_reference, ''), COALESCE(bank_account, ''), COALESCE(remarks, '')
+		SELECT datetime, delivery_date, vendor_id, COALESCE(number, ''), COALESCE(reference, ''), COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, '')
 		FROM finance_purchases.draft_purchases WHERE id = $1 FOR UPDATE`, draftID).
-		Scan(&dt, &delDate, &vendorID, &num, &ref, &payRef, &bankAcct, &remarks)
+		Scan(&dt, &delDate, &vendorID, &num, &ref, &payRef, &bankAcctID, &remarks)
 	if err != nil {
 		return 0, err
 	}
@@ -259,13 +345,10 @@ func postDraftPurchase(ctx context.Context, app *core.App, pool *pgxpool.Pool, d
 		if err := tx.QueryRow(ctx, `SELECT nextval('finance_purchases.purchase_number_seq')`).Scan(&seq); err != nil {
 			return 0, err
 		}
-		fy := financecommon.FiscalYearForTime(dt)
-		num = strings.NewReplacer(
-			"{{FISCAL_CODE}}", fy.Code,
-			"{{YYYY}}", fmt.Sprintf("%04d", dt.UTC().Year()),
-			"{{YY}}", fmt.Sprintf("%02d", dt.UTC().Year()%100),
-			"{{POSTED_SEQ}}", strconv.FormatInt(seq, 10),
-		).Replace(fmtStr)
+		num, err = financecommon.RenderNumberTemplate(fmtStr, financecommon.NewNumberTemplateData(seq, dt, "PUR"))
+		if err != nil {
+			return 0, err
+		}
 	}
 
 	// Load draft lines.
@@ -336,6 +419,12 @@ func postDraftPurchase(ctx context.Context, app *core.App, pool *pgxpool.Pool, d
 		}
 	}
 
+	if override != nil {
+		journalID = override.JournalID
+		dt = override.Datetime
+		jeLines = override.Lines
+	}
+
 	sdID, err := createSD(ctx, tx, PostedPurchaseSourceDocType, 0)
 	if err != nil {
 		return 0, err
@@ -348,11 +437,11 @@ func postDraftPurchase(ctx context.Context, app *core.App, pool *pgxpool.Pool, d
 	var postedID int64
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO finance_purchases.posted_purchases (
-			created_at, updated_at, draft_purchase_id, posted_at, number, reference, payment_reference, bank_account, remarks,
+			created_at, updated_at, draft_purchase_id, posted_at, number, reference, payment_reference, bank_account_id, remarks,
 			journal_id, datetime, delivery_date, vendor_id, journal_entry_id
-		) VALUES (now(), now(), $1, now(), $2, NULLIF($3, ''), NULLIF($4, ''), NULLIF($5, ''), NULLIF($6, ''), $7, $8, $9, $10, $11)
+		) VALUES (now(), now(), $1, now(), $2, NULLIF($3, ''), NULLIF($4, ''), $5, NULLIF($6, ''), $7, $8, $9, $10, $11)
 		RETURNING id`,
-		draftID, num, ref, payRef, bankAcct, remarks, journalID, dt, delDate, vendorID, jeID,
+		draftID, num, ref, payRef, bankAcctID, remarks, journalID, dt, delDate, vendorID, jeID,
 	).Scan(&postedID); err != nil {
 		return 0, err
 	}
@@ -394,12 +483,13 @@ func cancelPostedPurchase(ctx context.Context, app *core.App, pool *pgxpool.Pool
 	var dt time.Time
 	var delDate *time.Time
 	var jid, vendorID, jeID int64
-	var num, ref, payRef, bankAcct, remarks string
+	var num, ref, payRef, remarks string
+	var bankAcctID *int64
 	err = tx.QueryRow(ctx, `
-		SELECT posted_at, number, COALESCE(reference, ''), COALESCE(payment_reference, ''), COALESCE(bank_account, ''), COALESCE(remarks, ''),
+		SELECT posted_at, number, COALESCE(reference, ''), COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, ''),
 		       journal_id, datetime, delivery_date, vendor_id, journal_entry_id
 		FROM finance_purchases.posted_purchases WHERE id = $1 FOR UPDATE`, postedID).
-		Scan(&postedAt, &num, &ref, &payRef, &bankAcct, &remarks, &jid, &dt, &delDate, &vendorID, &jeID)
+		Scan(&postedAt, &num, &ref, &payRef, &bankAcctID, &remarks, &jid, &dt, &delDate, &vendorID, &jeID)
 	if err != nil {
 		return 0, err
 	}
@@ -415,11 +505,11 @@ func cancelPostedPurchase(ctx context.Context, app *core.App, pool *pgxpool.Pool
 	var cancelledID int64
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO finance_purchases.cancelled_purchases (
-			created_at, updated_at, posted_purchase_id, posted_at, cancelled_at, number, reference, payment_reference, bank_account, remarks,
+			created_at, updated_at, posted_purchase_id, posted_at, cancelled_at, number, reference, payment_reference, bank_account_id, remarks,
 			journal_id, datetime, delivery_date, vendor_id, reversed_journal_entry_id, reason
-		) VALUES (now(), now(), $1, $2, now(), $3, NULLIF($4, ''), NULLIF($5, ''), NULLIF($6, ''), NULLIF($7, ''), $8, $9, $10, $11, $12, NULLIF($13, ''))
+		) VALUES (now(), now(), $1, $2, now(), $3, NULLIF($4, ''), NULLIF($5, ''), $6, NULLIF($7, ''), $8, $9, $10, $11, $12, NULLIF($13, ''))
 		RETURNING id`,
-		postedID, postedAt, num, ref, payRef, bankAcct, remarks, jid, dt, delDate, vendorID, revID, strings.TrimSpace(reason),
+		postedID, postedAt, num, ref, payRef, bankAcctID, remarks, jid, dt, delDate, vendorID, revID, strings.TrimSpace(reason),
 	).Scan(&cancelledID); err != nil {
 		return 0, err
 	}
@@ -438,31 +528,88 @@ func cancelPostedPurchase(ctx context.Context, app *core.App, pool *pgxpool.Pool
 }
 
 func searchPurchases(ctx context.Context, pool *pgxpool.Pool, tab, query string, limit int) ([]PurchaseSummary, error) {
+	return searchPurchasesSorted(ctx, pool, tab, query, "id", "desc", limit)
+}
+
+func searchPurchasesSorted(ctx context.Context, pool *pgxpool.Pool, tab, query, sortKey, sortDir string, limit int) ([]PurchaseSummary, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 20
+	}
+	dir := "DESC"
+	if strings.EqualFold(sortDir, "asc") {
+		dir = "ASC"
+	}
+	totalExprFor := func(alias, lineTable, lineFK, lineTaxTable, lineTaxFK, hdrTaxTable, hdrFK string) string {
+		return financecommon.GrandTotalSQLExpr(alias, lineTable, lineFK, lineTaxTable, lineTaxFK, hdrTaxTable, hdrFK)
+	}
+	orderExpr := func(alias string, nullableNum bool, totalExpr string) string {
+		switch sortKey {
+		case "number":
+			if nullableNum {
+				return fmt.Sprintf("COALESCE(%s.number, '#' || %s.id::text) COLLATE public.natural_sort %s, %s.id %s", alias, alias, dir, alias, dir)
+			}
+			return fmt.Sprintf("%s.number %s, %s.id %s", alias, dir, alias, dir)
+		case "vendor":
+			return fmt.Sprintf("MAX(CASE WHEN v.is_individual THEN COALESCE(v_ct.name, '') ELSE COALESCE(v_co.name, '') END) %s, %s.id %s", dir, alias, dir)
+		case "date":
+			return fmt.Sprintf("%s.datetime %s, %s.id %s", alias, dir, alias, dir)
+		case "delivery_date":
+			return fmt.Sprintf("%s.delivery_date %s NULLS LAST, %s.id %s", alias, dir, alias, dir)
+		case "reference":
+			return fmt.Sprintf("COALESCE(%s.reference, '') %s, %s.id %s", alias, dir, alias, dir)
+		case "payment_reference":
+			return fmt.Sprintf("COALESCE(%s.payment_reference, '') %s, %s.id %s", alias, dir, alias, dir)
+		case "bank_account":
+			return fmt.Sprintf("MAX(COALESCE(ba.name, '')) %s, %s.id %s", dir, alias, dir)
+		case "remarks":
+			return fmt.Sprintf("COALESCE(%s.remarks, '') %s, %s.id %s", alias, dir, alias, dir)
+		case "total":
+			return fmt.Sprintf("%s %s, %s.id %s", totalExpr, dir, alias, dir)
+		default:
+			return fmt.Sprintf("%s.id %s", alias, dir)
+		}
+	}
+	extraJoins := func(alias string) string {
+		j := fmt.Sprintf(` LEFT JOIN bank_accounts.bank_accounts ba ON ba.id = %s.bank_account_id`, alias)
+		if sortKey == "vendor" {
+			j += fmt.Sprintf(`
+			LEFT JOIN finance_purchases.purchase_vendors v ON v.id = %s.vendor_id
+			LEFT JOIN companies.companies v_co ON v_co.id = v.company_id
+			LEFT JOIN contacts.contacts v_ct ON v_ct.id = v.individual_id`, alias)
+		}
+		return j
 	}
 	var sqlStr string
 	switch tab {
 	case "posted":
-		sqlStr = `SELECT p.id, 'posted', p.number, p.vendor_id, p.datetime, COALESCE(SUM(l.pre_tax_amount), 0)
+		tot := totalExprFor("p", "finance_purchases.posted_purchase_lines", "posted_purchase_id", "finance_purchases.posted_purchase_line_taxes", "posted_purchase_line_id", "finance_purchases.posted_purchase_taxes", "posted_purchase_id")
+		sqlStr = fmt.Sprintf(`SELECT p.id, 'posted', p.number, p.vendor_id, p.datetime, p.delivery_date,
+			       COALESCE(p.reference, ''), COALESCE(p.payment_reference, ''), p.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(ba.bank, '')), COALESCE(p.remarks, ''),
+			       %s
 			FROM finance_purchases.posted_purchases p
-			LEFT JOIN finance_purchases.posted_purchase_lines l ON l.posted_purchase_id = p.id
+			LEFT JOIN finance_purchases.posted_purchase_lines l ON l.posted_purchase_id = p.id%s
 			WHERE NOT EXISTS (SELECT 1 FROM finance_purchases.cancelled_purchases c WHERE c.posted_purchase_id = p.id)
-			  AND ($1 = '' OR lower(p.number) LIKE '%' || lower($1) || '%')
-			GROUP BY p.id ORDER BY p.id DESC LIMIT $2`
+			  AND ($1 = '' OR lower(p.number) LIKE '%%' || lower($1) || '%%')
+			GROUP BY p.id ORDER BY %s LIMIT $2`, tot, extraJoins("p"), orderExpr("p", false, tot))
 	case "cancelled":
-		sqlStr = `SELECT c.id, 'cancelled', c.number, c.vendor_id, c.datetime, COALESCE(SUM(l.pre_tax_amount), 0)
+		tot := totalExprFor("c", "finance_purchases.cancelled_purchase_lines", "cancelled_purchase_id", "finance_purchases.cancelled_purchase_line_taxes", "cancelled_purchase_line_id", "finance_purchases.cancelled_purchase_taxes", "cancelled_purchase_id")
+		sqlStr = fmt.Sprintf(`SELECT c.id, 'cancelled', c.number, c.vendor_id, c.datetime, c.delivery_date,
+			       COALESCE(c.reference, ''), COALESCE(c.payment_reference, ''), c.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(ba.bank, '')), COALESCE(c.remarks, ''),
+			       %s
 			FROM finance_purchases.cancelled_purchases c
-			LEFT JOIN finance_purchases.cancelled_purchase_lines l ON l.cancelled_purchase_id = c.id
-			WHERE ($1 = '' OR lower(c.number) LIKE '%' || lower($1) || '%')
-			GROUP BY c.id ORDER BY c.id DESC LIMIT $2`
+			LEFT JOIN finance_purchases.cancelled_purchase_lines l ON l.cancelled_purchase_id = c.id%s
+			WHERE ($1 = '' OR lower(c.number) LIKE '%%' || lower($1) || '%%')
+			GROUP BY c.id ORDER BY %s LIMIT $2`, tot, extraJoins("c"), orderExpr("c", false, tot))
 	default:
-		sqlStr = `SELECT d.id, 'draft', COALESCE(d.number, '#' || d.id::text), d.vendor_id, d.datetime, COALESCE(SUM(l.pre_tax_amount), 0)
+		tot := totalExprFor("d", "finance_purchases.draft_purchase_lines", "draft_purchase_id", "finance_purchases.draft_purchase_line_taxes", "draft_purchase_line_id", "finance_purchases.draft_purchase_taxes", "draft_purchase_id")
+		sqlStr = fmt.Sprintf(`SELECT d.id, 'draft', COALESCE(d.number, '#' || d.id::text), d.vendor_id, d.datetime, d.delivery_date,
+			       COALESCE(d.reference, ''), COALESCE(d.payment_reference, ''), d.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(ba.bank, '')), COALESCE(d.remarks, ''),
+			       %s
 			FROM finance_purchases.draft_purchases d
-			LEFT JOIN finance_purchases.draft_purchase_lines l ON l.draft_purchase_id = d.id
+			LEFT JOIN finance_purchases.draft_purchase_lines l ON l.draft_purchase_id = d.id%s
 			WHERE NOT EXISTS (SELECT 1 FROM finance_purchases.posted_purchases p WHERE p.draft_purchase_id = d.id)
-			  AND ($1 = '' OR lower(COALESCE(d.number, '')) LIKE '%' || lower($1) || '%')
-			GROUP BY d.id ORDER BY d.id DESC LIMIT $2`
+			  AND ($1 = '' OR lower(COALESCE(d.number, '')) LIKE '%%' || lower($1) || '%%')
+			GROUP BY d.id ORDER BY %s LIMIT $2`, tot, extraJoins("d"), orderExpr("d", true, tot))
 	}
 	rows, err := pool.Query(ctx, sqlStr, strings.TrimSpace(query), limit)
 	if err != nil {
@@ -472,9 +619,11 @@ func searchPurchases(ctx context.Context, pool *pgxpool.Pool, tab, query string,
 	var out []PurchaseSummary
 	for rows.Next() {
 		var s PurchaseSummary
-		if err := rows.Scan(&s.ID, &s.Kind, &s.Number, &s.VendorID, &s.Datetime, &s.Total); err != nil {
+		var baName, baNum, baBank string
+		if err := rows.Scan(&s.ID, &s.Kind, &s.Number, &s.VendorID, &s.Datetime, &s.DeliveryDate, &s.Reference, &s.PaymentReference, &s.BankAccountID, &baName, &baNum, &baBank, &s.Remarks, &s.Total); err != nil {
 			return nil, err
 		}
+		s.BankAccount = financecommon.FormatBankAccountLabel(baName, baNum, baBank)
 		out = append(out, s)
 	}
 	return out, rows.Err()

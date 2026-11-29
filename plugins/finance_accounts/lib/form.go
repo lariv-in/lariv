@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -8,16 +9,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
-
-func wantsDocument(r *http.Request) bool {
-	if r.Method == httplib.MethodQuery {
-		return false
-	}
-	dest := r.Header.Get("Sec-Fetch-Dest")
-	return dest == "" || dest == "document"
-}
 
 func requestValues(r *http.Request) url.Values {
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
@@ -60,7 +54,11 @@ func requestValues(r *http.Request) url.Values {
 		}
 		return r.URL.Query()
 	}
-	_ = r.ParseForm()
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		_ = r.ParseMultipartForm(32 << 20)
+	} else {
+		_ = r.ParseForm()
+	}
 	return r.Form
 }
 
@@ -77,7 +75,7 @@ func parsePage(vals url.Values) (int, int) {
 	if p, err := strconv.Atoi(strings.TrimSpace(vals.Get("page"))); err == nil && p > 0 {
 		page = p
 	}
-	size := 25
+	size := 12
 	if s, err := strconv.Atoi(strings.TrimSpace(vals.Get("page_size"))); err == nil && s > 0 && s <= 200 {
 		size = s
 	}
@@ -93,3 +91,23 @@ func checkboxChecked(vals url.Values, key string) bool {
 }
 
 var _ = (*multipart.Reader)(nil)
+
+func friendlyDBError(err error) string {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		switch pgErr.Code {
+		case "23505":
+			switch pgErr.ConstraintName {
+			case "accounts_code_key":
+				return "An account with that code already exists."
+			case "currencies_code_key":
+				return "A currency with that code already exists."
+			default:
+				return "A record with that value already exists."
+			}
+		case "23503", "23001":
+			return "This record is referenced by existing entries and cannot be deleted."
+		}
+	}
+	return err.Error()
+}

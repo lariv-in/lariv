@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/lariv-in/lariv/core"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 const (
@@ -18,24 +19,18 @@ const (
 	defaultQuotationNumFmt     = "QT/{{FISCAL_CODE}}/{{POSTED_SEQ}}"
 )
 
-type Actor struct {
-	UserID    int64
-	Role      string
-	Superuser bool
-}
-
 type currentUserFunc = func(context.Context) (int64, string, bool, bool)
 
-func actorFromBus(app *core.App, ctx context.Context) (Actor, bool) {
+func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
 	if !ok || fn == nil {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
 	id, role, superuser, ok := fn(ctx)
 	if !ok {
-		return Actor{}, false
+		return usersLib.Actor{}, false
 	}
-	return Actor{UserID: id, Role: role, Superuser: superuser}, true
+	return usersLib.Actor{UserID: id, Role: role, Superuser: superuser}, true
 }
 
 // DetailKind identifies an invoice lifecycle document kind for detail menu / log integrations.
@@ -119,19 +114,26 @@ type InvoiceInput struct {
 	Reference        string
 	EwayBillNumber   string
 	PaymentReference string
-	BankAccount      string
+	BankAccountID    *int64
 	Remarks          string
 	TaxIDs           []int64
 	Lines            []LineInput
 }
 
 type InvoiceSummary struct {
-	ID         int64
-	Kind       string
-	Number     string
-	CustomerID int64
-	Datetime   time.Time
-	Total      formula.Decimal
+	ID               int64
+	Kind             string
+	Number           string
+	CustomerID       int64
+	Datetime         time.Time
+	DeliveryDate     *time.Time
+	Reference        string
+	EWayBillNumber   string
+	PaymentReference string
+	BankAccountID    *int64
+	BankAccount      string
+	Remarks          string
+	Total            formula.Decimal
 }
 
 type CreateDraftInvoiceFunc = func(ctx context.Context, in InvoiceInput) (int64, error)

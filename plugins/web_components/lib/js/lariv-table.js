@@ -23,6 +23,8 @@ function readStorage(key) {
   }
 }
 
+const pendingPageSizeRestore = new Set();
+
 function writeStorage(key, value) {
   try {
     localStorage.setItem(key, value);
@@ -56,12 +58,12 @@ class LarivTable extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>
 :host { display: block; width: 100%; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
 :host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
-[part="header"] { display: flex; justify-content: space-between; align-items: center; margin: 0.5rem 0; }
+[part="header"] { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
 [part="title"] { font-size: 1.25rem; font-weight: 600; }
 [part="title"]:empty, [part="subtitle"]:empty { display: none; }
 [part="subtitle"] { font-size: 0.875rem; color: color-mix(in srgb, var(--lariv-base-content, #1f2937) 60%, transparent); }
 :host-context([data-theme="dark"]) [part="subtitle"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
-[part="actions"] { display: flex; gap: 0.5rem; align-items: center; }
+[part="actions"] { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; max-width: 100%; }
 [part="view"] { flex: none; width: 8rem; margin: 0; }
 [part="view"]::part(label) { display: none; }
 [part="search-menu"] { display: inline-block; flex: none; }
@@ -74,6 +76,10 @@ class LarivTable extends HTMLElement {
 [part="search-menu"][open] [part="search-panel"] { display: block; }
 :host-context([data-theme="dark"]) [part="search-panel"] { background: var(--lariv-base-100, #1d232a); border-color: var(--lariv-base-300, #15191e); }
 [part="body"] { position: relative; }
+[part="pagination"] { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: nowrap; margin-top: 0.5rem; }
+::slotted([slot="pagination"]) { flex: 1 1 auto; min-width: 0; }
+[part="page-size"] { flex: 0 0 auto; width: 7rem; margin: 0; margin-left: auto; }
+[part="page-size"]::part(label) { display: none; }
 </style>
 <div part="header">
   <div>
@@ -91,7 +97,10 @@ class LarivTable extends HTMLElement {
 </div>
 <div part="body">
   <slot name="displays"></slot>
-  <slot name="pagination"></slot>
+  <div part="pagination">
+    <slot name="pagination"></slot>
+    <lariv-input-select part="page-size" aria-label="Page size"></lariv-input-select>
+  </div>
 </div>`;
 
     this.shadowRoot.querySelector('[part="title"]').textContent = this.getAttribute("title") || "";
@@ -152,6 +161,96 @@ class LarivTable extends HTMLElement {
       }
     });
 
+    const pageSizeSelect = this.shadowRoot.querySelector('[part="page-size"]');
+    const pageSizeKey = key ? `lariv-table-page-size:${key}` : "";
+    const pageSizes = (this.getAttribute("page-sizes") || "12,25,50,100")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const sz of pageSizes) {
+      const option = document.createElement("option");
+      option.value = sz;
+      option.textContent = `${sz} / page`;
+      pageSizeSelect.append(option);
+    }
+    const syncFormPageSize = (val) => {
+      const form = this.closest("lariv-form");
+      if (!form || !val) return null;
+      let input = form.querySelector('lariv-input-text[name="page_size"]');
+      if (!input) {
+        input = document.createElement("lariv-input-text");
+        input.setAttribute("slot", "inputs");
+        input.setAttribute("name", "page_size");
+        input.setAttribute("hidden", "");
+        input.setAttribute("value", val);
+        form.append(input);
+      }
+      input.setAttribute("value", val);
+      input.value = val;
+      return form;
+    };
+    const defaultPageSize = pageSizes[0] || "12";
+    const detectServerPageSize = () => {
+      const attr = (this.getAttribute("page-size") || "").trim();
+      if (attr && pageSizes.includes(attr)) return attr;
+      const pagLink = this.querySelector("lariv-table-pagination a[href]");
+      if (pagLink) {
+        const ps = new URL(pagLink.getAttribute("href"), location.href).searchParams.get("page_size");
+        if (ps && pageSizes.includes(ps)) return ps;
+      }
+      const locPS = new URLSearchParams(location.search).get("page_size");
+      if (locPS && pageSizes.includes(locPS)) return locPS;
+      const formPS = this.closest("lariv-form")?.querySelector('lariv-input-text[name="page_size"], input[name="page_size"]')?.value;
+      if (formPS && pageSizes.includes(formPS)) return formPS;
+      return defaultPageSize;
+    };
+    const applyPageSize = async (newSize) => {
+      if (!newSize) return;
+      const form = syncFormPageSize(newSize);
+      if (form) {
+        if (!form.shadowRoot?.querySelector("form")) {
+          await customElements.whenDefined("lariv-form");
+          await Promise.resolve();
+        }
+        form.shadowRoot?.querySelector("form")?.requestSubmit();
+        return;
+      }
+      const base = this.getAttribute("action") || this.querySelector("lariv-table-pagination a[href]")?.getAttribute("href") || location.href;
+      const url = new URL(base, location.href);
+      url.searchParams.set("page_size", newSize);
+      url.searchParams.set("page", "1");
+      this.#reload(url.toString());
+    };
+    const serverPageSize = detectServerPageSize();
+    const savedPageSize = pageSizeKey ? readStorage(pageSizeKey) : null;
+    const restoredJustNow = pageSizeKey ? pendingPageSizeRestore.delete(pageSizeKey) : false;
+    const initialPageSize = (savedPageSize && pageSizes.includes(savedPageSize)) ? savedPageSize : serverPageSize;
+    pageSizeSelect.value = initialPageSize;
+    if (initialPageSize !== defaultPageSize) {
+      syncFormPageSize(initialPageSize);
+    }
+    if (!restoredJustNow && savedPageSize && pageSizes.includes(savedPageSize) && savedPageSize !== serverPageSize) {
+      if (pageSizeKey) pendingPageSizeRestore.add(pageSizeKey);
+      queueMicrotask(() => applyPageSize(savedPageSize));
+    }
+    pageSizeSelect.addEventListener("lariv-selection-changed", async () => {
+      const newSize = pageSizeSelect.value;
+      if (!newSize) return;
+      if (pageSizeKey) {
+        if (newSize === defaultPageSize) {
+          try {
+            localStorage.removeItem(pageSizeKey);
+          } catch {
+            /* ignore storage failures */
+          }
+        } else {
+          writeStorage(pageSizeKey, newSize);
+        }
+        pendingPageSizeRestore.add(pageSizeKey);
+      }
+      await applyPageSize(newSize);
+    });
+
     const searchMenu = this.shadowRoot.querySelector('[part="search-menu"]');
     const searchButton = this.shadowRoot.querySelector('[part="search-button"]');
     const searchPanel = this.shadowRoot.querySelector('[part="search-panel"]');
@@ -164,10 +263,13 @@ class LarivTable extends HTMLElement {
       searchPanel.style.left = `${Math.round(Math.max(8, left))}px`;
     });
 
+    this.addEventListener("lariv-table-reload", (e) => {
+      if (e.detail?.href) this.#reload(e.detail.href);
+    });
     this.addEventListener("click", (e) => {
       const a = e.target.closest("a[href]");
       if (!a || !this.contains(a)) return;
-      if (a.hasAttribute("data-lariv-sort") || a.closest("lariv-table-pagination")) {
+      if (a.hasAttribute("data-lariv-sort") || a.hasAttribute("data-lariv-reload") || a.closest("lariv-table-pagination")) {
         e.preventDefault();
         this.#reload(a.getAttribute("href"));
       }
@@ -235,14 +337,18 @@ class LarivTable extends HTMLElement {
 
   async #reload(href) {
     if (!href) return;
+    const url = new URL(href, location.href);
     const cols = this.querySelector("lariv-table-enabled-columns")?.value;
-    if (cols) {
-      const url = new URL(href, location.href);
-      if (!url.searchParams.has("columns")) {
-        url.searchParams.set("columns", cols);
-        href = url.toString();
-      }
+    if (cols && !url.searchParams.has("columns")) {
+      url.searchParams.set("columns", cols);
     }
+    const pageSize = this.shadowRoot.querySelector('[part="page-size"]')?.value;
+    if (pageSize && !url.searchParams.has("page_size")) {
+      url.searchParams.set("page_size", pageSize);
+    }
+    const key = tableStorageKey(this);
+    if (key) pendingPageSizeRestore.add(`lariv-table-page-size:${key}`);
+    href = url.toString();
     const result = await fetchFragment(href, { method: "GET" });
     if (!result) return;
     const next = tableFromFragment(result.nodes);

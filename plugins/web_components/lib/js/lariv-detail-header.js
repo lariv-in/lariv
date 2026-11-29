@@ -30,7 +30,7 @@ class LarivDetailHeader extends HTMLElement {
 }
 </style>
 <div part="title"></div>
-<div part="actions"><slot></slot></div>`;
+<div part="actions"><slot name="actions"></slot><slot></slot></div>`;
     const title = this.shadowRoot.querySelector('[part="title"]');
     if (title) title.textContent = this.getAttribute("title") || "";
   }

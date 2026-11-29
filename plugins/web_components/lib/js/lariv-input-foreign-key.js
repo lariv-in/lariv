@@ -4,6 +4,11 @@ import { fetchFragment } from "./lariv-runtime.js";
 import { LarivInputSearchableSelect } from "./lariv-input-searchable-select.js";
 
 class LarivInputForeignKey extends LarivInputSearchableSelect {
+  #remoteChoices = [];
+  #hasSearched = false;
+  #searchSeq = 0;
+  #searchTimer = null;
+
   controlStyle() {
     return `${super.controlStyle()}
 [part="row"] { display: flex; width: 100%; min-width: 0; align-items: stretch; }
@@ -20,6 +25,16 @@ class LarivInputForeignKey extends LarivInputSearchableSelect {
 [part="open"]:hover, [part="open"]:focus-visible, [part="clear"]:hover, [part="clear"]:focus-visible, [part="row"] [part="control"]:focus { position: relative; z-index: 1; }
 [part="open"] lariv-icon, [part="clear"] lariv-icon { width: 1.5rem; height: 1.5rem; }
 :host(:not([data-has-value])) [part="clear"] { display: none; }`;
+  }
+
+  choices() {
+    if (this.#hasSearched) return this.#remoteChoices;
+    return super.choices();
+  }
+
+  matchingChoices() {
+    if (this.hasAttribute("href") && this.#hasSearched) return this.#remoteChoices;
+    return super.matchingChoices();
   }
 
   connectedCallback() {
@@ -47,9 +62,22 @@ class LarivInputForeignKey extends LarivInputSearchableSelect {
     clear.append(mark);
     row.append(control, open, clear);
 
+    control.addEventListener("focus", () => {
+      if (this.hasAttribute("href") && super.choices().length === 0 && !this.#hasSearched) {
+        this.#fetchChoices((control.value || "").trim());
+      }
+    });
+    control.addEventListener("input", () => {
+      if (!this.hasAttribute("href")) return;
+      if (this.#searchTimer) clearTimeout(this.#searchTimer);
+      const q = (control.value || "").trim();
+      this.#searchTimer = setTimeout(() => this.#fetchChoices(q), 200);
+    });
     open.addEventListener("click", () => this.#openPicker());
     clear.addEventListener("click", (e) => {
       e.stopPropagation();
+      this.#hasSearched = false;
+      this.#remoteChoices = [];
       this.removeAttribute("display");
       this.value = "";
     });
@@ -59,6 +87,47 @@ class LarivInputForeignKey extends LarivInputSearchableSelect {
       else this.removeAttribute("display");
       this.value = detail.value ?? "";
     });
+  }
+
+  async #fetchChoices(query) {
+    const href = this.getAttribute("href");
+    if (!href) return;
+    const seq = ++this.#searchSeq;
+    const fd = new FormData();
+    fd.set("q", query);
+    let result;
+    try {
+      result = await fetchFragment(href, { method: "QUERY", body: fd });
+    } catch {
+      return;
+    }
+    if (seq !== this.#searchSeq || !result) return;
+    const choices = [];
+    for (const node of result.nodes) {
+      if (node.nodeType !== 1) continue;
+      const rows = node.matches?.("lariv-table-row[value]")
+        ? [node]
+        : [...(node.querySelectorAll?.("lariv-table-row[value]") || [])];
+      for (const row of rows) {
+        if (row.hasAttribute("header")) continue;
+        const val = row.getAttribute("value") || "";
+        const display = row.getAttribute("display") || val;
+        const cells = [...row.children]
+          .map((el) => (el.textContent || "").trim())
+          .filter((t) => t && t !== display);
+        choices.push({
+          value: val,
+          label: display,
+          description: cells.join(" · "),
+        });
+      }
+    }
+    this.#remoteChoices = choices;
+    this.#hasSearched = true;
+    const control = this.shadowRoot?.querySelector('[part="control"]');
+    if (control && (this.shadowRoot.activeElement === control || document.activeElement === this)) {
+      this.refreshMatches();
+    }
   }
 
   async #openPicker() {

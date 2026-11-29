@@ -67,7 +67,15 @@ templ Sidebar(v SidebarView) {
 	for _, section := range v.Sections {
 		<lariv-sidebar-menu title={ section.Title }>
 			for _, item := range section.Items {
-				<lariv-sidebar-menu-item href={ item.Href } active?={ item.Active }>{ item.Title }</lariv-sidebar-menu-item>
+				if len(item.Children) > 0 {
+					<lariv-sidebar-menu-dropdown title={ item.Title } open?={ item.Open }>
+						for _, child := range item.Children {
+							<lariv-sidebar-menu-item href={ child.Href } active?={ child.Active }>{ child.Title }</lariv-sidebar-menu-item>
+						}
+					</lariv-sidebar-menu-dropdown>
+				} else {
+					<lariv-sidebar-menu-item href={ item.Href } active?={ item.Active }>{ item.Title }</lariv-sidebar-menu-item>
+				}
 			}
 		</lariv-sidebar-menu>
 	}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
+	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	"github.com/lariv-in/lariv/plugins/finance_products/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
@@ -53,21 +54,16 @@ func renderBody(app *core.App, ctx context.Context) templ.Component {
 	return webcomponents.Document(app, reg, fragments.Body(fragments.PageFrom(ctx)))
 }
 
-func wantsDocument(r *http.Request) bool {
-	if r.Method == httplib.MethodQuery {
-		return false
-	}
-	dest := r.Header.Get("Sec-Fetch-Dest")
-	return dest == "" || dest == "document"
-}
-
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, page fragments.Page) {
+	w.Header().Set("Cache-Control", "no-store")
+	isPartial := httplib.IsPartial(r)
 	name := fragments.FragDocument
 	if httplib.IsNav(r) {
 		name = fragments.FragNav
-	} else if httplib.IsPartial(r) || !wantsDocument(r) {
+	} else if isPartial {
 		name = fragments.FragBody
 	}
+	page.Modal = page.Modal && r.Method == http.MethodGet && isPartial
 	ctx := fragments.WithPage(httplib.ContextWithApp(r.Context(), app), page)
 	httplib.HTMLFragHandler(name).ServeHTTP(w, r.WithContext(ctx))
 }
@@ -76,7 +72,7 @@ func renderFormError(app *core.App, w http.ResponseWriter, r *http.Request, page
 	page.Modal = false
 	ctx := fragments.WithPage(httplib.ContextWithApp(r.Context(), app), page)
 	var doc templ.Component
-	if httplib.IsPartial(r) || !wantsDocument(r) {
+	if httplib.IsPartial(r) {
 		doc = renderBody(app, ctx)
 	} else {
 		doc = renderDocument(app, ctx)
@@ -88,23 +84,47 @@ func renderFormError(app *core.App, w http.ResponseWriter, r *http.Request, page
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusUnprocessableEntity)
 	_, _ = w.Write(buf.Bytes())
+}
+
+func resolveAccountingSidebarItem(app *core.App, it financeaccounts.SidebarItem, activeKey string) (fragments.SidebarItem, bool) {
+	if len(it.Children) > 0 {
+		out := fragments.SidebarItem{Title: it.Label}
+		for _, ch := range it.Children {
+			resolved, ok := resolveAccountingSidebarItem(app, ch, activeKey)
+			if !ok {
+				continue
+			}
+			if resolved.Active {
+				out.Open = true
+			}
+			out.Children = append(out.Children, resolved)
+		}
+		if len(out.Children) == 0 {
+			return fragments.SidebarItem{}, false
+		}
+		return out, true
+	}
+	href, err := httplib.PathForKey(app, it.RouteKey)
+	if err != nil || href == "" {
+		return fragments.SidebarItem{}, false
+	}
+	return fragments.SidebarItem{
+		Title:  it.Label,
+		Href:   href,
+		Active: it.Key == activeKey,
+	}, true
 }
 
 func accountingSidebar(app *core.App) templ.Component {
 	items := collectAccountingSidebar(app)
 	sec := fragments.SidebarSection{Title: "Accounting"}
 	for _, it := range items {
-		href, err := httplib.PathForKey(app, it.RouteKey)
-		if err != nil || href == "" {
-			continue
+		if resolved, ok := resolveAccountingSidebarItem(app, it, "products"); ok {
+			sec.Items = append(sec.Items, resolved)
 		}
-		sec.Items = append(sec.Items, fragments.SidebarItem{
-			Title:  it.Label,
-			Href:   href,
-			Active: it.Key == "products",
-		})
 	}
 	return fragments.Sidebar(fragments.SidebarView{Sections: []fragments.SidebarSection{sec}})
 }
@@ -150,7 +170,11 @@ func requestValues(r *http.Request) url.Values {
 		}
 		return r.URL.Query()
 	}
-	_ = r.ParseForm()
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		_ = r.ParseMultipartForm(32 << 20)
+	} else {
+		_ = r.ParseForm()
+	}
 	return r.Form
 }
 
@@ -182,7 +206,7 @@ func parsePage(vals url.Values) (int, int) {
 	if p, err := strconv.Atoi(strings.TrimSpace(vals.Get("page"))); err == nil && p > 0 {
 		page = p
 	}
-	size := 25
+	size := 12
 	if s, err := strconv.Atoi(strings.TrimSpace(vals.Get("page_size"))); err == nil && s > 0 && s <= 200 {
 		size = s
 	}

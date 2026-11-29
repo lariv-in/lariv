@@ -11,6 +11,7 @@ import (
 	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // NodeInfo is the read-only VNode projection exposed over core.App services so other
@@ -61,16 +62,16 @@ type DecodeLabelFunc = func(label string) (string, error)
 type SanitizeNameFunc = func(name string) string
 
 // AuthorizeCreateInFunc checks whether actor can create inside folderID (0 = root).
-type AuthorizeCreateInFunc = func(ctx context.Context, parentID int64, actor Actor) (bool, error)
+type AuthorizeCreateInFunc = func(ctx context.Context, parentID int64, actor usersLib.Actor) (bool, error)
 
 // AuthorizeChangeFunc checks whether actor can modify or delete n.
-type AuthorizeChangeFunc = func(n Node, actor Actor) bool
+type AuthorizeChangeFunc = func(n Node, actor usersLib.Actor) bool
 
 // FolderSidebarFunc renders the filesystem sidebar for folderID (0 = root).
-type FolderSidebarFunc = func(ctx context.Context, actor Actor, folderID int64, currentPath string) templ.Component
+type FolderSidebarFunc = func(ctx context.Context, actor usersLib.Actor, folderID int64, currentPath string) templ.Component
 
 // FolderCrumbsFunc returns the breadcrumb trail for folderID (0 = root).
-type FolderCrumbsFunc = func(ctx context.Context, actor Actor, folderID int64) ([]CrumbInfo, error)
+type FolderCrumbsFunc = func(ctx context.Context, actor usersLib.Actor, folderID int64) ([]CrumbInfo, error)
 
 // installServices publishes the filesystem bus service closures on app.
 func installServices(app *core.App) {
@@ -85,7 +86,7 @@ func installServices(app *core.App) {
 	app.SetItem(DecodeLabelFunc(DecodeLabel), busNamespace, "services", "decode_label")
 	app.SetItem(SanitizeNameFunc(SanitizeName), busNamespace, "services", "sanitize_name")
 	app.SetItem(authorizeCreateInService(app), busNamespace, "services", "authorize_create_in")
-	app.SetItem(AuthorizeChangeFunc(func(n Node, actor Actor) bool { return AuthorizeChange(n, actor) == nil }), busNamespace, "services", "authorize_change")
+	app.SetItem(AuthorizeChangeFunc(func(n Node, actor usersLib.Actor) bool { return AuthorizeChange(n, actor) == nil }), busNamespace, "services", "authorize_change")
 	app.SetItem(folderSidebarService(app), busNamespace, "services", "folder_sidebar")
 	app.SetItem(folderCrumbsService(app), busNamespace, "services", "folder_crumbs")
 }
@@ -137,7 +138,7 @@ func nodeInfoOf(n Node) NodeInfo {
 		SlashPath:        decodeSlashPath(n.Path),
 		Name:             n.Name(),
 		IsDirectory:      n.IsDirectory,
-		AnonymousCanView: AuthorizeView(n, Actor{}) == nil,
+		AnonymousCanView: AuthorizeView(n, usersLib.Actor{}) == nil,
 	}
 }
 
@@ -293,7 +294,7 @@ func createFileAtService(app *core.App) CreateFileAtFunc {
 }
 
 func authorizeCreateInService(app *core.App) AuthorizeCreateInFunc {
-	return func(ctx context.Context, parentID int64, actor Actor) (bool, error) {
+	return func(ctx context.Context, parentID int64, actor usersLib.Actor) (bool, error) {
 		if parentID < 0 {
 			return false, errNotFound
 		}
@@ -325,7 +326,7 @@ func authorizeCreateInService(app *core.App) AuthorizeCreateInFunc {
 }
 
 func folderSidebarService(app *core.App) FolderSidebarFunc {
-	return func(ctx context.Context, actor Actor, folderID int64, currentPath string) templ.Component {
+	return func(ctx context.Context, actor usersLib.Actor, folderID int64, currentPath string) templ.Component {
 		pool, err := servicePool(app)
 		if err != nil {
 			log.Printf("filesystem: folder_sidebar: %v", err)
@@ -351,7 +352,7 @@ func folderSidebarService(app *core.App) FolderSidebarFunc {
 }
 
 func folderCrumbsService(app *core.App) FolderCrumbsFunc {
-	return func(ctx context.Context, actor Actor, folderID int64) ([]CrumbInfo, error) {
+	return func(ctx context.Context, actor usersLib.Actor, folderID int64) ([]CrumbInfo, error) {
 		if folderID < 0 {
 			return nil, errNotFound
 		}

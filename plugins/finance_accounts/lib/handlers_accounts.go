@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
+	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/finance_accounts/lib/fragments"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
@@ -20,6 +23,77 @@ var accountColSpecs = []webcomponents.ColumnSpec{
 	{Key: "name", Label: "Name"},
 	{Key: "balance_type", Label: "Balance Type"},
 	{Key: "is_group", Label: "Group"},
+}
+
+func loadAccountAncestors(ctx context.Context, pool *pgxpool.Pool, startID *int64) ([]Account, error) {
+	if startID == nil || *startID <= 0 {
+		return nil, nil
+	}
+	rows, err := pool.Query(ctx, `
+		WITH RECURSIVE anc AS (
+			SELECT id, code, name, parent_id, 0 AS depth
+			FROM finance_accounts.accounts
+			WHERE id = $1
+			UNION ALL
+			SELECT a.id, a.code, a.name, a.parent_id, anc.depth + 1
+			FROM finance_accounts.accounts a
+			JOIN anc ON a.id = anc.parent_id
+		)
+		SELECT id, code, name, parent_id FROM anc ORDER BY depth DESC`, *startID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Account
+	for rows.Next() {
+		var a Account
+		if err := rows.Scan(&a.ID, &a.Code, &a.Name, &a.ParentID); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+func accountBreadcrumbs(app *core.App, listHref string, ancestors []Account, current *Account) []fragments.Crumb {
+	crumbs := []fragments.Crumb{
+		{Label: "Accounting", Href: listHref},
+		{Label: "Accounts", Href: listHref},
+	}
+	for _, anc := range ancestors {
+		crumbs = append(crumbs, fragments.Crumb{
+			Label: fmt.Sprintf("%d — %s", anc.Code, anc.Name),
+			Href:  routePath(app, nameAccountDetail, "id", formatID(anc.ID)),
+		})
+	}
+	if current != nil {
+		crumbs = append(crumbs, fragments.Crumb{
+			Label: fmt.Sprintf("%d — %s", current.Code, current.Name),
+		})
+	}
+	return crumbs
+}
+
+func accountSelectURL(base string, forID string, excludeID int64, onlyGroup, onlyLeaf bool, parentID int64) string {
+	v := url.Values{}
+	if forID != "" {
+		v.Set("for", forID)
+	}
+	if excludeID > 0 {
+		v.Set("exclude", formatID(excludeID))
+	}
+	if onlyGroup {
+		v.Set("group", "1")
+	} else if onlyLeaf {
+		v.Set("leaf", "1")
+	}
+	if parentID > 0 {
+		v.Set("parent_id", formatID(parentID))
+	}
+	if enc := v.Encode(); enc != "" {
+		return base + "?" + enc
+	}
+	return base
 }
 
 func accountsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -36,10 +110,11 @@ func accountsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	vals := requestValues(r)
 	q := strings.TrimSpace(vals.Get("q"))
 	sortParam := strings.TrimSpace(vals.Get("sort"))
+	parentID := parsePositiveInt64(vals.Get("parent_id"))
 	page, size := parsePage(vals)
 	cols, enabled, _ := webcomponents.ParseColumns(vals.Get("columns"), accountColSpecs)
 
-	whereSQL := "TRUE"
+	clauses := []string{"TRUE"}
 	var args []any
 	var filterErr string
 	if q != "" {
@@ -47,10 +122,16 @@ func accountsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			filterErr = err.Error()
 		} else {
-			whereSQL = clause
-			args = qArgs
+			clauses = append(clauses, clause)
+			args = append(args, qArgs...)
 		}
+	} else if parentID > 0 {
+		args = append(args, parentID)
+		clauses = append(clauses, fmt.Sprintf("parent_id = $%d", len(args)))
+	} else {
+		clauses = append(clauses, "parent_id IS NULL")
 	}
+	whereSQL := strings.Join(clauses, " AND ")
 
 	var total int
 	countSQL := fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s`, m.TableIdent(), whereSQL)
@@ -80,7 +161,24 @@ func accountsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 
+	listHref := routePath(app, nameAccountsList)
 	var tableRows []fragments.TableRow
+	var ancestors []Account
+	if q == "" && parentID > 0 {
+		ancestors, _ = loadAccountAncestors(r.Context(), pool, &parentID)
+		if page == 1 {
+			upHref := listHref
+			if len(ancestors) >= 2 {
+				upHref = listHref + "?parent_id=" + formatID(ancestors[len(ancestors)-2].ID)
+			}
+			tableRows = append(tableRows, fragments.TableRow{
+				Href:  upHref,
+				Title: "..",
+				Cells: []string{"", "..", "", ""},
+			})
+		}
+	}
+
 	for rows.Next() {
 		var id int64
 		var code int32
@@ -106,20 +204,32 @@ func accountsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	listHref := routePath(app, nameAccountsList)
-	prev, next := buildPaginationHrefs(listHref, page, pages, q, sortParam, cols)
+	actionHref := listHref
+	createHref := routePath(app, nameAccountCreate)
+	crumbs := []fragments.Crumb{{Label: "Accounting", Href: listHref}, {Label: "Accounts"}}
+	title := "Chart of Accounts"
+	if q == "" && parentID > 0 {
+		actionHref = listHref + "?parent_id=" + formatID(parentID)
+		createHref += "?parent_id=" + formatID(parentID)
+		crumbs = accountBreadcrumbs(app, listHref, ancestors, nil)
+		if len(ancestors) > 0 {
+			last := ancestors[len(ancestors)-1]
+			title = fmt.Sprintf("%d — %s", last.Code, last.Name)
+		}
+	}
+	prev, next := buildPaginationHrefs(actionHref, page, pages, q, sortParam, cols)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Accounts",
-		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: listHref}, {Label: "Accounts"}},
+		Crumbs:  crumbs,
 		Sidebar: accountingSidebar(app, "accounts"),
 		Main: fragments.ListPage(fragments.ListView{
-			Title:       "Chart of Accounts",
+			Title:       title,
 			StorageKey:  "finance-accounts-list",
 			Action:      listHref,
 			Query:       q,
 			Schema:      luceneSchema(app, "account"),
 			Sort:        sortParam,
-			CreateHref:  routePath(app, nameAccountCreate),
+			CreateHref:  createHref,
 			CreateLabel: "New account",
 			Error:       filterErr,
 			Columns:     cols,
@@ -157,6 +267,7 @@ func accountSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	excludeID := parsePositiveInt64(vals.Get("exclude"))
 	onlyGroup := vals.Get("group") == "1"
 	onlyLeaf := vals.Get("leaf") == "1"
+	parentID := parsePositiveInt64(vals.Get("parent_id"))
 	page, size := parsePage(vals)
 	cols, enabled, _ := webcomponents.ParseColumns(vals.Get("columns"), accountColSpecs)
 
@@ -165,7 +276,7 @@ func accountSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	var filterErr string
 	if onlyGroup {
 		clauses = append(clauses, "is_group = true")
-	} else if onlyLeaf {
+	} else if onlyLeaf && q != "" {
 		clauses = append(clauses, "is_group = false")
 	}
 	if excludeID > 0 {
@@ -187,6 +298,11 @@ func accountSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			clauses = append(clauses, clause)
 			args = append(args, qArgs...)
 		}
+	} else if parentID > 0 {
+		args = append(args, parentID)
+		clauses = append(clauses, fmt.Sprintf("parent_id = $%d", len(args)))
+	} else {
+		clauses = append(clauses, "parent_id IS NULL")
 	}
 	whereSQL := strings.Join(clauses, " AND ")
 
@@ -214,7 +330,22 @@ func accountSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 
+	action := routePath(app, nameAccountSelect)
 	var tableRows []fragments.TableRow
+	if q == "" && parentID > 0 && page == 1 {
+		var grandparentID *int64
+		_ = pool.QueryRow(r.Context(), `SELECT parent_id FROM finance_accounts.accounts WHERE id = $1`, parentID).Scan(&grandparentID)
+		var gp int64
+		if grandparentID != nil {
+			gp = *grandparentID
+		}
+		tableRows = append(tableRows, fragments.TableRow{
+			Href:  accountSelectURL(action, forID, excludeID, onlyGroup, onlyLeaf, gp),
+			Title: "..",
+			Cells: []string{"", "..", "", ""},
+		})
+	}
+
 	for rows.Next() {
 		var id int64
 		var code int32
@@ -228,29 +359,52 @@ func accountSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		if isGroup {
 			grp = "Yes"
 		}
-		tableRows = append(tableRows, fragments.TableRow{
-			IDText: formatID(id),
-			Title:  fmt.Sprintf("%d — %s", code, name),
-			Cells:  []string{strconv.Itoa(int(code)), name, btype, grp},
-		})
+		row := fragments.TableRow{
+			Title: fmt.Sprintf("%d — %s", code, name),
+			Cells: []string{strconv.Itoa(int(code)), name, btype, grp},
+		}
+		if isGroup {
+			drillURL := accountSelectURL(action, forID, excludeID, onlyGroup, onlyLeaf, id)
+			if onlyLeaf {
+				row.Href = drillURL
+			} else {
+				row.IDText = formatID(id)
+				row.DrillHref = drillURL
+			}
+		} else {
+			row.IDText = formatID(id)
+		}
+		tableRows = append(tableRows, row)
 	}
 	if err := rows.Err(); err != nil {
 		internalError(w, "accountSelectPage rows", err)
 		return
 	}
 
-	action := routePath(app, nameAccountSelect)
-	prev, next := buildPaginationHrefs(action, page, pages, q, "", cols)
+	basePageURL := accountSelectURL(action, forID, excludeID, onlyGroup, onlyLeaf, parentID)
+	prev, next := buildPaginationHrefs(basePageURL, page, pages, q, "", cols)
+	createHref := routePath(app, nameAccountCreate)
+	if parentID > 0 {
+		createHref += "?parent_id=" + formatID(parentID)
+	}
+	var excludeStr string
+	if excludeID > 0 {
+		excludeStr = formatID(excludeID)
+	}
 	renderPage(app, w, r, fragments.Page{
 		Title: "Select account",
+		Modal: true,
 		Main: fragments.PickerPage(fragments.PickerView{
 			Title:      "Select account",
 			StorageKey: "finance-accounts-picker",
 			Action:     action,
 			ForID:      forID,
+			ExcludeID:  excludeStr,
+			OnlyGroup:  onlyGroup,
+			OnlyLeaf:   onlyLeaf,
 			Query:      q,
 			Schema:     luceneSchema(app, "account"),
-			CreateHref: routePath(app, nameAccountCreate),
+			CreateHref: createHref,
 			Error:      filterErr,
 			Columns:    cols,
 			Enabled:    enabled,
@@ -327,17 +481,110 @@ func accountDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 	listHref := routePath(app, nameAccountsList)
 	idStr := formatID(acct.ID)
+	ancestors, _ := loadAccountAncestors(r.Context(), pool, acct.ParentID)
+
+	var extra templ.Component
+	if acct.IsGroup {
+		vals := requestValues(r)
+		cPage, cSize := parsePage(vals)
+		cols, enabled, _ := webcomponents.ParseColumns(vals.Get("columns"), accountColSpecs)
+		var cTotal int
+		if err := pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM finance_accounts.accounts WHERE parent_id = $1`, acct.ID).Scan(&cTotal); err != nil {
+			internalError(w, "accountDetailPage children count", err)
+			return
+		}
+		cPages := (cTotal + cSize - 1) / cSize
+		if cPages < 1 {
+			cPages = 1
+		}
+		if cPage > cPages {
+			cPage = cPages
+		}
+		cOffset := (cPage - 1) * cSize
+		cRows, err := pool.Query(r.Context(),
+			`SELECT id, code, name, balance_type::text, is_group
+			 FROM finance_accounts.accounts
+			 WHERE parent_id = $1
+			 ORDER BY code ASC, id ASC
+			 LIMIT $2 OFFSET $3`,
+			acct.ID, cSize, cOffset,
+		)
+		if err != nil {
+			internalError(w, "accountDetailPage children query", err)
+			return
+		}
+		defer cRows.Close()
+
+		var childRows []fragments.TableRow
+		if cPage == 1 {
+			upHref := listHref
+			if acct.ParentID != nil && *acct.ParentID > 0 {
+				upHref = routePath(app, nameAccountDetail, "id", formatID(*acct.ParentID))
+			}
+			childRows = append(childRows, fragments.TableRow{
+				Href:  upHref,
+				Title: "..",
+				Cells: []string{"", "..", "", ""},
+			})
+		}
+		for cRows.Next() {
+			var cid int64
+			var ccode int32
+			var cname, cbtype string
+			var cisGroup bool
+			if err := cRows.Scan(&cid, &ccode, &cname, &cbtype, &cisGroup); err != nil {
+				internalError(w, "accountDetailPage children scan", err)
+				return
+			}
+			grp := "No"
+			if cisGroup {
+				grp = "Yes"
+			}
+			childRows = append(childRows, fragments.TableRow{
+				IDText: formatID(cid),
+				Href:   routePath(app, nameAccountDetail, "id", formatID(cid)),
+				Title:  fmt.Sprintf("%d — %s", ccode, cname),
+				Cells:  []string{strconv.Itoa(int(ccode)), cname, cbtype, grp},
+			})
+		}
+		if err := cRows.Err(); err != nil {
+			internalError(w, "accountDetailPage children rows", err)
+			return
+		}
+		selfHref := routePath(app, nameAccountDetail, "id", idStr)
+		cPrev, cNext := buildPaginationHrefs(selfHref, cPage, cPages, "", "", cols)
+		extra = fragments.ListPage(fragments.ListView{
+			Title:       "Sub-accounts",
+			StorageKey:  "finance-accounts-children",
+			Action:      selfHref,
+			Schema:      luceneSchema(app, "account"),
+			CreateHref:  routePath(app, nameAccountCreate) + "?parent_id=" + idStr,
+			CreateLabel: "New sub-account",
+			Columns:     cols,
+			Enabled:     enabled,
+			ColHeaders: []fragments.Column{
+				{Key: "code", Label: "Code"},
+				{Key: "name", Label: "Name"},
+				{Key: "balance_type", Label: "Balance Type"},
+				{Key: "is_group", Label: "Group"},
+			},
+			Rows:      childRows,
+			Page:      cPage,
+			Pages:     cPages,
+			PrevHref:  cPrev,
+			NextHref:  cNext,
+			EmptyText: "No sub-accounts yet.",
+		})
+	}
+
 	renderPage(app, w, r, fragments.Page{
-		Title: fmt.Sprintf("%d — %s", acct.Code, acct.Name),
-		Crumbs: []fragments.Crumb{
-			{Label: "Accounting", Href: listHref},
-			{Label: "Accounts", Href: listHref},
-			{Label: fmt.Sprintf("%d — %s", acct.Code, acct.Name)},
-		},
+		Title:   fmt.Sprintf("%d — %s", acct.Code, acct.Name),
+		Crumbs:  accountBreadcrumbs(app, listHref, ancestors, &acct),
 		Sidebar: accountingSidebar(app, "accounts"),
 		Main: fragments.DetailPage(fragments.DetailView{
 			Title:  fmt.Sprintf("%d — %s", acct.Code, acct.Name),
 			Fields: fields,
+			Extra:  extra,
 			Actions: []fragments.DetailAction{
 				{Label: "Journal Entries", Href: routePath(app, nameAccountJournalEntries, "id", idStr), Variant: "neutral"},
 				{Label: "Journal Items", Href: routePath(app, nameAccountJournalItems, "id", idStr), Variant: "neutral"},
@@ -550,18 +797,31 @@ func accountJournalItemsPage(app *core.App, w http.ResponseWriter, r *http.Reque
 }
 
 func accountCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	vals := requestValues(r)
+	parentID := parsePositiveInt64(vals.Get("parent_id"))
+	var parentIDStr, parentDisplay string
+	if parentID > 0 {
+		parentIDStr = formatID(parentID)
+		if pool, err := poolFromBus(app); err == nil {
+			if labels, err := loadAccountLabels(r.Context(), pool, []int64{parentID}); err == nil {
+				parentDisplay = labels[parentID]
+			}
+		}
+	}
 	renderPage(app, w, r, fragments.Page{
 		Title:   "New Account",
 		Crumbs:  []fragments.Crumb{{Label: "Accounts", Href: routePath(app, nameAccountsList)}, {Label: "New"}},
 		Sidebar: accountingSidebar(app, "accounts"),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.AccountForm(fragments.AccountFormView{
-			Title:        "New Account",
-			Action:       routePath(app, nameAccountCreateSubmit),
-			Submit:       "Create",
-			Cancel:       routePath(app, nameAccountsList),
-			BalanceType:  string(BalanceDebit),
-			ParentPicker: routePath(app, nameAccountSelect) + "?group=1",
+			Title:         "New Account",
+			Action:        routePath(app, nameAccountCreateSubmit),
+			Submit:        "Create",
+			Cancel:        routePath(app, nameAccountsList),
+			BalanceType:   string(BalanceDebit),
+			ParentID:      parentIDStr,
+			ParentDisplay: parentDisplay,
+			ParentPicker:  routePath(app, nameAccountSelect) + "?group=1",
 		}),
 	})
 }
@@ -634,7 +894,7 @@ func accountCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 		).Scan(&id)
 	})
 	if err != nil {
-		renderErr(err.Error())
+		renderErr(friendlyDBError(err))
 		return
 	}
 	http.Redirect(w, r, routePath(app, nameAccountDetail, "id", formatID(id)), http.StatusSeeOther)
@@ -671,7 +931,7 @@ func accountEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Edit Account",
 		Sidebar: accountingSidebar(app, "accounts"),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.AccountForm(fragments.AccountFormView{
 			Title:         "Edit Account",
 			Action:        routePath(app, nameAccountEditSubmit, "id", idStr),
@@ -787,7 +1047,7 @@ func accountEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return struct{}{}, nil
 	})
 	if err != nil {
-		renderErr(err.Error())
+		renderErr(friendlyDBError(err))
 		return
 	}
 	http.Redirect(w, r, routePath(app, nameAccountDetail, "id", idStr), http.StatusSeeOther)
@@ -799,7 +1059,7 @@ func accountDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Delete Account",
 		Sidebar: accountingSidebar(app, "accounts"),
-		Modal:   !wantsDocument(r),
+		Modal:   true,
 		Main: fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
 			Title:   "Delete Account",
 			Message: "Delete this account? Accounts referenced by journal lines or templates cannot be deleted.",
@@ -816,9 +1076,12 @@ func accountDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	id := parsePositiveInt64(r.PathValue("id"))
+	if id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
 	idStr := formatID(id)
-	tag, err := pool.Exec(r.Context(), `DELETE FROM finance_accounts.accounts WHERE id = $1`, id)
-	if err != nil {
+	renderDeleteErr := func(msg string) {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Delete Account",
 			Sidebar: accountingSidebar(app, "accounts"),
@@ -827,9 +1090,35 @@ func accountDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 				Message: "Delete this account?",
 				Action:  routePath(app, nameAccountDeleteSubmit, "id", idStr),
 				Cancel:  routePath(app, nameAccountDetail, "id", idStr),
-				Error:   err.Error(),
+				Error:   msg,
 			}),
 		})
+	}
+	var parentID *int64
+	if err := pool.QueryRow(r.Context(), `SELECT parent_id FROM finance_accounts.accounts WHERE id = $1`, id).Scan(&parentID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
+		internalError(w, "accountDeleteSubmit check", err)
+		return
+	}
+	if parentID == nil {
+		renderDeleteErr("Root accounts cannot be deleted.")
+		return
+	}
+	var hasChildren bool
+	if err := pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM finance_accounts.accounts WHERE parent_id = $1)`, id).Scan(&hasChildren); err != nil {
+		internalError(w, "accountDeleteSubmit children", err)
+		return
+	}
+	if hasChildren {
+		renderDeleteErr("Accounts with child accounts cannot be deleted.")
+		return
+	}
+	tag, err := pool.Exec(r.Context(), `DELETE FROM finance_accounts.accounts WHERE id = $1`, id)
+	if err != nil {
+		renderDeleteErr(friendlyDBError(err))
 		return
 	}
 	if tag.RowsAffected() == 0 {

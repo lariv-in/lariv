@@ -24,6 +24,10 @@ import (
 //	users.guards.auth, users.guards.optional_auth, users.current_role
 //	users.services.find_by_identifier, users.services.set_password, users.services.issue_session
 //	users.home, users.login_links
+//
+// Published service:
+//
+//	otp.services.send_email  SendEmailFunc: plain-text SMTP email using OTP preferences.
 //	routes, html_frags, web_components, migrations, dashboard.apps
 const cacheKey = "cache"
 

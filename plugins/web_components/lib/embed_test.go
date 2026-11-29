@@ -121,6 +121,17 @@ func TestShadowStyles(t *testing.T) {
 	if !strings.Contains(fk, "class LarivInputForeignKey extends LarivInputSearchableSelect") {
 		t.Fatal("lariv-input-foreign-key does not extend LarivInputSearchableSelect")
 	}
+	jt := reg["lariv-input-journal-template"].Source
+	for _, want := range []string{
+		`static formAssociated = true`,
+		`lariv-input-foreign-key`,
+		`lariv-input-text`,
+		`customElements.define("lariv-input-journal-template"`,
+	} {
+		if !strings.Contains(jt, want) {
+			t.Fatalf("lariv-input-journal-template missing %s", want)
+		}
+	}
 	dropdown := reg["lariv-input-searchable-select"].Source
 	if !strings.Contains(dropdown, "class LarivInputSearchableSelect extends LarivInputSelect") {
 		t.Fatal("lariv-input-searchable-select does not extend LarivInputSelect")
@@ -249,10 +260,16 @@ func TestSelectionComponents(t *testing.T) {
 	if !strings.Contains(row, `closest("button, input, select, textarea, summary, a[href]")`) {
 		t.Fatal("lariv-table-row should let a[href] clicks handle their own navigation")
 	}
+	if !strings.Contains(row, `rowLink?.hasAttribute("data-lariv-reload")`) {
+		t.Fatal("lariv-table-row should not close the modal before clicking a data-lariv-reload link")
+	}
 
 	table := reg["lariv-table"].Source
 	if !strings.Contains(table, `if (!href && !forId) continue;`) {
 		t.Fatal("lariv-table should build grid cards for selectable rows even without an href")
+	}
+	if !strings.Contains(table, `a.hasAttribute("data-lariv-reload")`) {
+		t.Fatal("lariv-table should reload in place for data-lariv-reload links")
 	}
 
 	fieldLink := reg["lariv-field-link"].Source
@@ -279,6 +296,9 @@ func TestTablePersistenceInLocalStorage(t *testing.T) {
 		`lariv-table-view:${key}`,
 		`localStorage.getItem(key)`,
 		`localStorage.setItem(key, value)`,
+		`part="page-size"`,
+		`page-sizes`,
+		`url.searchParams.set("page_size"`,
 	} {
 		if !strings.Contains(table, want) {
 			t.Errorf("lariv-table missing %s", want)

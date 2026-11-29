@@ -1,0 +1,88 @@
+package fragments
+
+// DataTableView renders a generic Lucene-searchable, paginated table.
+type DataTableView struct {
+	Title      string
+	StorageKey string
+	Schema     string
+	Query      string
+	Action     string
+	Sort       string
+	Columns    []string          // all columns
+	Enabled    map[string]bool   // which are shown
+	Rows       [][]string        // cells aligned to Columns order, only enabled shown is handled by caller
+	// rowsWithLinks pairs a row href
+	Hrefs      []string
+	Page       int
+	Pages      int
+	Total      int64
+	PrevHref   string
+	NextHref   string
+	CreateHref string
+	// preserved hidden fields (name,value)
+	Hidden     [][2]string
+	Tab        string
+}
+
+templ DataTable(v DataTableView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Lucene search"></lariv-codemirror-singleline>
+			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			<input type="hidden" name="tab" value={ v.Tab } slot="search"/>
+			for _, h := range v.Hidden {
+				<input type="hidden" name={ h[0] } value={ h[1] } slot="search"/>
+			}
+			@tablePicker(v.Columns, v.Enabled)
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						for _, c := range v.Columns {
+							if v.Enabled[c] {
+								<span>{ c }</span>
+							}
+						}
+					</lariv-table-row>
+					for ri, row := range v.Rows {
+						<lariv-table-row href={ rowHref(v.Hrefs, ri) }>
+							for i, cell := range row {
+								if i < len(v.Columns) && v.Enabled[v.Columns[i]] {
+									<span>{ cell }</span>
+								}
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No results.</lariv-field-subtitle>
+				}
+			</div>
+			<lariv-table-pagination slot="pagination">
+				if v.PrevHref != "" {
+					<a href={ v.PrevHref }>Previous</a>
+				}
+				<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) } ({ itoa(int(v.Total)) } total)</lariv-field-subtitle>
+				if v.NextHref != "" {
+					<a href={ v.NextHref }>Next</a>
+				}
+			</lariv-table-pagination>
+		</lariv-table>
+	</lariv-form>
+}
+
+templ tablePicker(columns []string, enabled map[string]bool) {
+	<lariv-table-enabled-columns slot="actions">
+		for _, col := range columns {
+			<label><input type="checkbox" data-column={ col } checked?={ enabled[col] }/> { col }</label>
+		}
+		<button type="button" data-reset>Reset</button>
+	</lariv-table-enabled-columns>
+}
+
+func rowHref(hrefs []string, i int) string {
+	if i < len(hrefs) { return hrefs[i] }
+	return ""
+}

@@ -29,8 +29,8 @@ func TestDefaultMasks(t *testing.T) {
 }
 
 func TestAllowsClassesAreExclusive(t *testing.T) {
-	anon := Actor{}
-	someone := Actor{UserID: 2}
+	anon := usersLib.Actor{}
+	someone := usersLib.Actor{UserID: 2}
 	userRead := UserRead
 	if !userRead.Allows(RightRead, true, false, someone) {
 		t.Error("owner should read through user bits")
@@ -59,21 +59,21 @@ func TestAllowsClassesAreExclusive(t *testing.T) {
 }
 
 func TestSuperuserAlwaysAllowed(t *testing.T) {
-	if !Permissions(0).Allows(RightWrite, false, false, Actor{UserID: 1, Superuser: true}) {
+	if !Permissions(0).Allows(RightWrite, false, false, usersLib.Actor{UserID: 1, Superuser: true}) {
 		t.Fatal("a superuser should pass with no bits set")
 	}
-	if Permissions(0).Allows(RightRead, false, false, Actor{UserID: 1}) {
+	if Permissions(0).Allows(RightRead, false, false, usersLib.Actor{UserID: 1}) {
 		t.Fatal("an empty mask should deny a normal actor")
 	}
 }
 
 func TestNullOwnerAndRoleOnlyMatchOtherOrAll(t *testing.T) {
 	node := Node{Permissions: UserRead | RoleRead}
-	if nodeAllows(node.Permissions, nil, nil, RightRead, Actor{UserID: 9, Role: "x"}) {
+	if nodeAllows(node.Permissions, nil, nil, RightRead, usersLib.Actor{UserID: 9, Role: "x"}) {
 		t.Fatal("a null owner must not match user bits, and a null role must not match role bits")
 	}
 	node.Permissions |= OtherRead
-	if !nodeAllows(node.Permissions, nil, nil, RightRead, Actor{UserID: 9}) {
+	if !nodeAllows(node.Permissions, nil, nil, RightRead, usersLib.Actor{UserID: 9}) {
 		t.Fatal("other bits should apply once set")
 	}
 }
@@ -81,13 +81,13 @@ func TestNullOwnerAndRoleOnlyMatchOtherOrAll(t *testing.T) {
 func TestAuthorizeSetAccessOwnerOrSuperuser(t *testing.T) {
 	owner := int64(7)
 	n := Node{OwnerID: &owner}
-	if err := AuthorizeSetAccess(n, Actor{UserID: 7}); err != nil {
+	if err := AuthorizeSetAccess(n, usersLib.Actor{UserID: 7}); err != nil {
 		t.Fatalf("owner should set access: %v", err)
 	}
-	if err := AuthorizeSetAccess(n, Actor{UserID: 8}); err == nil {
+	if err := AuthorizeSetAccess(n, usersLib.Actor{UserID: 8}); err == nil {
 		t.Fatal("a non-owner should not set access")
 	}
-	if err := AuthorizeSetAccess(n, Actor{UserID: 8, Superuser: true}); err != nil {
+	if err := AuthorizeSetAccess(n, usersLib.Actor{UserID: 8, Superuser: true}); err != nil {
 		t.Fatalf("superuser should set access: %v", err)
 	}
 }

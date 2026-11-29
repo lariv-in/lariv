@@ -6,6 +6,7 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // routeOwner is the bus namespace under which customer mounts its routes.
@@ -54,7 +55,7 @@ func installRoutes(app *core.App) error {
 	return nil
 }
 
-func roleAllowed(actor Actor) bool {
+func roleAllowed(actor usersLib.Actor) bool {
 	return actor.Superuser
 }
 

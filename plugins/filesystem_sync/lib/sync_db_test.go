@@ -16,6 +16,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	fsLib "github.com/lariv-in/lariv/plugins/filesystem/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 const testDSNEnv = "FILESYSTEM_TEST_DSN"
@@ -147,8 +148,8 @@ func setupSyncDB(t *testing.T) (*core.App, *pgxpool.Pool, *localTestStore, *int)
 	app.SetItem(fsLib.EncodeLabelFunc(testEncode), "filesystem", "services", "encode_label")
 	app.SetItem(fsLib.DecodeLabelFunc(func(l string) (string, error) { return l, nil }), "filesystem", "services", "decode_label")
 	app.SetItem(fsLib.SanitizeNameFunc(testSanitize), "filesystem", "services", "sanitize_name")
-	app.SetItem(fsLib.AuthorizeCreateInFunc(func(context.Context, int64, fsLib.Actor) (bool, error) { return true, nil }), "filesystem", "services", "authorize_create_in")
-	app.SetItem(fsLib.AuthorizeChangeFunc(func(fsLib.Node, fsLib.Actor) bool { return true }), "filesystem", "services", "authorize_change")
+	app.SetItem(fsLib.AuthorizeCreateInFunc(func(context.Context, int64, usersLib.Actor) (bool, error) { return true, nil }), "filesystem", "services", "authorize_create_in")
+	app.SetItem(fsLib.AuthorizeChangeFunc(func(fsLib.Node, usersLib.Actor) bool { return true }), "filesystem", "services", "authorize_change")
 	if err := Install(app); err != nil {
 		t.Fatal(err)
 	}

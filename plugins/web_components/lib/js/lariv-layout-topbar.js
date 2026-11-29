@@ -1,4 +1,5 @@
 import "./lariv-theme.js";
+import "./lariv-runtime.js";
 
 {
   const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
@@ -21,7 +22,8 @@ class LarivLayoutTopbar extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this.#width = Number(localStorage.getItem("lariv-right-sidebar-width") || "320");
+    const savedWidth = Number(localStorage.getItem("lariv-right-sidebar-width") || "320");
+    this.#width = Number.isFinite(savedWidth) && savedWidth >= 200 ? savedWidth : 320;
   }
 
   #width;

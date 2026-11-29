@@ -3,9 +3,6 @@ package lib
 import (
 	"context"
 	"errors"
-	"fmt"
-	"strconv"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -230,14 +227,10 @@ func createPaymentTx(ctx context.Context, app *core.App, tx pgx.Tx, in CreatePay
 	if err := tx.QueryRow(ctx, `SELECT nextval('finance_payments.payment_number_seq')`).Scan(&seq); err != nil {
 		return 0, "", err
 	}
-	fy := financecommon.FiscalYearForTime(in.Datetime)
-	num := strings.NewReplacer(
-		"{{FISCAL_CODE}}", fy.Code,
-		"{{YYYY}}", fmt.Sprintf("%04d", in.Datetime.UTC().Year()),
-		"{{YY}}", fmt.Sprintf("%02d", in.Datetime.UTC().Year()%100),
-		"{{POSTED_SEQ}}", strconv.FormatInt(seq, 10),
-		"{{FISCAL_POSTED_SEQ}}", strconv.FormatInt(seq, 10),
-	).Replace(fmtStr)
+	num, err := financecommon.RenderNumberTemplate(fmtStr, financecommon.NewNumberTemplateData(seq, in.Datetime, "PAY"))
+	if err != nil {
+		return 0, "", err
+	}
 
 	var payID int64
 	if err := tx.QueryRow(ctx, `

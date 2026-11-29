@@ -44,17 +44,7 @@ templ ListPage(v ListView) {
 					<lariv-field-subtitle>{ v.EmptyText }</lariv-field-subtitle>
 				}
 			</div>
-			if v.Pages > 1 {
-				<lariv-table-pagination slot="pagination">
-					if v.PrevHref != "" {
-						<a href={ v.PrevHref }>Previous</a>
-					}
-					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
-					if v.NextHref != "" {
-						<a href={ v.NextHref }>Next</a>
-					}
-				</lariv-table-pagination>
-			}
+			@tablePagination(v.Page, v.Pages, v.PrevHref, v.NextHref, v.PageLinks)
 		</lariv-table>
 	</lariv-form>
 }
@@ -63,6 +53,15 @@ templ PickerPage(v PickerView) {
 	<lariv-form method="QUERY" action={ v.Action }>
 		if v.ForID != "" {
 			<lariv-input-text slot="inputs" name="for" value={ v.ForID } hidden></lariv-input-text>
+		}
+		if v.ExcludeID != "" {
+			<lariv-input-text slot="inputs" name="exclude" value={ v.ExcludeID } hidden></lariv-input-text>
+		}
+		if v.OnlyGroup {
+			<lariv-input-text slot="inputs" name="group" value="1" hidden></lariv-input-text>
+		}
+		if v.OnlyLeaf {
+			<lariv-input-text slot="inputs" name="leaf" value="1" hidden></lariv-input-text>
 		}
 		if v.Multi {
 			<lariv-input-text slot="inputs" name="multi" value="1" hidden></lariv-input-text>
@@ -94,30 +93,38 @@ templ PickerPage(v PickerView) {
 						}
 					</lariv-table-row>
 					for _, row := range v.Rows {
-						<lariv-table-row multi?={ v.Multi } for={ v.ForID } value={ row.IDText } display={ row.Title }>
-							for i, col := range v.ColHeaders {
-								if colEnabled(v.Enabled, col.Key) && i < len(row.Cells) {
-									<span>{ row.Cells[i] }</span>
+						if row.IDText == "" && row.Href != "" {
+							<lariv-table-row href={ row.Href }>
+								for i, col := range v.ColHeaders {
+									if colEnabled(v.Enabled, col.Key) && i < len(row.Cells) {
+										if i == 0 {
+											<a href={ row.Href } data-lariv-reload>{ row.Cells[i] }</a>
+										} else {
+											<span>{ row.Cells[i] }</span>
+										}
+									}
 								}
-							}
-						</lariv-table-row>
+							</lariv-table-row>
+						} else {
+							<lariv-table-row multi?={ v.Multi } for={ v.ForID } value={ row.IDText } display={ row.Title }>
+								for i, col := range v.ColHeaders {
+									if colEnabled(v.Enabled, col.Key) && i < len(row.Cells) {
+										if i == 1 && row.DrillHref != "" {
+											<span>{ row.Cells[i] } <a href={ row.DrillHref } data-lariv-reload>Open</a></span>
+										} else {
+											<span>{ row.Cells[i] }</span>
+										}
+									}
+								}
+							</lariv-table-row>
+						}
 					}
 				</lariv-table-list-content>
 				if len(v.Rows) == 0 {
 					<lariv-field-subtitle>{ v.EmptyText }</lariv-field-subtitle>
 				}
 			</div>
-			if v.Pages > 1 {
-				<lariv-table-pagination slot="pagination">
-					if v.PrevHref != "" {
-						<a href={ v.PrevHref }>Previous</a>
-					}
-					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
-					if v.NextHref != "" {
-						<a href={ v.NextHref }>Next</a>
-					}
-				</lariv-table-pagination>
-			}
+			@tablePagination(v.Page, v.Pages, v.PrevHref, v.NextHref, v.PageLinks)
 		</lariv-table>
 	</lariv-form>
 }
@@ -146,6 +153,30 @@ templ DetailPage(v DetailView) {
 			@v.Extra
 		}
 	</lariv-container-column>
+}
+
+templ tablePagination(page, pages int, prevHref, nextHref string, links []PageLink) {
+	if len(links) > 0 {
+		<lariv-table-pagination slot="pagination">
+			for _, link := range links {
+				if link.Current {
+					<a href={ link.Href } data-current="">{ link.Label }</a>
+				} else {
+					<a href={ link.Href }>{ link.Label }</a>
+				}
+			}
+		</lariv-table-pagination>
+	} else if pages > 1 {
+		<lariv-table-pagination slot="pagination">
+			if prevHref != "" {
+				<a href={ prevHref }>Previous</a>
+			}
+			<a href="#" data-current="">{ itoa(page) } / { itoa(pages) }</a>
+			if nextHref != "" {
+				<a href={ nextHref }>Next</a>
+			}
+		</lariv-table-pagination>
+	}
 }
 
 templ tableColumnPicker(columns []webcomponents.ColumnOption) {
