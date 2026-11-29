@@ -87,8 +87,7 @@ func TestBankAccountsDBCRUDAndSearch(t *testing.T) {
 		Name:          "",
 		AccountNumber: "999",
 	})
-	var valErr ValidationError
-	if !errors.As(err, &valErr) {
+	if _, ok := errors.AsType[ValidationError](err); !ok {
 		t.Fatalf("expected ValidationError for empty name, got %v", err)
 	}
 

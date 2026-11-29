@@ -66,6 +66,7 @@ type Employee struct {
 	AadharVNodeID            *int64
 	PANVNodeID               *int64
 	PassportVNodeID          *int64
+	ResumeVNodeID            *int64
 	AccountHolderName        *string
 	AccountNumber            *string
 	AccountIFSCCode          *string
@@ -214,6 +215,25 @@ type LeaveCalcPreference struct {
 	Month               *int
 	DaySpec             string // last | 1..31
 	Timezone            string
+}
+
+// LeaveAttendanceUse is one hr_leave_attendance_uses row.
+type LeaveAttendanceUse struct {
+	ID             int64
+	CreatedAt      *time.Time
+	UpdatedAt      *time.Time
+	UserID         int64
+	LeaveType      string
+	AttendanceDate time.Time
+}
+
+// LeaveEvaluationRun is one hr_leave_evaluation_runs row.
+type LeaveEvaluationRun struct {
+	ID        int64
+	CreatedAt *time.Time
+	UpdatedAt *time.Time
+	LeaveType string
+	PeriodKey string
 }
 
 // leave types.

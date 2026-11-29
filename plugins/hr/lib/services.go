@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -14,7 +15,7 @@ const employeeColumns = `id, created_at, updated_at, user_id, employee_code, man
 	fathers_name, date_of_birth, gender, marital_status, nationality, is_disabled, disability_type,
 	photograph_vnode_id, blood_group::text, identification_mark, present_address, present_pin_code,
 	permanent_address, permanent_pin_code, emergency_contact_name, emergency_contact_relation, emergency_contact_mobile,
-	pf_number, aadhar_number, pan_number, aadhar_vnode_id, pan_vnode_id, passport_vnode_id,
+	pf_number, aadhar_number, pan_number, aadhar_vnode_id, pan_vnode_id, passport_vnode_id, resume_vnode_id,
 	account_holder_name, account_number, account_ifsc_code, account_type, qualifications,
 	date_of_joining, probation_end_date, work_start::text, work_end::text, base_salary::text, hourly_wage::text`
 
@@ -26,14 +27,34 @@ func scanEmployee(row pgx.Row) (Employee, error) {
 		&e.FathersName, &e.DateOfBirth, &e.Gender, &e.MaritalStatus, &e.Nationality, &e.IsDisabled, &e.DisabilityType,
 		&e.PhotographVNodeID, &e.BloodGroup, &e.IdentificationMark, &e.PresentAddress, &e.PresentPinCode,
 		&e.PermanentAddress, &e.PermanentPinCode, &e.EmergencyContactName, &e.EmergencyContactRelation, &e.EmergencyContactMobile,
-		&e.PFNumber, &e.AadharNumber, &e.PANNumber, &e.AadharVNodeID, &e.PANVNodeID, &e.PassportVNodeID,
+		&e.PFNumber, &e.AadharNumber, &e.PANNumber, &e.AadharVNodeID, &e.PANVNodeID, &e.PassportVNodeID, &e.ResumeVNodeID,
 		&e.AccountHolderName, &e.AccountNumber, &e.AccountIFSCCode, &e.AccountType, &e.Qualifications,
 		&e.DateOfJoining, &e.ProbationEndDate, &workStart, &workEnd, &e.BaseSalary, &e.HourlyWage,
 	)
-	// work_start/work_end selected as text; leave model fields unset (unused in views).
-	_ = workStart
-	_ = workEnd
+	if err == nil {
+		e.WorkStart = parseTimeOfDay(workStart)
+		e.WorkEnd = parseTimeOfDay(workEnd)
+	}
 	return e, err
+}
+
+func parseTimeOfDay(s *string) *time.Time {
+	if s == nil {
+		return nil
+	}
+	raw := strings.TrimSpace(*s)
+	if raw == "" {
+		return nil
+	}
+	if dot := strings.IndexByte(raw, '.'); dot >= 0 {
+		raw = raw[:dot]
+	}
+	for _, layout := range []string{"15:04:05", "15:04"} {
+		if t, err := time.Parse(layout, raw); err == nil {
+			return &t
+		}
+	}
+	return nil
 }
 
 func getEmployee(ctx context.Context, pool *pgxpool.Pool, id int64) (Employee, bool, error) {
@@ -90,15 +111,7 @@ func employeeForUser(ctx context.Context, pool *pgxpool.Pool, userID int64) (Emp
 
 // EmployeeProfileComplete reports whether required profile fields are filled.
 func EmployeeProfileComplete(e Employee) bool {
-	need := func(p *string) bool { return p != nil && strings.TrimSpace(*p) != "" }
-	if e.Name == nil || strings.TrimSpace(*e.Name) == "" {
-		return false
-	}
-	if !need(e.Mobile) || !need(e.Email) {
-		return false
-	}
-	// A small required-profile subset; full parity checks live in profile.go.
-	return true
+	return len(EmployeeProfileGaps(e)) == 0
 }
 
 // loadPreferences returns the singleton hr_preferences row, creating it if absent.
@@ -205,6 +218,13 @@ func installServices(app *core.App) {
 			return nil, err
 		}
 		return leaveJournalBalances(ctx, pool, userID)
+	}))
+	set("evaluate_due_leaves", EvaluateDueLeavesFunc(func(ctx context.Context) error {
+		pool, err := poolOf(app)
+		if err != nil {
+			return err
+		}
+		return EvaluateDueLeaves(ctx, pool)
 	}))
 	set("managed_applicant_ids", ManagedApplicantIDsFunc(func(ctx context.Context, managerID int64) ([]int64, error) {
 		pool, err := poolOf(app)

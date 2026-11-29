@@ -152,8 +152,7 @@ func TestToolRegistryAndScriptEnv(t *testing.T) {
 
 func TestHITLApproval(t *testing.T) {
 	hub := NewTurnHub()
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 
 	ch, unsub := hub.Subscribe(99)
 	defer unsub()

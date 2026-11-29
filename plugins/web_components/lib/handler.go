@@ -139,8 +139,8 @@ func rewriteImportVersions(source string, version func(string) string) string {
 func etagMatches(header, etag string) bool {
 	for part := range strings.SplitSeq(header, ",") {
 		part = strings.TrimSpace(part)
-		if strings.HasPrefix(part, "W/") {
-			part = strings.TrimSpace(strings.TrimPrefix(part, "W/"))
+		if after, ok := strings.CutPrefix(part, "W/"); ok {
+			part = strings.TrimSpace(after)
 		}
 		if part == etag || part == "*" {
 			return true

@@ -24,6 +24,47 @@ templ PersonCreate(v PersonFormView) {
 	</lariv-form>
 }
 
+// ApplicantValues carries editable applicant gate fields.
+type ApplicantValues struct {
+	Name        string
+	Mobile      string
+	Email       string
+	DateOfBirth string
+	Gender      string
+	Address     string
+	Remarks     string
+	JobFormID   string
+}
+
+// ApplicantFormView renders the applicant profile gate form.
+type ApplicantFormView struct {
+	Title  string
+	Action string
+	Error  string
+	A      ApplicantValues
+}
+
+templ ApplicantForm(v ApplicantFormView) {
+	<lariv-form method="POST" action={ v.Action } enctype="multipart/form-data">
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-field-title slot="inputs" label={ v.Title }></lariv-field-title>
+		<lariv-input-text slot="inputs" name="name" label="Name" value={ v.A.Name } required></lariv-input-text>
+		<lariv-input-text slot="inputs" name="mobile" label="Mobile" value={ v.A.Mobile } required></lariv-input-text>
+		<lariv-input-text slot="inputs" name="email" label="Email" value={ v.A.Email } required></lariv-input-text>
+		<lariv-input-text slot="inputs" name="date_of_birth" label="Date of birth" value={ v.A.DateOfBirth } placeholder="YYYY-MM-DD"></lariv-input-text>
+		<lariv-input-select slot="inputs" name="gender" label="Gender" value={ v.A.Gender }>
+			<option value="">-</option><option value="male">male</option><option value="female">female</option><option value="other">other</option><option value="prefer_not_to_say">prefer not to say</option>
+		</lariv-input-select>
+		<lariv-input-text slot="inputs" name="address" label="Address" value={ v.A.Address }></lariv-input-text>
+		<lariv-input-text slot="inputs" name="remarks" label="Remarks" value={ v.A.Remarks }></lariv-input-text>
+		<lariv-input-text slot="inputs" name="job_form_id" label="Job form ID" value={ v.A.JobFormID }></lariv-input-text>
+		<lariv-input-file slot="inputs" name="resume_file" label="Resume"></lariv-input-file>
+		<lariv-button-submit slot="actions">Submit applicant details</lariv-button-submit>
+	</lariv-form>
+}
+
 // EmployeeFormView renders the full employee form.
 type EmployeeFormView struct {
 	Title   string
@@ -82,6 +123,11 @@ type EmployeeValues struct {
 	ManagerID                string
 	UserID                   string
 	EmployeeCode             string
+	PhotographHref           string
+	AadharHref               string
+	PANHref                  string
+	PassportHref             string
+	ResumeHref               string
 }
 
 templ EmployeeForm(v EmployeeFormView) {
@@ -109,6 +155,10 @@ templ EmployeeForm(v EmployeeFormView) {
 			<lariv-input-text name="identification_mark" label="Identification mark" value={ v.E.IdentificationMark }></lariv-input-text>
 			<label><input type="checkbox" name="is_disabled" value="1" checked?={ v.E.IsDisabled }/> Disabled</label>
 			<lariv-input-text name="disability_type" label="Disability type" value={ v.E.DisabilityType }></lariv-input-text>
+			<lariv-input-file name="photograph" label="Photograph" accept="image/*"></lariv-input-file>
+			if v.E.PhotographHref != "" {
+				<lariv-field-link label="Current photograph" href={ v.E.PhotographHref }>Download</lariv-field-link>
+			}
 		</lariv-label-newline>
 		<lariv-label-newline slot="inputs" title="Address">
 			<lariv-input-text name="present_address" label="Present address" value={ v.E.PresentAddress }></lariv-input-text>
@@ -122,7 +172,19 @@ templ EmployeeForm(v EmployeeFormView) {
 		<lariv-label-newline slot="inputs" title="Identity">
 			<lariv-input-text name="pf_number" label="PF number" value={ v.E.PFNumber }></lariv-input-text>
 			<lariv-input-text name="aadhar_number" label="Aadhar number" value={ v.E.AadharNumber }></lariv-input-text>
+			<lariv-input-file name="aadhar_file" label="Aadhar document" accept="image/*,.pdf"></lariv-input-file>
+			if v.E.AadharHref != "" {
+				<lariv-field-link label="Current Aadhar" href={ v.E.AadharHref }>Download</lariv-field-link>
+			}
 			<lariv-input-text name="pan_number" label="PAN number" value={ v.E.PANNumber }></lariv-input-text>
+			<lariv-input-file name="pan_file" label="PAN document" accept="image/*,.pdf"></lariv-input-file>
+			if v.E.PANHref != "" {
+				<lariv-field-link label="Current PAN" href={ v.E.PANHref }>Download</lariv-field-link>
+			}
+			<lariv-input-file name="passport_file" label="Passport document" accept="image/*,.pdf"></lariv-input-file>
+			if v.E.PassportHref != "" {
+				<lariv-field-link label="Current passport" href={ v.E.PassportHref }>Download</lariv-field-link>
+			}
 		</lariv-label-newline>
 		<lariv-label-newline slot="inputs" title="Bank">
 			<lariv-input-text name="account_holder_name" label="Account holder" value={ v.E.AccountHolderName }></lariv-input-text>
@@ -133,6 +195,10 @@ templ EmployeeForm(v EmployeeFormView) {
 				</lariv-input-select>
 		</lariv-label-newline>
 		<lariv-input-text slot="inputs" name="qualifications" label="Qualifications" value={ v.E.Qualifications }></lariv-input-text>
+		<lariv-input-file slot="inputs" name="resume_file" label="Resume" accept=".pdf,.doc,.docx"></lariv-input-file>
+		if v.E.ResumeHref != "" {
+			<lariv-field-link slot="inputs" label="Current resume" href={ v.E.ResumeHref }>Download</lariv-field-link>
+		}
 		if v.CanEditAdmin {
 			<lariv-label-newline slot="inputs" title="Employment">
 				<lariv-input-text name="employee_code" label="Employee code" value={ v.E.EmployeeCode }></lariv-input-text>

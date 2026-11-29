@@ -140,10 +140,7 @@ func accountsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pages := (total + size - 1) / size
-	if pages < 1 {
-		pages = 1
-	}
+	pages := max((total+size-1)/size, 1)
 	if page > pages {
 		page = pages
 	}
@@ -311,10 +308,7 @@ func accountSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "accountSelectPage count", err)
 		return
 	}
-	pages := (total + size - 1) / size
-	if pages < 1 {
-		pages = 1
-	}
+	pages := max((total+size-1)/size, 1)
 	if page > pages {
 		page = pages
 	}
@@ -493,10 +487,7 @@ func accountDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			internalError(w, "accountDetailPage children count", err)
 			return
 		}
-		cPages := (cTotal + cSize - 1) / cSize
-		if cPages < 1 {
-			cPages = 1
-		}
+		cPages := max((cTotal+cSize-1)/cSize, 1)
 		if cPage > cPages {
 			cPage = cPages
 		}
@@ -624,10 +615,7 @@ func accountJournalEntriesPage(app *core.App, w http.ResponseWriter, r *http.Req
 		internalError(w, "accountJournalEntriesPage count", err)
 		return
 	}
-	pages := (total + size - 1) / size
-	if pages < 1 {
-		pages = 1
-	}
+	pages := max((total+size-1)/size, 1)
 
 	rows, err := pool.Query(r.Context(), `
 		WITH RECURSIVE sub AS (
@@ -724,10 +712,7 @@ func accountJournalItemsPage(app *core.App, w http.ResponseWriter, r *http.Reque
 		internalError(w, "accountJournalItemsPage count", err)
 		return
 	}
-	pages := (total + size - 1) / size
-	if pages < 1 {
-		pages = 1
-	}
+	pages := max((total+size-1)/size, 1)
 
 	rows, err := pool.Query(r.Context(), `
 		WITH RECURSIVE sub AS (

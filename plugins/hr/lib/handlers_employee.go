@@ -33,7 +33,7 @@ func employeeCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 func employeeCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	vals := requestValues(r)
+	vals, files := requestForm(r)
 	pool, err := poolOf(app)
 	if err != nil {
 		serverError(w, err)
@@ -52,7 +52,7 @@ func employeeCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 		return
 	}
 	profile := profileFromVals(vals)
-	id, err := createEmployeeForUser(ctx, pool, app, userID, person, profile, profile.ManagerID)
+	id, err := createEmployeeForUser(ctx, pool, app, userID, person, profile, files, actorCanEditAdmin(app, r))
 	if err != nil {
 		renderEmployeeFormError(app, w, r, "New employee", routePath(app, nameEmpCreateSub), vals, err.Error(), true)
 		return
@@ -133,10 +133,19 @@ func employeeEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		seeOther(w, r, routePath(app, namePeople))
 		return
 	}
-	vals := requestValues(r)
+	vals, files := requestForm(r)
 	pool, err := poolOf(app)
 	if err != nil {
 		serverError(w, err)
+		return
+	}
+	existing, found, err := getEmployee(ctx, pool, id)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if !found {
+		seeOther(w, r, routePath(app, namePeople))
 		return
 	}
 	person := personInput{Name: first(vals, "name"), Mobile: first(vals, "mobile"), Email: first(vals, "email")}
@@ -145,6 +154,10 @@ func employeeEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	profile := profileFromVals(vals)
+	if err := applyEmployeeUploads(ctx, app, id, existing.UserID, files, &profile, &existing); err != nil {
+		renderEmployeeFormError(app, w, r, "Edit employee", routePath(app, nameEmpEditSub, strconv.FormatInt(id, 10)), vals, err.Error(), false)
+		return
+	}
 	// update core + profile
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -162,11 +175,10 @@ func employeeEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	// admin-only fields (only for admins editing others); self-edit cannot escalate
 	if actorCanEditAdmin(app, r) {
-		var mgr any
-		if profile.ManagerID != nil {
-			mgr = *profile.ManagerID
+		if err := applyAdminEmployment(ctx, tx, id, profile); err != nil {
+			renderEmployeeFormError(app, w, r, "Edit employee", routePath(app, nameEmpEditSub, strconv.FormatInt(id, 10)), vals, err.Error(), false)
+			return
 		}
-		_, _ = tx.Exec(ctx, `UPDATE hr.hr_employees SET verified=$2, manager_id=$3, employee_code=COALESCE(NULLIF($4,''), employee_code) WHERE id=$1`, id, profile.Verified, mgr, strings.TrimSpace(first(vals, "employee_code")))
 	}
 	if err := tx.Commit(ctx); err != nil {
 		serverError(w, err)
@@ -249,6 +261,6 @@ func actorCanEditAdmin(app *core.App, r *http.Request) bool {
 }
 
 func renderEmployeeFormError(app *core.App, w http.ResponseWriter, r *http.Request, title, action string, vals url.Values, errMsg string, isCreate bool) {
-	v := fragments.EmployeeValues{Name: first(vals, "name"), Mobile: first(vals, "mobile"), Email: first(vals, "email")}
+	v := employeeValuesFromVals(vals)
 	renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{Title: title, Modal: true, Main: employeeFormMain(app, title, action, v, errMsg, isCreate, actorCanEditAdmin(app, r))})
 }

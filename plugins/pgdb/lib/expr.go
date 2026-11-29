@@ -2,6 +2,7 @@ package lib
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -252,7 +253,7 @@ func validateFuncName(name string) error {
 	if name == "" {
 		return fmt.Errorf("%w: empty", ErrInvalidFunc)
 	}
-	for _, part := range strings.Split(name, ".") {
+	for part := range strings.SplitSeq(name, ".") {
 		if part == "" || !isSQLIdent(part) {
 			return fmt.Errorf("%w: %q", ErrInvalidFunc, name)
 		}
@@ -479,8 +480,8 @@ func (b *sqlBuilder) resolveColumn(c ColumnRef) (string, error) {
 	if c.field.IsComputed() {
 		return "", fmt.Errorf("%w: %s", ErrComputedField, c.field.Name())
 	}
-	for i := len(b.frames) - 1; i >= 0; i-- {
-		col, found, err := resolveInFrame(b.frames[i], c)
+	for _, v := range slices.Backward(b.frames) {
+		col, found, err := resolveInFrame(v, c)
 		if err != nil {
 			return "", err
 		}

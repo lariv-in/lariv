@@ -75,10 +75,7 @@ func queryProductsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 		internalError(w, "queryProductsTable count", err)
 		return
 	}
-	pages := (total + size - 1) / size
-	if pages < 1 {
-		pages = 1
-	}
+	pages := max((total+size-1)/size, 1)
 	if page > pages {
 		page = pages
 	}

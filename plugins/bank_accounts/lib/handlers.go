@@ -127,8 +127,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	rows, total, err := listBankAccounts(r.Context(), d.pool, d.model, q, sort, page, pageSize, colEnabled)
 	var searchErr string
 	if err != nil {
-		var valErr ValidationError
-		if errors.As(err, &valErr) {
+		if valErr, ok := errors.AsType[ValidationError](err); ok {
 			searchErr = valErr.Message
 		} else {
 			d.fail(w, r, err)
@@ -201,8 +200,7 @@ func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	rows, total, err := listBankAccounts(r.Context(), d.pool, d.model, q, sort, page, pageSize, colEnabled)
 	var searchErr string
 	if err != nil {
-		var valErr ValidationError
-		if errors.As(err, &valErr) {
+		if valErr, ok := errors.AsType[ValidationError](err); ok {
 			searchErr = valErr.Message
 		} else {
 			d.fail(w, r, err)

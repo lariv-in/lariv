@@ -13,8 +13,8 @@ import (
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
-	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 // rootPage is the root's detail page: the filesystem's fields and its top-level contents.
@@ -80,8 +80,7 @@ func (d deps) folderContents(r *http.Request, folder *Node) (fragments.ListView,
 	// A bad search query shows in the filter form, with no rows. Other failures are real errors.
 	var searchErr error
 	if err != nil {
-		var validation ValidationError
-		if !errors.As(err, &validation) {
+		if _, ok := errors.AsType[ValidationError](err); !ok {
 			return fragments.ListView{}, 0, err
 		}
 		searchErr = err
@@ -243,10 +242,7 @@ func (d deps) childRoute(plain, within string, parentID int64) (string, error) {
 
 // pageOf reads ?page= and returns the clamped page and the page count.
 func pageOf(values url.Values, total int) (int, int) {
-	pages := (total + pageSize - 1) / pageSize
-	if pages < 1 {
-		pages = 1
-	}
+	pages := max((total+pageSize-1)/pageSize, 1)
 	page, err := strconv.Atoi(values.Get("page"))
 	if err != nil || page < 1 {
 		page = 1

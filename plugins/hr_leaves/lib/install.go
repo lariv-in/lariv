@@ -1,8 +1,13 @@
 package lib
 
 import (
+	"context"
+	"errors"
+	"log"
 	"net/http"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
@@ -47,7 +52,6 @@ func Install(app *core.App) error {
 		return err
 	}
 	for _, spec := range routes {
-		spec := spec
 		factory := func(a *core.App) (http.Handler, error) {
 			g, ok := a.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", "auth")
 			if !ok || g == nil {
@@ -79,6 +83,21 @@ func Install(app *core.App) error {
 		k, _ := httplib.Key(app, routeOwner, "list")
 		(*apps)["p_hr_leaves"] = dashboard.AppTile{Key: "p_hr_leaves", VerboseName: "Leaves", Route: k, Icon: "calendar", Type: dashboard.PluginTypeAddon, Roles: []string{usersLib.RoleUnassigned}}
 	}
+	httplib.RegisterServeStartup(app, func(a *core.App) error {
+		pool, ok := a.GetItem[*pgxpool.Pool]("db", "pg")
+		if !ok || pool == nil {
+			return errors.New("pg pool not found")
+		}
+		go func() {
+			for {
+				if err := hr.EvaluateDueLeaves(context.Background(), pool); err != nil {
+					log.Printf("hr_leave_calc: leave evaluation failed: %v", err)
+				}
+				time.Sleep(hr.DurationUntilNextHour(time.Now().UTC()))
+			}
+		}()
+		return nil
+	})
 	return nil
 }
 

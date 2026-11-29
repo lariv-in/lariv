@@ -93,14 +93,12 @@ func TestFillSlotErrors(t *testing.T) {
 	}
 
 	_, err := fillSlot(routedApp(t), context.Background(), []byte(slotMarker+slotMarker+`<user-card></user-card>`), reg, "")
-	var slotErr *SlotError
-	if !errors.As(err, &slotErr) {
+	if _, ok := errors.AsType[*SlotError](err); !ok {
 		t.Fatalf("duplicate slot: got %v", err)
 	}
 
 	_, err = fillSlot(routedApp(t), context.Background(), []byte(slotMarker+`<missing-thing></missing-thing>`), reg, "")
-	var notFound *NotFoundError
-	if !errors.As(err, &notFound) {
+	if _, ok := errors.AsType[*NotFoundError](err); !ok {
 		t.Fatalf("missing component: got %v", err)
 	}
 }

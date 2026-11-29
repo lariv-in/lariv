@@ -52,5 +52,9 @@ func serve(app *core.App) error {
 		return err
 	}
 
+	if err := lib.RunServeStartup(app); err != nil {
+		return err
+	}
+
 	return server.Serve(listener)
 }

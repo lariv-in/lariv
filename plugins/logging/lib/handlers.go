@@ -17,9 +17,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
-	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 	"github.com/lariv-in/lariv/plugins/logging/lib/fragments"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 var logColumnSpecs = []webcomponents.ColumnSpec{
@@ -83,8 +83,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		EnabledColumns: colEnabled,
 	})
 	if err != nil {
-		var validation ValidationError
-		if errors.As(err, &validation) {
+		if validation, ok := errors.AsType[ValidationError](err); ok {
 			renderListError(app, w, r, base, schema, query, sort, colOpts, colEnabled, colEncoded, validation.Error(), http.StatusUnprocessableEntity)
 			return
 		}

@@ -139,7 +139,7 @@ func TestFragmentsRenderWithoutRawHTML(t *testing.T) {
 			CanCreate:          true,
 			CreateHref:         "/fs/create/in/1?picker=1",
 			Rows: []PickRow{{
-				Row:        Row{ID: 2, IDText: "2", Name: "sub", Href: "/fs/move-select/in/2", Kind: "Directory", Size: "0 B", Owner: "Ada", Modified: "today", IsDirectory: true},
+				ID: 2, IDText: "2", Name: "sub", Href: "/fs/move-select/in/2", Kind: "Directory", Size: "0 B", Owner: "Ada", Modified: "today", IsDirectory: true,
 				Display:    "docs/sub",
 				Selectable: true,
 			}},
@@ -322,12 +322,12 @@ func TestPickerFormFeatureParityAndRowSemantics(t *testing.T) {
 		SelectCurrentLabel: "",
 		Rows: []PickRow{
 			{
-				Row:        Row{ID: 2, IDText: "2", Name: "sub", Href: "/fs/file-select/in/2?for=file_id", Kind: "Directory", Size: "5 B", Owner: "Ada", Modified: "2026-01-01 00:00", IsDirectory: true},
+				ID: 2, IDText: "2", Name: "sub", Href: "/fs/file-select/in/2?for=file_id", Kind: "Directory", Size: "5 B", Owner: "Ada", Modified: "2026-01-01 00:00", IsDirectory: true,
 				Display:    "docs/sub",
 				Selectable: false,
 			},
 			{
-				Row:        Row{ID: 3, IDText: "3", Name: "notes.txt", Kind: "File", Size: "5 B", Owner: "Ada", Modified: "2026-01-01 00:00"},
+				ID: 3, IDText: "3", Name: "notes.txt", Kind: "File", Size: "5 B", Owner: "Ada", Modified: "2026-01-01 00:00",
 				Display:    "docs/notes.txt",
 				Selectable: true,
 			},
@@ -363,7 +363,7 @@ func TestPickerFormFeatureParityAndRowSemantics(t *testing.T) {
 		CurrentID:          "0",
 		CurrentDisplay:     "Filesystem root",
 		Rows: []PickRow{{
-			Row:        Row{ID: 1, IDText: "1", Name: "docs", Href: "/fs/move-select/in/1?for=destination", Kind: "Directory", Size: "5 B", Owner: "Ada", Modified: "2026-01-01 00:00", IsDirectory: true},
+			ID: 1, IDText: "1", Name: "docs", Href: "/fs/move-select/in/1?for=destination", Kind: "Directory", Size: "5 B", Owner: "Ada", Modified: "2026-01-01 00:00", IsDirectory: true,
 			Display:    "docs",
 			Selectable: true,
 		}},

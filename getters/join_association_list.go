@@ -111,7 +111,7 @@ func uintFromMapField(m map[string]any, fieldName string) (uint, bool) {
 }
 
 func schemaFieldDBName[T any](db *gorm.DB, fieldName string) (string, error) {
-	tType := reflect.TypeOf((*T)(nil)).Elem()
+	tType := reflect.TypeFor[T]()
 	schemaFieldCacheMu.RLock()
 	m, ok := schemaFieldCache[tType]
 	var dbName string

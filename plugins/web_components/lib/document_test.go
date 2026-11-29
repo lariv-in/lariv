@@ -60,8 +60,7 @@ func TestDocumentNotFoundWritesNothing(t *testing.T) {
 	})
 	var buf bytes.Buffer
 	err := Document(routedApp(t), Registry{}, page).Render(context.Background(), &buf)
-	var notFound *NotFoundError
-	if !errors.As(err, &notFound) {
+	if _, ok := errors.AsType[*NotFoundError](err); !ok {
 		t.Fatalf("error = %v, want NotFoundError", err)
 	}
 	if buf.Len() != 0 {

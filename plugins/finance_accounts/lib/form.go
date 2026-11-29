@@ -93,8 +93,7 @@ func checkboxChecked(vals url.Values, key string) bool {
 var _ = (*multipart.Reader)(nil)
 
 func friendlyDBError(err error) string {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
 		switch pgErr.Code {
 		case "23505":
 			switch pgErr.ConstraintName {

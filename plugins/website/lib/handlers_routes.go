@@ -12,8 +12,8 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
-	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 	grapejs "github.com/lariv-in/lariv/plugins/lariv_grapejs/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 	"github.com/lariv-in/lariv/plugins/website/lib/fragments"
 )
 
@@ -189,8 +189,7 @@ func handleRoutesList(app *core.App, w http.ResponseWriter, r *http.Request) {
 	})
 	var errMsg string
 	if err != nil {
-		var valErr ValidationError
-		if errors.As(err, &valErr) {
+		if valErr, ok := errors.AsType[ValidationError](err); ok {
 			errMsg = valErr.Message
 		} else {
 			serverError(w, err)

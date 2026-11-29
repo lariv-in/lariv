@@ -50,11 +50,11 @@ func FixNavbarLogos(htmlDoc string) string {
 		}
 		out.WriteString(rest[:start])
 		navStart := rest[start:]
-		endRel := strings.Index(navStart, "</nav>")
+		before, _, ok := strings.Cut(navStart, "</nav>")
 		var navBlock string
 		var closeLen int
-		if endRel >= 0 {
-			navBlock = navStart[:endRel]
+		if ok {
+			navBlock = before
 			closeLen = len("</nav>")
 		} else {
 			navBlock = navStart

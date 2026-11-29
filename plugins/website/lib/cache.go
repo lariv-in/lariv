@@ -490,7 +490,7 @@ func (c *RouteCache) compileRoute(ctx context.Context, route DBRoute, refIDs []i
 		return refTemplate{}, false
 	}
 
-	for iter := 0; iter < 16; iter++ {
+	for range 16 {
 		invoked := collectTemplateInvocations(rootTmpl)
 		resolvedAny := false
 		for _, target := range invoked {

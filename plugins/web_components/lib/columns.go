@@ -20,7 +20,7 @@ type ColumnOption struct {
 func ParseColumns(raw string, specs []ColumnSpec) (options []ColumnOption, enabled map[string]bool, encoded string) {
 	enabled = make(map[string]bool, len(specs))
 	requested := make(map[string]bool)
-	for _, part := range strings.Split(raw, ",") {
+	for part := range strings.SplitSeq(raw, ",") {
 		k := strings.TrimSpace(part)
 		if k != "" {
 			requested[k] = true

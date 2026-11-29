@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"context"
 	"net/url"
 	"strconv"
 	"strings"
@@ -48,6 +49,13 @@ func displayName(e Employee) string {
 
 func itoa64(n int64) string { return strconv.FormatInt(n, 10) }
 
+func vnodeDownloadHref(id *int64) string {
+	if id == nil || *id <= 0 {
+		return ""
+	}
+	return "/dashboard/filesystem/" + itoa64(*id) + "/download"
+}
+
 func employeeValuesFromModel(e Employee) fragments.EmployeeValues {
 	disabled := false
 	if e.IsDisabled != nil {
@@ -70,6 +78,30 @@ func employeeValuesFromModel(e Employee) fragments.EmployeeValues {
 		Qualifications: str(e.Qualifications), Verified: e.Verified,
 		DateOfJoining: dateStr(e.DateOfJoining), ProbationEndDate: dateStr(e.ProbationEndDate), WorkStart: timeStr(e.WorkStart), WorkEnd: timeStr(e.WorkEnd),
 		BaseSalary: str(e.BaseSalary), HourlyWage: str(e.HourlyWage), ManagerID: mgr, EmployeeCode: e.EmployeeCode,
+		PhotographHref: vnodeDownloadHref(e.PhotographVNodeID),
+		AadharHref:     vnodeDownloadHref(e.AadharVNodeID),
+		PANHref:        vnodeDownloadHref(e.PANVNodeID),
+		PassportHref:   vnodeDownloadHref(e.PassportVNodeID),
+		ResumeHref:     vnodeDownloadHref(e.ResumeVNodeID),
+	}
+}
+
+func employeeValuesFromVals(vals url.Values) fragments.EmployeeValues {
+	return fragments.EmployeeValues{
+		Name: first(vals, "name"), Mobile: first(vals, "mobile"), Email: first(vals, "email"),
+		FathersName: first(vals, "fathers_name"), DateOfBirth: first(vals, "date_of_birth"), Gender: first(vals, "gender"),
+		MaritalStatus: first(vals, "marital_status"), Nationality: first(vals, "nationality"), IsDisabled: checkbox(vals, "is_disabled"),
+		DisabilityType: first(vals, "disability_type"), BloodGroup: first(vals, "blood_group"), IdentificationMark: first(vals, "identification_mark"),
+		PresentAddress: first(vals, "present_address"), PresentPinCode: first(vals, "present_pin_code"),
+		PermanentAddress: first(vals, "permanent_address"), PermanentPinCode: first(vals, "permanent_pin_code"),
+		EmergencyContactName: first(vals, "emergency_contact_name"), EmergencyContactRelation: first(vals, "emergency_contact_relation"), EmergencyContactMobile: first(vals, "emergency_contact_mobile"),
+		PFNumber: first(vals, "pf_number"), AadharNumber: first(vals, "aadhar_number"), PANNumber: first(vals, "pan_number"),
+		AccountHolderName: first(vals, "account_holder_name"), AccountNumber: first(vals, "account_number"), AccountIFSCCode: first(vals, "account_ifsc_code"), AccountType: first(vals, "account_type"),
+		Qualifications: first(vals, "qualifications"), Verified: checkbox(vals, "verified"),
+		DateOfJoining: first(vals, "date_of_joining"), ProbationEndDate: first(vals, "probation_end_date"),
+		WorkStart: first(vals, "work_start"), WorkEnd: first(vals, "work_end"),
+		BaseSalary: first(vals, "base_salary"), HourlyWage: first(vals, "hourly_wage"),
+		ManagerID: first(vals, "manager_id"), EmployeeCode: first(vals, "employee_code"),
 	}
 }
 
@@ -90,6 +122,21 @@ func employeeDetailFields(e Employee) []fragments.Field {
 		{Label: "Qualifications", Value: str(e.Qualifications)},
 		{Label: "Date of joining", Value: dateStr(e.DateOfJoining)},
 	}
+	if href := vnodeDownloadHref(e.PhotographVNodeID); href != "" {
+		f = append(f, fragments.Field{Label: "Photograph", Value: "Download", Href: href})
+	}
+	if href := vnodeDownloadHref(e.AadharVNodeID); href != "" {
+		f = append(f, fragments.Field{Label: "Aadhar document", Value: "Download", Href: href})
+	}
+	if href := vnodeDownloadHref(e.PANVNodeID); href != "" {
+		f = append(f, fragments.Field{Label: "PAN document", Value: "Download", Href: href})
+	}
+	if href := vnodeDownloadHref(e.PassportVNodeID); href != "" {
+		f = append(f, fragments.Field{Label: "Passport document", Value: "Download", Href: href})
+	}
+	if href := vnodeDownloadHref(e.ResumeVNodeID); href != "" {
+		f = append(f, fragments.Field{Label: "Resume", Value: "Download", Href: href})
+	}
 	return f
 }
 
@@ -101,8 +148,23 @@ func boolLabel(b bool) string {
 }
 
 func employeeFormMain(app *core.App, title, action string, v fragments.EmployeeValues, errMsg string, isCreate, canAdmin bool) templ.Component {
-	_ = app
-	return fragments.EmployeeForm(fragments.EmployeeFormView{Title: title, Action: action, Error: errMsg, E: v, IsCreate: isCreate, CanEditAdmin: canAdmin})
+	var managers []fragments.MgrOption
+	if canAdmin && app != nil {
+		if pool, err := poolOf(app); err == nil {
+			rows, err := pool.Query(context.Background(), `SELECT u.id, COALESCE(NULLIF(e.name,''), NULLIF(u.name,''), NULLIF(u.email,''), u.id::text) FROM users.users u LEFT JOIN hr.hr_employees e ON e.user_id = u.id ORDER BY 2`)
+			if err == nil {
+				defer rows.Close()
+				for rows.Next() {
+					var id int64
+					var label string
+					if err := rows.Scan(&id, &label); err == nil {
+						managers = append(managers, fragments.MgrOption{ID: itoa64(id), Label: label})
+					}
+				}
+			}
+		}
+	}
+	return fragments.EmployeeForm(fragments.EmployeeFormView{Title: title, Action: action, Error: errMsg, E: v, IsCreate: isCreate, CanEditAdmin: canAdmin, Managers: managers})
 }
 
 func profileFromVals(vals url.Values) employeeProfileInput {
@@ -121,7 +183,11 @@ func profileFromVals(vals url.Values) employeeProfileInput {
 		EmergencyContactName: first(vals, "emergency_contact_name"), EmergencyContactRel: first(vals, "emergency_contact_relation"), EmergencyContactMobile: first(vals, "emergency_contact_mobile"),
 		PFNumber: first(vals, "pf_number"), AadharNumber: first(vals, "aadhar_number"), PANNumber: first(vals, "pan_number"),
 		AccountHolderName: first(vals, "account_holder_name"), AccountNumber: first(vals, "account_number"), AccountIFSCCode: first(vals, "account_ifsc_code"), AccountType: first(vals, "account_type"),
-		Qualifications: first(vals, "qualifications"), Verified: checkbox(vals, "verified"), ManagerID: mgr,
+		Qualifications: first(vals, "qualifications"),
+		DateOfJoining:  first(vals, "date_of_joining"), ProbationEndDate: first(vals, "probation_end_date"),
+		WorkStart: first(vals, "work_start"), WorkEnd: first(vals, "work_end"),
+		BaseSalary: first(vals, "base_salary"), HourlyWage: first(vals, "hourly_wage"),
+		EmployeeCode: first(vals, "employee_code"), Verified: checkbox(vals, "verified"), ManagerID: mgr,
 	}
 }
 

@@ -80,7 +80,7 @@ func NewInteractionsClient(ctx context.Context, apiKey string) (InteractionsClie
 	sdk := interactions.New(
 		interactions.WithAPIVersion("v1beta"),
 		interactions.WithSecurity(components.Security{
-			APIKey: interactions.String(apiKey),
+			APIKey: new(apiKey),
 		}),
 	)
 	legacy, err := genai.NewClient(ctx, &genai.ClientConfig{
@@ -97,14 +97,14 @@ func (c *realInteractionsClient) StreamModelInteraction(ctx context.Context, in 
 	reqBody := imodels.CreateModelInteraction{
 		Model:  imodels.Model(in.Model),
 		Input:  &in.Input,
-		Stream: interactions.Bool(true),
-		Store:  interactions.Bool(true),
+		Stream: new(true),
+		Store:  new(true),
 	}
 	if in.SystemInstruction != "" {
-		reqBody.SystemInstruction = interactions.String(in.SystemInstruction)
+		reqBody.SystemInstruction = new(in.SystemInstruction)
 	}
 	if in.PreviousInteractionID != "" {
-		reqBody.PreviousInteractionID = interactions.String(in.PreviousInteractionID)
+		reqBody.PreviousInteractionID = new(in.PreviousInteractionID)
 	}
 	if len(in.Tools) > 0 {
 		reqBody.Tools = in.Tools
@@ -288,11 +288,11 @@ func (c *realInteractionsClient) CreateModelInteractionText(ctx context.Context,
 	reqBody := imodels.CreateModelInteraction{
 		Model:  imodels.Model(model),
 		Input:  &input,
-		Stream: interactions.Bool(false),
-		Store:  interactions.Bool(false),
+		Stream: new(false),
+		Store:  new(false),
 	}
 	if systemInstruction != "" {
-		reqBody.SystemInstruction = interactions.String(systemInstruction)
+		reqBody.SystemInstruction = new(systemInstruction)
 	}
 	if maxOutputTokens > 0 {
 		maxTok := int(maxOutputTokens)

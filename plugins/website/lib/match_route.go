@@ -47,7 +47,7 @@ func ValidLtreePath(path string) bool {
 	if lt == "" {
 		return false
 	}
-	for _, seg := range strings.Split(lt, ".") {
+	for seg := range strings.SplitSeq(lt, ".") {
 		if !validLtreeLabelRE.MatchString(seg) {
 			return false
 		}

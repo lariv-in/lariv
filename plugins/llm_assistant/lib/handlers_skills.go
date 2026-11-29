@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	"github.com/lariv-in/lariv/core"
-	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 	"github.com/lariv-in/lariv/plugins/llm_assistant/lib/fragments"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 const skillsPageSize = 25
@@ -111,10 +111,7 @@ func handleSkillsList(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	totalPages := (total + skillsPageSize - 1) / skillsPageSize
-	if totalPages < 1 {
-		totalPages = 1
-	}
+	totalPages := max((total+skillsPageSize-1)/skillsPageSize, 1)
 	if pageNum > totalPages {
 		pageNum = totalPages
 	}

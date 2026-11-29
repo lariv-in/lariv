@@ -65,10 +65,10 @@ func newTestApp(t *testing.T) *core.App {
 		return templ.Raw("")
 	}))
 	app.SetItem(customer.SearchCustomersFunc(func(context.Context, string, int) ([]customer.CustomerRecord, error) {
-		return []customer.CustomerRecord{{Customer: customer.Customer{ID: 1}, Name: "Acme Corp", Kind: "Company"}}, nil
+		return []customer.CustomerRecord{{ID: 1, Name: "Acme Corp", Kind: "Company"}}, nil
 	}), "customer", "services", "search_customers")
 	app.SetItem(customer.GetCustomerFunc(func(_ context.Context, id int64) (customer.CustomerRecord, error) {
-		return customer.CustomerRecord{Customer: customer.Customer{ID: id}, Name: "Acme Corp", Kind: "Company", Href: "/dashboard/companies/1"}, nil
+		return customer.CustomerRecord{ID: id, Name: "Acme Corp", Kind: "Company", Href: "/dashboard/companies/1"}, nil
 	}), "customer", "services", "get_customer")
 
 	SeedExtensions(app)

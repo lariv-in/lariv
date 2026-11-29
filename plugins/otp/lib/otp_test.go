@@ -10,7 +10,7 @@ import (
 var sixDigits = regexp.MustCompile(`^[0-9]{6}$`)
 
 func TestGenerateOTPIsSixDigits(t *testing.T) {
-	for i := 0; i < 200; i++ {
+	for range 200 {
 		otp, err := generateOTP()
 		if err != nil {
 			t.Fatal(err)

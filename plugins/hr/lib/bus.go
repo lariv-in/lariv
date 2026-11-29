@@ -81,6 +81,7 @@ type RenderEmployeeCodeFunc = func(format string, emp Employee, user UserSnapsho
 type PunchInFunc = func(ctx context.Context, userID int64, at *LocationPoint) (Attendance, error)
 type PunchOutFunc = func(ctx context.Context, userID int64, at *LocationPoint) (Attendance, error)
 type LeaveJournalBalancesFunc = func(ctx context.Context, userID int64) (map[string]int64, error)
+type EvaluateDueLeavesFunc = func(ctx context.Context) error
 type ManagedApplicantIDsFunc = func(ctx context.Context, managerID int64) ([]int64, error)
 type UserIsLeaveManagerFunc = func(ctx context.Context, userID int64) (bool, error)
 type EmployeeProfileCompleteFunc = func(Employee) bool

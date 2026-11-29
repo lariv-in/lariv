@@ -280,7 +280,7 @@ func TestConcurrentRegisterAndRun(t *testing.T) {
 	r := NewRegistry()
 	r.RegisterStatic("n", "", 1)
 	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
+	for range 8 {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()

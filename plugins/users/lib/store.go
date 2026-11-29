@@ -307,10 +307,7 @@ func buildListSQL(app *core.App, filter listFilter) (string, []any, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	page := filter.Page
-	if page < 1 {
-		page = 1
-	}
+	page := max(filter.Page, 1)
 	q, err := filteredQuery(model, filter, cols)
 	if err != nil {
 		return "", nil, err

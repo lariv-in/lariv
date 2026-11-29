@@ -136,8 +136,7 @@ func pickerHandler(kind pickKind, routes pickerRoutes) handlerFunc {
 		children, err := ListChildren(ctx, d.model, d.pool, d.store, scope, kind == pickFolders, query)
 		var searchErr error
 		if err != nil {
-			var validation ValidationError
-			if !errors.As(err, &validation) {
+			if _, ok := errors.AsType[ValidationError](err); !ok {
 				d.fail(w, r, err)
 				return
 			}

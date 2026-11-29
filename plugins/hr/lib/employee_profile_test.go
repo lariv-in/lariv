@@ -1,0 +1,256 @@
+package lib
+
+import (
+	"bytes"
+	"context"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/lariv-in/lariv/core"
+	fsLib "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	"github.com/lariv-in/lariv/plugins/hr/lib/fragments"
+)
+
+func TestRequestFormMultipartFilesAndValues(t *testing.T) {
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	_ = mw.WriteField("name", "Ada Lovelace")
+	_ = mw.WriteField("fathers_name", "Lord Byron")
+	_ = mw.WriteField("date_of_joining", "2026-01-15")
+	_ = mw.WriteField("work_start", "09:30")
+	_ = mw.WriteField("verified", "1")
+	_ = mw.WriteField("manager_id", "42")
+	_ = mw.WriteField("employee_code", "EMP-042")
+
+	for field, fname := range map[string]string{
+		"photograph":    "photo.jpg",
+		"aadhar_file":   "aadhar.pdf",
+		"pan_file":      "pan.pdf",
+		"passport_file": "passport.pdf",
+		"resume_file":   "resume.pdf",
+	} {
+		fw, err := mw.CreateFormFile(field, fname)
+		if err != nil {
+			t.Fatalf("CreateFormFile(%s): %v", field, err)
+		}
+		_, _ = fw.Write([]byte("content-" + field))
+	}
+	_ = mw.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "/dashboard/hr/employees/1/edit", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+
+	vals, files := requestForm(req)
+	if first(vals, "name") != "Ada Lovelace" {
+		t.Fatalf("expected name Ada Lovelace, got %q", first(vals, "name"))
+	}
+	for _, field := range []string{"photograph", "aadhar_file", "pan_file", "passport_file", "resume_file"} {
+		if files[field] == nil || files[field].Filename == "" {
+			t.Fatalf("expected uploaded file for %s", field)
+		}
+	}
+
+	p := profileFromVals(vals)
+	if p.FathersName != "Lord Byron" || p.DateOfJoining != "2026-01-15" || p.WorkStart != "09:30" || !p.Verified || p.ManagerID == nil || *p.ManagerID != 42 || p.EmployeeCode != "EMP-042" {
+		t.Fatalf("profileFromVals missed fields: %+v", p)
+	}
+}
+
+func TestApplyEmployeeUploadsCreatesAndReplacesVNodes(t *testing.T) {
+	app := &core.App{}
+	var created []string
+	var replaced []int64
+	nextID := int64(100)
+
+	app.SetItem(fsLib.CreateFileAtFunc(func(_ context.Context, dir []string, name string, data []byte, ownerID *int64, _ *string) (fsLib.NodeInfo, error) {
+		created = append(created, strings.Join(dir, "/")+"/"+name)
+		nextID++
+		return fsLib.NodeInfo{ID: nextID, Name: name}, nil
+	}), "filesystem", "services", "create_file_at")
+
+	app.SetItem(fsLib.ReplaceContentFunc(func(_ context.Context, id int64, _ []byte) error {
+		replaced = append(replaced, id)
+		return nil
+	}), "filesystem", "services", "replace_content")
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	for field, fname := range map[string]string{
+		"photograph":  "me.png",
+		"aadhar_file": "aadhar.pdf",
+		"resume_file": "cv.pdf",
+	} {
+		fw, _ := mw.CreateFormFile(field, fname)
+		_, _ = fw.Write([]byte("data"))
+	}
+	_ = mw.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "/", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	_, files := requestForm(req)
+
+	existingPhotoID := int64(55)
+	existingPANID := int64(77)
+	existing := &Employee{
+		PhotographVNodeID: &existingPhotoID,
+		PANVNodeID:        &existingPANID,
+	}
+	var p employeeProfileInput
+	if err := applyEmployeeUploads(context.Background(), app, 12, 9, files, &p, existing); err != nil {
+		t.Fatalf("applyEmployeeUploads: %v", err)
+	}
+
+	if len(replaced) != 1 || replaced[0] != 55 {
+		t.Fatalf("expected replace_content on 55, got %v", replaced)
+	}
+	if len(created) != 2 {
+		t.Fatalf("expected 2 created files (aadhar + resume), got %v", created)
+	}
+	if p.PhotographVNodeID == nil || *p.PhotographVNodeID != 55 {
+		t.Fatalf("expected PhotographVNodeID 55, got %v", p.PhotographVNodeID)
+	}
+	if p.PANVNodeID == nil || *p.PANVNodeID != 77 {
+		t.Fatalf("expected existing PANVNodeID 77 preserved, got %v", p.PANVNodeID)
+	}
+	if p.AadharVNodeID == nil || *p.AadharVNodeID <= 100 {
+		t.Fatalf("expected new AadharVNodeID > 100, got %v", p.AadharVNodeID)
+	}
+	if p.ResumeVNodeID == nil || *p.ResumeVNodeID <= 100 {
+		t.Fatalf("expected new ResumeVNodeID > 100, got %v", p.ResumeVNodeID)
+	}
+}
+
+func TestEmployeeFormRendersFileInputsAndAdminGating(t *testing.T) {
+	view := fragments.EmployeeFormView{
+		Title:        "Edit employee",
+		Action:       "/dashboard/hr/employees/1/edit",
+		CanEditAdmin: false,
+		E: fragments.EmployeeValues{
+			Name:           "Ada",
+			PhotographHref: "/dashboard/filesystem/10/download",
+			ResumeHref:     "/dashboard/filesystem/11/download",
+		},
+	}
+	var buf bytes.Buffer
+	if err := fragments.EmployeeForm(view).Render(context.Background(), &buf); err != nil {
+		t.Fatalf("render non-admin form: %v", err)
+	}
+	html := buf.String()
+	for _, needle := range []string{
+		`name="photograph"`,
+		`name="aadhar_file"`,
+		`name="pan_file"`,
+		`name="passport_file"`,
+		`name="resume_file"`,
+		`/dashboard/filesystem/10/download`,
+		`/dashboard/filesystem/11/download`,
+	} {
+		if !strings.Contains(html, needle) {
+			t.Fatalf("expected %q in rendered form", needle)
+		}
+	}
+	if strings.Contains(html, `name="verified"`) || strings.Contains(html, `name="manager_id"`) || strings.Contains(html, `name="employee_code"`) {
+		t.Fatalf("non-admin form must not render admin-only fields")
+	}
+
+	view.CanEditAdmin = true
+	buf.Reset()
+	if err := fragments.EmployeeForm(view).Render(context.Background(), &buf); err != nil {
+		t.Fatalf("render admin form: %v", err)
+	}
+	adminHTML := buf.String()
+	for _, needle := range []string{`name="verified"`, `name="manager_id"`, `name="employee_code"`} {
+		if !strings.Contains(adminHTML, needle) {
+			t.Fatalf("admin form missing %q", needle)
+		}
+	}
+}
+
+func TestEmployeeProfileGapsAndCompleteness(t *testing.T) {
+	if EmployeeProfileComplete(Employee{}) {
+		t.Fatal("empty employee must not be complete")
+	}
+	gaps := EmployeeProfileGaps(Employee{})
+	if len(gaps) != 24 {
+		t.Fatalf("expected 24 gaps for empty employee, got %d: %v", len(gaps), gaps)
+	}
+
+	s := func(v string) *string { return &v }
+	id := func(v int64) *int64 { return &v }
+	dob := time.Date(1995, 5, 1, 0, 0, 0, 0, time.UTC)
+	notDisabled := false
+	emp := Employee{
+		Name:                     s("Ada Lovelace"),
+		Mobile:                   s("9999999999"),
+		Email:                    s("ada@example.com"),
+		FathersName:              s("Lord Byron"),
+		DateOfBirth:              &dob,
+		Gender:                   s("female"),
+		MaritalStatus:            s("single"),
+		Nationality:              s("British"),
+		IsDisabled:               &notDisabled,
+		PhotographVNodeID:        id(1),
+		BloodGroup:               s("O+"),
+		IdentificationMark:       s("None"),
+		PresentAddress:           s("London"),
+		PresentPinCode:           s("100001"),
+		PermanentAddress:         s("London"),
+		PermanentPinCode:         s("100001"),
+		EmergencyContactName:     s("Charles"),
+		EmergencyContactRelation: s("Friend"),
+		EmergencyContactMobile:   s("8888888888"),
+		AadharNumber:             s("123456789012"),
+		PANNumber:                s("ABCDE1234F"),
+		AadharVNodeID:            id(2),
+		PANVNodeID:               id(3),
+		Qualifications:           s("Mathematics"),
+	}
+	if gaps := EmployeeProfileGaps(emp); len(gaps) != 0 {
+		t.Fatalf("expected complete employee with no passport, got gaps: %v", gaps)
+	}
+	if !EmployeeProfileComplete(emp) {
+		t.Fatal("expected EmployeeProfileComplete to be true")
+	}
+
+	disabled := true
+	emp.IsDisabled = &disabled
+	gaps = EmployeeProfileGaps(emp)
+	if len(gaps) != 1 || gaps[0] != "disability type" {
+		t.Fatalf("expected only disability type gap, got %v", gaps)
+	}
+	emp.DisabilityType = s("Visual")
+	if !EmployeeProfileComplete(emp) {
+		t.Fatal("expected EmployeeProfileComplete to be true once disability type is filled")
+	}
+}
+
+func TestApplicantFormRendersGateInputs(t *testing.T) {
+	var buf bytes.Buffer
+	err := fragments.ApplicantForm(fragments.ApplicantFormView{
+		Title:  "Applicant details",
+		Action: "/dashboard",
+		A: fragments.ApplicantValues{
+			Name:   "Ada",
+			Mobile: "9999999999",
+			Email:  "ada@example.com",
+		},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatalf("render applicant form: %v", err)
+	}
+	html := buf.String()
+	for _, needle := range []string{
+		"Applicant details",
+		`name="resume_file"`,
+		`name="job_form_id"`,
+		"Submit applicant details",
+	} {
+		if !strings.Contains(html, needle) {
+			t.Fatalf("expected %q in applicant form", needle)
+		}
+	}
+}

@@ -127,8 +127,7 @@ func TestContactDBLifecycleSearchAndServices(t *testing.T) {
 	if _, err := getFn(ctx, created.ID); err == nil {
 		t.Fatal("expected NotFoundError after delete")
 	} else {
-		var nf NotFoundError
-		if !errors.As(err, &nf) {
+		if _, ok := errors.AsType[NotFoundError](err); !ok {
 			t.Fatalf("expected NotFoundError, got %T: %v", err, err)
 		}
 	}

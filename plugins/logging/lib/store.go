@@ -161,14 +161,8 @@ func LoadLogs(ctx context.Context, app *core.App, pool *pgxpool.Pool, filter Lis
 		return ListResult{}, err
 	}
 
-	pages := int((total + int64(pageSize) - 1) / int64(pageSize))
-	if pages < 1 {
-		pages = 1
-	}
-	page := filter.Page
-	if page < 1 {
-		page = 1
-	}
+	pages := max(int((total+int64(pageSize)-1)/int64(pageSize)), 1)
+	page := max(filter.Page, 1)
 	if page > pages {
 		page = pages
 	}

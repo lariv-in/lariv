@@ -109,9 +109,9 @@ func newTestApp(t *testing.T) *core.App {
 		if id == 1 {
 			cid := int64(1)
 			return customer.CustomerRecord{
-				Customer: customer.Customer{ID: 1, CompanyID: &cid},
-				Name:     "Acme Corp",
-				Href:     "/dashboard/companies/1",
+				ID: 1, CompanyID: &cid,
+				Name: "Acme Corp",
+				Href: "/dashboard/companies/1",
 			}, nil
 		}
 		return customer.CustomerRecord{}, NotFoundError{Message: "customer not found"}

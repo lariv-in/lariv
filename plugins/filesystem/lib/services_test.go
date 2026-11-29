@@ -90,7 +90,7 @@ func TestServicesPublishedOnBus(t *testing.T) {
 	if !slices.Equal(order, want) {
 		t.Fatalf("on_change order = %v, want %v", order, want)
 	}
-	_ = reflect.TypeOf(NodeInfo{})
+	_ = reflect.TypeFor[NodeInfo]()
 }
 
 func (e NodeChangeEvent) NodeIDString() string {

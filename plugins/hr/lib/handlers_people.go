@@ -114,10 +114,7 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	pages := int((total + int64(pageSize) - 1) / int64(pageSize))
-	if pages < 1 {
-		pages = 1
-	}
+	pages := max(int((total+int64(pageSize)-1)/int64(pageSize)), 1)
 	action := routePath(app, namePeople)
 	create := routePath(app, nameEmpCreate)
 	if tab == "ex_employees" {
@@ -131,7 +128,7 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 	// preserve `columns` if provided
 	if raw := first(vals, "columns"); raw != "" {
 		enabled = map[string]bool{}
-		for _, c := range strings.Split(raw, ",") {
+		for c := range strings.SplitSeq(raw, ",") {
 			enabled[c] = true
 		}
 	}
@@ -163,8 +160,8 @@ func combineWhere(model *pgdb.Model, table, scope string, pred pgdb.Expr) (strin
 		return "", nil, err
 	}
 	base := "SELECT " + selectListFor(model, table) + " FROM " + table + " WHERE " + scope
-	if i := strings.Index(sql, " WHERE "); i >= 0 {
-		cond := strings.TrimSpace(sql[i+len(" WHERE "):])
+	if _, after, ok := strings.Cut(sql, " WHERE "); ok {
+		cond := strings.TrimSpace(after)
 		base += " AND (" + cond + ")"
 	}
 	return base, args, nil

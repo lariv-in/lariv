@@ -73,10 +73,7 @@ func queryJournalsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 		internalError(w, "journals count", err)
 		return
 	}
-	pages := (total + size - 1) / size
-	if pages < 1 {
-		pages = 1
-	}
+	pages := max((total+size-1)/size, 1)
 	if page > pages {
 		page = pages
 	}
@@ -205,10 +202,7 @@ func journalDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "journalDetailPage count", err)
 		return
 	}
-	pages := (total + size - 1) / size
-	if pages < 1 {
-		pages = 1
-	}
+	pages := max((total+size-1)/size, 1)
 	rows, err := pool.Query(r.Context(), `
 		SELECT je.id, je.datetime, sd.source_doc_type, sd.source_doc_id
 		FROM finance_accounts.journal_entries je
@@ -855,10 +849,7 @@ func journalEntrySelectPage(app *core.App, w http.ResponseWriter, r *http.Reques
 		internalError(w, "journalEntrySelectPage count", err)
 		return
 	}
-	pages := (total + size - 1) / size
-	if pages < 1 {
-		pages = 1
-	}
+	pages := max((total+size-1)/size, 1)
 	rows, err := pool.Query(r.Context(), `
 		SELECT je.id, je.datetime, j.name
 		FROM finance_accounts.journal_entries je
@@ -921,10 +912,7 @@ func sourceDocSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 		internalError(w, "sourceDocSelectPage count", err)
 		return
 	}
-	pages := (total + size - 1) / size
-	if pages < 1 {
-		pages = 1
-	}
+	pages := max((total+size-1)/size, 1)
 	rows, err := pool.Query(r.Context(), `SELECT id, source_doc_type, source_doc_id FROM finance_accounts.source_docs ORDER BY id DESC LIMIT $1 OFFSET $2`, size, offset)
 	if err != nil {
 		internalError(w, "sourceDocSelectPage query", err)

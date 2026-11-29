@@ -414,10 +414,7 @@ func handleHistoryList(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	totalPages := (total + historyPageSize - 1) / historyPageSize
-	if totalPages < 1 {
-		totalPages = 1
-	}
+	totalPages := max((total+historyPageSize-1)/historyPageSize, 1)
 	if pageNum > totalPages {
 		pageNum = totalPages
 	}

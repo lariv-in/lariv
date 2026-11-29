@@ -21,6 +21,26 @@ func installMigration(app *core.App) error {
 		Up:      hrUp,
 		Down:    hrDown,
 	})
+	registry.Add("hr", migration.Migration{
+		Name:    "add_employee_resume_vnode_id",
+		Version: 2,
+		Up: func(ctx context.Context, tx pgx.Tx) error {
+			stmts := []string{
+				`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS resume_vnode_id bigint REFERENCES filesystem.filesystem_nodes(id) ON DELETE SET NULL`,
+				`CREATE INDEX IF NOT EXISTS idx_hr_employees_resume_vnode_id ON hr.hr_employees (resume_vnode_id)`,
+			}
+			for _, stmt := range stmts {
+				if _, err := tx.Exec(ctx, stmt); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+		Down: func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS resume_vnode_id`)
+			return err
+		},
+	})
 	return nil
 }
 
@@ -99,6 +119,7 @@ var hrStatements = []string{
 		aadhar_vnode_id bigint REFERENCES filesystem.filesystem_nodes(id) ON DELETE SET NULL,
 		pan_vnode_id bigint REFERENCES filesystem.filesystem_nodes(id) ON DELETE SET NULL,
 		passport_vnode_id bigint REFERENCES filesystem.filesystem_nodes(id) ON DELETE SET NULL,
+		resume_vnode_id bigint REFERENCES filesystem.filesystem_nodes(id) ON DELETE SET NULL,
 		account_holder_name text,
 		account_number text,
 		account_ifsc_code text,
@@ -117,6 +138,7 @@ var hrStatements = []string{
 	`CREATE INDEX idx_hr_employees_aadhar_vnode_id ON hr_employees (aadhar_vnode_id)`,
 	`CREATE INDEX idx_hr_employees_pan_vnode_id ON hr_employees (pan_vnode_id)`,
 	`CREATE INDEX idx_hr_employees_passport_vnode_id ON hr_employees (passport_vnode_id)`,
+	`CREATE INDEX idx_hr_employees_resume_vnode_id ON hr_employees (resume_vnode_id)`,
 	`CREATE UNIQUE INDEX uix_hr_employees_employee_code ON hr_employees (employee_code) WHERE employee_code <> ''`,
 
 	// ex employees

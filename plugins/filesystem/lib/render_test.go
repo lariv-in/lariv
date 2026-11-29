@@ -96,7 +96,7 @@ func TestPickerFragmentsHaveAllWebComponentsRegistered(t *testing.T) {
 		CanCreate:          true,
 		CreateHref:         "/dashboard/filesystem/create?picker=1",
 		Rows: []fragments.PickRow{{
-			Row:        fragments.Row{ID: 1, IDText: "1", Name: "docs", Href: "/dashboard/filesystem/move-select/in/1", Kind: "Directory", Size: "0 B", Owner: "Ada", Modified: "2026-01-01 00:00", IsDirectory: true},
+			ID: 1, IDText: "1", Name: "docs", Href: "/dashboard/filesystem/move-select/in/1", Kind: "Directory", Size: "0 B", Owner: "Ada", Modified: "2026-01-01 00:00", IsDirectory: true,
 			Display:    "docs",
 			Selectable: true,
 		}},

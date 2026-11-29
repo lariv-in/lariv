@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	neturl "net/url"
 	"strings"
 )
@@ -65,9 +66,7 @@ func FormBubblingWithDataPostURL(name Getter[string], postURLBase Getter[string]
 			u = parsed.String()
 		}
 		out := make(map[string]string, len(attrs)+1)
-		for k, v := range attrs {
-			out[k] = v
-		}
+		maps.Copy(out, attrs)
 		out["data-lariv-post-url"] = u
 		return out, nil
 	}

@@ -518,10 +518,7 @@ func renderPagination(_ *core.App, ctx context.Context) templ.Component {
 	if pages < 2 {
 		return fragments.Pagination(nil)
 	}
-	page := view.Query.Page
-	if page < 1 {
-		page = 1
-	}
+	page := max(view.Query.Page, 1)
 	links := make([]fragments.PageLink, 0, pages)
 	for i := 1; i <= pages; i++ {
 		links = append(links, fragments.PageLink{

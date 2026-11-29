@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"math/big"
 	"strings"
 	"sync"
@@ -159,9 +160,7 @@ func sendSMSOTP(ctx context.Context, pool *pgxpool.Pool, cache *MemoryCache, pho
 		"mobiles": phoneCacheSuffix(phone),
 		otpField:  otp,
 	}
-	for key, value := range extraFields(prefs) {
-		recipient[key] = value
-	}
+	maps.Copy(recipient, extraFields(prefs))
 
 	client := newMSG91Client(prefs.MSG91AuthKey)
 	if _, err := client.sendSMSFlow(ctx, templateID, []map[string]any{recipient}, true); err != nil {

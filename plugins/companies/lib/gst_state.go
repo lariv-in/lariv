@@ -204,8 +204,8 @@ func gstinStateCode(gstin string) (string, bool) {
 }
 
 func stateNameFromLabel(label string) string {
-	if idx := strings.Index(label, " — "); idx >= 0 {
-		return label[idx+len(" — "):]
+	if _, after, ok := strings.Cut(label, " — "); ok {
+		return after
 	}
 	return label
 }

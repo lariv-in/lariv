@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/lariv-in/lariv/core"
@@ -203,8 +204,8 @@ func fill(path string, values []string) (string, error) {
 		return "", fmt.Errorf("route %s takes %d values, got %d", path, len(marks), len(values))
 	}
 	out := path
-	for i := len(marks) - 1; i >= 0; i-- {
-		out = out[:marks[i][0]] + values[i] + out[marks[i][1]:]
+	for i, mark := range slices.Backward(marks) {
+		out = out[:mark[0]] + values[i] + out[mark[1]:]
 	}
 	return out, nil
 }

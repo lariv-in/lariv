@@ -40,7 +40,7 @@ func TestScopeMatchesPrefixBoundaries(t *testing.T) {
 func TestResolvePicksLongestMatchingScope(t *testing.T) {
 	t.Parallel()
 	set := PwaConfigSet{
-		PwaConfig: PwaConfig{AppName: "Root", AppScope: "/"},
+		AppName: "Root", AppScope: "/",
 		Apps: []PwaConfig{
 			{AppName: "Kiosk", AppScope: "/kiosk/"},
 			{AppName: "Orders", AppScope: "/kiosk/orders/"},
@@ -63,7 +63,7 @@ func TestResolvePicksLongestMatchingScope(t *testing.T) {
 func TestResolveWithoutExtraAppsAlwaysUsesRoot(t *testing.T) {
 	t.Parallel()
 	set := PwaConfigSet{
-		PwaConfig: PwaConfig{AppName: "Only", AppScope: "/portal/"},
+		AppName: "Only", AppScope: "/portal/",
 	}
 	for _, p := range []string{"/", "/portal/home", "/other"} {
 		if got := set.Resolve(p).AppName; got != "Only" {
@@ -75,8 +75,8 @@ func TestResolveWithoutExtraAppsAlwaysUsesRoot(t *testing.T) {
 func TestResolveScopeQueryFallsBackToRoot(t *testing.T) {
 	t.Parallel()
 	set := PwaConfigSet{
-		PwaConfig: PwaConfig{AppName: "Root", AppScope: "/"},
-		Apps:      []PwaConfig{{AppName: "Kiosk", AppScope: "/kiosk/"}},
+		AppName: "Root", AppScope: "/",
+		Apps: []PwaConfig{{AppName: "Kiosk", AppScope: "/kiosk/"}},
 	}
 	if got := set.ResolveScopeQuery("").AppName; got != "Root" {
 		t.Fatalf("empty = %q, want Root", got)
@@ -92,10 +92,8 @@ func TestResolveScopeQueryFallsBackToRoot(t *testing.T) {
 func TestSanitizeDropsDuplicateScopesAndAppliesDefaults(t *testing.T) {
 	t.Parallel()
 	set := PwaConfigSet{
-		PwaConfig: PwaConfig{
-			AppIcons:       []PwaIconConfig{{Src: "/icon.png"}},
-			AppScreenshots: []PwaScreenshotConfig{{Src: "/shot.png"}},
-		},
+		AppIcons:       []PwaIconConfig{{Src: "/icon.png"}},
+		AppScreenshots: []PwaScreenshotConfig{{Src: "/shot.png"}},
 		Apps: []PwaConfig{
 			{AppName: "First", AppScope: "/kiosk/"},
 			{AppName: "Second", AppScope: "/kiosk"},

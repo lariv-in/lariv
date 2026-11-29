@@ -33,7 +33,6 @@ func Install(app *core.App) error {
 		return err
 	}
 	for _, spec := range routes {
-		spec := spec
 		factory := func(a *core.App) (http.Handler, error) {
 			g, ok := a.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", "auth")
 			if !ok || g == nil {

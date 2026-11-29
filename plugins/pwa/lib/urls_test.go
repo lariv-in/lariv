@@ -54,14 +54,14 @@ func TestNestedScopeURLsCarryQuery(t *testing.T) {
 
 func TestResolveSWScope(t *testing.T) {
 	t.Parallel()
-	single := PwaConfigSet{PwaConfig: PwaConfig{AppScope: "/kiosk"}}
+	single := PwaConfigSet{AppScope: "/kiosk"}
 	if got := ResolveSWScope(single, "/kiosk"); got != "" {
 		t.Fatalf("single app sw scope = %q, want empty", got)
 	}
 
 	multi := PwaConfigSet{
-		PwaConfig: PwaConfig{AppScope: "/"},
-		Apps:      []PwaConfig{{AppScope: "/kiosk/"}},
+		AppScope: "/",
+		Apps:     []PwaConfig{{AppScope: "/kiosk/"}},
 	}
 	if got := ResolveSWScope(multi, "/dashboard"); got != "/" {
 		t.Fatalf("root sw scope = %q, want /", got)

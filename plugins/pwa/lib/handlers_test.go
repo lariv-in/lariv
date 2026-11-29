@@ -19,18 +19,16 @@ import (
 func TestManifestHandlerAndRelatedApps(t *testing.T) {
 	t.Parallel()
 	cfg := &PwaConfigSet{
-		PwaConfig: PwaConfig{
-			AppName:            "Lariv",
-			AppStartURL:        "/dashboard/",
-			AppDisplay:         "standalone",
-			AppDisplayOverride: []string{"window-controls-overlay", "standalone"},
-			AppPackageName:     "com.example.lariv",
-			AppIcons: []PwaIconConfig{
-				{Src: "/static/pwa/icon-192.png", Sizes: "192x192"},
-			},
-			AppScreenshots: []PwaScreenshotConfig{
-				{Src: "/static/pwa/wide.png", Purpose: "maskable", FormFactor: "wide"},
-			},
+		AppName:            "Lariv",
+		AppStartURL:        "/dashboard/",
+		AppDisplay:         "standalone",
+		AppDisplayOverride: []string{"window-controls-overlay", "standalone"},
+		AppPackageName:     "com.example.lariv",
+		AppIcons: []PwaIconConfig{
+			{Src: "/static/pwa/icon-192.png", Sizes: "192x192"},
+		},
+		AppScreenshots: []PwaScreenshotConfig{
+			{Src: "/static/pwa/wide.png", Purpose: "maskable", FormFactor: "wide"},
 		},
 		Apps: []PwaConfig{
 			{
@@ -108,7 +106,7 @@ func TestFaviconHandler(t *testing.T) {
 	}
 
 	cfg := &PwaConfigSet{
-		PwaConfig: PwaConfig{FaviconPath: favPath},
+		FaviconPath: favPath,
 		Apps: []PwaConfig{
 			{AppScope: "/missing", FaviconPath: filepath.Join(dir, "missing.ico")},
 		},
@@ -186,10 +184,8 @@ func TestOfflineHandler(t *testing.T) {
 func TestAssetLinksHandler(t *testing.T) {
 	t.Parallel()
 	cfg := &PwaConfigSet{
-		PwaConfig: PwaConfig{
-			AppPackageName:            "com.example.root",
-			AppSHA256CertFingerprints: "AA:BB",
-		},
+		AppPackageName:            "com.example.root",
+		AppSHA256CertFingerprints: "AA:BB",
 		Apps: []PwaConfig{
 			{AppScope: "/kiosk/", AppPackageName: "com.example.kiosk", AppSHA256CertFingerprints: "CC:DD"},
 			{AppScope: "/portal/", AppPackageName: "com.example.portal"},
@@ -226,7 +222,7 @@ func TestStaticPwaHandler(t *testing.T) {
 	}
 
 	cfg := &PwaConfigSet{
-		PwaConfig: PwaConfig{StaticDir: rootDir},
+		StaticDir: rootDir,
 		Apps:      []PwaConfig{{AppScope: "/kiosk", StaticDir: kioskDir}},
 	}
 	_, mux := newTestApp(t, cfg)

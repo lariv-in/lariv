@@ -15,11 +15,9 @@ import (
 func TestFullDocumentInjectsHeadChromeAndInstallButton(t *testing.T) {
 	t.Parallel()
 	cfg := &PwaConfigSet{
-		PwaConfig: PwaConfig{
-			AppName:       "Lariv Root",
-			AppThemeColor: "#0f172a",
-			FaviconPath:   "/tmp/fav.ico",
-		},
+		AppName:       "Lariv Root",
+		AppThemeColor: "#0f172a",
+		FaviconPath:   "/tmp/fav.ico",
 		Apps: []PwaConfig{
 			{
 				AppName:     "Lariv Kiosk",
@@ -96,8 +94,8 @@ func TestFullDocumentInjectsHeadChromeAndInstallButton(t *testing.T) {
 func TestPublishedBusServices(t *testing.T) {
 	t.Parallel()
 	cfg := &PwaConfigSet{
-		PwaConfig: PwaConfig{AppName: "Root", FaviconPath: "root.ico"},
-		Apps:      []PwaConfig{{AppName: "Kiosk", AppScope: "/kiosk", FaviconPath: "kiosk.ico"}},
+		AppName: "Root", FaviconPath: "root.ico",
+		Apps: []PwaConfig{{AppName: "Kiosk", AppScope: "/kiosk", FaviconPath: "kiosk.ico"}},
 	}
 	app, _ := newTestApp(t, cfg)
 

@@ -130,8 +130,7 @@ func TestCustomerDBLifecycleSearchAndServices(t *testing.T) {
 	if _, err := getFn(ctx, c2); err == nil {
 		t.Errorf("expected error loading deleted customer")
 	} else {
-		var nf NotFoundError
-		if !errors.As(err, &nf) {
+		if _, ok := errors.AsType[NotFoundError](err); !ok {
 			t.Errorf("expected NotFoundError, got %T", err)
 		}
 	}

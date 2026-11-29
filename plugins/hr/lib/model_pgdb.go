@@ -33,6 +33,7 @@ func employeeModel() *pgdb.Model {
 		&pgdb.Field[*int64]{Column: "aadhar_vnode_id"},
 		&pgdb.Field[*int64]{Column: "pan_vnode_id"},
 		&pgdb.Field[*int64]{Column: "passport_vnode_id"},
+		&pgdb.Field[*int64]{Column: "resume_vnode_id"},
 		optStr("account_holder_name"), optStr("account_number"), optStr("account_ifsc_code"), optStr("account_type"),
 		optStr("qualifications"),
 		&pgdb.Field[*time.Time]{Column: "date_of_joining"},

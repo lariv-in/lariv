@@ -40,7 +40,7 @@ func parseRefIDs(values []string) []int64 {
 	var out []int64
 	seen := map[int64]struct{}{}
 	for _, entry := range values {
-		for _, part := range strings.Split(entry, ",") {
+		for part := range strings.SplitSeq(entry, ",") {
 			id, ok := parsePositiveID(part)
 			if !ok {
 				continue

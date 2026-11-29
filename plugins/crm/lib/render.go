@@ -97,16 +97,13 @@ func serverError(w http.ResponseWriter, err error) {
 }
 
 func statusFor(err error) int {
-	var valErr ValidationError
-	if errors.As(err, &valErr) {
+	if _, ok := errors.AsType[ValidationError](err); ok {
 		return http.StatusUnprocessableEntity
 	}
-	var conflictErr ConflictError
-	if errors.As(err, &conflictErr) {
+	if _, ok := errors.AsType[ConflictError](err); ok {
 		return http.StatusUnprocessableEntity
 	}
-	var notFoundErr NotFoundError
-	if errors.As(err, &notFoundErr) {
+	if _, ok := errors.AsType[NotFoundError](err); ok {
 		return http.StatusNotFound
 	}
 	return http.StatusInternalServerError

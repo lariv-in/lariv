@@ -154,8 +154,7 @@ func (d deps) buildLeadTableView(ctx context.Context, title string, baseHref str
 	rows, total, err := listLeads(ctx, d.pool, model, status, tagID, q, sortCol, pageNum, pageSize)
 	var listErr string
 	if err != nil {
-		var valErr ValidationError
-		if errors.As(err, &valErr) {
+		if valErr, ok := errors.AsType[ValidationError](err); ok {
 			listErr = valErr.Message
 		} else {
 			return fragments.LeadTableView{}, err
@@ -1018,8 +1017,7 @@ func leadTagsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	tags, total, err := listLeadTags(r.Context(), d.pool, model, q, sortCol, pageNum, pageSize)
 	var listErr string
 	if err != nil {
-		var valErr ValidationError
-		if errors.As(err, &valErr) {
+		if valErr, ok := errors.AsType[ValidationError](err); ok {
 			listErr = valErr.Message
 		} else {
 			d.fail(w, r, err)
@@ -1103,8 +1101,7 @@ func leadTagsSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	tags, total, err := listLeadTags(r.Context(), d.pool, model, q, "", pageNum, pageSize)
 	var listErr string
 	if err != nil {
-		var valErr ValidationError
-		if errors.As(err, &valErr) {
+		if valErr, ok := errors.AsType[ValidationError](err); ok {
 			listErr = valErr.Message
 		} else {
 			d.fail(w, r, err)
@@ -1701,7 +1698,7 @@ func parsePositiveInt(raw string, fallback int) int {
 func parseIDSlice(raw []string) []int64 {
 	var ids []int64
 	for _, item := range raw {
-		for _, part := range strings.Split(item, ",") {
+		for part := range strings.SplitSeq(item, ",") {
 			if n, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64); err == nil && n > 0 {
 				ids = append(ids, n)
 			}

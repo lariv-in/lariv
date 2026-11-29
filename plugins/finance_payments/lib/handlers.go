@@ -148,7 +148,7 @@ func parseIDList(raw string) []int64 {
 	}
 	seen := map[int64]bool{}
 	var out []int64
-	for _, part := range strings.Split(raw, ",") {
+	for part := range strings.SplitSeq(raw, ",") {
 		if id := parsePositiveInt64(part); id > 0 && !seen[id] {
 			seen[id] = true
 			out = append(out, id)
@@ -193,10 +193,7 @@ func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 		internalError(w, "renderPaymentsTable count", err)
 		return
 	}
-	pages := (total + size - 1) / size
-	if pages < 1 {
-		pages = 1
-	}
+	pages := max((total+size-1)/size, 1)
 	if page > pages {
 		page = pages
 	}

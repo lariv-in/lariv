@@ -107,8 +107,7 @@ func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	rows, total, err := listCustomers(app, r.Context(), d.pool, d.model, q, sort, page, pageSize)
 	var searchErr string
 	if err != nil {
-		var valErr ValidationError
-		if errors.As(err, &valErr) {
+		if valErr, ok := errors.AsType[ValidationError](err); ok {
 			searchErr = valErr.Message
 		} else {
 			d.fail(w, r, err)
@@ -117,10 +116,7 @@ func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 
 	basePath := routePath(d.app, nameSelect)
-	pages := int((total + int64(pageSize) - 1) / int64(pageSize))
-	if pages < 1 {
-		pages = 1
-	}
+	pages := max(int((total+int64(pageSize)-1)/int64(pageSize)), 1)
 	rowViews := make([]fragments.CustomerRow, 0, len(rows))
 	for _, c := range rows {
 		rowViews = append(rowViews, fragments.CustomerRow{

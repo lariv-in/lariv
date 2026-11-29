@@ -64,10 +64,7 @@ func queryCurrenciesTable(app *core.App, w http.ResponseWriter, r *http.Request,
 		internalError(w, "currencies count", err)
 		return
 	}
-	pages := (total + size - 1) / size
-	if pages < 1 {
-		pages = 1
-	}
+	pages := max((total+size-1)/size, 1)
 	if page > pages {
 		page = pages
 	}

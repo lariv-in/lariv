@@ -120,7 +120,7 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 		Superuser: req.Superuser,
 	}
 
-	for round := 0; round < AssistantToolRounds; round++ {
+	for range AssistantToolRounds {
 		if turnCtx.Err() != nil {
 			return turnCtx.Err()
 		}

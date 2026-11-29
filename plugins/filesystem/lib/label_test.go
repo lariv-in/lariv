@@ -60,8 +60,7 @@ func TestEncodeLabelLengthLimit(t *testing.T) {
 		t.Fatalf("a name of %d letters should fit: %v", MaxLabelLength, err)
 	}
 	_, err := EncodeLabel(strings.Repeat("!", 100))
-	var validation ValidationError
-	if !errors.As(err, &validation) {
+	if _, ok := errors.AsType[ValidationError](err); !ok {
 		t.Fatalf("100 symbols encode to 300 characters and should fail with a ValidationError, got %v", err)
 	}
 }

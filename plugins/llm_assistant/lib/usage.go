@@ -162,7 +162,7 @@ func LoadUsageCalendar(ctx context.Context, pool *pgxpool.Pool, userID int64, ye
 	daysInMonth := nextMonth.Add(-time.Second).Day()
 
 	var week []UsageDayCell
-	for i := 0; i < offset; i++ {
+	for range offset {
 		week = append(week, UsageDayCell{})
 	}
 	for d := 1; d <= daysInMonth; d++ {

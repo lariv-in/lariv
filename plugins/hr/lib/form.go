@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -9,14 +10,19 @@ import (
 
 // requestValues reads form values for GET, QUERY (urlencoded/multipart), POST/PUT.
 func requestValues(r *http.Request) url.Values {
+	vals, _ := requestForm(r)
+	return vals
+}
+
+// requestForm reads form values and uploaded file headers (first file per field) for GET, QUERY, POST/PUT.
+func requestForm(r *http.Request) (url.Values, map[string]*multipart.FileHeader) {
 	vals := url.Values{}
+	files := map[string]*multipart.FileHeader{}
 	// URL query params first (for, exclude on action URL, etc.)
-	for k, v := range r.URL.Query() {
-		vals[k] = v
-	}
+	maps.Copy(vals, r.URL.Query())
 	ct := r.Header.Get("Content-Type")
 	if r.Method == http.MethodGet {
-		return vals
+		return vals, files
 	}
 	if strings.HasPrefix(ct, "multipart/form-data") {
 		mr, err := multipart.NewReader(r.Body, boundary(ct)).ReadForm(32 << 20)
@@ -24,22 +30,27 @@ func requestValues(r *http.Request) url.Values {
 			for k, v := range mr.Value {
 				vals[k] = append(vals[k], v...)
 			}
+			for k, fhs := range mr.File {
+				if len(fhs) > 0 && fhs[0] != nil && fhs[0].Filename != "" {
+					files[k] = fhs[0]
+				}
+			}
 		}
-		return vals
+		return vals, files
 	}
 	if err := r.ParseForm(); err == nil {
 		for k, v := range r.PostForm {
 			vals[k] = append(vals[k], v...)
 		}
 	}
-	return vals
+	return vals, files
 }
 
 func boundary(ct string) string {
-	for _, part := range strings.Split(ct, ";") {
+	for part := range strings.SplitSeq(ct, ";") {
 		part = strings.TrimSpace(part)
-		if strings.HasPrefix(part, "boundary=") {
-			return strings.Trim(strings.TrimPrefix(part, "boundary="), `"`)
+		if after, ok := strings.CutPrefix(part, "boundary="); ok {
+			return strings.Trim(after, `"`)
 		}
 	}
 	return ""

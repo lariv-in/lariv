@@ -134,8 +134,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	var searchErr string
 	status := http.StatusOK
 	if err != nil {
-		var valErr ValidationError
-		if errors.As(err, &valErr) {
+		if valErr, ok := errors.AsType[ValidationError](err); ok {
 			searchErr = valErr.Message
 			status = http.StatusUnprocessableEntity
 		} else {
@@ -152,10 +151,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 func (d deps) buildListView(rows []Company, total int64, q, sort string, page, pageSize int, searchErr string, colOpts []webcomponents.ColumnOption, colEnabled map[string]bool, colEncoded string) fragments.ListView {
 	basePath := routePath(d.app, nameList)
-	pages := int((total + int64(pageSize) - 1) / int64(pageSize))
-	if pages < 1 {
-		pages = 1
-	}
+	pages := max(int((total+int64(pageSize)-1)/int64(pageSize)), 1)
 	rowViews := make([]fragments.CompanyRow, 0, len(rows))
 	for _, c := range rows {
 		rowViews = append(rowViews, companyRowView(d.app, c))
@@ -210,8 +206,7 @@ func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	var searchErr string
 	status := http.StatusOK
 	if err != nil {
-		var valErr ValidationError
-		if errors.As(err, &valErr) {
+		if valErr, ok := errors.AsType[ValidationError](err); ok {
 			searchErr = valErr.Message
 			status = http.StatusUnprocessableEntity
 		} else {
@@ -221,10 +216,7 @@ func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 
 	basePath := routePath(d.app, nameSelect)
-	pages := int((total + int64(pageSize) - 1) / int64(pageSize))
-	if pages < 1 {
-		pages = 1
-	}
+	pages := max(int((total+int64(pageSize)-1)/int64(pageSize)), 1)
 	rowViews := make([]fragments.CompanyRow, 0, len(rows))
 	for _, c := range rows {
 		rowViews = append(rowViews, companyRowView(d.app, c))

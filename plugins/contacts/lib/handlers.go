@@ -125,8 +125,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	rows, total, err := listContacts(r.Context(), d.pool, d.model, q, sort, page, pageSize, colEnabled)
 	var searchErr string
 	if err != nil {
-		var valErr ValidationError
-		if errors.As(err, &valErr) {
+		if valErr, ok := errors.AsType[ValidationError](err); ok {
 			searchErr = valErr.Message
 		} else {
 			d.fail(w, r, err)
@@ -142,10 +141,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 func (d deps) buildListView(rows []ContactWithCompany, total int64, q, sort string, page, pageSize int, searchErr string, colOpts []webcomponents.ColumnOption, colEnabled map[string]bool, colEncoded string) fragments.ListView {
 	basePath := routePath(d.app, nameList)
-	pages := int((total + int64(pageSize) - 1) / int64(pageSize))
-	if pages < 1 {
-		pages = 1
-	}
+	pages := max(int((total+int64(pageSize)-1)/int64(pageSize)), 1)
 	rowViews := make([]fragments.ContactRow, 0, len(rows))
 	for _, c := range rows {
 		rowViews = append(rowViews, contactRowView(d.app, c))
@@ -194,8 +190,7 @@ func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	rows, total, err := listContacts(r.Context(), d.pool, d.model, q, sort, page, pageSize, colEnabled)
 	var searchErr string
 	if err != nil {
-		var valErr ValidationError
-		if errors.As(err, &valErr) {
+		if valErr, ok := errors.AsType[ValidationError](err); ok {
 			searchErr = valErr.Message
 		} else {
 			d.fail(w, r, err)
@@ -204,10 +199,7 @@ func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 
 	basePath := routePath(d.app, nameSelect)
-	pages := int((total + int64(pageSize) - 1) / int64(pageSize))
-	if pages < 1 {
-		pages = 1
-	}
+	pages := max(int((total+int64(pageSize)-1)/int64(pageSize)), 1)
 	rowViews := make([]fragments.ContactRow, 0, len(rows))
 	for _, c := range rows {
 		rowViews = append(rowViews, contactRowView(d.app, c))

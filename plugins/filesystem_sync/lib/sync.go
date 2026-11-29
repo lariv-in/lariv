@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"path/filepath"
 	"strings"
 
@@ -285,9 +286,7 @@ func normalizeTree(parentPath, displayPrefix string, entries []Entry, sanitize f
 				return nil, nil, err
 			}
 			order = append(order, childOrder...)
-			for k, v := range childByPath {
-				byPath[k] = v
-			}
+			maps.Copy(byPath, childByPath)
 		}
 	}
 	return order, byPath, nil

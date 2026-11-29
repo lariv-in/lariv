@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -83,7 +83,7 @@ func syncLeadTagsTx(ctx context.Context, q dbQuerier, leadID int64, tagIDs []int
 		seen[id] = struct{}{}
 		unique = append(unique, id)
 	}
-	sort.Slice(unique, func(i, j int) bool { return unique[i] < unique[j] })
+	slices.Sort(unique)
 	for _, tagID := range unique {
 		if _, err := q.Exec(ctx,
 			`INSERT INTO crm.lead_tag_links (lead_id, lead_tag_id) VALUES ($1, $2)`,

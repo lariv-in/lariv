@@ -3,13 +3,19 @@ package lib
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
+	"io"
+	"mime/multipart"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
+	fsLib "github.com/lariv-in/lariv/plugins/filesystem/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
@@ -55,7 +61,7 @@ func createHrUser(ctx context.Context, pool *pgxpool.Pool, app *core.App, name, 
 }
 
 // createEmployeeForUser inserts an employee row for an existing user.
-func createEmployeeForUser(ctx context.Context, pool *pgxpool.Pool, app *core.App, userID int64, person personInput, profile employeeProfileInput, managerID *int64) (int64, error) {
+func createEmployeeForUser(ctx context.Context, pool *pgxpool.Pool, app *core.App, userID int64, person personInput, profile employeeProfileInput, files map[string]*multipart.FileHeader, isAdmin bool) (int64, error) {
 	if err := validatePerson(person.Name, person.Mobile, person.Email); err != nil {
 		return 0, err
 	}
@@ -73,18 +79,21 @@ func createEmployeeForUser(ctx context.Context, pool *pgxpool.Pool, app *core.Ap
 	}
 	defer tx.Rollback(ctx)
 	var id int64
-	err = tx.QueryRow(ctx, `INSERT INTO hr.hr_employees (created_at, updated_at, user_id, manager_id, name, mobile, email, verified)
-		VALUES (now(), now(), $1, $2, $3, $4, $5, false) RETURNING id`,
-		userID, managerID, nullable(person.Name), nullable(person.Mobile), nullable(person.Email)).Scan(&id)
+	err = tx.QueryRow(ctx, `INSERT INTO hr.hr_employees (created_at, updated_at, user_id, name, mobile, email, verified)
+		VALUES (now(), now(), $1, $2, $3, $4, false) RETURNING id`,
+		userID, nullable(person.Name), nullable(person.Mobile), nullable(person.Email)).Scan(&id)
 	if err != nil {
+		return 0, err
+	}
+	if err := applyEmployeeUploads(ctx, app, id, userID, files, &profile, nil); err != nil {
 		return 0, err
 	}
 	if err := applyProfile(ctx, tx, id, profile); err != nil {
 		return 0, err
 	}
-	// employee code
+	// default employee code
 	user, _, _ := findUserByID(ctx, pool, userID)
-	emp, _, _ := getEmployee(ctx, pool, id)
+	emp := Employee{ID: id, UserID: userID, Name: nullable(person.Name), Mobile: nullable(person.Mobile), Email: nullable(person.Email)}
 	format := loadEmployeeIDFormat(ctx, pool)
 	code, err := RenderEmployeeCode(format, emp, user)
 	if err != nil {
@@ -100,6 +109,11 @@ func createEmployeeForUser(ctx context.Context, pool *pgxpool.Pool, app *core.Ap
 	}
 	if _, err := tx.Exec(ctx, `UPDATE hr.hr_employees SET employee_code = $1 WHERE id = $2`, code, id); err != nil {
 		return 0, err
+	}
+	if isAdmin {
+		if err := applyAdminEmployment(ctx, tx, id, profile); err != nil {
+			return 0, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return 0, err
@@ -124,14 +138,55 @@ func applyProfile(ctx context.Context, tx pgx.Tx, id int64, p employeeProfileInp
 		emergency_contact_relation = NULLIF($16,''), emergency_contact_mobile = NULLIF($17,''), pf_number = NULLIF($18,''),
 		aadhar_number = NULLIF($19,''), pan_number = NULLIF($20,''), account_holder_name = NULLIF($21,''),
 		account_number = NULLIF($22,''), account_ifsc_code = NULLIF($23,''), account_type = NULLIF($24,''),
-		qualifications = NULLIF($25,''), updated_at = now()
+		qualifications = NULLIF($25,''),
+		photograph_vnode_id = COALESCE($26, photograph_vnode_id),
+		aadhar_vnode_id = COALESCE($27, aadhar_vnode_id),
+		pan_vnode_id = COALESCE($28, pan_vnode_id),
+		passport_vnode_id = COALESCE($29, passport_vnode_id),
+		resume_vnode_id = COALESCE($30, resume_vnode_id),
+		updated_at = now()
 		WHERE id = $1`, id,
 		nullable(p.FathersName), strings.TrimSpace(p.DateOfBirth), p.Gender, p.MaritalStatus, p.Nationality, p.IsDisabled,
 		nullable(p.DisabilityType), nullable(p.BloodGroup), nullable(p.IdentificationMark), nullable(p.PresentAddress),
 		nullable(p.PresentPinCode), nullable(p.PermanentAddress), nullable(p.PermanentPinCode), nullable(p.EmergencyContactName),
 		nullable(p.EmergencyContactRel), nullable(p.EmergencyContactMobile), nullable(p.PFNumber), nullable(p.AadharNumber),
 		nullable(p.PANNumber), nullable(p.AccountHolderName), nullable(p.AccountNumber), nullable(p.AccountIFSCCode),
-		nullable(p.AccountType), nullable(p.Qualifications))
+		nullable(p.AccountType), nullable(p.Qualifications),
+		p.PhotographVNodeID, p.AadharVNodeID, p.PANVNodeID, p.PassportVNodeID, p.ResumeVNodeID)
+	return err
+}
+
+func applyAdminEmployment(ctx context.Context, tx pgx.Tx, id int64, p employeeProfileInput) error {
+	code := strings.TrimSpace(p.EmployeeCode)
+	if code != "" {
+		var dup int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM hr.hr_employees WHERE employee_code = $1 AND id <> $2`, code, id).Scan(&dup); err != nil {
+			return err
+		}
+		if dup > 0 {
+			return &ValidationError{Msg: "employee code already in use"}
+		}
+	}
+	var mgr any
+	if p.ManagerID != nil {
+		mgr = *p.ManagerID
+	}
+	_, err := tx.Exec(ctx, `UPDATE hr.hr_employees SET
+		verified = $2,
+		manager_id = $3,
+		employee_code = COALESCE(NULLIF($4,''), employee_code),
+		date_of_joining = NULLIF($5,'')::date,
+		probation_end_date = NULLIF($6,'')::date,
+		work_start = NULLIF($7,'')::time,
+		work_end = NULLIF($8,'')::time,
+		base_salary = NULLIF($9,'')::numeric,
+		hourly_wage = NULLIF($10,'')::numeric,
+		updated_at = now()
+		WHERE id = $1`, id,
+		p.Verified, mgr, code,
+		strings.TrimSpace(p.DateOfJoining), strings.TrimSpace(p.ProbationEndDate),
+		strings.TrimSpace(p.WorkStart), strings.TrimSpace(p.WorkEnd),
+		strings.TrimSpace(p.BaseSalary), strings.TrimSpace(p.HourlyWage))
 	return err
 }
 
@@ -175,6 +230,11 @@ type employeeProfileInput struct {
 	EmployeeCode           string
 	Verified               bool
 	ManagerID              *int64
+	PhotographVNodeID      *int64
+	AadharVNodeID          *int64
+	PANVNodeID             *int64
+	PassportVNodeID        *int64
+	ResumeVNodeID          *int64
 }
 
 // sendPortalCredentialsEmail best-effort via otp.services.send_email.
@@ -192,3 +252,83 @@ func sendPortalCredentialsEmail(app *core.App, ctx context.Context, to, name, pa
 
 var _ = usersLib.RoleUnassigned
 var _ = time.Now
+
+const maxEmployeeUploadBytes = 25 << 20
+
+func saveEmployeeFile(ctx context.Context, app *core.App, empID, userID int64, slotName string, hdr *multipart.FileHeader, existingID *int64) (*int64, error) {
+	if hdr == nil || hdr.Filename == "" {
+		return existingID, nil
+	}
+	if app == nil {
+		return existingID, errors.New("app bus missing for file upload")
+	}
+	f, err := hdr.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxEmployeeUploadBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxEmployeeUploadBytes {
+		return nil, &ValidationError{Msg: fmt.Sprintf("%s exceeds 25 MB limit", slotName)}
+	}
+	if existingID != nil && *existingID > 0 {
+		if replaceFn, ok := app.GetItem[fsLib.ReplaceContentFunc]("filesystem", "services", "replace_content"); ok && replaceFn != nil {
+			if err := replaceFn(ctx, *existingID, data); err == nil {
+				return existingID, nil
+			}
+		}
+	}
+	createFn, ok := app.GetItem[fsLib.CreateFileAtFunc]("filesystem", "services", "create_file_at")
+	if !ok || createFn == nil {
+		return nil, errors.New("filesystem.services.create_file_at not found")
+	}
+	base := filepath.Base(strings.TrimSpace(hdr.Filename))
+	if base == "" || base == "." || base == "/" {
+		base = "upload"
+	}
+	filename := slotName + "_" + base
+	var owner *int64
+	if userID > 0 {
+		owner = &userID
+	}
+	info, err := createFn(ctx, []string{"hr", "employees", strconv.FormatInt(empID, 10)}, filename, data, owner, nil)
+	if err != nil {
+		return nil, err
+	}
+	id := info.ID
+	return &id, nil
+}
+
+func applyEmployeeUploads(ctx context.Context, app *core.App, empID, userID int64, files map[string]*multipart.FileHeader, p *employeeProfileInput, existing *Employee) error {
+	if len(files) == 0 || p == nil {
+		return nil
+	}
+	var exPhoto, exAadhar, exPAN, exPassport, exResume *int64
+	if existing != nil {
+		exPhoto = existing.PhotographVNodeID
+		exAadhar = existing.AadharVNodeID
+		exPAN = existing.PANVNodeID
+		exPassport = existing.PassportVNodeID
+		exResume = existing.ResumeVNodeID
+	}
+	var err error
+	if p.PhotographVNodeID, err = saveEmployeeFile(ctx, app, empID, userID, "photograph", files["photograph"], exPhoto); err != nil {
+		return err
+	}
+	if p.AadharVNodeID, err = saveEmployeeFile(ctx, app, empID, userID, "aadhar", files["aadhar_file"], exAadhar); err != nil {
+		return err
+	}
+	if p.PANVNodeID, err = saveEmployeeFile(ctx, app, empID, userID, "pan", files["pan_file"], exPAN); err != nil {
+		return err
+	}
+	if p.PassportVNodeID, err = saveEmployeeFile(ctx, app, empID, userID, "passport", files["passport_file"], exPassport); err != nil {
+		return err
+	}
+	if p.ResumeVNodeID, err = saveEmployeeFile(ctx, app, empID, userID, "resume", files["resume_file"], exResume); err != nil {
+		return err
+	}
+	return nil
+}
