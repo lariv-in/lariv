@@ -6,7 +6,7 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	companies "github.com/lariv-in/lariv/plugins/companies/lib"
-	customer "github.com/lariv-in/lariv/plugins/customer/lib"
+	customer "github.com/lariv-in/lariv/plugins/transacting_party/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
@@ -22,10 +22,10 @@ import (
 //	dashboard.apps                            the launchpad tile collection.
 //	users.guards.auth                         RequireAuth. Unauthenticated requests are redirected.
 //	users.current_user                        effective user ID, role, and superuser flag.
-//	customer.services.get_customer            customer.GetCustomerFunc: resolve customer + party info.
-//	customer.services.require_existing        customer.RequireExistingCustomerFunc: verify customer ID exists.
-//	customer.services.display_name            customer.CustomerDisplayNameFunc: resolve customer display name.
-//	customer.services.detail_href             customer.CustomerDetailHrefFunc: resolve party detail href.
+//	transacting_party.services.get_transacting_party            customer.GetTransactingPartyFunc: resolve customer + party info.
+//	transacting_party.services.require_existing        customer.RequireExistingTransactingPartyFunc: verify customer ID exists.
+//	transacting_party.services.display_name            customer.TransactingPartyDisplayNameFunc: resolve customer display name.
+//	transacting_party.services.detail_href             customer.TransactingPartyDetailHrefFunc: resolve party detail href.
 //	companies.services.company_display_label  companies.CompanyDisplayLabelFunc: look up company name by ID.
 //
 // Published:
@@ -75,27 +75,27 @@ func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 	return usersLib.Actor{UserID: id, Role: role, Superuser: superuser}, true
 }
 
-func getCustomerFromBus(app *core.App, ctx context.Context, customerID int64) (customer.CustomerRecord, error) {
+func getCustomerFromBus(app *core.App, ctx context.Context, customerID int64) (customer.TransactingPartyRecord, error) {
 	if customerID <= 0 {
-		return customer.CustomerRecord{}, ValidationError{Message: "customer is required"}
+		return customer.TransactingPartyRecord{}, ValidationError{Message: "transacting party is required"}
 	}
-	fn, ok := app.GetItem[customer.GetCustomerFunc]("customer", "services", "get_customer")
+	fn, ok := app.GetItem[customer.GetTransactingPartyFunc]("transacting_party", "services", "get_transacting_party")
 	if !ok || fn == nil {
-		return customer.CustomerRecord{}, errors.New("customer.services.get_customer not available")
+		return customer.TransactingPartyRecord{}, errors.New("transacting_party.services.get_transacting_party not available")
 	}
 	return fn(ctx, customerID)
 }
 
 func requireExistingCustomerFromBus(app *core.App, ctx context.Context, customerID int64) error {
 	if customerID <= 0 {
-		return ValidationError{Message: "customer is required"}
+		return ValidationError{Message: "transacting party is required"}
 	}
-	fn, ok := app.GetItem[customer.RequireExistingCustomerFunc]("customer", "services", "require_existing")
+	fn, ok := app.GetItem[customer.RequireExistingTransactingPartyFunc]("transacting_party", "services", "require_existing")
 	if !ok || fn == nil {
-		return errors.New("customer.services.require_existing not available")
+		return errors.New("transacting_party.services.require_existing not available")
 	}
 	if _, err := fn(ctx, customerID); err != nil {
-		return ValidationError{Message: "customer is required"}
+		return ValidationError{Message: "transacting party is required"}
 	}
 	return nil
 }
@@ -104,7 +104,7 @@ func customerDisplayNameFromBus(app *core.App, ctx context.Context, customerID i
 	if customerID <= 0 {
 		return ""
 	}
-	fn, ok := app.GetItem[customer.CustomerDisplayNameFunc]("customer", "services", "display_name")
+	fn, ok := app.GetItem[customer.TransactingPartyDisplayNameFunc]("transacting_party", "services", "display_name")
 	if !ok || fn == nil {
 		return ""
 	}

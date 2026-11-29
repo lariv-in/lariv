@@ -141,7 +141,7 @@ func TestCreateModalWrappingAnd422(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve post route: %v", err)
 	}
-	req = httptest.NewRequest(http.MethodPost, routePath(app, nameCreateSubmit), strings.NewReader("name="))
+	req = httptest.NewRequest(http.MethodPost, routePath(app, nameCreateSubmit)+"?for=company", strings.NewReader("name="))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("X-Test-User", "1:admin:0")
 	req.Header.Set("Sec-Fetch-Dest", "empty")
@@ -156,6 +156,9 @@ func TestCreateModalWrappingAnd422(t *testing.T) {
 	}
 	if !strings.Contains(body, "name is required") {
 		t.Errorf("expected validation error in body, got:\n%s", body)
+	}
+	if !strings.Contains(body, "for=company") {
+		t.Errorf("422 form dropped the picker target:\n%s", body)
 	}
 }
 

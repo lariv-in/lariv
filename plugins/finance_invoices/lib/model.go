@@ -26,7 +26,7 @@ func installModels(app *core.App) {
 				&pgdb.Field[*string]{Column: "number"},
 				&pgdb.Field[*string]{Column: "reference"},
 				&pgdb.Field[time.Time]{Column: "datetime", Required: true},
-				&pgdb.Field[int64]{Column: "customer_id", Required: true},
+				&pgdb.Field[int64]{Column: "transacting_party_id", Required: true},
 			},
 		}, "models", busNamespace, spec.key)
 	}

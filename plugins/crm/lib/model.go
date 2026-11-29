@@ -66,63 +66,63 @@ const (
 
 // Lead is one row of crm.leads.
 type Lead struct {
-	ID                int64
-	CreatedAt         *time.Time
-	UpdatedAt         *time.Time
-	CustomerID        int64
-	Source            *string
-	Notes             *string
-	AssignedToID      *int64
-	OrderExpectedDate *time.Time
+	ID                 int64
+	CreatedAt          *time.Time
+	UpdatedAt          *time.Time
+	TransactingPartyID int64
+	Source             *string
+	Notes              *string
+	AssignedToID       *int64
+	OrderExpectedDate  *time.Time
 }
 
 // LeadRecord pairs a Lead with its status, tag IDs/models, and resolved party/user fields.
 type LeadRecord struct {
 	Lead
-	Status         string
-	ConvertedID    int64
-	ConvertedAt    *time.Time
-	FailedID       int64
-	FailedAt       *time.Time
-	FailedReason   string
-	DisplayName    string
-	CustomerHref   string
-	CompanyID      int64
-	CompanyName    string
-	Email          string
-	AssignedToName string
-	TagIDs         []int64
-	Tags           []LeadTag
+	Status               string
+	ConvertedID          int64
+	ConvertedAt          *time.Time
+	FailedID             int64
+	FailedAt             *time.Time
+	FailedReason         string
+	DisplayName          string
+	TransactingPartyHref string
+	CompanyID            int64
+	CompanyName          string
+	Email                string
+	AssignedToName       string
+	TagIDs               []int64
+	Tags                 []LeadTag
 }
 
 // LeadWrite carries validated fields for creating or updating a lead.
 type LeadWrite struct {
-	CustomerID        int64
-	Source            *string
-	Notes             *string
-	AssignedToID      *int64
-	OrderExpectedDate *time.Time
-	TagIDs            []int64
-	ReplaceTags       bool
+	TransactingPartyID int64
+	Source             *string
+	Notes              *string
+	AssignedToID       *int64
+	OrderExpectedDate  *time.Time
+	TagIDs             []int64
+	ReplaceTags        bool
 }
 
 // ConvertedLead is one row of crm.converted_leads.
 type ConvertedLead struct {
-	ID          int64
-	CreatedAt   *time.Time
-	LeadID      int64
-	ConvertedAt time.Time
-	CustomerID  int64
+	ID                 int64
+	CreatedAt          *time.Time
+	LeadID             int64
+	ConvertedAt        time.Time
+	TransactingPartyID int64
 }
 
 // FailedLead is one row of crm.failed_leads.
 type FailedLead struct {
-	ID         int64
-	CreatedAt  *time.Time
-	LeadID     int64
-	FailedAt   time.Time
-	Reason     *string
-	CustomerID int64
+	ID                 int64
+	CreatedAt          *time.Time
+	LeadID             int64
+	FailedAt           time.Time
+	Reason             *string
+	TransactingPartyID int64
 }
 
 // LeadTag is one row of crm.lead_tags.
@@ -212,7 +212,7 @@ func installModels(app *core.App) error {
 			&pgdb.Field[int64]{Column: "id", Required: true, HasDef: true},
 			&pgdb.Field[*time.Time]{Column: "created_at"},
 			&pgdb.Field[*time.Time]{Column: "updated_at"},
-			&pgdb.Field[int64]{Column: "customer_id", Required: true},
+			&pgdb.Field[int64]{Column: "transacting_party_id", Required: true},
 			&pgdb.Field[*string]{Column: "source"},
 			&pgdb.Field[*string]{Column: "notes"},
 			&pgdb.Field[*int64]{Column: "assigned_to_id"},
@@ -229,7 +229,7 @@ func installModels(app *core.App) error {
 			&pgdb.Field[*time.Time]{Column: "created_at"},
 			&pgdb.Field[int64]{Column: "lead_id", Required: true},
 			&pgdb.Field[time.Time]{Column: "converted_at", Required: true},
-			&pgdb.Field[int64]{Column: "customer_id", Required: true},
+			&pgdb.Field[int64]{Column: "transacting_party_id", Required: true},
 		},
 	}, "models", "lariv", "converted_lead")
 
@@ -243,7 +243,7 @@ func installModels(app *core.App) error {
 			&pgdb.Field[int64]{Column: "lead_id", Required: true},
 			&pgdb.Field[time.Time]{Column: "failed_at", Required: true},
 			&pgdb.Field[*string]{Column: "reason"},
-			&pgdb.Field[int64]{Column: "customer_id", Required: true},
+			&pgdb.Field[int64]{Column: "transacting_party_id", Required: true},
 		},
 	}, "models", "lariv", "failed_lead")
 

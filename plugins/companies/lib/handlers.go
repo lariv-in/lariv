@@ -373,9 +373,10 @@ func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	d := deps{app: app, actor: actor}
 	v := fragments.FormView{
 		Title:        "New company",
-		Action:       routePath(app, nameCreate),
+		Action:       webcomponents.WithFor(routePath(app, nameCreate), r),
 		Cancel:       routePath(app, nameList),
 		Submit:       "Create company",
+		Name:         webcomponents.PrefilledName("", r),
 		StateOptions: stateSelectOptions(""),
 	}
 	crumbs := []fragments.Crumb{{Label: "Companies", Href: routePath(app, nameList)}, {Label: "New"}}
@@ -412,7 +413,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		} else {
 			status = http.StatusUnprocessableEntity
 		}
-		v := formViewFromValues("New company", routePath(app, nameCreate), routePath(app, nameList), "Create company", "", vals, formErr.Error())
+		v := formViewFromValues("New company", webcomponents.WithFor(routePath(app, nameCreate), r), routePath(app, nameList), "Create company", "", vals, formErr.Error())
 		crumbs := []fragments.Crumb{{Label: "Companies", Href: routePath(app, nameList)}, {Label: "New"}}
 		p := d.page("New company", crumbs, d.listSidebar(), fragments.CompanyForm(v), false)
 		renderPage(app, w, r, status, p)
@@ -425,7 +426,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if err := runAfterCreate(app, r.Context(), created.ID, d.actor.UserID); err != nil {
 		log.Printf("companies: after_create hook for company %d: %v", created.ID, err)
 	}
-	http.Redirect(w, r, routePath(app, nameDetail, itoa64(created.ID)), http.StatusSeeOther)
+	webcomponents.FinishFkeyOrRedirect(w, r, itoa64(created.ID), created.Name, routePath(app, nameDetail, itoa64(created.ID)), nil)
 }
 
 func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {

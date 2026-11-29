@@ -30,13 +30,13 @@ func createFinancePaymentsUp(ctx context.Context, tx pgx.Tx) error {
 			id bigserial PRIMARY KEY,
 			created_at timestamptz,
 			updated_at timestamptz,
-			customer_id bigint NOT NULL REFERENCES customer.customers(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			transacting_party_id bigint NOT NULL REFERENCES transacting_party.transacting_parties(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			amount numeric(19,6) NOT NULL,
 			datetime timestamptz NOT NULL,
 			number text COLLATE public.natural_sort NOT NULL UNIQUE,
 			journal_entry_id bigint NOT NULL REFERENCES finance_accounts.journal_entries(id) ON UPDATE CASCADE ON DELETE RESTRICT
 		)`,
-		`CREATE INDEX idx_payments_customer_id ON payments (customer_id)`,
+		`CREATE INDEX idx_payments_transacting_party_id ON payments (transacting_party_id)`,
 		`CREATE TABLE payment_taxes (
 			payment_id bigint NOT NULL REFERENCES payments(id) ON UPDATE CASCADE ON DELETE CASCADE,
 			tax_id bigint NOT NULL REFERENCES finance_taxes.taxes(id) ON UPDATE CASCADE ON DELETE RESTRICT,

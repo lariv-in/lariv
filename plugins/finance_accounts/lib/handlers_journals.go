@@ -127,7 +127,7 @@ func queryJournalsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 				ForID:      forID,
 				Query:      q,
 				Schema:     luceneSchema(app, "journal"),
-				CreateHref: routePath(app, nameJournalCreate),
+				CreateHref: webcomponents.AppendQuery(routePath(app, nameJournalCreate), "for", webcomponents.SanitizeForID(forID)),
 				Error:      filterErr,
 				Columns:    cols,
 				Enabled:    enabled,
@@ -282,9 +282,10 @@ func journalCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Modal:   true,
 		Main: fragments.JournalForm(fragments.JournalFormView{
 			Title:          "New Journal",
-			Action:         routePath(app, nameJournalCreateSubmit),
+			Action:         webcomponents.WithFor(routePath(app, nameJournalCreateSubmit), r),
 			Submit:         "Create",
 			Cancel:         routePath(app, nameJournalsList),
+			Name:           webcomponents.PrefilledName("", r),
 			IsActive:       true,
 			CurrencyPicker: routePath(app, nameCurrencySelect) + "?for=currency",
 		}),
@@ -309,7 +310,7 @@ func journalCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 			Sidebar: accountingSidebar(app, "journals"),
 			Main: fragments.JournalForm(fragments.JournalFormView{
 				Title:          "New Journal",
-				Action:         routePath(app, nameJournalCreateSubmit),
+				Action:         webcomponents.WithFor(routePath(app, nameJournalCreateSubmit), r),
 				Submit:         "Create",
 				Cancel:         routePath(app, nameJournalsList),
 				Error:          msg,
@@ -337,7 +338,7 @@ func journalCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 		renderErr(err.Error())
 		return
 	}
-	http.Redirect(w, r, routePath(app, nameJournalDetail, "id", formatID(id)), http.StatusSeeOther)
+	webcomponents.FinishFkeyOrRedirect(w, r, formatID(id), name, routePath(app, nameJournalDetail, "id", formatID(id)), nil)
 }
 
 func journalEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {

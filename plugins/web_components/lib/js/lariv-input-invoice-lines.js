@@ -1,5 +1,6 @@
 import "./lariv-icon.js";
 import "./lariv-input-foreign-key.js";
+import "./lariv-input-many-to-many.js";
 import "./lariv-input-number.js";
 import "./lariv-input-text.js";
 
@@ -79,9 +80,10 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
       const rate = (rateEl?.value || "0").trim() || "0";
       if (!rawProd) continue;
       const productId = Number.parseInt(rawProd, 10);
-      const taxIds = (taxEl?.value || "")
-        .split(",")
-        .map((s) => Number.parseInt(s.trim(), 10))
+      const rawTaxes = taxEl?.value;
+      const taxParts = Array.isArray(rawTaxes) ? rawTaxes : String(rawTaxes || "").split(",");
+      const taxIds = taxParts
+        .map((s) => Number.parseInt(String(s).trim(), 10))
         .filter((n) => Number.isFinite(n) && n > 0);
       out.push({
         product_id: Number.isFinite(productId) && productId > 0 ? productId : 0,
@@ -116,6 +118,17 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     if (item?.product_display) prod.setAttribute("display", item.product_display);
     prod.style.flex = "1 1 13rem";
     prod.style.minWidth = "0";
+    prod.addEventListener("lariv-select", (e) => {
+      const detail = e.detail || {};
+      if (detail.sales_price != null && String(detail.sales_price).trim() !== "") {
+        const rateEl = row.querySelector('[data-field="rate"]');
+        if (rateEl) rateEl.value = String(detail.sales_price).trim();
+      }
+      if (Object.prototype.hasOwnProperty.call(detail, "remarks")) {
+        const remEl = row.querySelector('[data-field="remarks"]');
+        if (remEl) remEl.value = detail.remarks == null ? "" : String(detail.remarks);
+      }
+    });
 
     const qty = document.createElement("lariv-input-number");
     qty.setAttribute("data-field", "quantity");
@@ -133,15 +146,18 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     rate.setAttribute("value", item?.rate != null && item?.rate !== "" ? String(item.rate) : "0");
     rate.style.flex = "0 1 7.5rem";
 
-    const taxes = document.createElement("lariv-input-foreign-key");
+    const taxes = document.createElement("lariv-input-many-to-many");
     taxes.id = taxId;
     taxes.setAttribute("data-field", "taxes");
     taxes.setAttribute("label", "Taxes");
-    taxes.setAttribute("multi", "");
     taxes.setAttribute("placeholder", "Select taxes…");
     taxes.setAttribute("href", `${taxHref}${taxHref.includes("?") ? "&" : "?"}for=${encodeURIComponent(taxId)}`);
     if (Array.isArray(item?.tax_ids) && item.tax_ids.length > 0) {
-      taxes.setAttribute("value", item.tax_ids.join(","));
+      const chips = item.tax_ids.map((id) => ({
+        Key: String(id),
+        Value: (item.tax_labels && item.tax_labels[id]) || String(id),
+      }));
+      taxes.setAttribute("items", JSON.stringify(chips));
     }
     taxes.style.flex = "1 1 12rem";
     taxes.style.minWidth = "0";

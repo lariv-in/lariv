@@ -15,13 +15,13 @@ import (
 	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5"
 	"github.com/lariv-in/lariv/core"
-	customer "github.com/lariv-in/lariv/plugins/customer/lib"
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	"github.com/lariv-in/lariv/plugins/finance_payments/lib/fragments"
 	financetaxes "github.com/lariv-in/lariv/plugins/finance_taxes/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+	customer "github.com/lariv-in/lariv/plugins/transacting_party/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -161,7 +161,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPaymentsTable(app, w, r, 0)
 }
 
-func customerPaymentsPage(app *core.App, w http.ResponseWriter, r *http.Request) {
+func transactingPartyPaymentsPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	cid := parsePositiveInt64(r.PathValue("id"))
 	if cid <= 0 {
 		http.NotFound(w, r)
@@ -185,7 +185,7 @@ func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 	where := "TRUE"
 	var args []any
 	if customerID > 0 {
-		where = "p.customer_id = $1"
+		where = "p.transacting_party_id = $1"
 		args = append(args, customerID)
 	}
 	var total int
@@ -199,11 +199,11 @@ func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 	}
 	offset := (page - 1) * size
 	sortKey, sortExpr, sortDir := financecommon.ParseSort(vals.Get("sort"), map[string]string{
-		"id":       "p.id",
-		"number":   "p.number",
-		"customer": "CASE WHEN cust.is_individual THEN COALESCE(cust_ct.name, '') ELSE COALESCE(cust_co.name, '') END",
-		"amount":   "p.amount",
-		"date":     "p.datetime",
+		"id":                "p.id",
+		"number":            "p.number",
+		"transacting_party": "CASE WHEN cust.is_individual THEN COALESCE(cust_ct.name, '') ELSE COALESCE(cust_co.name, '') END",
+		"amount":            "p.amount",
+		"date":              "p.datetime",
 	}, "id", "desc")
 	orderDir := "DESC"
 	if sortDir == "asc" {
@@ -214,14 +214,14 @@ func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 		orderBy = "p.id " + orderDir
 	}
 	custJoins := ""
-	if sortKey == "customer" {
+	if sortKey == "transacting_party" {
 		custJoins = `
-			LEFT JOIN customer.customers cust ON cust.id = p.customer_id
+			LEFT JOIN transacting_party.transacting_parties cust ON cust.id = p.transacting_party_id
 			LEFT JOIN companies.companies cust_co ON cust_co.id = cust.company_id
 			LEFT JOIN contacts.contacts cust_ct ON cust_ct.id = cust.individual_id`
 	}
 	rows, err := pool.Query(r.Context(),
-		fmt.Sprintf(`SELECT p.id, p.number, p.customer_id, p.amount, p.datetime FROM finance_payments.payments p%s WHERE %s ORDER BY %s LIMIT $%d OFFSET $%d`,
+		fmt.Sprintf(`SELECT p.id, p.number, p.transacting_party_id, p.amount, p.datetime FROM finance_payments.payments p%s WHERE %s ORDER BY %s LIMIT $%d OFFSET $%d`,
 			custJoins, where, orderBy, len(args)+1, len(args)+2),
 		append(args, size, offset)...,
 	)
@@ -250,7 +250,7 @@ func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 	}
 
 	custNames := map[int64]string{}
-	if getCust, ok := app.GetItem[customer.GetCustomerFunc]("customer", "services", "get_customer"); ok && getCust != nil {
+	if getCust, ok := app.GetItem[customer.GetTransactingPartyFunc]("transacting_party", "services", "get_transacting_party"); ok && getCust != nil {
 		for _, cid := range custIDs {
 			if _, seen := custNames[cid]; !seen {
 				if c, err := getCust(r.Context(), cid); err == nil {
@@ -263,7 +263,7 @@ func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 	for _, rr := range raw {
 		cname := custNames[rr.cid]
 		if cname == "" {
-			cname = fmt.Sprintf("Customer #%d", rr.cid)
+			cname = fmt.Sprintf("Transacting party #%d", rr.cid)
 		}
 		items = append(items, fragments.PaymentRow{
 			Href:     routePath(app, nameDetail, "id", strconv.FormatInt(rr.id, 10)),
@@ -275,7 +275,7 @@ func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 	}
 	base := routePath(app, nameList)
 	if customerID > 0 {
-		base = routePath(app, nameCustomerPayments, "id", strconv.FormatInt(customerID, 10))
+		base = routePath(app, nameTransactingPartyPayments, "id", strconv.FormatInt(customerID, 10))
 	}
 	var prev, next string
 	if page > 1 {
@@ -286,7 +286,7 @@ func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 	}
 	cols, enabledCols, _ := webcomponents.ParseColumns(vals.Get("columns"), []webcomponents.ColumnSpec{
 		{Key: "number", Label: "Number"},
-		{Key: "customer", Label: "Customer"},
+		{Key: "transacting_party", Label: "Transacting party"},
 		{Key: "amount", Label: "Amount"},
 		{Key: "date", Label: "Date"},
 	})
@@ -295,21 +295,21 @@ func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: "Payments"}},
 		Sidebar: accountingSidebar(app),
 		Main: fragments.ListPage(fragments.ListView{
-			Title:        "Payments",
-			StorageKey:   "finance-payments-list",
-			Action:       base,
-			CreateHref:   routePath(app, nameCreate),
-			Columns:      cols,
-			Enabled:      enabledCols,
-			Rows:         items,
-			Page:         page,
-			Pages:        pages,
-			PrevHref:     prev,
-			NextHref:     next,
-			SortNumber:   financecommon.BuildSortHeader(base, vals, "Number", "number", sortKey, sortDir),
-			SortCustomer: financecommon.BuildSortHeader(base, vals, "Customer", "customer", sortKey, sortDir),
-			SortAmount:   financecommon.BuildSortHeader(base, vals, "Amount", "amount", sortKey, sortDir),
-			SortDate:     financecommon.BuildSortHeader(base, vals, "Date", "date", sortKey, sortDir),
+			Title:                "Payments",
+			StorageKey:           "finance-payments-list",
+			Action:               base,
+			CreateHref:           routePath(app, nameCreate),
+			Columns:              cols,
+			Enabled:              enabledCols,
+			Rows:                 items,
+			Page:                 page,
+			Pages:                pages,
+			PrevHref:             prev,
+			NextHref:             next,
+			SortNumber:           financecommon.BuildSortHeader(base, vals, "Number", "number", sortKey, sortDir),
+			SortTransactingParty: financecommon.BuildSortHeader(base, vals, "Transacting party", "transacting_party", sortKey, sortDir),
+			SortAmount:           financecommon.BuildSortHeader(base, vals, "Amount", "amount", sortKey, sortDir),
+			SortDate:             financecommon.BuildSortHeader(base, vals, "Date", "date", sortKey, sortDir),
 		}),
 	})
 }
@@ -323,9 +323,9 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	id := parsePositiveInt64(r.PathValue("id"))
 	var rec PaymentRecord
 	err = pool.QueryRow(r.Context(), `
-		SELECT id, number, customer_id, amount, datetime, journal_entry_id
+		SELECT id, number, transacting_party_id, amount, datetime, journal_entry_id
 		FROM finance_payments.payments WHERE id = $1`, id).
-		Scan(&rec.ID, &rec.Number, &rec.CustomerID, &rec.Amount, &rec.Datetime, &rec.JournalEntryID)
+		Scan(&rec.ID, &rec.Number, &rec.TransactingPartyID, &rec.Amount, &rec.Datetime, &rec.JournalEntryID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -334,9 +334,9 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "detailPage query", err)
 		return
 	}
-	custName := fmt.Sprintf("Customer #%d", rec.CustomerID)
-	if getCust, ok := app.GetItem[customer.GetCustomerFunc]("customer", "services", "get_customer"); ok && getCust != nil {
-		if c, err := getCust(r.Context(), rec.CustomerID); err == nil {
+	custName := fmt.Sprintf("Transacting party #%d", rec.TransactingPartyID)
+	if getCust, ok := app.GetItem[customer.GetTransactingPartyFunc]("transacting_party", "services", "get_transacting_party"); ok && getCust != nil {
+		if c, err := getCust(r.Context(), rec.TransactingPartyID); err == nil {
 			custName = c.Name
 		}
 	}
@@ -369,15 +369,15 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: "Payments", Href: routePath(app, nameList)}, {Label: rec.Number}},
 		Sidebar: accountingSidebar(app),
 		Main: fragments.DetailPage(fragments.DetailView{
-			Title:            rec.Number,
-			Number:           rec.Number,
-			CustomerName:     custName,
-			CustomerHref:     fmt.Sprintf("/dashboard/finance/customers/%d", rec.CustomerID),
-			Amount:           rec.Amount.FormatFixed(2),
-			Date:             rec.Datetime.Format("2006-01-02 15:04"),
-			Taxes:            strings.Join(taxLabels, ", "),
-			JournalEntryHref: fmt.Sprintf("/dashboard/finance/journal-entries/%d", rec.JournalEntryID),
-			JournalEntryID:   strconv.FormatInt(rec.JournalEntryID, 10),
+			Title:                rec.Number,
+			Number:               rec.Number,
+			CustomerName:         custName,
+			TransactingPartyHref: fmt.Sprintf("/dashboard/finance/transacting-parties/%d", rec.TransactingPartyID),
+			Amount:               rec.Amount.FormatFixed(2),
+			Date:                 rec.Datetime.Format("2006-01-02 15:04"),
+			Taxes:                strings.Join(taxLabels, ", "),
+			JournalEntryHref:     fmt.Sprintf("/dashboard/finance/journal-entries/%d", rec.JournalEntryID),
+			JournalEntryID:       strconv.FormatInt(rec.JournalEntryID, 10),
 		}),
 	})
 }
@@ -388,22 +388,22 @@ func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Sidebar: accountingSidebar(app),
 		Modal:   true,
 		Main: fragments.PaymentForm(fragments.FormView{
-			Title:          "New Payment",
-			Action:         routePath(app, nameCreateSubmit),
-			Cancel:         routePath(app, nameList),
-			CustomerID:     r.URL.Query().Get("CustomerID"),
-			CustomerPicker: "/dashboard/customers/pick?for=customer",
-			Datetime:       financecommon.FormatDatetimeLocal(time.Now()),
-			TaxPicker:      "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
-			JournalPicker:  "/dashboard/finance/journals/select?for=journal",
-			LinesJSON:      "[]",
+			Title:                  "New Payment",
+			Action:                 routePath(app, nameCreateSubmit),
+			Cancel:                 routePath(app, nameList),
+			TransactingPartyID:     r.URL.Query().Get("TransactingPartyID"),
+			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
+			Datetime:               financecommon.FormatDatetimeLocal(time.Now()),
+			TaxPicker:              "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
+			JournalPicker:          "/dashboard/finance/journals/select?for=journal",
+			LinesJSON:              "[]",
 		}),
 	})
 }
 
 func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	_ = financecommon.ParseRequestForm(r)
-	cid := parsePositiveInt64(r.FormValue("customer_id"))
+	cid := parsePositiveInt64(r.FormValue("transacting_party_id"))
 	amtStr := strings.TrimSpace(r.FormValue("amount"))
 	dtStr := strings.TrimSpace(r.FormValue("datetime"))
 	taxIDs := parseIDList(r.FormValue("tax_ids"))
@@ -415,19 +415,19 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:   "New Payment",
 			Sidebar: accountingSidebar(app),
 			Main: fragments.PaymentForm(fragments.FormView{
-				Title:          "New Payment",
-				Action:         routePath(app, nameCreateSubmit),
-				Cancel:         routePath(app, nameList),
-				Error:          msg,
-				CustomerID:     r.FormValue("customer_id"),
-				CustomerPicker: "/dashboard/customers/pick?for=customer",
-				Amount:         amtStr,
-				Datetime:       dtStr,
-				TaxIDs:         r.FormValue("tax_ids"),
-				TaxPicker:      "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
-				JournalID:      r.FormValue("journal_id"),
-				JournalPicker:  "/dashboard/finance/journals/select?for=journal",
-				LinesJSON:      linesRaw,
+				Title:                  "New Payment",
+				Action:                 routePath(app, nameCreateSubmit),
+				Cancel:                 routePath(app, nameList),
+				Error:                  msg,
+				TransactingPartyID:     r.FormValue("transacting_party_id"),
+				TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
+				Amount:                 amtStr,
+				Datetime:               dtStr,
+				TaxIDs:                 r.FormValue("tax_ids"),
+				TaxPicker:              "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
+				JournalID:              r.FormValue("journal_id"),
+				JournalPicker:          "/dashboard/finance/journals/select?for=journal",
+				LinesJSON:              linesRaw,
 			}),
 		})
 	}
@@ -466,12 +466,12 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = tx.Rollback(r.Context()) }()
 
 	payID, _, err := createPaymentTx(r.Context(), app, tx, CreatePaymentInput{
-		CustomerID:   cid,
-		Amount:       amt,
-		Datetime:     dt,
-		TaxIDs:       taxIDs,
-		JournalID:    jid,
-		JournalLines: lines,
+		TransactingPartyID: cid,
+		Amount:             amt,
+		Datetime:           dt,
+		TaxIDs:             taxIDs,
+		JournalID:          jid,
+		JournalLines:       lines,
 	})
 	if err != nil {
 		renderErr(err.Error())

@@ -1,8 +1,6 @@
 package lib
 
 import (
-	"archive/zip"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,8 +16,18 @@ import (
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	"github.com/lariv-in/lariv/plugins/finance_purchases/lib/fragments"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+	party "github.com/lariv-in/lariv/plugins/transacting_party/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
+
+func transactingPartyLabel(app *core.App, r *http.Request, id int64) string {
+	if fn, ok := app.GetItem[party.TransactingPartyDisplayNameFunc]("transacting_party", "services", "display_name"); ok && fn != nil {
+		if name := fn(r.Context(), id); name != "" {
+			return name
+		}
+	}
+	return fmt.Sprintf("Transacting party #%d", id)
+}
 
 func draftsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPurchaseListPage(app, w, r, "drafts")
@@ -66,7 +74,7 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 	sortKey, _, sortDir := financecommon.ParseSort(vals.Get("sort"), map[string]string{
 		"id":                "id",
 		"number":            "number",
-		"vendor":            "vendor",
+		"transacting_party": "transacting_party",
 		"date":              "date",
 		"delivery_date":     "delivery_date",
 		"reference":         "reference",
@@ -77,7 +85,7 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 	}, "id", "desc")
 	cols, enabledCols, _ := webcomponents.ParseColumns(vals.Get("columns"), []webcomponents.ColumnSpec{
 		{Key: "number", Label: "Number"},
-		{Key: "vendor", Label: "Vendor"},
+		{Key: "transacting_party", Label: "Transacting party"},
 		{Key: "date", Label: "Date"},
 		{Key: "delivery_date", Label: "Delivery Date"},
 		{Key: "reference", Label: "Reference"},
@@ -112,7 +120,7 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 			IDText:           idStr,
 			Href:             href,
 			Number:           s.Number,
-			Vendor:           fmt.Sprintf("Vendor #%d", s.VendorID),
+			TransactingParty: transactingPartyLabel(app, r, s.TransactingPartyID),
 			Date:             s.Datetime.Format("2006-01-02"),
 			DeliveryDate:     delivDate,
 			Reference:        s.Reference,
@@ -138,7 +146,7 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 			Enabled:              enabledCols,
 			Rows:                 rows,
 			SortNumber:           financecommon.BuildSortHeader(action, vals, "Number", "number", sortKey, sortDir),
-			SortVendor:           financecommon.BuildSortHeader(action, vals, "Vendor", "vendor", sortKey, sortDir),
+			SortTransactingParty: financecommon.BuildSortHeader(action, vals, "Transacting party", "transacting_party", sortKey, sortDir),
 			SortDate:             financecommon.BuildSortHeader(action, vals, "Date", "date", sortKey, sortDir),
 			SortDeliveryDate:     financecommon.BuildSortHeader(action, vals, "Delivery Date", "delivery_date", sortKey, sortDir),
 			SortReference:        financecommon.BuildSortHeader(action, vals, "Reference", "reference", sortKey, sortDir),
@@ -176,22 +184,22 @@ func draftCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Sidebar: accountingSidebar(app),
 		Modal:   true,
 		Main: fragments.DraftForm(fragments.DraftFormView{
-			Title:              "New Draft Purchase",
-			Action:             routePath(app, nameDraftCreateSub),
-			Submit:             "Create Draft",
-			Cancel:             routePath(app, nameDraftsList),
-			VendorPicker:       routePath(app, nameVendorSelect),
-			BankAccountID:      baID,
-			BankAccountDisplay: baDisp,
-			Datetime:           financecommon.FormatDatetimeLocal(time.Now()),
-			LinesJSON:          "[]",
+			Title:                  "New Draft Purchase",
+			Action:                 routePath(app, nameDraftCreateSub),
+			Submit:                 "Create Draft",
+			Cancel:                 routePath(app, nameDraftsList),
+			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
+			BankAccountID:          baID,
+			BankAccountDisplay:     baDisp,
+			Datetime:               financecommon.FormatDatetimeLocal(time.Now()),
+			LinesJSON:              "[]",
 		}),
 	})
 }
 
 func draftCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	_ = financecommon.ParseRequestForm(r)
-	vid := parsePositiveInt64(r.FormValue("vendor_id"))
+	vid := parsePositiveInt64(r.FormValue("transacting_party_id"))
 	dtStr := strings.TrimSpace(r.FormValue("datetime"))
 	linesRaw := strings.TrimSpace(r.FormValue("lines"))
 	renderErr := func(msg string) {
@@ -199,23 +207,23 @@ func draftCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:   "New Draft Purchase",
 			Sidebar: accountingSidebar(app),
 			Main: fragments.DraftForm(fragments.DraftFormView{
-				Title:        "New Draft Purchase",
-				Action:       routePath(app, nameDraftCreateSub),
-				Submit:       "Create Draft",
-				Cancel:       routePath(app, nameDraftsList),
-				Error:        msg,
-				VendorID:     r.FormValue("vendor_id"),
-				VendorPicker: routePath(app, nameVendorSelect),
-				Number:       r.FormValue("number"),
-				Reference:    r.FormValue("reference"),
-				Datetime:     dtStr,
-				Remarks:      r.FormValue("remarks"),
-				LinesJSON:    linesRaw,
+				Title:                  "New Draft Purchase",
+				Action:                 routePath(app, nameDraftCreateSub),
+				Submit:                 "Create Draft",
+				Cancel:                 routePath(app, nameDraftsList),
+				Error:                  msg,
+				TransactingPartyID:     r.FormValue("transacting_party_id"),
+				TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
+				Number:                 r.FormValue("number"),
+				Reference:              r.FormValue("reference"),
+				Datetime:               dtStr,
+				Remarks:                r.FormValue("remarks"),
+				LinesJSON:              linesRaw,
 			}),
 		})
 	}
 	if vid <= 0 {
-		renderErr("Vendor is required.")
+		renderErr("Transacting party is required.")
 		return
 	}
 	dt, err := financecommon.ParseDatetime(dtStr)
@@ -235,13 +243,13 @@ func draftCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	baID := parsePositiveInt64(r.FormValue("bank_account_id"))
 	id, err := createDraftPurchase(r.Context(), app, pool, DraftPurchaseInput{
-		VendorID:      vid,
-		BankAccountID: optInt64Ptr(baID),
-		Datetime:      dt,
-		Number:        r.FormValue("number"),
-		Reference:     r.FormValue("reference"),
-		Remarks:       r.FormValue("remarks"),
-		Lines:         lines,
+		TransactingPartyID: vid,
+		BankAccountID:      optInt64Ptr(baID),
+		Datetime:           dt,
+		Number:             r.FormValue("number"),
+		Reference:          r.FormValue("reference"),
+		Remarks:            r.FormValue("remarks"),
+		Lines:              lines,
 	})
 	if err != nil {
 		renderErr(err.Error())
@@ -261,7 +269,7 @@ func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	var vid int64
 	var dt time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT COALESCE(d.number, '#' || d.id::text), COALESCE(d.reference, ''), COALESCE(d.remarks, ''), d.vendor_id, d.datetime
+		SELECT COALESCE(d.number, '#' || d.id::text), COALESCE(d.reference, ''), COALESCE(d.remarks, ''), d.transacting_party_id, d.datetime
 		FROM finance_purchases.draft_purchases d WHERE d.id = $1`, id).
 		Scan(&num, &ref, &rem, &vid, &dt)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -288,17 +296,17 @@ func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Crumbs:  []fragments.Crumb{{Label: "Purchases", Href: routePath(app, nameDraftsList)}, {Label: num}},
 		Sidebar: accountingSidebar(app),
 		Main: fragments.DetailPage(fragments.DetailView{
-			Title:      num,
-			Number:     num,
-			Vendor:     fmt.Sprintf("Vendor #%d", vid),
-			Date:       dt.Format("2006-01-02 15:04"),
-			Reference:  ref,
-			Remarks:    rem,
-			Total:      total.FormatFixed(2),
-			PDFHref:    routePath(app, nameDraftPDFModal, "id", idStr),
-			EditHref:   routePath(app, nameDraftEdit, "id", idStr),
-			PostHref:   routePath(app, nameDraftPost, "id", idStr),
-			DeleteHref: routePath(app, nameDraftDelete, "id", idStr),
+			Title:            num,
+			Number:           num,
+			TransactingParty: transactingPartyLabel(app, r, vid),
+			Date:             dt.Format("2006-01-02 15:04"),
+			Reference:        ref,
+			Remarks:          rem,
+			Total:            total.FormatFixed(2),
+			PDFHref:          routePath(app, nameDraftPDFModal, "id", idStr),
+			EditHref:         routePath(app, nameDraftEdit, "id", idStr),
+			PostHref:         routePath(app, nameDraftPost, "id", idStr),
+			DeleteHref:       routePath(app, nameDraftDelete, "id", idStr),
 		}),
 	})
 }
@@ -315,7 +323,7 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	var bankAcctID *int64
 	var dt time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT COALESCE(number, ''), COALESCE(reference, ''), COALESCE(remarks, ''), vendor_id, bank_account_id, datetime
+		SELECT COALESCE(number, ''), COALESCE(reference, ''), COALESCE(remarks, ''), transacting_party_id, bank_account_id, datetime
 		FROM finance_purchases.draft_purchases WHERE id = $1`, id).Scan(&num, &ref, &rem, &vid, &bankAcctID, &dt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
@@ -349,19 +357,19 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Sidebar: accountingSidebar(app),
 		Modal:   true,
 		Main: fragments.DraftForm(fragments.DraftFormView{
-			Title:              "Edit Draft Purchase",
-			Action:             routePath(app, nameDraftEditSub, "id", idStr),
-			Submit:             "Save",
-			Cancel:             routePath(app, nameDraftDetail, "id", idStr),
-			VendorID:           strconv.FormatInt(vid, 10),
-			VendorPicker:       routePath(app, nameVendorSelect),
-			BankAccountID:      baIDStr,
-			BankAccountDisplay: baDisp,
-			Number:             num,
-			Reference:          ref,
-			Datetime:           financecommon.FormatDatetimeLocal(dt),
-			Remarks:            rem,
-			LinesJSON:          string(lb),
+			Title:                  "Edit Draft Purchase",
+			Action:                 routePath(app, nameDraftEditSub, "id", idStr),
+			Submit:                 "Save",
+			Cancel:                 routePath(app, nameDraftDetail, "id", idStr),
+			TransactingPartyID:     strconv.FormatInt(vid, 10),
+			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
+			BankAccountID:          baIDStr,
+			BankAccountDisplay:     baDisp,
+			Number:                 num,
+			Reference:              ref,
+			Datetime:               financecommon.FormatDatetimeLocal(dt),
+			Remarks:                rem,
+			LinesJSON:              string(lb),
 		}),
 	})
 }
@@ -370,7 +378,7 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	id := parsePositiveInt64(r.PathValue("id"))
 	idStr := strconv.FormatInt(id, 10)
 	_ = financecommon.ParseRequestForm(r)
-	vid := parsePositiveInt64(r.FormValue("vendor_id"))
+	vid := parsePositiveInt64(r.FormValue("transacting_party_id"))
 	dtStr := strings.TrimSpace(r.FormValue("datetime"))
 	linesRaw := strings.TrimSpace(r.FormValue("lines"))
 	renderErr := func(msg string) {
@@ -378,23 +386,23 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:   "Edit Draft Purchase",
 			Sidebar: accountingSidebar(app),
 			Main: fragments.DraftForm(fragments.DraftFormView{
-				Title:        "Edit Draft Purchase",
-				Action:       routePath(app, nameDraftEditSub, "id", idStr),
-				Submit:       "Save",
-				Cancel:       routePath(app, nameDraftDetail, "id", idStr),
-				Error:        msg,
-				VendorID:     r.FormValue("vendor_id"),
-				VendorPicker: routePath(app, nameVendorSelect),
-				Number:       r.FormValue("number"),
-				Reference:    r.FormValue("reference"),
-				Datetime:     dtStr,
-				Remarks:      r.FormValue("remarks"),
-				LinesJSON:    linesRaw,
+				Title:                  "Edit Draft Purchase",
+				Action:                 routePath(app, nameDraftEditSub, "id", idStr),
+				Submit:                 "Save",
+				Cancel:                 routePath(app, nameDraftDetail, "id", idStr),
+				Error:                  msg,
+				TransactingPartyID:     r.FormValue("transacting_party_id"),
+				TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
+				Number:                 r.FormValue("number"),
+				Reference:              r.FormValue("reference"),
+				Datetime:               dtStr,
+				Remarks:                r.FormValue("remarks"),
+				LinesJSON:              linesRaw,
 			}),
 		})
 	}
 	if vid <= 0 {
-		renderErr("Vendor is required.")
+		renderErr("Transacting party is required.")
 		return
 	}
 	dt, err := financecommon.ParseDatetime(dtStr)
@@ -414,13 +422,13 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	baID := parsePositiveInt64(r.FormValue("bank_account_id"))
 	if err := updateDraftPurchase(r.Context(), app, pool, id, DraftPurchaseInput{
-		VendorID:      vid,
-		BankAccountID: optInt64Ptr(baID),
-		Datetime:      dt,
-		Number:        r.FormValue("number"),
-		Reference:     r.FormValue("reference"),
-		Remarks:       r.FormValue("remarks"),
-		Lines:         lines,
+		TransactingPartyID: vid,
+		BankAccountID:      optInt64Ptr(baID),
+		Datetime:           dt,
+		Number:             r.FormValue("number"),
+		Reference:          r.FormValue("reference"),
+		Remarks:            r.FormValue("remarks"),
+		Lines:              lines,
 	}); err != nil {
 		renderErr(err.Error())
 		return
@@ -583,7 +591,7 @@ func postedDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	var vid, jeID int64
 	var dt time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT p.number, COALESCE(p.reference, ''), COALESCE(p.remarks, ''), p.vendor_id, p.datetime, p.journal_entry_id
+		SELECT p.number, COALESCE(p.reference, ''), COALESCE(p.remarks, ''), p.transacting_party_id, p.datetime, p.journal_entry_id
 		FROM finance_purchases.posted_purchases p WHERE p.id = $1`, id).
 		Scan(&num, &ref, &rem, &vid, &dt, &jeID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -610,17 +618,17 @@ func postedDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Crumbs:  []fragments.Crumb{{Label: "Purchases", Href: routePath(app, namePostedList)}, {Label: num}},
 		Sidebar: accountingSidebar(app),
 		Main: fragments.DetailPage(fragments.DetailView{
-			Title:      num,
-			Number:     num,
-			Vendor:     fmt.Sprintf("Vendor #%d", vid),
-			Date:       dt.Format("2006-01-02 15:04"),
-			Reference:  ref,
-			Remarks:    rem,
-			Total:      total.FormatFixed(2),
-			PDFHref:    routePath(app, namePostedPDFModal, "id", idStr),
-			CancelHref: routePath(app, namePostedCancel, "id", idStr),
-			EntryHref:  fmt.Sprintf("/dashboard/finance/journal-entries/%d", jeID),
-			EntryID:    strconv.FormatInt(jeID, 10),
+			Title:            num,
+			Number:           num,
+			TransactingParty: transactingPartyLabel(app, r, vid),
+			Date:             dt.Format("2006-01-02 15:04"),
+			Reference:        ref,
+			Remarks:          rem,
+			Total:            total.FormatFixed(2),
+			PDFHref:          routePath(app, namePostedPDFModal, "id", idStr),
+			CancelHref:       routePath(app, namePostedCancel, "id", idStr),
+			EntryHref:        fmt.Sprintf("/dashboard/finance/journal-entries/%d", jeID),
+			EntryID:          strconv.FormatInt(jeID, 10),
 		}),
 	})
 }
@@ -684,7 +692,7 @@ func cancelledDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 	var vid, revID int64
 	var dt time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT c.number, COALESCE(c.reference, ''), COALESCE(c.reason, ''), c.vendor_id, c.datetime, c.reversed_journal_entry_id
+		SELECT c.number, COALESCE(c.reference, ''), COALESCE(c.reason, ''), c.transacting_party_id, c.datetime, c.reversed_journal_entry_id
 		FROM finance_purchases.cancelled_purchases c WHERE c.id = $1`, id).
 		Scan(&num, &ref, &rem, &vid, &dt, &revID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -711,45 +719,18 @@ func cancelledDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 		Crumbs:  []fragments.Crumb{{Label: "Purchases", Href: routePath(app, nameCancelledList)}, {Label: num}},
 		Sidebar: accountingSidebar(app),
 		Main: fragments.DetailPage(fragments.DetailView{
-			Title:     num + " (Cancelled)",
-			Number:    num,
-			Vendor:    fmt.Sprintf("Vendor #%d", vid),
-			Date:      dt.Format("2006-01-02 15:04"),
-			Reference: ref,
-			Remarks:   rem,
-			Total:     total.FormatFixed(2),
-			PDFHref:   routePath(app, nameCancelledPDFMod, "id", idStr),
-			EntryHref: fmt.Sprintf("/dashboard/finance/journal-entries/%d", revID),
-			EntryID:   strconv.FormatInt(revID, 10),
+			Title:            num + " (Cancelled)",
+			Number:           num,
+			TransactingParty: transactingPartyLabel(app, r, vid),
+			Date:             dt.Format("2006-01-02 15:04"),
+			Reference:        ref,
+			Remarks:          rem,
+			Total:            total.FormatFixed(2),
+			PDFHref:          routePath(app, nameCancelledPDFMod, "id", idStr),
+			EntryHref:        fmt.Sprintf("/dashboard/finance/journal-entries/%d", revID),
+			EntryID:          strconv.FormatInt(revID, 10),
 		}),
 	})
-}
-
-func draftPDF(app *core.App, w http.ResponseWriter, r *http.Request) {
-	servePurchasePDF(app, w, r, "drafts", parsePositiveInt64(r.PathValue("id")))
-}
-
-func postedPDF(app *core.App, w http.ResponseWriter, r *http.Request) {
-	servePurchasePDF(app, w, r, "posted", parsePositiveInt64(r.PathValue("id")))
-}
-
-func cancelledPDF(app *core.App, w http.ResponseWriter, r *http.Request) {
-	servePurchasePDF(app, w, r, "cancelled", parsePositiveInt64(r.PathValue("id")))
-}
-
-func servePurchasePDF(app *core.App, w http.ResponseWriter, r *http.Request, tab string, id int64) {
-	pdf, num, err := buildPurchasePDFBytes(r, app, tab, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		http.NotFound(w, r)
-		return
-	}
-	if err != nil {
-		internalError(w, "servePurchasePDF", err)
-		return
-	}
-	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s.pdf"`, num))
-	_, _ = w.Write(pdf)
 }
 
 func bulkPDFs(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -762,10 +743,9 @@ func bulkPDFs(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "ids is required", http.StatusBadRequest)
 		return
 	}
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
+	docs := make([]fragments.PDFDoc, 0, len(ids))
 	for _, id := range ids {
-		pdf, num, err := buildPurchasePDFBytes(r, app, tab, id)
+		source, num, err := buildPurchasePDFSource(r, app, tab, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			http.NotFound(w, r)
 			return
@@ -774,29 +754,30 @@ func bulkPDFs(app *core.App, w http.ResponseWriter, r *http.Request) {
 			internalError(w, "bulkPDFs", err)
 			return
 		}
-		f, err := zw.Create(fmt.Sprintf("%s_%d.pdf", num, id))
-		if err != nil {
-			internalError(w, "bulkPDFs zip", err)
-			return
-		}
-		if _, err := f.Write(pdf); err != nil {
-			internalError(w, "bulkPDFs write", err)
-			return
-		}
+		docs = append(docs, fragments.PDFDoc{
+			Title:    num,
+			Filename: fmt.Sprintf("%s_%d.pdf", pdfFilename(num), id),
+			Source:   source,
+		})
 	}
-	if err := zw.Close(); err != nil {
-		internalError(w, "bulkPDFs close", err)
-		return
+	active := "purchases-drafts"
+	switch tab {
+	case "posted":
+		active = "purchases-posted"
+	case "cancelled":
+		active = "purchases-cancelled"
 	}
-	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="purchases-%s.zip"`, tab))
-	_, _ = w.Write(buf.Bytes())
+	renderPage(app, w, r, fragments.Page{
+		Title:   "Purchase PDFs",
+		Sidebar: accountingSidebar(app, active),
+		Main:    fragments.PDFBulk(docs),
+	})
 }
 
-func buildPurchasePDFBytes(r *http.Request, app *core.App, tab string, id int64) ([]byte, string, error) {
+func buildPurchasePDFSource(r *http.Request, app *core.App, tab string, id int64) (string, string, error) {
 	pool, err := poolFromBus(app)
 	if err != nil {
-		return nil, "", err
+		return "", "", err
 	}
 	var tmplSrc string
 	_ = pool.QueryRow(r.Context(), `SELECT COALESCE(purchase_pdf_template, '') FROM finance_purchases.purchase_preferences WHERE id = 1`).Scan(&tmplSrc)
@@ -806,21 +787,21 @@ func buildPurchasePDFBytes(r *http.Request, app *core.App, tab string, id int64)
 	case "posted":
 		title = "Purchase"
 		docHeading = "TAX INVOICE"
-		headerSQL = `SELECT number, datetime, vendor_id, COALESCE(reference, ''), COALESCE(remarks, '') FROM finance_purchases.posted_purchases WHERE id = $1`
+		headerSQL = `SELECT number, datetime, transacting_party_id, COALESCE(reference, ''), COALESCE(remarks, '') FROM finance_purchases.posted_purchases WHERE id = $1`
 		linesSQL = `SELECT l.product_name, COALESCE(p.hsn_code::text, ''), l.quantity, l.rate, l.pre_tax_amount, COALESCE(l.remarks, '') FROM finance_purchases.posted_purchase_lines l LEFT JOIN finance_products.products p ON p.id = l.product_id WHERE l.posted_purchase_id = $1 ORDER BY l.id`
 		headerTaxTable = "finance_purchases.posted_purchase_taxes"
 		headerTaxCol = "posted_purchase_id"
 	case "cancelled":
 		title = "Cancelled Purchase"
 		docHeading = "CANCELLED PURCHASE"
-		headerSQL = `SELECT number, datetime, vendor_id, COALESCE(reference, ''), COALESCE(remarks, '') FROM finance_purchases.cancelled_purchases WHERE id = $1`
+		headerSQL = `SELECT number, datetime, transacting_party_id, COALESCE(reference, ''), COALESCE(remarks, '') FROM finance_purchases.cancelled_purchases WHERE id = $1`
 		linesSQL = `SELECT l.product_name, COALESCE(p.hsn_code::text, ''), l.quantity, l.rate, l.pre_tax_amount, COALESCE(l.remarks, '') FROM finance_purchases.cancelled_purchase_lines l LEFT JOIN finance_products.products p ON p.id = l.product_id WHERE l.cancelled_purchase_id = $1 ORDER BY l.id`
 		headerTaxTable = "finance_purchases.cancelled_purchase_taxes"
 		headerTaxCol = "cancelled_purchase_id"
 	default:
 		title = "Draft Purchase"
 		docHeading = "DRAFT PURCHASE"
-		headerSQL = `SELECT COALESCE(number, '#' || id::text), datetime, vendor_id, COALESCE(reference, ''), COALESCE(remarks, '') FROM finance_purchases.draft_purchases WHERE id = $1`
+		headerSQL = `SELECT COALESCE(number, '#' || id::text), datetime, transacting_party_id, COALESCE(reference, ''), COALESCE(remarks, '') FROM finance_purchases.draft_purchases WHERE id = $1`
 		linesSQL = `SELECT p.name, COALESCE(p.hsn_code::text, ''), l.quantity, l.rate, l.pre_tax_amount, COALESCE(l.remarks, '') FROM finance_purchases.draft_purchase_lines l JOIN finance_products.products p ON p.id = l.product_id WHERE l.draft_purchase_id = $1 ORDER BY l.id`
 		headerTaxTable = "finance_purchases.draft_purchase_taxes"
 		headerTaxCol = "draft_purchase_id"
@@ -830,7 +811,7 @@ func buildPurchasePDFBytes(r *http.Request, app *core.App, tab string, id int64)
 	var dt time.Time
 	var vid int64
 	if err := pool.QueryRow(r.Context(), headerSQL, id).Scan(&num, &dt, &vid, &ref, &remarks); err != nil {
-		return nil, "", err
+		return "", "", err
 	}
 
 	var curSym string
@@ -842,7 +823,7 @@ func buildPurchasePDFBytes(r *http.Request, app *core.App, tab string, id int64)
 
 	rows, err := pool.Query(r.Context(), linesSQL, id)
 	if err != nil {
-		return nil, "", err
+		return "", "", err
 	}
 	defer rows.Close()
 	var lines []pdfLine
@@ -851,7 +832,7 @@ func buildPurchasePDFBytes(r *http.Request, app *core.App, tab string, id int64)
 		var name, hsn, lineRem string
 		var qty, rate, pre formula.Decimal
 		if err := rows.Scan(&name, &hsn, &qty, &rate, &pre, &lineRem); err != nil {
-			return nil, "", err
+			return "", "", err
 		}
 		sub = sub.Add(pre)
 		lines = append(lines, pdfLine{
@@ -864,7 +845,7 @@ func buildPurchasePDFBytes(r *http.Request, app *core.App, tab string, id int64)
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, "", err
+		return "", "", err
 	}
 	rows.Close()
 
@@ -891,154 +872,73 @@ func buildPurchasePDFBytes(r *http.Request, app *core.App, tab string, id int64)
 	}
 	grandTotal := sub.Add(taxTotal)
 
-	pdf, err := renderPurchasePDF(r.Context(), tmplSrc, pdfData{
-		Title:           title,
-		DocHeading:      docHeading,
-		Number:          num,
-		Date:            dt.Format("2006-01-02"),
-		Vendor:          fmt.Sprintf("Vendor #%d", vid),
-		Reference:       ref,
-		Remarks:         remarks,
-		CurrencySymbol:  curSym,
-		Lines:           lines,
-		Taxes:           headerTaxes,
-		Subtotal:        sub.FormatFixed(2),
-		TaxTotal:        taxTotal.FormatFixed(2),
-		GrandTotal:      grandTotal.FormatFixed(2),
-		GrandTotalWords: formatGrandTotalWords(grandTotal),
+	pdf, err := renderPurchasePDF(tmplSrc, pdfData{
+		Title:            title,
+		DocHeading:       docHeading,
+		Number:           num,
+		Date:             dt.Format("2006-01-02"),
+		TransactingParty: transactingPartyLabel(app, r, vid),
+		Reference:        ref,
+		Remarks:          remarks,
+		CurrencySymbol:   curSym,
+		Lines:            lines,
+		Taxes:            headerTaxes,
+		Subtotal:         sub.FormatFixed(2),
+		TaxTotal:         taxTotal.FormatFixed(2),
+		GrandTotal:       grandTotal.FormatFixed(2),
+		GrandTotalWords:  formatGrandTotalWords(grandTotal),
 	})
 	return pdf, num, err
 }
 
-func vendorSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
-	pool, err := poolFromBus(app)
-	if err != nil {
-		internalError(w, "vendorSelectPage pool", err)
-		return
-	}
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	rows, err := pool.Query(r.Context(), `
-		SELECT v.id,
-		       CASE WHEN v.is_individual THEN COALESCE(ct.name, 'Contact #' || v.individual_id::text)
-		            ELSE COALESCE(co.name, 'Company #' || v.company_id::text) END,
-		       CASE WHEN v.is_individual THEN 'Individual' ELSE 'Company' END
-		FROM finance_purchases.purchase_vendors v
-		LEFT JOIN companies.companies co ON co.id = v.company_id
-		LEFT JOIN contacts.contacts ct ON ct.id = v.individual_id
-		WHERE ($1 = '' OR lower(COALESCE(co.name, ct.name, '')) LIKE '%' || lower($1) || '%')
-		ORDER BY v.id DESC LIMIT 50`, q)
-	if err != nil {
-		internalError(w, "vendorSelectPage query", err)
-		return
-	}
-	defer rows.Close()
-	var vRows []fragments.VendorRow
-	for rows.Next() {
-		var id int64
-		var name, kind string
-		if err := rows.Scan(&id, &name, &kind); err != nil {
-			internalError(w, "vendorSelectPage scan", err)
-			return
-		}
-		vRows = append(vRows, fragments.VendorRow{IDText: strconv.FormatInt(id, 10), Name: name, Kind: kind})
-	}
-	renderPage(app, w, r, fragments.Page{
-		Title: "Select Vendor",
-		Main: fragments.VendorPicker(fragments.VendorPickerView{
-			Action:     routePath(app, nameVendorSelect),
-			ForID:      r.URL.Query().Get("for"),
-			Query:      q,
-			CreateHref: routePath(app, nameVendorCreate),
-			Rows:       vRows,
-		}),
-	})
-}
-
-func vendorCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
-	renderPage(app, w, r, fragments.Page{
-		Title:   "New Vendor",
-		Sidebar: accountingSidebar(app),
-		Modal:   true,
-		Main: fragments.VendorForm(fragments.VendorFormView{
-			Action:        routePath(app, nameVendorCreateSub),
-			Cancel:        routePath(app, nameDraftsList),
-			CompanyPicker: "/dashboard/companies/pick?for=company",
-			ContactPicker: "/dashboard/contacts/pick?for=contact",
-		}),
-	})
-}
-
-func vendorCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
-	_ = financecommon.ParseRequestForm(r)
-	compID := parsePositiveInt64(r.FormValue("company_id"))
-	contID := parsePositiveInt64(r.FormValue("individual_id"))
-	renderErr := func(msg string) {
-		renderFormError(app, w, r, fragments.Page{
-			Title:   "New Vendor",
-			Sidebar: accountingSidebar(app),
-			Main: fragments.VendorForm(fragments.VendorFormView{
-				Action:        routePath(app, nameVendorCreateSub),
-				Cancel:        routePath(app, nameDraftsList),
-				Error:         msg,
-				CompanyID:     r.FormValue("company_id"),
-				CompanyPicker: "/dashboard/companies/pick?for=company",
-				ContactID:     r.FormValue("individual_id"),
-				ContactPicker: "/dashboard/contacts/pick?for=contact",
-			}),
-		})
-	}
-	if (compID > 0) == (contID > 0) {
-		renderErr("Select exactly one of Company or Contact.")
-		return
-	}
-	pool, err := poolFromBus(app)
-	if err != nil {
-		internalError(w, "vendorCreateSubmit pool", err)
-		return
-	}
-	var id int64
-	if compID > 0 {
-		err = pool.QueryRow(r.Context(), `
-			INSERT INTO finance_purchases.purchase_vendors (created_at, updated_at, is_individual, company_id)
-			VALUES (now(), now(), false, $1)
-			ON CONFLICT (company_id) WHERE NOT is_individual DO UPDATE SET updated_at = now()
-			RETURNING id`, compID).Scan(&id)
-	} else {
-		err = pool.QueryRow(r.Context(), `
-			INSERT INTO finance_purchases.purchase_vendors (created_at, updated_at, is_individual, individual_id)
-			VALUES (now(), now(), true, $1)
-			ON CONFLICT (individual_id) WHERE is_individual DO UPDATE SET updated_at = now()
-			RETURNING id`, contID).Scan(&id)
-	}
-	if err != nil {
-		renderErr(err.Error())
-		return
-	}
-	http.Redirect(w, r, routePath(app, nameDraftsList), http.StatusSeeOther)
-}
-
-func renderPurchasePDFModal(app *core.App, w http.ResponseWriter, r *http.Request, activeKey, title, fileHref string) {
+func renderPurchasePDFModal(app *core.App, w http.ResponseWriter, r *http.Request, activeKey, tab, title string) {
 	id := parsePositiveInt64(r.PathValue("id"))
 	if id <= 0 {
 		http.NotFound(w, r)
+		return
+	}
+	source, num, err := buildPurchasePDFSource(r, app, tab, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		internalError(w, "purchase pdf", err)
 		return
 	}
 	renderPage(app, w, r, fragments.Page{
 		Title:   title,
 		Sidebar: accountingSidebar(app, activeKey),
 		Modal:   true,
-		Main:    fragments.PDFPreviewModal(title, fileHref),
+		Main: fragments.PDFPreview(fragments.PDFDoc{
+			Title: title, Filename: pdfFilename(num) + ".pdf", Source: source,
+		}),
 	})
 }
 
 func draftPDFModal(app *core.App, w http.ResponseWriter, r *http.Request) {
-	renderPurchasePDFModal(app, w, r, "purchases-drafts", "Draft Purchase PDF", routePath(app, nameDraftPDF, "id", r.PathValue("id")))
+	renderPurchasePDFModal(app, w, r, "purchases-drafts", "drafts", "Draft Purchase PDF")
 }
 
 func postedPDFModal(app *core.App, w http.ResponseWriter, r *http.Request) {
-	renderPurchasePDFModal(app, w, r, "purchases-posted", "Purchase PDF", routePath(app, namePostedPDF, "id", r.PathValue("id")))
+	renderPurchasePDFModal(app, w, r, "purchases-posted", "posted", "Purchase PDF")
 }
 
 func cancelledPDFModal(app *core.App, w http.ResponseWriter, r *http.Request) {
-	renderPurchasePDFModal(app, w, r, "purchases-cancelled", "Cancelled Purchase PDF", routePath(app, nameCancelledPDF, "id", r.PathValue("id")))
+	renderPurchasePDFModal(app, w, r, "purchases-cancelled", "cancelled", "Cancelled Purchase PDF")
+}
+
+func pdfFilename(number string) string {
+	var b strings.Builder
+	for _, ch := range strings.TrimSpace(number) {
+		if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' {
+			b.WriteRune(ch)
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	if b.Len() == 0 {
+		return "document"
+	}
+	return b.String()
 }

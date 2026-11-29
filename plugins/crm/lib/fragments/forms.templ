@@ -5,13 +5,13 @@ templ LeadForm(v LeadFormView) {
 		<lariv-container-column slot="inputs">
 			<lariv-container-error message={ v.Error }></lariv-container-error>
 			<lariv-input-foreign-key
-				id="customer"
-				name="customer_id"
-				label="Customer"
-				value={ v.CustomerID }
-				display={ v.CustomerDisplay }
-				href={ v.CustomerHref }
-				placeholder="Select customer…"
+				id="transacting_party"
+				name="transacting_party_id"
+				label="Transacting party"
+				value={ v.TransactingPartyID }
+				display={ v.TransactingPartyDisplay }
+				href={ v.TransactingPartyHref }
+				placeholder="Select transacting party…"
 				required?={ true }
 			></lariv-input-foreign-key>
 			<lariv-input-select name="source" label="Source" value={ v.Source }>

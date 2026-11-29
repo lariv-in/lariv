@@ -116,7 +116,7 @@ func TestTaxRoutesAndValidation422(t *testing.T) {
 		t.Fatalf("GET create modal status=%d", rec.Code)
 	}
 
-	req = httptest.NewRequest(http.MethodPost, routePath(app, nameCreateSubmit), strings.NewReader("name=&percentage=-5&tax_type=levied"))
+	req = httptest.NewRequest(http.MethodPost, routePath(app, nameCreateSubmit)+"?for=tax", strings.NewReader("name=&percentage=-5&tax_type=levied"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("X-Test-User", "1:admin:1")
 	req.Header.Set("Sec-Fetch-Dest", "empty")
@@ -124,5 +124,8 @@ func TestTaxRoutesAndValidation422(t *testing.T) {
 	routeHandler(t, app, nameCreateSubmit).ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnprocessableEntity || strings.Contains(rec.Body.String(), "<lariv-modal>") {
 		t.Fatalf("POST invalid status=%d, body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "for=tax") {
+		t.Fatalf("422 form dropped the picker target: %s", rec.Body.String())
 	}
 }

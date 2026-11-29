@@ -107,33 +107,33 @@ type LineInput struct {
 }
 
 type InvoiceInput struct {
-	CustomerID       int64
-	Datetime         time.Time
-	DeliveryDate     *time.Time
-	Number           string
-	Reference        string
-	EwayBillNumber   string
-	PaymentReference string
-	BankAccountID    *int64
-	Remarks          string
-	TaxIDs           []int64
-	Lines            []LineInput
+	TransactingPartyID int64
+	Datetime           time.Time
+	DeliveryDate       *time.Time
+	Number             string
+	Reference          string
+	EwayBillNumber     string
+	PaymentReference   string
+	BankAccountID      *int64
+	Remarks            string
+	TaxIDs             []int64
+	Lines              []LineInput
 }
 
 type InvoiceSummary struct {
-	ID               int64
-	Kind             string
-	Number           string
-	CustomerID       int64
-	Datetime         time.Time
-	DeliveryDate     *time.Time
-	Reference        string
-	EWayBillNumber   string
-	PaymentReference string
-	BankAccountID    *int64
-	BankAccount      string
-	Remarks          string
-	Total            formula.Decimal
+	ID                 int64
+	Kind               string
+	Number             string
+	TransactingPartyID int64
+	Datetime           time.Time
+	DeliveryDate       *time.Time
+	Reference          string
+	EWayBillNumber     string
+	PaymentReference   string
+	BankAccountID      *int64
+	BankAccount        string
+	Remarks            string
+	Total              formula.Decimal
 }
 
 type CreateDraftInvoiceFunc = func(ctx context.Context, in InvoiceInput) (int64, error)

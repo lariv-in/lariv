@@ -1,0 +1,281 @@
+package fragments
+
+import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+
+templ StockTable(v TableView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		if v.ForID != "" {
+			<lariv-input-text slot="inputs" name="for" value={ v.ForID } hidden></lariv-input-text>
+		}
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search stocks"></lariv-codemirror-singleline>
+			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			@tableColumnPicker(v.Columns)
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New stock" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "name") {
+							<span>Name</span>
+						}
+						if colEnabled(v.Enabled, "qty_type") {
+							<span>Type</span>
+						}
+						if colEnabled(v.Enabled, "qty_unit") {
+							<span>Unit</span>
+						}
+						if colEnabled(v.Enabled, "on_hand") {
+							<span>On hand</span>
+						}
+					</lariv-table-row>
+					for _, row := range v.Stocks {
+						if v.Picker {
+							<lariv-table-row for={ v.ForID } value={ row.IDText } display={ row.Name }>
+								@stockCells(v, row)
+							</lariv-table-row>
+						} else {
+							<lariv-table-row href={ row.Href }>
+								@stockCells(v, row)
+							</lariv-table-row>
+						}
+					}
+				</lariv-table-list-content>
+				if len(v.Stocks) == 0 {
+					<lariv-field-subtitle>No stocks match.</lariv-field-subtitle>
+				}
+			</div>
+			@pager(v)
+		</lariv-table>
+	</lariv-form>
+}
+
+templ stockCells(v TableView, row StockRow) {
+	if colEnabled(v.Enabled, "name") {
+		<span>{ row.Name }</span>
+	}
+	if colEnabled(v.Enabled, "qty_type") {
+		<span>{ row.QtyType }</span>
+	}
+	if colEnabled(v.Enabled, "qty_unit") {
+		<span>{ row.QtyUnit }</span>
+	}
+	if colEnabled(v.Enabled, "on_hand") {
+		<span>{ row.OnHand }</span>
+	}
+}
+
+templ MovementTable(v TableView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		if v.ForID != "" {
+			<lariv-input-text slot="inputs" name="for" value={ v.ForID } hidden></lariv-input-text>
+		}
+		if v.Multi {
+			<lariv-input-text slot="inputs" name="multi" value="1" hidden></lariv-input-text>
+		}
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search movements"></lariv-codemirror-singleline>
+			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			@tableColumnPicker(v.Columns)
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New movement" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "number") {
+							<span>Number</span>
+						}
+						if colEnabled(v.Enabled, "kind") {
+							<span>Kind</span>
+						}
+						if colEnabled(v.Enabled, "datetime") {
+							<span>Datetime</span>
+						}
+						if colEnabled(v.Enabled, "transacting_party") {
+							<span>Customer</span>
+						}
+						if colEnabled(v.Enabled, "vehicle") {
+							<span>Vehicle</span>
+						}
+					</lariv-table-row>
+					for _, row := range v.Movements {
+						if v.Picker {
+							<lariv-table-row multi?={ v.Multi } for={ v.ForID } value={ row.IDText } display={ row.Number }>
+								@movementCells(v, row)
+							</lariv-table-row>
+						} else {
+							<lariv-table-row href={ row.Href }>
+								@movementCells(v, row)
+							</lariv-table-row>
+						}
+					}
+				</lariv-table-list-content>
+				if len(v.Movements) == 0 {
+					<lariv-field-subtitle>No movements match.</lariv-field-subtitle>
+				}
+			</div>
+			@pager(v)
+		</lariv-table>
+	</lariv-form>
+}
+
+templ movementCells(v TableView, row MovementRow) {
+	if colEnabled(v.Enabled, "number") {
+		<span>{ row.Number }</span>
+	}
+	if colEnabled(v.Enabled, "kind") {
+		<span>{ row.Kind }</span>
+	}
+	if colEnabled(v.Enabled, "datetime") {
+		<span>{ row.Datetime }</span>
+	}
+	if colEnabled(v.Enabled, "transacting_party") {
+		<span>{ row.Customer }</span>
+	}
+	if colEnabled(v.Enabled, "vehicle") {
+		<span>{ row.Vehicle }</span>
+	}
+}
+
+templ LineTable(v TableView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-table slot="body" title="Movement lines" views="Grid,list" view="list" storage-key={ v.StorageKey }>
+			@tableColumnPicker(v.Columns)
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "kind") {
+							<span>Kind</span>
+						}
+						if colEnabled(v.Enabled, "number") {
+							<span>Number</span>
+						}
+						if colEnabled(v.Enabled, "datetime") {
+							<span>Datetime</span>
+						}
+						if colEnabled(v.Enabled, "effect") {
+							<span>Effect</span>
+						}
+						if colEnabled(v.Enabled, "qty") {
+							<span>Qty</span>
+						}
+						if colEnabled(v.Enabled, "qty_unit") {
+							<span>Unit</span>
+						}
+						if colEnabled(v.Enabled, "qty_type") {
+							<span>Type</span>
+						}
+					</lariv-table-row>
+					for _, row := range v.Lines {
+						<lariv-table-row href={ row.Href }>
+							if colEnabled(v.Enabled, "kind") {
+								<span>{ row.Kind }</span>
+							}
+							if colEnabled(v.Enabled, "number") {
+								<span>{ row.Number }</span>
+							}
+							if colEnabled(v.Enabled, "datetime") {
+								<span>{ row.Datetime }</span>
+							}
+							if colEnabled(v.Enabled, "effect") {
+								<span>{ row.Effect }</span>
+							}
+							if colEnabled(v.Enabled, "qty") {
+								<span>{ row.Qty }</span>
+							}
+							if colEnabled(v.Enabled, "qty_unit") {
+								<span>{ row.Unit }</span>
+							}
+							if colEnabled(v.Enabled, "qty_type") {
+								<span>{ row.QtyType }</span>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Lines) == 0 {
+					<lariv-field-subtitle>No movement lines.</lariv-field-subtitle>
+				}
+			</div>
+		</lariv-table>
+	</lariv-form>
+}
+
+templ DetailPage(v DetailView) {
+	<lariv-container-column>
+		<lariv-detail-header title={ v.Title }>
+			if v.PDF != "" {
+				<lariv-button-modal slot="actions" href={ v.PDF } label="PDF" variant="neutral" fit></lariv-button-modal>
+			}
+			if v.Edit != "" {
+				<lariv-button-modal slot="actions" href={ v.Edit } label="Edit" variant="primary" fit></lariv-button-modal>
+			}
+			if v.Delete != "" {
+				<lariv-button-modal slot="actions" href={ v.Delete } label="Delete" variant="danger" fit></lariv-button-modal>
+			}
+		</lariv-detail-header>
+		<lariv-detail>
+			for _, field := range v.Fields {
+				if field.Href != "" {
+					<lariv-field-link label={ field.Label } href={ field.Href }>{ field.Value }</lariv-field-link>
+				} else {
+					<lariv-field-text label={ field.Label }>{ field.Value }</lariv-field-text>
+				}
+			}
+		</lariv-detail>
+		if v.Lines.StorageKey != "" {
+			@LineTable(v.Lines)
+		}
+	</lariv-container-column>
+}
+
+templ PDFPage(v PDFView) {
+	<lariv-container-column>
+		<lariv-typst filename={ v.Filename } assets={ v.Assets }>{ v.Source }</lariv-typst>
+	</lariv-container-column>
+}
+
+templ DeleteForm(v DeleteView) {
+	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
+		<lariv-container-column slot="inputs">
+			<lariv-container-error message={ v.Error }></lariv-container-error>
+			<lariv-field-text label="Confirm">{ v.Message }</lariv-field-text>
+		</lariv-container-column>
+		<lariv-container-row slot="actions">
+			<lariv-button-submit fit label="Delete" variant="danger"></lariv-button-submit>
+			if v.Cancel != "" {
+				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
+			}
+		</lariv-container-row>
+	</lariv-form>
+}
+
+templ pager(v TableView) {
+	if v.Pages > 1 {
+		<lariv-table-pagination slot="pagination">
+			if v.PrevHref != "" {
+				<a href={ v.PrevHref }>Previous</a>
+			}
+			<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
+			if v.NextHref != "" {
+				<a href={ v.NextHref }>Next</a>
+			}
+		</lariv-table-pagination>
+	}
+}
+
+templ tableColumnPicker(columns []webcomponents.ColumnOption) {
+	<lariv-table-enabled-columns slot="actions">
+		for _, col := range columns {
+			<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>
+		}
+		<button type="button" data-reset>Reset</button>
+	</lariv-table-enabled-columns>
+}

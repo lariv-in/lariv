@@ -298,9 +298,10 @@ func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	d := deps{app: app, actor: actor}
 	v := fragments.FormView{
 		Title:             "New contact",
-		Action:            routePath(app, nameCreate),
+		Action:            webcomponents.WithFor(routePath(app, nameCreate), r),
 		Cancel:            routePath(app, nameList),
 		Submit:            "Create contact",
+		Name:              webcomponents.PrefilledName("", r),
 		CompanyPickerHref: companyPickerHref(app),
 	}
 	crumbs := []fragments.Crumb{{Label: "Contacts", Href: routePath(app, nameList)}, {Label: "New"}}
@@ -342,13 +343,20 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		} else {
 			status = http.StatusUnprocessableEntity
 		}
-		v := formViewFromValues(app, r.Context(), "New contact", routePath(app, nameCreate), routePath(app, nameList), "Create contact", "", vals, formErr.Error())
+		v := formViewFromValues(app, r.Context(), "New contact", webcomponents.WithFor(routePath(app, nameCreate), r), routePath(app, nameList), "Create contact", "", vals, formErr.Error())
 		crumbs := []fragments.Crumb{{Label: "Contacts", Href: routePath(app, nameList)}, {Label: "New"}}
 		p := d.page("New contact", crumbs, d.listSidebar(), fragments.ContactForm(v), false)
 		renderPage(app, w, r, status, p)
 		return
 	}
-	http.Redirect(w, r, routePath(app, nameDetail, itoa64(created.ID)), http.StatusSeeOther)
+	var extra map[string]string
+	if created.CompanyID != nil && *created.CompanyID > 0 {
+		extra = map[string]string{
+			"company_id":   itoa64(*created.CompanyID),
+			"company_name": companyDisplayLabel(app, r.Context(), *created.CompanyID),
+		}
+	}
+	webcomponents.FinishFkeyOrRedirect(w, r, itoa64(created.ID), created.Name, routePath(app, nameDetail, itoa64(created.ID)), extra)
 }
 
 func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {

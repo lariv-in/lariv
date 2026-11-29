@@ -29,21 +29,14 @@ const (
 	nameDraftDeleteSub  = "draft_delete_submit"
 	nameDraftPost       = "draft_post"
 	nameDraftPostSub    = "draft_post_submit"
-	nameDraftPDF        = "draft_pdf"
 	nameDraftPDFModal   = "draft_pdf_modal"
 	namePostedDetail    = "posted_detail"
 	namePostedCancel    = "posted_cancel"
 	namePostedCancelSub = "posted_cancel_submit"
-	namePostedPDF       = "posted_pdf"
 	namePostedPDFModal  = "posted_pdf_modal"
 	nameCancelledDetail = "cancelled_detail"
-	nameCancelledPDF    = "cancelled_pdf"
 	nameCancelledPDFMod = "cancelled_pdf_modal"
 	nameBulkPDFs        = "bulk_pdfs"
-	nameVendorSelect    = "vendor_select"
-	nameVendorSelectQ   = "vendor_select_query"
-	nameVendorCreate    = "vendor_create"
-	nameVendorCreateSub = "vendor_create_submit"
 )
 
 type handlerFunc func(app *core.App, w http.ResponseWriter, r *http.Request)
@@ -74,20 +67,13 @@ var routeTable = []routeSpec{
 	{nameDraftPost, http.MethodGet, "/dashboard/finance-purchases/i/{id}/post", draftPostForm},
 	{nameDraftPostSub, http.MethodPost, "/dashboard/finance-purchases/i/{id}/post", draftPostSubmit},
 	{nameDraftPDFModal, http.MethodGet, "/dashboard/finance-purchases/i/{id}/pdf", draftPDFModal},
-	{nameDraftPDF, http.MethodGet, "/dashboard/finance-purchases/i/{id}/pdf/file", draftPDF},
 	{namePostedDetail, http.MethodGet, "/dashboard/finance-purchases/posted/{id}", postedDetailPage},
 	{namePostedCancel, http.MethodGet, "/dashboard/finance-purchases/posted/{id}/cancel", postedCancelForm},
 	{namePostedCancelSub, http.MethodPost, "/dashboard/finance-purchases/posted/{id}/cancel", postedCancelSubmit},
 	{namePostedPDFModal, http.MethodGet, "/dashboard/finance-purchases/posted/{id}/pdf", postedPDFModal},
-	{namePostedPDF, http.MethodGet, "/dashboard/finance-purchases/posted/{id}/pdf/file", postedPDF},
 	{nameCancelledDetail, http.MethodGet, "/dashboard/finance-purchases/cancelled/{id}", cancelledDetailPage},
 	{nameCancelledPDFMod, http.MethodGet, "/dashboard/finance-purchases/cancelled/{id}/pdf", cancelledPDFModal},
-	{nameCancelledPDF, http.MethodGet, "/dashboard/finance-purchases/cancelled/{id}/pdf/file", cancelledPDF},
 	{nameBulkPDFs, http.MethodGet, "/dashboard/finance-purchases/bulk-pdfs", bulkPDFs},
-	{nameVendorSelect, http.MethodGet, "/dashboard/finance-purchases/vendors/pick", vendorSelectPage},
-	{nameVendorSelectQ, httplib.MethodQuery, "/dashboard/finance-purchases/vendors/pick", vendorSelectPage},
-	{nameVendorCreate, http.MethodGet, "/dashboard/finance-purchases/vendors/create", vendorCreateForm},
-	{nameVendorCreateSub, http.MethodPost, "/dashboard/finance-purchases/vendors/create", vendorCreateSubmit},
 }
 
 func installRoutes(app *core.App) error {

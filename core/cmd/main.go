@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"plugin"
+	"strings"
 
 	"github.com/lariv-in/lariv/core"
 )
@@ -19,6 +20,7 @@ func main() {
 	if err != nil {
 		log.Panic(err)
 	}
+	pluginDirEntries = htmlTemplateFirst(pluginDirEntries)
 	plugins := make([]core.Plugin, 0, len(pluginDirEntries))
 	for _, pluginDirEntry := range pluginDirEntries {
 		if pluginDirEntry.IsDir() {
@@ -47,4 +49,21 @@ func main() {
 	if err != nil {
 		log.Panic(err)
 	}
+}
+
+// htmlTemplateFirst loads lariv.html_template before every other plugin.
+// Plugin inits run at Open, before dependency resolution, and net/rpc.init
+// parses an html/template. That parser only works if this plugin populated
+// the shared keyword map first.
+func htmlTemplateFirst(entries []os.DirEntry) []os.DirEntry {
+	first := make([]os.DirEntry, 0, 1)
+	rest := make([]os.DirEntry, 0, len(entries))
+	for _, entry := range entries {
+		if strings.Contains(entry.Name(), "html_template") {
+			first = append(first, entry)
+			continue
+		}
+		rest = append(rest, entry)
+	}
+	return append(first, rest...)
 }

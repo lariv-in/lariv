@@ -9,8 +9,8 @@ import (
 	"github.com/lariv-in/lariv/core"
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
-	financecustomers "github.com/lariv-in/lariv/plugins/finance_customers/lib"
 	financetaxes "github.com/lariv-in/lariv/plugins/finance_taxes/lib"
+	financeparties "github.com/lariv-in/lariv/plugins/finance_transacting_parties/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 )
 
@@ -39,9 +39,9 @@ func installServices(app *core.App) {
 		}
 		var r PaymentRecord
 		err = pool.QueryRow(ctx, `
-			SELECT id, number, customer_id, amount, datetime, journal_entry_id
+			SELECT id, number, transacting_party_id, amount, datetime, journal_entry_id
 			FROM finance_payments.payments WHERE id = $1`, id).
-			Scan(&r.ID, &r.Number, &r.CustomerID, &r.Amount, &r.Datetime, &r.JournalEntryID)
+			Scan(&r.ID, &r.Number, &r.TransactingPartyID, &r.Amount, &r.Datetime, &r.JournalEntryID)
 		return r, err
 	}), busNamespace, "services", "get_payment")
 
@@ -54,8 +54,8 @@ func installServices(app *core.App) {
 			limit = 50
 		}
 		rows, err := pool.Query(ctx, `
-			SELECT id, number, customer_id, amount, datetime, journal_entry_id
-			FROM finance_payments.payments WHERE customer_id = $1
+			SELECT id, number, transacting_party_id, amount, datetime, journal_entry_id
+			FROM finance_payments.payments WHERE transacting_party_id = $1
 			ORDER BY datetime DESC, id DESC LIMIT $2`, customerID, limit)
 		if err != nil {
 			return nil, err
@@ -64,7 +64,7 @@ func installServices(app *core.App) {
 		var out []PaymentRecord
 		for rows.Next() {
 			var r PaymentRecord
-			if err := rows.Scan(&r.ID, &r.Number, &r.CustomerID, &r.Amount, &r.Datetime, &r.JournalEntryID); err != nil {
+			if err := rows.Scan(&r.ID, &r.Number, &r.TransactingPartyID, &r.Amount, &r.Datetime, &r.JournalEntryID); err != nil {
 				return nil, err
 			}
 			out = append(out, r)
@@ -72,21 +72,21 @@ func installServices(app *core.App) {
 		return out, rows.Err()
 	}), busNamespace, "services", "list_customer_payments")
 
-	app.SetItem(financecustomers.StatementEntriesFunc(func(ctx context.Context, customerID int64) ([]financecustomers.StatementEntry, error) {
+	app.SetItem(financeparties.StatementEntriesFunc(func(ctx context.Context, customerID int64) ([]financeparties.StatementEntry, error) {
 		pool, err := poolFromBus(app)
 		if err != nil {
 			return nil, err
 		}
 		rows, err := pool.Query(ctx, `
 			SELECT datetime, number, amount
-			FROM finance_payments.payments WHERE customer_id = $1 ORDER BY datetime ASC, id ASC`, customerID)
+			FROM finance_payments.payments WHERE transacting_party_id = $1 ORDER BY datetime ASC, id ASC`, customerID)
 		if err != nil {
 			return nil, err
 		}
 		defer rows.Close()
-		var out []financecustomers.StatementEntry
+		var out []financeparties.StatementEntry
 		for rows.Next() {
-			var e financecustomers.StatementEntry
+			var e financeparties.StatementEntry
 			if err := rows.Scan(&e.Date, &e.Number, &e.Credit); err != nil {
 				return nil, err
 			}
@@ -162,8 +162,8 @@ func suggestPaymentLines(ctx context.Context, app *core.App, pool *pgxpool.Pool,
 }
 
 func createPaymentTx(ctx context.Context, app *core.App, tx pgx.Tx, in CreatePaymentInput) (int64, string, error) {
-	if in.CustomerID <= 0 {
-		return 0, "", errors.New("customer is required")
+	if in.TransactingPartyID <= 0 {
+		return 0, "", errors.New("transacting party is required")
 	}
 	if in.Amount.Sign() <= 0 {
 		return 0, "", errors.New("payment amount must be positive")
@@ -234,9 +234,9 @@ func createPaymentTx(ctx context.Context, app *core.App, tx pgx.Tx, in CreatePay
 
 	var payID int64
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO finance_payments.payments (created_at, updated_at, customer_id, amount, datetime, number, journal_entry_id)
+		INSERT INTO finance_payments.payments (created_at, updated_at, transacting_party_id, amount, datetime, number, journal_entry_id)
 		VALUES (now(), now(), $1, $2, $3, $4, $5) RETURNING id`,
-		in.CustomerID, in.Amount.NumericValue(), in.Datetime, num, jeID,
+		in.TransactingPartyID, in.Amount.NumericValue(), in.Datetime, num, jeID,
 	).Scan(&payID); err != nil {
 		return 0, "", err
 	}

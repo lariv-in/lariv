@@ -2,7 +2,6 @@ package lib
 
 import (
 	"bytes"
-	"context"
 	"strings"
 	"text/template"
 
@@ -173,8 +172,8 @@ const defaultPurchaseTypstTemplate = `#set page(paper: "a4", margin: 1.1cm)
 #table(
   columns: (1fr, 1fr),
   [
-    *Buyer (Vendor)* \
-    *{{ .Vendor }}*
+    *Transacting party* \
+    *{{ .TransactingParty }}*
   ],
   [
     *Purchase No.:* {{ .Number }} \
@@ -265,24 +264,24 @@ type pdfLine struct {
 }
 
 type pdfData struct {
-	Title           string
-	DocHeading      string
-	Number          string
-	Date            string
-	DeliveryDate    string
-	Vendor          string
-	Reference       string
-	Remarks         string
-	CurrencySymbol  string
-	Lines           []pdfLine
-	Taxes           []pdfTax
-	Subtotal        string
-	TaxTotal        string
-	GrandTotal      string
-	GrandTotalWords string
+	Title            string
+	DocHeading       string
+	Number           string
+	Date             string
+	DeliveryDate     string
+	TransactingParty string
+	Reference        string
+	Remarks          string
+	CurrencySymbol   string
+	Lines            []pdfLine
+	Taxes            []pdfTax
+	Subtotal         string
+	TaxTotal         string
+	GrandTotal       string
+	GrandTotalWords  string
 }
 
-func renderPurchasePDF(ctx context.Context, tmplSrc string, data pdfData) ([]byte, error) {
+func renderPurchasePDF(tmplSrc string, data pdfData) (string, error) {
 	if strings.TrimSpace(tmplSrc) == "" {
 		tmplSrc = defaultPurchaseTypstTemplate
 	}
@@ -292,7 +291,7 @@ func renderPurchasePDF(ctx context.Context, tmplSrc string, data pdfData) ([]byt
 	escaped.Number = financecommon.TypstEscape(data.Number)
 	escaped.Date = financecommon.TypstEscape(data.Date)
 	escaped.DeliveryDate = financecommon.TypstEscape(data.DeliveryDate)
-	escaped.Vendor = financecommon.TypstEscape(data.Vendor)
+	escaped.TransactingParty = financecommon.TypstEscape(data.TransactingParty)
 	escaped.Reference = financecommon.TypstEscape(data.Reference)
 	escaped.Remarks = financecommon.TypstEscape(data.Remarks)
 	escaped.CurrencySymbol = financecommon.TypstEscape(data.CurrencySymbol)
@@ -309,13 +308,13 @@ func renderPurchasePDF(ctx context.Context, tmplSrc string, data pdfData) ([]byt
 
 	tmpl, err := template.New("purchase").Parse(tmplSrc)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	var src bytes.Buffer
 	if err := tmpl.Execute(&src, escaped); err != nil {
-		return nil, err
+		return "", err
 	}
-	return financecommon.CompileTypstPDF(ctx, src.String(), nil)
+	return src.String(), nil
 }
 
 func escapePDFTaxes(in []pdfTax) []pdfTax {

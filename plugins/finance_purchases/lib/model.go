@@ -17,7 +17,7 @@ func installModels(app *core.App) {
 			&pgdb.Field[*string]{Column: "number"},
 			&pgdb.Field[*string]{Column: "reference"},
 			&pgdb.Field[time.Time]{Column: "datetime", Required: true},
-			&pgdb.Field[int64]{Column: "vendor_id", Required: true},
+			&pgdb.Field[int64]{Column: "transacting_party_id", Required: true},
 		},
 	}, "models", busNamespace, "draft_purchase")
 
@@ -30,7 +30,7 @@ func installModels(app *core.App) {
 			&pgdb.Field[string]{Column: "number", Required: true},
 			&pgdb.Field[*string]{Column: "reference"},
 			&pgdb.Field[time.Time]{Column: "datetime", Required: true},
-			&pgdb.Field[int64]{Column: "vendor_id", Required: true},
+			&pgdb.Field[int64]{Column: "transacting_party_id", Required: true},
 		},
 	}, "models", busNamespace, "posted_purchase")
 
@@ -43,7 +43,7 @@ func installModels(app *core.App) {
 			&pgdb.Field[string]{Column: "number", Required: true},
 			&pgdb.Field[*string]{Column: "reference"},
 			&pgdb.Field[time.Time]{Column: "datetime", Required: true},
-			&pgdb.Field[int64]{Column: "vendor_id", Required: true},
+			&pgdb.Field[int64]{Column: "transacting_party_id", Required: true},
 		},
 	}, "models", busNamespace, "cancelled_purchase")
 }

@@ -82,7 +82,7 @@ func TestAuthorizationGuards(t *testing.T) {
 
 func TestModalPartialAnd422NoDoubleModal(t *testing.T) {
 	app := newTestApp(t)
-	// Seed a nil pool? No, GET /create does not query DB; POST /create validates customer_id before DB.
+	// Seed a nil pool? No, GET /create does not query DB; POST /create validates transacting_party_id before DB.
 	// Note: loadDeps requires db.pg, so let's verify renderPage behavior directly with FragBody.
 	reqGetPartial := httptest.NewRequest(http.MethodGet, "/partials/dashboard/crm/leads/create", nil)
 	rec := httptest.NewRecorder()

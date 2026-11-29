@@ -13,10 +13,10 @@ import (
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	financecreditnotes "github.com/lariv-in/lariv/plugins/finance_creditnotes/lib"
-	financecustomers "github.com/lariv-in/lariv/plugins/finance_customers/lib"
 	financepayments "github.com/lariv-in/lariv/plugins/finance_payments/lib"
 	financeproducts "github.com/lariv-in/lariv/plugins/finance_products/lib"
 	financetaxes "github.com/lariv-in/lariv/plugins/finance_taxes/lib"
+	financeparties "github.com/lariv-in/lariv/plugins/finance_transacting_parties/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 )
 
@@ -100,7 +100,7 @@ func installServices(app *core.App) {
 		return searchInvoices(ctx, pool, tab, query, limit)
 	}), busNamespace, "services", "search_invoices")
 
-	app.SetItem(financecustomers.StatementEntriesFunc(func(ctx context.Context, customerID int64) ([]financecustomers.StatementEntry, error) {
+	app.SetItem(financeparties.StatementEntriesFunc(func(ctx context.Context, customerID int64) ([]financeparties.StatementEntry, error) {
 		pool, err := poolFromBus(app)
 		if err != nil {
 			return nil, err
@@ -109,16 +109,16 @@ func installServices(app *core.App) {
 			SELECT p.datetime, p.number, COALESCE(SUM(l.pre_tax_amount), 0)
 			FROM finance_invoices.posted_invoices p
 			LEFT JOIN finance_invoices.posted_invoice_lines l ON l.posted_invoice_id = p.id
-			WHERE p.customer_id = $1
+			WHERE p.transacting_party_id = $1
 			  AND NOT EXISTS (SELECT 1 FROM finance_invoices.cancelled_invoices c WHERE c.posted_invoice_id = p.id)
 			GROUP BY p.id ORDER BY p.datetime ASC, p.id ASC`, customerID)
 		if err != nil {
 			return nil, err
 		}
 		defer rows.Close()
-		var out []financecustomers.StatementEntry
+		var out []financeparties.StatementEntry
 		for rows.Next() {
-			var e financecustomers.StatementEntry
+			var e financeparties.StatementEntry
 			if err := rows.Scan(&e.Date, &e.Number, &e.Debit); err != nil {
 				return nil, err
 			}
@@ -130,8 +130,8 @@ func installServices(app *core.App) {
 }
 
 func createInvoiceDoc(ctx context.Context, app *core.App, pool *pgxpool.Pool, kind string, in InvoiceInput) (int64, error) {
-	if in.CustomerID <= 0 {
-		return 0, errors.New("customer is required")
+	if in.TransactingPartyID <= 0 {
+		return 0, errors.New("transacting party is required")
 	}
 	if len(in.Lines) == 0 {
 		return 0, errors.New("at least one line is required")
@@ -168,12 +168,12 @@ func createInvoiceDoc(ctx context.Context, app *core.App, pool *pgxpool.Pool, ki
 	var id int64
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s (
-			created_at, updated_at, number, reference, eway_bill_number, payment_reference, bank_account_id, remarks, datetime, delivery_date, customer_id
+			created_at, updated_at, number, reference, eway_bill_number, payment_reference, bank_account_id, remarks, datetime, delivery_date, transacting_party_id
 		) VALUES (now(), now(), NULLIF($1, ''), NULLIF($2, ''), NULLIF($3, ''), NULLIF($4, ''), $5, NULLIF($6, ''), $7, $8, $9)
 		RETURNING id`, hdrTable),
 		num, strings.TrimSpace(in.Reference), strings.TrimSpace(in.EwayBillNumber),
 		strings.TrimSpace(in.PaymentReference), in.BankAccountID, strings.TrimSpace(in.Remarks),
-		in.Datetime, in.DeliveryDate, in.CustomerID,
+		in.Datetime, in.DeliveryDate, in.TransactingPartyID,
 	).Scan(&id)
 	if err != nil {
 		return 0, err
@@ -185,8 +185,8 @@ func createInvoiceDoc(ctx context.Context, app *core.App, pool *pgxpool.Pool, ki
 }
 
 func updateInvoiceDoc(ctx context.Context, app *core.App, pool *pgxpool.Pool, kind string, id int64, in InvoiceInput) error {
-	if in.CustomerID <= 0 {
-		return errors.New("customer is required")
+	if in.TransactingPartyID <= 0 {
+		return errors.New("transacting party is required")
 	}
 	if len(in.Lines) == 0 {
 		return errors.New("at least one line is required")
@@ -212,11 +212,11 @@ func updateInvoiceDoc(ctx context.Context, app *core.App, pool *pgxpool.Pool, ki
 	}
 	tag, err := tx.Exec(ctx, fmt.Sprintf(`
 		UPDATE %s SET updated_at = now(), number = NULLIF($1, ''), reference = NULLIF($2, ''), eway_bill_number = NULLIF($3, ''),
-		payment_reference = NULLIF($4, ''), bank_account_id = $5, remarks = NULLIF($6, ''), datetime = $7, delivery_date = $8, customer_id = $9
+		payment_reference = NULLIF($4, ''), bank_account_id = $5, remarks = NULLIF($6, ''), datetime = $7, delivery_date = $8, transacting_party_id = $9
 		WHERE id = $10`, hdrTable),
 		strings.TrimSpace(in.Number), strings.TrimSpace(in.Reference), strings.TrimSpace(in.EwayBillNumber),
 		strings.TrimSpace(in.PaymentReference), in.BankAccountID, strings.TrimSpace(in.Remarks),
-		in.Datetime, in.DeliveryDate, in.CustomerID, id,
+		in.Datetime, in.DeliveryDate, in.TransactingPartyID, id,
 	)
 	if err != nil {
 		return err
@@ -343,7 +343,7 @@ func createDraftFromQuotation(ctx context.Context, app *core.App, pool *pgxpool.
 	var bankAcctID *int64
 	err = tx.QueryRow(ctx, `
 		SELECT COALESCE(number, ''), COALESCE(reference, ''), COALESCE(eway_bill_number, ''), COALESCE(payment_reference, ''),
-		       bank_account_id, COALESCE(remarks, ''), datetime, delivery_date, customer_id
+		       bank_account_id, COALESCE(remarks, ''), datetime, delivery_date, transacting_party_id
 		FROM finance_invoices.quotation_invoices WHERE id = $1`, quotationID).
 		Scan(&num, &ref, &eway, &payRef, &bankAcctID, &remarks, &dt, &delDate, &custID)
 	if err != nil {
@@ -355,7 +355,7 @@ func createDraftFromQuotation(ctx context.Context, app *core.App, pool *pgxpool.
 	var draftID int64
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO finance_invoices.draft_invoices (
-			created_at, updated_at, number, reference, eway_bill_number, payment_reference, bank_account_id, remarks, datetime, delivery_date, customer_id
+			created_at, updated_at, number, reference, eway_bill_number, payment_reference, bank_account_id, remarks, datetime, delivery_date, transacting_party_id
 		) VALUES (now(), now(), NULL, NULLIF($1, ''), NULLIF($2, ''), NULLIF($3, ''), $4, NULLIF($5, ''), $6, $7, $8)
 		RETURNING id`, ref, eway, payRef, bankAcctID, remarks, dt, delDate, custID).Scan(&draftID); err != nil {
 		return 0, err
@@ -480,7 +480,7 @@ func postDraftInvoiceWithJE(ctx context.Context, app *core.App, pool *pgxpool.Po
 	var num, ref, eway, payRef, remarks string
 	var bankAcctID *int64
 	err = tx.QueryRow(ctx, `
-		SELECT datetime, delivery_date, customer_id, COALESCE(number, ''), COALESCE(reference, ''), COALESCE(eway_bill_number, ''),
+		SELECT datetime, delivery_date, transacting_party_id, COALESCE(number, ''), COALESCE(reference, ''), COALESCE(eway_bill_number, ''),
 		       COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, '')
 		FROM finance_invoices.draft_invoices WHERE id = $1 FOR UPDATE`, draftID).
 		Scan(&dt, &delDate, &custID, &num, &ref, &eway, &payRef, &bankAcctID, &remarks)
@@ -595,7 +595,7 @@ func postDraftInvoiceWithJE(ctx context.Context, app *core.App, pool *pgxpool.Po
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO finance_invoices.posted_invoices (
 			created_at, updated_at, posted_at, number, reference, eway_bill_number, payment_reference, bank_account_id, remarks,
-			journal_id, datetime, delivery_date, customer_id, journal_entry_id
+			journal_id, datetime, delivery_date, transacting_party_id, journal_entry_id
 		) VALUES (now(), now(), now(), $1, NULLIF($2, ''), NULLIF($3, ''), NULLIF($4, ''), $5, NULLIF($6, ''), $7, $8, $9, $10, $11)
 		RETURNING id`,
 		num, ref, eway, payRef, bankAcctID, remarks, journalID, dt, delDate, custID, jeID,
@@ -652,7 +652,7 @@ func cancelPostedInvoice(ctx context.Context, app *core.App, pool *pgxpool.Pool,
 	var bankAcctID *int64
 	err = tx.QueryRow(ctx, `
 		SELECT posted_at, number, COALESCE(reference, ''), COALESCE(eway_bill_number, ''), COALESCE(payment_reference, ''),
-		       bank_account_id, COALESCE(remarks, ''), journal_id, datetime, delivery_date, customer_id, journal_entry_id
+		       bank_account_id, COALESCE(remarks, ''), journal_id, datetime, delivery_date, transacting_party_id, journal_entry_id
 		FROM finance_invoices.posted_invoices WHERE id = $1 FOR UPDATE`, postedID).
 		Scan(&postedAt, &num, &ref, &eway, &payRef, &bankAcctID, &remarks, &jid, &dt, &delDate, &custID, &jeID)
 	if err != nil {
@@ -672,7 +672,7 @@ func cancelPostedInvoice(ctx context.Context, app *core.App, pool *pgxpool.Pool,
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO finance_invoices.cancelled_invoices (
 			created_at, updated_at, posted_invoice_id, posted_at, cancelled_at, number, reference, eway_bill_number, payment_reference, bank_account_id, remarks,
-			credit_note_id, journal_id, datetime, delivery_date, customer_id
+			credit_note_id, journal_id, datetime, delivery_date, transacting_party_id
 		) VALUES (now(), now(), $1, $2, now(), $3, NULLIF($4, ''), NULLIF($5, ''), NULLIF($6, ''), $7, NULLIF($8, ''), $9, $10, $11, $12, $13)
 		RETURNING id`,
 		postedID, postedAt, num, ref, eway, payRef, bankAcctID, remarks, cnID, jid, dt, delDate, custID,
@@ -709,7 +709,7 @@ func resetPostedToDraft(ctx context.Context, app *core.App, pool *pgxpool.Pool, 
 	var bankAcctID *int64
 	err = tx.QueryRow(ctx, `
 		SELECT number, COALESCE(reference, ''), COALESCE(eway_bill_number, ''), COALESCE(payment_reference, ''),
-		       bank_account_id, COALESCE(remarks, ''), datetime, delivery_date, customer_id, journal_entry_id
+		       bank_account_id, COALESCE(remarks, ''), datetime, delivery_date, transacting_party_id, journal_entry_id
 		FROM finance_invoices.posted_invoices WHERE id = $1 FOR UPDATE`, postedID).
 		Scan(&num, &ref, &eway, &payRef, &bankAcctID, &remarks, &dt, &delDate, &custID, &jeID)
 	if err != nil {
@@ -718,7 +718,7 @@ func resetPostedToDraft(ctx context.Context, app *core.App, pool *pgxpool.Pool, 
 	var draftID int64
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO finance_invoices.draft_invoices (
-			created_at, updated_at, number, reference, eway_bill_number, payment_reference, bank_account_id, remarks, datetime, delivery_date, customer_id
+			created_at, updated_at, number, reference, eway_bill_number, payment_reference, bank_account_id, remarks, datetime, delivery_date, transacting_party_id
 		) VALUES (now(), now(), $1, NULLIF($2, ''), NULLIF($3, ''), NULLIF($4, ''), $5, NULLIF($6, ''), $7, $8, $9)
 		RETURNING id`, num, ref, eway, payRef, bankAcctID, remarks, dt, delDate, custID).Scan(&draftID); err != nil {
 		return 0, err
@@ -799,7 +799,7 @@ func payPostedInvoiceWithJE(ctx context.Context, app *core.App, pool *pgxpool.Po
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var custID int64
-	if err := tx.QueryRow(ctx, `SELECT customer_id FROM finance_invoices.posted_invoices WHERE id = $1 FOR UPDATE`, postedID).Scan(&custID); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT transacting_party_id FROM finance_invoices.posted_invoices WHERE id = $1 FOR UPDATE`, postedID).Scan(&custID); err != nil {
 		return 0, err
 	}
 	var paidAlready bool
@@ -831,12 +831,12 @@ func payPostedInvoiceWithJE(ctx context.Context, app *core.App, pool *pgxpool.Po
 		return 0, fmt.Errorf("payment amount %s exceeds remaining balance %s", amount.String(), remaining.String())
 	}
 	payID, _, err := createPay(ctx, tx, financepayments.CreatePaymentInput{
-		CustomerID:   custID,
-		Amount:       amount,
-		Datetime:     dt,
-		TaxIDs:       taxIDs,
-		JournalID:    journalID,
-		JournalLines: journalLines,
+		TransactingPartyID: custID,
+		Amount:             amount,
+		Datetime:           dt,
+		TaxIDs:             taxIDs,
+		JournalID:          journalID,
+		JournalLines:       journalLines,
 	})
 	if err != nil {
 		return 0, err
@@ -875,7 +875,7 @@ func searchInvoicesSorted(ctx context.Context, pool *pgxpool.Pool, tab, query, s
 				return fmt.Sprintf("COALESCE(%s.number, '#' || %s.id::text) COLLATE public.natural_sort %s, %s.id %s", alias, alias, dir, alias, dir)
 			}
 			return fmt.Sprintf("%s.number %s, %s.id %s", alias, dir, alias, dir)
-		case "customer":
+		case "transacting_party":
 			return fmt.Sprintf("MAX(CASE WHEN cust.is_individual THEN COALESCE(cust_ct.name, '') ELSE COALESCE(cust_co.name, '') END) %s, %s.id %s", dir, alias, dir)
 		case "date":
 			return fmt.Sprintf("%s.datetime %s, %s.id %s", alias, dir, alias, dir)
@@ -899,9 +899,9 @@ func searchInvoicesSorted(ctx context.Context, pool *pgxpool.Pool, tab, query, s
 	}
 	extraJoins := func(alias string) string {
 		j := fmt.Sprintf(` LEFT JOIN bank_accounts.bank_accounts ba ON ba.id = %s.bank_account_id`, alias)
-		if sortKey == "customer" {
+		if sortKey == "transacting_party" {
 			j += fmt.Sprintf(`
-			LEFT JOIN customer.customers cust ON cust.id = %s.customer_id
+			LEFT JOIN transacting_party.transacting_parties cust ON cust.id = %s.transacting_party_id
 			LEFT JOIN companies.companies cust_co ON cust_co.id = cust.company_id
 			LEFT JOIN contacts.contacts cust_ct ON cust_ct.id = cust.individual_id`, alias)
 		}
@@ -911,7 +911,7 @@ func searchInvoicesSorted(ctx context.Context, pool *pgxpool.Pool, tab, query, s
 	switch tab {
 	case "quotations":
 		tot := totalExprFor("q", "finance_invoices.quotation_invoice_lines", "quotation_invoice_id", "finance_invoices.quotation_invoice_line_taxes", "quotation_invoice_line_id", "finance_invoices.quotation_invoice_taxes", "quotation_invoice_id")
-		sqlStr = fmt.Sprintf(`SELECT q.id, 'quotations', COALESCE(q.number, '#' || q.id::text), q.customer_id, q.datetime, q.delivery_date,
+		sqlStr = fmt.Sprintf(`SELECT q.id, 'quotations', COALESCE(q.number, '#' || q.id::text), q.transacting_party_id, q.datetime, q.delivery_date,
 			       COALESCE(q.reference, ''), COALESCE(q.eway_bill_number, ''), COALESCE(q.payment_reference, ''), q.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(ba.bank, '')), COALESCE(q.remarks, ''),
 			       %s
 			FROM finance_invoices.quotation_invoices q
@@ -920,7 +920,7 @@ func searchInvoicesSorted(ctx context.Context, pool *pgxpool.Pool, tab, query, s
 			GROUP BY q.id ORDER BY %s LIMIT $2`, tot, extraJoins("q"), orderExpr("q", true, tot))
 	case "posted":
 		tot := totalExprFor("p", "finance_invoices.posted_invoice_lines", "posted_invoice_id", "finance_invoices.posted_invoice_line_taxes", "posted_invoice_line_id", "finance_invoices.posted_invoice_taxes", "posted_invoice_id")
-		sqlStr = fmt.Sprintf(`SELECT p.id, 'posted', p.number, p.customer_id, p.datetime, p.delivery_date,
+		sqlStr = fmt.Sprintf(`SELECT p.id, 'posted', p.number, p.transacting_party_id, p.datetime, p.delivery_date,
 			       COALESCE(p.reference, ''), COALESCE(p.eway_bill_number, ''), COALESCE(p.payment_reference, ''), p.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(ba.bank, '')), COALESCE(p.remarks, ''),
 			       %s
 			FROM finance_invoices.posted_invoices p
@@ -930,7 +930,7 @@ func searchInvoicesSorted(ctx context.Context, pool *pgxpool.Pool, tab, query, s
 			GROUP BY p.id ORDER BY %s LIMIT $2`, tot, extraJoins("p"), orderExpr("p", false, tot))
 	case "cancelled":
 		tot := totalExprFor("c", "finance_invoices.cancelled_invoice_lines", "cancelled_invoice_id", "finance_invoices.cancelled_invoice_line_taxes", "cancelled_invoice_line_id", "finance_invoices.cancelled_invoice_taxes", "cancelled_invoice_id")
-		sqlStr = fmt.Sprintf(`SELECT c.id, 'cancelled', c.number, c.customer_id, c.datetime, c.delivery_date,
+		sqlStr = fmt.Sprintf(`SELECT c.id, 'cancelled', c.number, c.transacting_party_id, c.datetime, c.delivery_date,
 			       COALESCE(c.reference, ''), COALESCE(c.eway_bill_number, ''), COALESCE(c.payment_reference, ''), c.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(ba.bank, '')), COALESCE(c.remarks, ''),
 			       %s
 			FROM finance_invoices.cancelled_invoices c
@@ -939,7 +939,7 @@ func searchInvoicesSorted(ctx context.Context, pool *pgxpool.Pool, tab, query, s
 			GROUP BY c.id ORDER BY %s LIMIT $2`, tot, extraJoins("c"), orderExpr("c", false, tot))
 	default:
 		tot := totalExprFor("d", "finance_invoices.draft_invoice_lines", "draft_invoice_id", "finance_invoices.draft_invoice_line_taxes", "draft_invoice_line_id", "finance_invoices.draft_invoice_taxes", "draft_invoice_id")
-		sqlStr = fmt.Sprintf(`SELECT d.id, 'drafts', COALESCE(d.number, '#' || d.id::text), d.customer_id, d.datetime, d.delivery_date,
+		sqlStr = fmt.Sprintf(`SELECT d.id, 'drafts', COALESCE(d.number, '#' || d.id::text), d.transacting_party_id, d.datetime, d.delivery_date,
 			       COALESCE(d.reference, ''), COALESCE(d.eway_bill_number, ''), COALESCE(d.payment_reference, ''), d.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(ba.bank, '')), COALESCE(d.remarks, ''),
 			       %s
 			FROM finance_invoices.draft_invoices d
@@ -956,7 +956,7 @@ func searchInvoicesSorted(ctx context.Context, pool *pgxpool.Pool, tab, query, s
 	for rows.Next() {
 		var s InvoiceSummary
 		var baName, baNum, baBank string
-		if err := rows.Scan(&s.ID, &s.Kind, &s.Number, &s.CustomerID, &s.Datetime, &s.DeliveryDate, &s.Reference, &s.EWayBillNumber, &s.PaymentReference, &s.BankAccountID, &baName, &baNum, &baBank, &s.Remarks, &s.Total); err != nil {
+		if err := rows.Scan(&s.ID, &s.Kind, &s.Number, &s.TransactingPartyID, &s.Datetime, &s.DeliveryDate, &s.Reference, &s.EWayBillNumber, &s.PaymentReference, &s.BankAccountID, &baName, &baNum, &baBank, &s.Remarks, &s.Total); err != nil {
 			return nil, err
 		}
 		s.BankAccount = financecommon.FormatBankAccountLabel(baName, baNum, baBank)

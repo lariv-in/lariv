@@ -225,7 +225,7 @@ func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	view := fragments.PickerView{
 		Action:     basePath,
-		CreateHref: routePath(app, nameCreate),
+		CreateHref: webcomponents.AppendQuery(routePath(app, nameCreate), "for", webcomponents.SanitizeForID(forID)),
 		ForID:      forID,
 		Multi:      multi,
 		Query:      q,
@@ -298,9 +298,10 @@ func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	d := deps{app: app, actor: actor}
 	view := fragments.FormView{
 		Title:  "New bank account",
-		Action: routePath(app, nameCreateSubmit),
+		Action: webcomponents.WithFor(routePath(app, nameCreateSubmit), r),
 		Cancel: routePath(app, nameList),
 		Submit: "Create bank account",
+		Name:   webcomponents.PrefilledName("", r),
 	}
 	crumbs := []fragments.Crumb{
 		{Label: "Bank Accounts", Href: routePath(app, nameList)},
@@ -326,7 +327,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		}
 		view := fragments.FormView{
 			Title:         "New bank account",
-			Action:        routePath(app, nameCreateSubmit),
+			Action:        webcomponents.WithFor(routePath(app, nameCreateSubmit), r),
 			Cancel:        routePath(app, nameList),
 			Submit:        "Create bank account",
 			Error:         err.Error(),
@@ -342,7 +343,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderPage(app, w, r, status, p)
 		return
 	}
-	http.Redirect(w, r, routePath(app, nameDetail, itoa64(created.ID)), http.StatusSeeOther)
+	webcomponents.FinishFkeyOrRedirect(w, r, itoa64(created.ID), created.Name, routePath(app, nameDetail, itoa64(created.ID)), nil)
 }
 
 func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {

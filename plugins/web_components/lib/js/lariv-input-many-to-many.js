@@ -64,15 +64,37 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
 
     this.addEventListener("lariv-toggle", (e) => {
       const { value, display } = e.detail || {};
-      const idx = this.#items.findIndex((i) => String(i.Key ?? i.value) === String(value));
-      if (idx >= 0) this.#items.splice(idx, 1);
-      else this.#items.push({ Key: value, Value: display ?? value });
-      this.#render();
-      this.dispatchEvent(new CustomEvent("lariv-selection-changed", {
-        bubbles: true,
-        detail: { name: this.getAttribute("name"), items: this.#items },
-      }));
+      this.#toggle(value, display, e.detail?.color);
     });
+    this.addEventListener("lariv-select", (e) => {
+      const { value, display } = e.detail || {};
+      if (value == null || value === "") return;
+      const idx = this.#items.findIndex((i) => String(i.Key ?? i.value) === String(value));
+      if (idx >= 0) return;
+      this.#items.push(this.#item(value, display, e.detail?.color));
+      this.#commitSelection();
+    });
+  }
+
+  #item(value, display, color) {
+    const item = { Key: value, Value: display ?? value };
+    if (color) item.Color = color;
+    return item;
+  }
+
+  #toggle(value, display, color) {
+    const idx = this.#items.findIndex((i) => String(i.Key ?? i.value) === String(value));
+    if (idx >= 0) this.#items.splice(idx, 1);
+    else this.#items.push(this.#item(value, display, color));
+    this.#commitSelection();
+  }
+
+  #commitSelection() {
+    this.#render();
+    this.dispatchEvent(new CustomEvent("lariv-selection-changed", {
+      bubbles: true,
+      detail: { name: this.getAttribute("name"), items: this.#items },
+    }));
   }
 
   get value() {
@@ -91,11 +113,25 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
       for (const item of this.#items) {
         const chip = document.createElement("div");
         chip.setAttribute("part", "chip");
-        chip.innerHTML = `<span>${item.Value ?? item.display ?? item.Key}</span><button part="remove" type="button" aria-label="Remove">×</button>`;
+        const label = document.createElement("span");
+        label.textContent = item.Value ?? item.display ?? item.Key ?? "";
+        if (item.Color && /^#[0-9a-fA-F]{6}$/.test(item.Color)) {
+          const swatch = document.createElement("span");
+          swatch.setAttribute("part", "swatch");
+          swatch.style.cssText = "width:0.75rem;height:0.75rem;border-radius:9999px;flex:none;background:" + item.Color;
+          chip.append(swatch);
+        }
+        chip.append(label);
+        const remove = document.createElement("button");
+        remove.setAttribute("part", "remove");
+        remove.type = "button";
+        remove.setAttribute("aria-label", "Remove");
+        remove.textContent = "×";
+        chip.append(remove);
         chip.querySelector('[part="remove"]').addEventListener("click", (e) => {
           e.stopPropagation();
           this.#items = this.#items.filter((i) => i !== item);
-          this.#render();
+          this.#commitSelection();
         });
         display.appendChild(chip);
       }

@@ -1,0 +1,185 @@
+package lib
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/lariv-in/lariv/core"
+	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	codemirror "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
+	migration "github.com/lariv-in/lariv/plugins/migration/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+	"github.com/spf13/cobra"
+)
+
+type testActorKey struct{}
+
+func testGuard(_ *core.App, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		parts := strings.Split(r.Header.Get("X-Test-User"), ":")
+		var actor usersLib.Actor
+		if len(parts) > 0 {
+			actor.UserID, _ = strconv.ParseInt(parts[0], 10, 64)
+		}
+		if len(parts) > 1 {
+			actor.Role = parts[1]
+		}
+		if len(parts) > 2 {
+			actor.Superuser = parts[2] == "1"
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), testActorKey{}, actor)))
+	})
+}
+
+func testCurrentUser(ctx context.Context) (int64, string, bool, bool) {
+	actor, ok := ctx.Value(testActorKey{}).(usersLib.Actor)
+	if !ok || actor.UserID == 0 {
+		return 0, "", false, false
+	}
+	return actor.UserID, actor.Role, actor.Superuser, true
+}
+
+func newTestApp(t *testing.T) *core.App {
+	t.Helper()
+	app := &core.App{}
+	routes := map[string]core.AppGetter[httplib.Route]{}
+	frags := map[string]httplib.HTMLFrag{}
+	commands := map[string]*cobra.Command{}
+	app.SetItem(&routes, "routes")
+	app.SetItem(&frags, "html_frags")
+	app.SetItem(&migration.Registry{}, "migrations")
+	app.SetItem(&map[string]any{}, "config")
+	app.SetItem(&map[string]any{}, "dashboard", "apps")
+	app.SetItem(&commands, "commands")
+	app.SetItem(&map[string]webcomponents.Component{}, "web_components")
+	app.SetItem(&map[string]any{}, codemirror.BusNamespace, codemirror.LanguagesKey)
+	if err := webcomponents.RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+	if err := webcomponents.RegisterRoutes(app); err != nil {
+		t.Fatalf("RegisterRoutes: %v", err)
+	}
+	if err := codemirror.RegisterComponents(app); err != nil {
+		t.Fatalf("codemirror components: %v", err)
+	}
+	if err := codemirror.SeedDefaultLanguages(app); err != nil {
+		t.Fatalf("codemirror languages: %v", err)
+	}
+	if err := usersLib.Install(app); err != nil {
+		t.Fatalf("users Install: %v", err)
+	}
+	app.SetItem(testGuard, "users", "guards", "auth")
+	app.SetItem(testCurrentUser, "users", "current_user")
+	if err := webcomponents.Register(app, webcomponents.Component{Tag: "lariv-typst", Source: "export class LarivTypst {}\n"}); err != nil {
+		t.Fatalf("lariv-typst: %v", err)
+	}
+	if err := RegisterComponents(app); err != nil {
+		t.Fatalf("RegisterComponents: %v", err)
+	}
+	if err := Install(app); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	return app
+}
+
+func routeHandler(t *testing.T, app *core.App, name string) http.Handler {
+	t.Helper()
+	key, err := httplib.Key(app, routeOwner, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes, ok := app.GetItem[*map[string]core.AppGetter[httplib.Route]]("routes")
+	if !ok {
+		t.Fatal("routes")
+	}
+	getter, ok := (*routes)[key]
+	if !ok {
+		t.Fatalf("missing route %s", key)
+	}
+	route, err := getter(app)
+	if err != nil {
+		t.Fatalf("route %s: %v", key, err)
+	}
+	return route.Handler
+}
+
+func serve(t *testing.T, app *core.App, name, method, target, actor, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	if actor != "" {
+		req.Header.Set("X-Test-User", actor)
+	}
+	rec := httptest.NewRecorder()
+	routeHandler(t, app, name).ServeHTTP(rec, req)
+	return rec
+}
+
+func TestInventoryRoutesAuthAndMarkup(t *testing.T) {
+	app := newTestApp(t)
+
+	tile, ok := app.GetItem[dashboard.AppTile]("dashboard", "apps", appTileKey)
+	if !ok || tile.Icon != "cube" || tile.VerboseName != "Inventory" {
+		t.Fatalf("tile = %+v ok=%v", tile, ok)
+	}
+
+	if rec := serve(t, app, nameStocks, http.MethodGet, routePath(app, nameStocks), "", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated stocks = %d", rec.Code)
+	}
+	if rec := serve(t, app, nameStocksQuery, httplib.MethodQuery, routePath(app, nameStocks), "", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated query = %d", rec.Code)
+	}
+	if rec := serve(t, app, nameStockCreate, http.MethodGet, routePath(app, nameStockCreate), "2:unassigned:0", ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("unassigned create = %d", rec.Code)
+	}
+
+	rec := serve(t, app, nameStockCreate, http.MethodGet, routePath(app, nameStockCreate), "1:admin:0", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<lariv-layout-sidebar") || strings.Contains(rec.Body.String(), "<lariv-modal") || strings.Contains(rec.Body.String(), "<svg") {
+		t.Fatalf("full create status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	rec = serve(t, app, nameStockCreate+"_partial", http.MethodGet, httplib.PartialPath(routePath(app, nameStockCreate)), "1:admin:0", "")
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, "<lariv-modal") || strings.Count(body, "<lariv-modal") != 1 || strings.Contains(body, "<svg") {
+		t.Fatalf("partial create status=%d body=%s", rec.Code, body)
+	}
+
+	rec = serve(t, app, nameStockCreate+"_nav", http.MethodGet, httplib.NavPath(routePath(app, nameStockCreate)), "1:admin:0", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "New stock") || strings.Contains(rec.Body.String(), "<svg") {
+		t.Fatalf("nav create status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	rec = serve(t, app, nameStockCreateSubmit, http.MethodPost, routePath(app, nameStockCreateSubmit), "1:admin:0", "name=")
+	body = rec.Body.String()
+	if rec.Code != http.StatusUnprocessableEntity || strings.Contains(body, "<lariv-modal") || strings.Contains(body, "<svg") || !strings.Contains(body, "name is required") {
+		t.Fatalf("empty name status=%d body=%s", rec.Code, body)
+	}
+
+	form := url.Values{"preview": {"in"}, "company_name": {"Acme"}}.Encode()
+	rec = serve(t, app, namePrefsPreview, http.MethodPost, routePath(app, namePrefsPreview), "1:admin:0", form)
+	body = rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, "<lariv-typst") || strings.Contains(body, "<svg") || strings.Contains(body, "<lariv-modal") {
+		t.Fatalf("preview status=%d body=%s", rec.Code, body)
+	}
+	if !strings.Contains(body, "Sample customer") || !strings.Contains(body, "Cement") {
+		t.Fatalf("preview source missing sample fields: %s", body)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, routePath(app, nameMovementCreate, "kind", "in"), nil)
+	req.SetPathValue("kind", "in")
+	req.Header.Set("X-Test-User", "1:admin:0")
+	rec = httptest.NewRecorder()
+	routeHandler(t, app, nameMovementCreate).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<lariv-input-movement-lines") || strings.Contains(rec.Body.String(), "<svg") {
+		t.Fatalf("movement create status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}

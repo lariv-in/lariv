@@ -284,12 +284,12 @@ func renderDashboardError(app *core.App, w http.ResponseWriter, r *http.Request,
 }
 
 func renderLaunchpad(app *core.App, w http.ResponseWriter, r *http.Request) {
-	ctx := httplib.ContextWithApp(r.Context(), app)
-	renderPage(app, w, r, http.StatusOK, fragments.Page{Title: "Dashboard", Main: appsChild(app, ctx)})
-}
-
-func appsChild(app *core.App, ctx context.Context) templ.Component {
-	return fragments.Child(app, ctx, "lariv.dashboard.apps")
+	req := r.WithContext(httplib.ContextWithApp(r.Context(), app))
+	name := "lariv.dashboard.document"
+	if httplib.IsNav(r) {
+		name = "lariv.dashboard.nav"
+	}
+	httplib.HTMLFragHandler(name).ServeHTTP(w, req)
 }
 
 func missingHrProfile(ctx context.Context, pool *pgxpool.Pool, actor usersLib.Actor) (MissingHrProfile, bool) {

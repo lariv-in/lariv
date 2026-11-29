@@ -1,0 +1,107 @@
+package lib
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestScopeAndPriority(t *testing.T) {
+	super := actorFromHeader("1:superuser:1")
+	assignee := actorFromHeader("7:admin:0")
+	if !maySetStatus(super, 7) || !maySetStatus(assignee, 7) || maySetStatus(assignee, 8) {
+		t.Fatal("status permission")
+	}
+	if mayEditTask(assignee, 7) || mayEditTask(super, 1) {
+		t.Fatal("assignee must not edit, including a superuser assigned to the task")
+	}
+	if !mayEditTask(super, 7) {
+		t.Fatal("superuser can edit a task assigned to someone else")
+	}
+	next, ok := steppedPriority(1, "up")
+	if !ok || next != 2 {
+		t.Fatalf("up = %d %v", next, ok)
+	}
+	next, ok = steppedPriority(1, "down")
+	if !ok || next != 0 {
+		t.Fatalf("down = %d %v", next, ok)
+	}
+	if _, ok := steppedPriority(1, "sideways"); ok {
+		t.Fatal("unknown direction accepted")
+	}
+}
+
+func TestPathsForestAndDelete(t *testing.T) {
+	if joinPath("", 2) != "2" || joinPath("1", 2) != "1.2" {
+		t.Fatal("joinPath")
+	}
+	if !pathCycles("1.2", "1.2") || !pathCycles("1.2", "1.2.3") || pathCycles("1.2", "1") {
+		t.Fatal("cycle check")
+	}
+	got, ok := pathAfterDelete("1.2", "1.2.3.4")
+	if !ok || got != "3.4" {
+		t.Fatalf("delete rewrite = %q %v", got, ok)
+	}
+	ancestors := includeAncestors([]string{"1.2.3", "4"})
+	joined := strings.Join(ancestors, ",")
+	if joined != "1,1.2,1.2.3,4" {
+		t.Fatalf("ancestors %s", joined)
+	}
+}
+
+func TestColorDurationAndDue(t *testing.T) {
+	color, ok := hexToU24("#6366f1")
+	if !ok || color != seedTodo || u24ToHex(seedInProgress) != "#f59e0b" {
+		t.Fatalf("color %x %v", color, ok)
+	}
+	if _, ok := hexToU24("not-a-color"); ok {
+		t.Fatal("invalid hex accepted")
+	}
+	slug, ok := statusSlug(statusTodo)
+	if !ok || slug != slugTodo {
+		t.Fatal("slug")
+	}
+	name, ok := statusNameFromSlug(slug)
+	if !ok || name != statusTodo {
+		t.Fatal("slug round trip")
+	}
+	if _, ok := statusNameFromSlug("later"); ok {
+		t.Fatal("unknown slug")
+	}
+	ns, err := parseDuration("1 day")
+	if err != nil || ns != day {
+		t.Fatalf("parse 1 day: %d %v", ns, err)
+	}
+	if _, err := parseDuration("0s"); err == nil {
+		t.Fatal("zero duration accepted")
+	}
+	last := time.Date(2026, 10, 11, 10, 0, 0, 0, time.UTC)
+	hourNS := int64(time.Hour)
+	if !isDue(last, hourNS, last.Add(time.Hour)) || isDue(last, hourNS, last.Add(time.Hour-time.Second)) {
+		t.Fatal("isDue")
+	}
+	if _, ok := addFrequency(last, 0); ok {
+		t.Fatal("zero frequency advanced")
+	}
+	if timeUntilDue(last.Add(time.Hour), last) == "" || !strings.Contains(timeUntilDue(last, last.Add(time.Hour)), "Overdue") {
+		t.Fatal("time until due")
+	}
+}
+
+func TestChangeSummaryAndPayload(t *testing.T) {
+	before := taskSnapshot{Title: "A", Description: "one", AssignedToID: 1, StatusID: 1, ParentID: 0, Priority: 0, Due: time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC)}
+	after := before
+	after.Title = "B"
+	after.Priority = 2
+	summary := summarizeTaskChanges(before, after, changeLabels{DueBefore: "a", DueAfter: "a", ParentBefore: "(none)", ParentAfter: "(none)", AssignedBefore: "Ada", AssignedAfter: "Ada", StatusBefore: "To Do", StatusAfter: "To Do"})
+	if !strings.Contains(summary, `Title changed from "A" to "B".`) || !strings.Contains(summary, "Priority changed from 0 to 2.") {
+		t.Fatalf("summary %q", summary)
+	}
+	if summarizeTaskChanges(before, before, changeLabels{DueBefore: "a", DueAfter: "a"}) != "" {
+		t.Fatal("unchanged task logged")
+	}
+	raw := notificationPayload("Ship", "notes", before.Due, before.Due, "UTC", statusTodo, "/dashboard/tasks/1")
+	if !strings.Contains(string(raw), `"title":"Ship"`) || !strings.Contains(string(raw), "Due now") {
+		t.Fatalf("payload %s", raw)
+	}
+}

@@ -1,60 +1,10 @@
 package lib
 
 import (
-	"bytes"
-	"context"
-	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 )
-
-// CompileTypstPDF compiles a Typst document server-side using the typst CLI.
-// assets maps relative filenames (e.g. "logo.png") to raw bytes written into the
-// temporary compile directory so Typst #image("logo.png") calls resolve safely.
-func CompileTypstPDF(ctx context.Context, source string, assets map[string][]byte) ([]byte, error) {
-	tmpDir, err := os.MkdirTemp("", "lariv-typst-*")
-	if err != nil {
-		return nil, fmt.Errorf("create temp dir: %w", err)
-	}
-	defer os.RemoveAll(tmpDir)
-
-	for name, data := range assets {
-		clean := filepath.Base(name)
-		if clean == "." || clean == ".." || clean == "" {
-			continue
-		}
-		if err := os.WriteFile(filepath.Join(tmpDir, clean), data, 0o600); err != nil {
-			return nil, fmt.Errorf("write asset %s: %w", clean, err)
-		}
-	}
-
-	mainPath := filepath.Join(tmpDir, "main.typ")
-	outPath := filepath.Join(tmpDir, "main.pdf")
-	if err := os.WriteFile(mainPath, []byte(source), 0o600); err != nil {
-		return nil, fmt.Errorf("write typst source: %w", err)
-	}
-
-	var stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, "typst", "compile", "--root", tmpDir, mainPath, outPath)
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			msg = err.Error()
-		}
-		return nil, fmt.Errorf("typst compile failed: %s", msg)
-	}
-
-	pdf, err := os.ReadFile(outPath)
-	if err != nil {
-		return nil, fmt.Errorf("read compiled PDF: %w", err)
-	}
-	return pdf, nil
-}
 
 // TypstEscape escapes a string for safe interpolation inside Typst markup or string literals.
 func TypstEscape(s string) string {

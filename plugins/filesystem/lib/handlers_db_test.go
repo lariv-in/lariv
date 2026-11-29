@@ -378,7 +378,7 @@ func TestHandlerPickerBrowsesNestedFoldersAndExcludes(t *testing.T) {
 		`views="Grid,list"`,
 		`up-href=""`,
 		`select-label="Use Filesystem root"`,
-		`href="/dashboard/filesystem/create?picker=1"`,
+		`href="/dashboard/filesystem/create?for=destination"`,
 		`for="destination" value="` + itoa64(s.docs.ID) + `" display="docs"`,
 		`<a href="/dashboard/filesystem/move-select/in/` + itoa64(s.docs.ID) + `?for=destination" data-lariv-reload>docs</a>`,
 		`<span>Directory</span>`,
@@ -407,7 +407,7 @@ func TestHandlerPickerBrowsesNestedFoldersAndExcludes(t *testing.T) {
 		`current-display="docs"`,
 		`<lariv-breadcrumbs-item href="/dashboard/filesystem/move-select?for=destination">Filesystem</lariv-breadcrumbs-item>`,
 		`<lariv-breadcrumbs-item current>docs</lariv-breadcrumbs-item>`,
-		`href="/dashboard/filesystem/create/in/` + itoa64(s.docs.ID) + `?picker=1"`,
+		`href="/dashboard/filesystem/create/in/` + itoa64(s.docs.ID) + `?for=destination"`,
 		`<a href="/dashboard/filesystem/move-select/in/` + itoa64(s.sub.ID) + `?for=destination" data-lariv-reload>sub</a>`,
 	} {
 		if !strings.Contains(docsBody, want) {
@@ -573,19 +573,29 @@ func TestHandlerPickerHidesUnreadableAncestorsInBreadcrumbs(t *testing.T) {
 	}
 }
 
-func TestHandlerPickerCreateFromModalReturnsRefresh(t *testing.T) {
+func TestHandlerPickerCreateFromModalReturnsCreated(t *testing.T) {
 	pool := setupDB(t)
 	app, store := newDBApp(t, pool)
 	s := seedTree(t, pool, store)
 	mux := mountRoutes(t, app)
 
 	body, ct := formBody(url.Values{"name": {"added"}})
-	rec := do(mux, "1:unassigned:0", http.MethodPost, "/dashboard/filesystem/create/in/"+itoa64(s.deep.ID)+"?picker=1", body, ct)
+	rec := do(mux, "1:unassigned:0", http.MethodPost, "/dashboard/filesystem/create/in/"+itoa64(s.deep.ID)+"?for=destination", body, ct)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("create in picker: status %d: %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "<lariv-fs-picker refresh></lariv-fs-picker>") {
-		t.Fatalf("create in picker should return refresh element: %s", rec.Body.String())
+	got := rec.Body.String()
+	if !strings.Contains(got, `<lariv-fk-created`) || !strings.Contains(got, `for="destination"`) || !strings.Contains(got, `display="added"`) {
+		t.Fatalf("create in picker should fill the field: %s", got)
+	}
+	if rec.Header().Get("Location") != "" {
+		t.Fatalf("picker create redirected to %s", rec.Header().Get("Location"))
+	}
+
+	refreshBody, refreshCT := formBody(url.Values{"name": {"kept"}})
+	refresh := do(mux, "1:unassigned:0", http.MethodPost, "/dashboard/filesystem/create/in/"+itoa64(s.deep.ID)+"?picker=1", refreshBody, refreshCT)
+	if refresh.Code != http.StatusOK || !strings.Contains(refresh.Body.String(), "<lariv-fs-picker refresh></lariv-fs-picker>") {
+		t.Fatalf("picker=1 without for should still refresh: status %d: %s", refresh.Code, refresh.Body.String())
 	}
 }
 

@@ -2,7 +2,6 @@ package lib
 
 import (
 	"bytes"
-	"context"
 	"strings"
 	"text/template"
 
@@ -306,7 +305,7 @@ type pdfData struct {
 	GrandTotalWords  string
 }
 
-func renderInvoicePDF(ctx context.Context, tmplSrc string, data pdfData) ([]byte, error) {
+func renderInvoicePDF(tmplSrc string, data pdfData) (string, error) {
 	if strings.TrimSpace(tmplSrc) == "" {
 		tmplSrc = defaultInvoiceTypstTemplate
 	}
@@ -337,13 +336,13 @@ func renderInvoicePDF(ctx context.Context, tmplSrc string, data pdfData) ([]byte
 
 	tmpl, err := template.New("invoice").Parse(tmplSrc)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	var src bytes.Buffer
 	if err := tmpl.Execute(&src, escaped); err != nil {
-		return nil, err
+		return "", err
 	}
-	return financecommon.CompileTypstPDF(ctx, src.String(), nil)
+	return src.String(), nil
 }
 
 func escapePDFTaxes(in []pdfTax) []pdfTax {

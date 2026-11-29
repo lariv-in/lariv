@@ -146,7 +146,16 @@ if (typeof window !== "undefined" && !window.__larivNavInstalled) {
 
     let anchor = null;
     for (const el of e.composedPath()) {
-      if (el instanceof Element && el.hasAttribute("data-lariv-full-reload")) return;
+      if (!(el instanceof Element)) continue;
+      if (el.localName === "lariv-button-link" && el.getAttribute("label") === "Cancel") {
+        const modal = el.closest("lariv-modal");
+        if (modal) {
+          e.preventDefault();
+          modal.remove();
+          return;
+        }
+      }
+      if (el.hasAttribute("data-lariv-full-reload")) return;
       if (!anchor && el instanceof HTMLAnchorElement && el.hasAttribute("href")) {
         anchor = el;
       }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
+	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
@@ -72,5 +73,24 @@ func TestInstallRegistersExtensionMaps(t *testing.T) {
 	}
 	if len(EmployeeDetailLinks(app)) == 0 {
 		t.Fatal("no employee detail links")
+	}
+}
+
+func TestInstallRegistersValidAppTileIcon(t *testing.T) {
+	app := newTestApp(t)
+	apps, ok := app.GetItem[*map[string]any]("dashboard", "apps")
+	if !ok || apps == nil {
+		t.Fatal("dashboard apps missing")
+	}
+	raw, ok := (*apps)[AppTileKey]
+	if !ok {
+		t.Fatalf("missing %s app tile", AppTileKey)
+	}
+	tile, ok := raw.(dashboard.AppTile)
+	if !ok {
+		t.Fatalf("expected dashboard.AppTile, got %T", raw)
+	}
+	if _, _, ok := webcomponents.IconSVG(tile.Icon); !ok {
+		t.Fatalf("app tile icon %q is not a valid Tabler icon", tile.Icon)
 	}
 }

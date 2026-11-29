@@ -1,0 +1,130 @@
+package lib
+
+import (
+	"encoding/json"
+	"html"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+)
+
+// forIDPattern matches a foreign-key widget id safe to echo into HTML and a query string.
+var forIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+
+// SanitizeForID returns id when it is a safe widget id, and "" otherwise.
+func SanitizeForID(id string) string {
+	id = strings.TrimSpace(id)
+	if !forIDPattern.MatchString(id) {
+		return ""
+	}
+	return id
+}
+
+// ForID reads the picker target from the for query, then the target_input alias.
+func ForID(r *http.Request) string {
+	if r == nil || r.URL == nil {
+		return ""
+	}
+	id := SanitizeForID(r.URL.Query().Get("for"))
+	if id == "" {
+		id = SanitizeForID(r.URL.Query().Get("target_input"))
+	}
+	return id
+}
+
+// QueryName is the typed typeahead text passed to a create form as Name.
+func QueryName(r *http.Request) string {
+	if r == nil || r.URL == nil {
+		return ""
+	}
+	return strings.TrimSpace(r.URL.Query().Get("Name"))
+}
+
+// PrefilledName keeps current when it is non-empty, otherwise the Name query.
+func PrefilledName(current string, r *http.Request) string {
+	if strings.TrimSpace(current) != "" {
+		return current
+	}
+	return QueryName(r)
+}
+
+// AppendQuery sets key=value on rawURL. An empty key or value leaves rawURL unchanged.
+func AppendQuery(rawURL, key, value string) string {
+	if key == "" || value == "" {
+		return rawURL
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return rawURL
+	}
+	q := u.Query()
+	q.Set(key, value)
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
+// WithFor appends the request's picker target onto rawURL.
+func WithFor(rawURL string, r *http.Request) string {
+	return AppendQuery(rawURL, "for", ForID(r))
+}
+
+// RespondFkeyCreated writes the picker success element. It returns false, and writes
+// nothing, when forID is not a safe widget id — the caller then redirects.
+func RespondFkeyCreated(w http.ResponseWriter, forID, value, display string, extra map[string]string) bool {
+	forID = SanitizeForID(forID)
+	if forID == "" {
+		return false
+	}
+	var b strings.Builder
+	b.WriteString("<lariv-fk-created")
+	writeAttr(&b, "for", forID)
+	writeAttr(&b, "value", value)
+	writeAttr(&b, "display", display)
+	if encoded := encodeExtras(extra); encoded != "" {
+		writeAttr(&b, "extras", encoded)
+	}
+	b.WriteString("></lariv-fk-created>")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(b.String()))
+	return true
+}
+
+// FinishFkeyOrRedirect fills the picker field when r carries a target, and otherwise
+// redirects to detailURL.
+func FinishFkeyOrRedirect(w http.ResponseWriter, r *http.Request, value, display, detailURL string, extra map[string]string) {
+	if RespondFkeyCreated(w, ForID(r), value, display, extra) {
+		return
+	}
+	http.Redirect(w, r, detailURL, http.StatusSeeOther)
+}
+
+func writeAttr(b *strings.Builder, name, value string) {
+	b.WriteByte(' ')
+	b.WriteString(name)
+	b.WriteString(`="`)
+	b.WriteString(html.EscapeString(value))
+	b.WriteByte('"')
+}
+
+func encodeExtras(extra map[string]string) string {
+	if len(extra) == 0 {
+		return ""
+	}
+	clean := make(map[string]string, len(extra))
+	for k, v := range extra {
+		if k == "" {
+			continue
+		}
+		clean[k] = v
+	}
+	if len(clean) == 0 {
+		return ""
+	}
+	raw, err := json.Marshal(clean)
+	if err != nil {
+		return ""
+	}
+	return string(raw)
+}

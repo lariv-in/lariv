@@ -100,8 +100,8 @@ func syncLeadTagsTx(ctx context.Context, q dbQuerier, leadID int64, tagIDs []int
 }
 
 func createLead(ctx context.Context, pool *pgxpool.Pool, input LeadWrite) (int64, error) {
-	if input.CustomerID <= 0 {
-		return 0, ValidationError{Message: "customer is required"}
+	if input.TransactingPartyID <= 0 {
+		return 0, ValidationError{Message: "transacting party is required"}
 	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -112,10 +112,10 @@ func createLead(ctx context.Context, pool *pgxpool.Pool, input LeadWrite) (int64
 	now := time.Now().UTC()
 	var id int64
 	err = tx.QueryRow(ctx,
-		`INSERT INTO crm.leads (created_at, updated_at, customer_id, source, notes, assigned_to_id, order_expected_date)
+		`INSERT INTO crm.leads (created_at, updated_at, transacting_party_id, source, notes, assigned_to_id, order_expected_date)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7)
 		 RETURNING id`,
-		now, now, input.CustomerID, input.Source, input.Notes, input.AssignedToID, input.OrderExpectedDate,
+		now, now, input.TransactingPartyID, input.Source, input.Notes, input.AssignedToID, input.OrderExpectedDate,
 	).Scan(&id)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -140,8 +140,8 @@ func updateLead(ctx context.Context, pool *pgxpool.Pool, leadID int64, input Lea
 	if leadID <= 0 {
 		return 0, ValidationError{Message: "invalid lead id"}
 	}
-	if input.CustomerID <= 0 {
-		return 0, ValidationError{Message: "customer is required"}
+	if input.TransactingPartyID <= 0 {
+		return 0, ValidationError{Message: "transacting party is required"}
 	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -152,9 +152,9 @@ func updateLead(ctx context.Context, pool *pgxpool.Pool, leadID int64, input Lea
 	now := time.Now().UTC()
 	tag, err := tx.Exec(ctx,
 		`UPDATE crm.leads
-		 SET updated_at = $1, customer_id = $2, source = $3, notes = $4, assigned_to_id = $5, order_expected_date = $6
+		 SET updated_at = $1, transacting_party_id = $2, source = $3, notes = $4, assigned_to_id = $5, order_expected_date = $6
 		 WHERE id = $7`,
-		now, input.CustomerID, input.Source, input.Notes, input.AssignedToID, input.OrderExpectedDate, leadID,
+		now, input.TransactingPartyID, input.Source, input.Notes, input.AssignedToID, input.OrderExpectedDate, leadID,
 	)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -226,7 +226,7 @@ func convertLead(ctx context.Context, pool *pgxpool.Pool, leadID int64) (int64, 
 	var customerID int64
 	var isConverted, isFailed bool
 	err = tx.QueryRow(ctx,
-		`SELECT l.customer_id,
+		`SELECT l.transacting_party_id,
 			EXISTS(SELECT 1 FROM crm.converted_leads c WHERE c.lead_id = l.id),
 			EXISTS(SELECT 1 FROM crm.failed_leads f WHERE f.lead_id = l.id)
 		 FROM crm.leads l WHERE l.id = $1`,
@@ -245,13 +245,13 @@ func convertLead(ctx context.Context, pool *pgxpool.Pool, leadID int64) (int64, 
 		return 0, ConflictError{Message: "lead is failed and cannot be changed"}
 	}
 	if customerID <= 0 {
-		return 0, ValidationError{Message: "customer is required to convert a lead"}
+		return 0, ValidationError{Message: "transacting party is required to convert a lead"}
 	}
 
 	now := time.Now().UTC()
 	var convertedID int64
 	err = tx.QueryRow(ctx,
-		`INSERT INTO crm.converted_leads (created_at, lead_id, converted_at, customer_id)
+		`INSERT INTO crm.converted_leads (created_at, lead_id, converted_at, transacting_party_id)
 		 VALUES ($1, $2, $3, $4)
 		 RETURNING id`,
 		now, leadID, now, customerID,
@@ -281,7 +281,7 @@ func failLead(ctx context.Context, pool *pgxpool.Pool, leadID int64, reason *str
 	var customerID int64
 	var isFailed bool
 	err = tx.QueryRow(ctx,
-		`SELECT l.customer_id,
+		`SELECT l.transacting_party_id,
 			EXISTS(SELECT 1 FROM crm.failed_leads f WHERE f.lead_id = l.id)
 		 FROM crm.leads l WHERE l.id = $1`,
 		leadID,
@@ -296,7 +296,7 @@ func failLead(ctx context.Context, pool *pgxpool.Pool, leadID int64, reason *str
 		return 0, ConflictError{Message: "lead is already failed"}
 	}
 	if customerID <= 0 {
-		return 0, ValidationError{Message: "customer is required to fail a lead"}
+		return 0, ValidationError{Message: "transacting party is required to fail a lead"}
 	}
 
 	if _, err := tx.Exec(ctx, `DELETE FROM crm.converted_leads WHERE lead_id = $1`, leadID); err != nil {
@@ -313,7 +313,7 @@ func failLead(ctx context.Context, pool *pgxpool.Pool, leadID int64, reason *str
 	now := time.Now().UTC()
 	var failedID int64
 	err = tx.QueryRow(ctx,
-		`INSERT INTO crm.failed_leads (created_at, lead_id, failed_at, reason, customer_id)
+		`INSERT INTO crm.failed_leads (created_at, lead_id, failed_at, reason, transacting_party_id)
 		 VALUES ($1, $2, $3, $4, $5)
 		 RETURNING id`,
 		now, leadID, now, cleanReason, customerID,
@@ -460,7 +460,7 @@ func getLeadRecord(app *core.App, ctx context.Context, pool *pgxpool.Pool, leadI
 	var failReason *string
 
 	err := pool.QueryRow(ctx,
-		`SELECT l.id, l.created_at, l.updated_at, l.customer_id, l.source, l.notes, l.assigned_to_id, l.order_expected_date,
+		`SELECT l.id, l.created_at, l.updated_at, l.transacting_party_id, l.source, l.notes, l.assigned_to_id, l.order_expected_date,
 			c.id, c.converted_at,
 			f.id, f.failed_at, f.reason
 		 FROM crm.leads l
@@ -469,7 +469,7 @@ func getLeadRecord(app *core.App, ctx context.Context, pool *pgxpool.Pool, leadI
 		 WHERE l.id = $1`,
 		leadID,
 	).Scan(
-		&rec.ID, &rec.CreatedAt, &rec.UpdatedAt, &rec.CustomerID, &rec.Source, &rec.Notes, &rec.AssignedToID, &rec.OrderExpectedDate,
+		&rec.ID, &rec.CreatedAt, &rec.UpdatedAt, &rec.TransactingPartyID, &rec.Source, &rec.Notes, &rec.AssignedToID, &rec.OrderExpectedDate,
 		&convID, &convAt,
 		&failID, &failAt, &failReason,
 	)
@@ -496,9 +496,9 @@ func getLeadRecord(app *core.App, ctx context.Context, pool *pgxpool.Pool, leadI
 		rec.Status = LeadStatusActive
 	}
 
-	if cust, err := getCustomerFromBus(app, ctx, rec.CustomerID); err == nil {
+	if cust, err := getCustomerFromBus(app, ctx, rec.TransactingPartyID); err == nil {
 		rec.DisplayName = cust.Name
-		rec.CustomerHref = cust.Href
+		rec.TransactingPartyHref = cust.Href
 		if cust.CompanyID != nil {
 			rec.CompanyID = *cust.CompanyID
 			rec.CompanyName = companyDisplayLabelFromBus(app, ctx, *cust.CompanyID)
@@ -574,15 +574,15 @@ func leadOrderByClause(sort string) string {
 }
 
 type LeadListRow struct {
-	LeadID      int64
-	ConvertedID int64
-	FailedID    int64
-	CustomerID  int64
-	Name        string
-	Company     string
-	Email       string
-	Source      string
-	Status      string
+	LeadID             int64
+	ConvertedID        int64
+	FailedID           int64
+	TransactingPartyID int64
+	Name               string
+	Company            string
+	Email              string
+	Source             string
+	Status             string
 }
 
 func listLeads(
@@ -652,7 +652,7 @@ func listLeads(
 	fromClause := ` FROM crm.leads l
 		LEFT JOIN crm.converted_leads c ON c.lead_id = l.id
 		LEFT JOIN crm.failed_leads f ON f.lead_id = l.id
-		LEFT JOIN customer.customers cu ON cu.id = l.customer_id
+		LEFT JOIN transacting_party.transacting_parties cu ON cu.id = l.transacting_party_id
 		LEFT JOIN companies.companies co ON co.id = cu.company_id
 		LEFT JOIN contacts.contacts ct ON ct.id = cu.individual_id
 		LEFT JOIN companies.companies ct_co ON ct_co.id = ct.company_id`
@@ -664,7 +664,7 @@ func listLeads(
 
 	offset := (page - 1) * pageSize
 	listSQL := fmt.Sprintf(
-		`SELECT l.id, COALESCE(c.id, 0), COALESCE(f.id, 0), l.customer_id,
+		`SELECT l.id, COALESCE(c.id, 0), COALESCE(f.id, 0), l.transacting_party_id,
 			COALESCE(NULLIF(ct.name, ''), NULLIF(co.name, ''), 'Lead #' || l.id::text),
 			COALESCE(co.name, ct_co.name, ''),
 			COALESCE(ct.email, ''),
@@ -685,7 +685,7 @@ func listLeads(
 	for rows.Next() {
 		var r LeadListRow
 		var src string
-		if err := rows.Scan(&r.LeadID, &r.ConvertedID, &r.FailedID, &r.CustomerID, &r.Name, &r.Company, &r.Email, &src, &r.Status); err != nil {
+		if err := rows.Scan(&r.LeadID, &r.ConvertedID, &r.FailedID, &r.TransactingPartyID, &r.Name, &r.Company, &r.Email, &src, &r.Status); err != nil {
 			return nil, 0, err
 		}
 		r.Source = LeadSourceLabel(src)

@@ -1,0 +1,87 @@
+package fragments
+
+import formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+
+templ StockForm(v FormView) {
+	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
+		<lariv-container-column slot="inputs">
+			<lariv-container-error message={ v.Error }></lariv-container-error>
+			<lariv-input-text name="name" label="Name" value={ v.Name } required></lariv-input-text>
+			<lariv-input-select name="qty_type" label="Quantity type" value={ v.QtyType } required>
+				for _, ty := range formula.AllVariableTypes() {
+					<option value={ string(ty) } selected?={ v.QtyType == string(ty) }>{ string(ty) }</option>
+				}
+			</lariv-input-select>
+			<lariv-input-select name="qty_unit" label="Quantity unit" value={ v.QtyUnit }>
+				<option value="">None</option>
+				for _, unit := range v.LengthUnits {
+					<option value={ unit } selected?={ v.QtyUnit == unit }>{ unit }</option>
+				}
+				for _, unit := range v.WeightUnits {
+					<option value={ unit } selected?={ v.QtyUnit == unit }>{ unit }</option>
+				}
+			</lariv-input-select>
+		</lariv-container-column>
+		<lariv-container-row slot="actions">
+			<lariv-button-submit fit label="Save"></lariv-button-submit>
+		</lariv-container-row>
+	</lariv-form>
+}
+
+templ MovementForm(v FormView) {
+	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
+		<lariv-container-column slot="inputs">
+			<lariv-container-error message={ v.Error }></lariv-container-error>
+			<lariv-input-text name="number" label="Number" value={ v.Number }></lariv-input-text>
+			<lariv-input-datetime name="datetime" label="Datetime" value={ v.Datetime } required></lariv-input-datetime>
+			<lariv-input-foreign-key id="transacting_party" name="transacting_party_id" label="Transacting party" value={ v.TransactingPartyID } display={ v.TransactingPartyDisplay } href={ v.TransactingPartyHref } placeholder="Select a transacting party…"></lariv-input-foreign-key>
+			if v.Kind != "process" {
+				<lariv-input-datetime name="vehicle_out_datetime" label="Vehicle out" value={ v.VehicleOut }></lariv-input-datetime>
+				<lariv-input-text name="vehicle_type" label="Vehicle type" value={ v.VehicleType }></lariv-input-text>
+				<lariv-input-text name="vehicle_number" label="Vehicle number" value={ v.VehicleNumber }></lariv-input-text>
+				<lariv-input-text name="eway_bill" label="E-way bill" value={ v.EwayBill }></lariv-input-text>
+				<lariv-input-foreign-key id="driver" name="driver_id" label="Driver" value={ v.DriverID } display={ v.DriverDisplay } href={ v.DriverHref } placeholder="Select a driver…"></lariv-input-foreign-key>
+			}
+			if v.Kind == "in" {
+				<lariv-input-foreign-key id="challan" name="delivery_challan" label="Delivery challan" value={ v.ChallanID } display={ v.ChallanDisplay } href={ v.ChallanHref } placeholder="Select a file…"></lariv-input-foreign-key>
+			}
+			if v.Kind == "out" {
+				<lariv-input-many-to-many id="in_sources" name="in_ids" label="In movements" items={ v.InItems } href={ v.InHref } placeholder="Select in movements…"></lariv-input-many-to-many>
+				<lariv-input-many-to-many id="process_sources" name="process_ids" label="Process movements" items={ v.ProcessItems } href={ v.ProcessHref } placeholder="Select process movements…"></lariv-input-many-to-many>
+			}
+			if v.Kind == "process" {
+				<lariv-input-movement-lines name="inputs" label="Inputs" value={ v.InputsJSON } stock-href={ v.StockHref }></lariv-input-movement-lines>
+				<lariv-input-movement-lines name="outputs" label="Outputs" value={ v.OutputsJSON } stock-href={ v.StockHref }></lariv-input-movement-lines>
+			} else {
+				<lariv-input-movement-lines name="lines" label="Lines" value={ v.LinesJSON } stock-href={ v.StockHref }></lariv-input-movement-lines>
+			}
+		</lariv-container-column>
+		<lariv-container-row slot="actions">
+			<lariv-button-submit fit label="Save"></lariv-button-submit>
+		</lariv-container-row>
+	</lariv-form>
+}
+
+templ PreferencesForm(v FormView) {
+	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
+		<lariv-container-column slot="inputs">
+			<lariv-container-error message={ v.Error }></lariv-container-error>
+			<lariv-input-text name="movement_number_format" label="Movement number format" value={ v.NumberFormat }></lariv-input-text>
+			<lariv-input-text name="company_name" label="Company name" value={ v.CompanyName }></lariv-input-text>
+			<lariv-input-textarea name="company_address" label="Company address" value={ v.CompanyAddress }></lariv-input-textarea>
+			<lariv-input-text name="company_phone" label="Company phone" value={ v.CompanyPhone }></lariv-input-text>
+			<lariv-input-text name="company_email" label="Company email" value={ v.CompanyEmail }></lariv-input-text>
+			<lariv-input-text name="company_gstin" label="Company GSTIN" value={ v.CompanyGSTIN }></lariv-input-text>
+			<lariv-input-textarea name="terms_and_conditions" label="Terms and conditions" value={ v.Terms }></lariv-input-textarea>
+			<lariv-input-foreign-key id="logo" name="logo_vnode_id" label="Logo" value={ v.LogoID } display={ v.LogoDisplay } href={ v.FileHref } placeholder="Select a logo…"></lariv-input-foreign-key>
+			<lariv-input-foreign-key id="signature" name="signature_vnode_id" label="Signature" value={ v.SignatureID } display={ v.SignatureDisplay } href={ v.FileHref } placeholder="Select a signature…"></lariv-input-foreign-key>
+			<lariv-input-code-textarea name="movement_in_template" label="In movement Typst template" language="typst" value={ v.InTemplate }></lariv-input-code-textarea>
+			<lariv-input-code-textarea name="movement_out_template" label="Out movement Typst template" language="typst" value={ v.OutTemplate }></lariv-input-code-textarea>
+		</lariv-container-column>
+		<lariv-container-row slot="actions">
+			<lariv-button-submit fit label="Save"></lariv-button-submit>
+			<lariv-button-submit name="preview" value="in" variant="outline" label="Preview in"></lariv-button-submit>
+			<lariv-button-submit name="preview" value="out" variant="outline" label="Preview out"></lariv-button-submit>
+		</lariv-container-row>
+	</lariv-form>
+}

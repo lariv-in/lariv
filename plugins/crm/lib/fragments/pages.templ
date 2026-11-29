@@ -126,10 +126,10 @@ templ LeadDetailPage(v LeadDetailView) {
 			if v.FailedReason != "" {
 				<lariv-field-text label="Failure reason" value={ v.FailedReason }></lariv-field-text>
 			}
-			if v.CustomerHref != "" {
-				<lariv-field-link label="Customer" href={ v.CustomerHref }>{ v.DisplayName }</lariv-field-link>
+			if v.TransactingPartyHref != "" {
+				<lariv-field-link label="Transacting party" href={ v.TransactingPartyHref }>{ v.DisplayName }</lariv-field-link>
 			} else {
-				<lariv-field-text label="Customer" value={ v.DisplayName }></lariv-field-text>
+				<lariv-field-text label="Transacting party" value={ v.DisplayName }></lariv-field-text>
 			}
 			if v.CompanyHref != "" {
 				<lariv-field-link label="Company" href={ v.CompanyHref }>{ v.CompanyName }</lariv-field-link>

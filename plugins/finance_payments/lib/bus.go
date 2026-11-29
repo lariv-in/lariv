@@ -33,12 +33,12 @@ func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 
 // CreatePaymentInput holds parameters for creating a payment atomically.
 type CreatePaymentInput struct {
-	CustomerID   int64
-	Amount       formula.Decimal
-	Datetime     time.Time
-	TaxIDs       []int64
-	JournalID    int64
-	JournalLines []financeaccounts.JournalLineSpec
+	TransactingPartyID int64
+	Amount             formula.Decimal
+	Datetime           time.Time
+	TaxIDs             []int64
+	JournalID          int64
+	JournalLines       []financeaccounts.JournalLineSpec
 }
 
 // CreatePaymentFunc is published at finance_payments.services.create_payment.
@@ -49,12 +49,12 @@ type SuggestPaymentLinesFunc = func(ctx context.Context, amount formula.Decimal,
 
 // PaymentRecord is a summary row for customer/invoice queries.
 type PaymentRecord struct {
-	ID             int64
-	Number         string
-	CustomerID     int64
-	Amount         formula.Decimal
-	Datetime       time.Time
-	JournalEntryID int64
+	ID                 int64
+	Number             string
+	TransactingPartyID int64
+	Amount             formula.Decimal
+	Datetime           time.Time
+	JournalEntryID     int64
 }
 
 // GetPaymentFunc is published at finance_payments.services.get_payment.

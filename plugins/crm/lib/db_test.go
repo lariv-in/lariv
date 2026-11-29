@@ -35,9 +35,9 @@ func setupCRMTestDB(t *testing.T) (*pgxpool.Pool, func()) {
 		`INSERT INTO companies.companies (id, name) VALUES (1, 'Acme Corp')`,
 		`CREATE SCHEMA contacts`,
 		`CREATE TABLE contacts.contacts (id bigserial PRIMARY KEY, company_id bigint, name text NOT NULL, email text)`,
-		`CREATE SCHEMA customer`,
-		`CREATE TABLE customer.customers (id bigserial PRIMARY KEY, is_individual boolean NOT NULL DEFAULT false, company_id bigint, individual_id bigint)`,
-		`INSERT INTO customer.customers (id, is_individual, company_id) VALUES (1, false, 1)`,
+		`CREATE SCHEMA transacting_party`,
+		`CREATE TABLE transacting_party.transacting_parties (id bigserial PRIMARY KEY, is_individual boolean NOT NULL DEFAULT false, company_id bigint, individual_id bigint)`,
+		`INSERT INTO transacting_party.transacting_parties (id, is_individual, company_id) VALUES (1, false, 1)`,
 		`CREATE SCHEMA crm`,
 	} {
 		if _, err := pool.Exec(ctx, stmt); err != nil {
@@ -85,10 +85,10 @@ func TestCRMPostgresLifecycle(t *testing.T) {
 	src := LeadSourceReferral
 	notes := "Interested in annual plan"
 	leadID, err := createLead(ctx, pool, LeadWrite{
-		CustomerID: 1,
-		Source:     &src,
-		Notes:      &notes,
-		TagIDs:     []int64{tag.ID},
+		TransactingPartyID: 1,
+		Source:             &src,
+		Notes:              &notes,
+		TagIDs:             []int64{tag.ID},
 	})
 	if err != nil {
 		t.Fatalf("createLead: %v", err)

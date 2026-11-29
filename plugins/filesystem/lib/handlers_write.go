@@ -12,6 +12,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 // pickerURL is a picker route with the foreign-key element's id in the "for" query.
@@ -109,7 +110,7 @@ func (d deps) authorizeCreate(ctx context.Context, folder *Node) error {
 }
 
 // createRoutes returns the form action and the cancel link for create under parent.
-func (d deps) createRoutes(parent *Node, fromPicker bool) (string, string, error) {
+func (d deps) createRoutes(parent *Node, forID string, fromPicker bool) (string, string, error) {
 	cancel, err := d.browseURL(parent)
 	if err != nil {
 		return "", "", err
@@ -118,7 +119,9 @@ func (d deps) createRoutes(parent *Node, fromPicker bool) (string, string, error
 	if err != nil {
 		return "", "", err
 	}
-	if fromPicker {
+	if forID != "" {
+		action = webcomponents.AppendQuery(action, "for", forID)
+	} else if fromPicker {
 		action += "?picker=1"
 	}
 	return action, cancel, nil
@@ -170,12 +173,13 @@ func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	action, cancel, err := d.createRoutes(parent, r.URL.Query().Get("picker") == "1")
+	forID := webcomponents.ForID(r)
+	action, cancel, err := d.createRoutes(parent, forID, forID != "" || r.URL.Query().Get("picker") == "1")
 	if err != nil {
 		d.fail(w, r, err)
 		return
 	}
-	view, err := d.createFormView(r.Context(), parent, parent == nil, action, cancel, "", "")
+	view, err := d.createFormView(r.Context(), parent, parent == nil, action, cancel, webcomponents.QueryName(r), "")
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -226,6 +230,10 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	notifyNodeChange(app, ctx, NodeChangeEvent{NodeID: created.ID, Subtree: false})
+	if webcomponents.ForID(r) != "" {
+		webcomponents.FinishFkeyOrRedirect(w, r, itoa64(created.ID), created.Name(), "", nil)
+		return
+	}
 	if r.URL.Query().Get("picker") == "1" && httplib.IsPartial(r) {
 		renderPage(app, w, r, http.StatusOK, fragments.Page{
 			Title: "New folder or file",
@@ -243,7 +251,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 // rerenderCreate shows the create form again with err.
 func (d deps) rerenderCreate(w http.ResponseWriter, r *http.Request, parent *Node, name string, err error) {
-	action, cancel, routeErr := d.createRoutes(parent, r.URL.Query().Get("picker") == "1")
+	action, cancel, routeErr := d.createRoutes(parent, webcomponents.ForID(r), r.URL.Query().Get("picker") == "1" || webcomponents.ForID(r) != "")
 	if routeErr != nil {
 		d.fail(w, r, routeErr)
 		return

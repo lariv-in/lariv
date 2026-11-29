@@ -29,7 +29,7 @@ func installScriptBindings(app *core.App) {
 		return
 	}
 
-	regCtx("create_lead", `create_lead({ customer_id, source?, notes?, assigned_to_id?, order_expected_date?, tag_ids? }) -> int  // new lead id`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("create_lead", `create_lead({ transacting_party_id, source?, notes?, assigned_to_id?, order_expected_date?, tag_ids? }) -> int  // new lead id`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			obj, err := requireObjectArg("create_lead", args)
 			if err != nil {
@@ -47,7 +47,7 @@ func installScriptBindings(app *core.App) {
 		})
 	})
 
-	regCtx("update_lead", `update_lead({ id, customer_id, source?, notes?, assigned_to_id?, order_expected_date?, tag_ids? }) -> int  // updated lead id`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("update_lead", `update_lead({ id, transacting_party_id, source?, notes?, assigned_to_id?, order_expected_date?, tag_ids? }) -> int  // updated lead id`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			obj, err := requireObjectArg("update_lead", args)
 			if err != nil {
@@ -69,7 +69,7 @@ func installScriptBindings(app *core.App) {
 		})
 	})
 
-	regCtx("get_lead", `get_lead({ id }) -> { id, customer_id, status, source, notes, assigned_to_id, order_expected_date, tag_ids, updated_at }`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("get_lead", `get_lead({ id }) -> { id, transacting_party_id, status, source, notes, assigned_to_id, order_expected_date, tag_ids, updated_at }`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			id, err := parseIDArg("get_lead", "lead", args)
 			if err != nil {
@@ -110,13 +110,13 @@ func installScriptBindings(app *core.App) {
 				results := make([]map[string]any, 0, len(rows))
 				for _, r := range rows {
 					results = append(results, map[string]any{
-						"id":          r.LeadID,
-						"customer_id": r.CustomerID,
-						"name":        r.Name,
-						"company":     r.Company,
-						"email":       r.Email,
-						"source":      r.Source,
-						"status":      strings.ToLower(r.Status),
+						"id":                   r.LeadID,
+						"transacting_party_id": r.TransactingPartyID,
+						"name":                 r.Name,
+						"company":              r.Company,
+						"email":                r.Email,
+						"source":               r.Source,
+						"status":               strings.ToLower(r.Status),
 					})
 				}
 				return map[string]any{"results": results}, nil
@@ -124,10 +124,10 @@ func installScriptBindings(app *core.App) {
 		})
 	}
 
-	registerSearchLeads("search_leads", `search_leads({ query?, limit?, status? }) -> { results: [{ id, customer_id, status, ... }] }`, "")
-	registerSearchLeads("search_active_leads", `search_active_leads({ query?, limit? }) -> { results: [{ id, customer_id, status }] }`, crm.LeadStatusActive)
-	registerSearchLeads("search_converted_leads", `search_converted_leads({ query?, limit? }) -> { results: [{ id, customer_id, status }] }`, crm.LeadStatusConverted)
-	registerSearchLeads("search_failed_leads", `search_failed_leads({ query?, limit? }) -> { results: [{ id, customer_id, status }] }`, crm.LeadStatusFailed)
+	registerSearchLeads("search_leads", `search_leads({ query?, limit?, status? }) -> { results: [{ id, transacting_party_id, status, ... }] }`, "")
+	registerSearchLeads("search_active_leads", `search_active_leads({ query?, limit? }) -> { results: [{ id, transacting_party_id, status }] }`, crm.LeadStatusActive)
+	registerSearchLeads("search_converted_leads", `search_converted_leads({ query?, limit? }) -> { results: [{ id, transacting_party_id, status }] }`, crm.LeadStatusConverted)
+	registerSearchLeads("search_failed_leads", `search_failed_leads({ query?, limit? }) -> { results: [{ id, transacting_party_id, status }] }`, crm.LeadStatusFailed)
 
 	regCtx("convert_lead", `convert_lead({ id }) -> int  // converted-lead id`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
@@ -424,9 +424,9 @@ func installHITLBindings(app *core.App) {
 }
 
 func parseLeadWrite(obj map[string]any, isUpdate bool) (crm.LeadWrite, error) {
-	customerID, _ := asInt64(obj["customer_id"])
+	customerID, _ := asInt64(obj["transacting_party_id"])
 	if customerID <= 0 {
-		return crm.LeadWrite{}, errors.New("customer_id must be a positive integer")
+		return crm.LeadWrite{}, errors.New("transacting_party_id must be a positive integer")
 	}
 	var srcPtr *string
 	if s, ok := obj["source"].(string); ok && strings.TrimSpace(s) != "" {
@@ -457,13 +457,13 @@ func parseLeadWrite(obj map[string]any, isUpdate bool) (crm.LeadWrite, error) {
 
 	tagIDs, hasTags := parseInt64Slice(obj["tag_ids"])
 	return crm.LeadWrite{
-		CustomerID:        customerID,
-		Source:            srcPtr,
-		Notes:             notesPtr,
-		AssignedToID:      assignedPtr,
-		OrderExpectedDate: expectedPtr,
-		TagIDs:            tagIDs,
-		ReplaceTags:       !isUpdate || hasTags,
+		TransactingPartyID: customerID,
+		Source:             srcPtr,
+		Notes:              notesPtr,
+		AssignedToID:       assignedPtr,
+		OrderExpectedDate:  expectedPtr,
+		TagIDs:             tagIDs,
+		ReplaceTags:        !isUpdate || hasTags,
 	}, nil
 }
 
@@ -531,15 +531,15 @@ func leadRecordMap(r crm.LeadRecord) map[string]any {
 		updatedAt = r.UpdatedAt.UTC().Format(time.RFC3339)
 	}
 	return map[string]any{
-		"id":                  r.ID,
-		"customer_id":         r.CustomerID,
-		"status":              r.Status,
-		"source":              src,
-		"notes":               notes,
-		"assigned_to_id":      assignedTo,
-		"order_expected_date": expected,
-		"tag_ids":             r.TagIDs,
-		"updated_at":          updatedAt,
+		"id":                   r.ID,
+		"transacting_party_id": r.TransactingPartyID,
+		"status":               r.Status,
+		"source":               src,
+		"notes":                notes,
+		"assigned_to_id":       assignedTo,
+		"order_expected_date":  expected,
+		"tag_ids":              r.TagIDs,
+		"updated_at":           updatedAt,
 	}
 }
 

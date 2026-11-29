@@ -57,7 +57,7 @@ type HubRow struct {
 	IDText           string
 	Href             string
 	Number           string
-	Vendor           string
+	TransactingParty string
 	Date             string
 	DeliveryDate     string
 	Reference        string
@@ -79,7 +79,7 @@ type HubView struct {
 	Enabled              map[string]bool
 	Rows                 []HubRow
 	SortNumber           financecommon.SortHeader
-	SortVendor           financecommon.SortHeader
+	SortTransactingParty financecommon.SortHeader
 	SortDate             financecommon.SortHeader
 	SortDeliveryDate     financecommon.SortHeader
 	SortReference        financecommon.SortHeader
@@ -90,37 +90,37 @@ type HubView struct {
 }
 
 type DetailView struct {
-	Title      string
-	Number     string
-	Vendor     string
-	Date       string
-	Reference  string
-	Remarks    string
-	Total      string
-	PDFHref    string
-	EditHref   string
-	PostHref   string
-	DeleteHref string
-	CancelHref string
-	EntryHref  string
-	EntryID    string
+	Title            string
+	Number           string
+	TransactingParty string
+	Date             string
+	Reference        string
+	Remarks          string
+	Total            string
+	PDFHref          string
+	EditHref         string
+	PostHref         string
+	DeleteHref       string
+	CancelHref       string
+	EntryHref        string
+	EntryID          string
 }
 
 type DraftFormView struct {
-	Title              string
-	Action             string
-	Submit             string
-	Cancel             string
-	Error              string
-	VendorID           string
-	VendorPicker       string
-	BankAccountID      string
-	BankAccountDisplay string
-	Number             string
-	Reference          string
-	Datetime           string
-	Remarks            string
-	LinesJSON          string
+	Title                  string
+	Action                 string
+	Submit                 string
+	Cancel                 string
+	Error                  string
+	TransactingPartyID     string
+	TransactingPartyPicker string
+	BankAccountID          string
+	BankAccountDisplay     string
+	Number                 string
+	Reference              string
+	Datetime               string
+	Remarks                string
+	LinesJSON              string
 }
 
 type ConfirmFormView struct {
@@ -147,28 +147,10 @@ type PostFormView struct {
 	LinesJSON      string
 }
 
-type VendorRow struct {
-	IDText string
-	Name   string
-	Kind   string
-}
-
-type VendorPickerView struct {
-	Action     string
-	ForID      string
-	Query      string
-	CreateHref string
-	Rows       []VendorRow
-}
-
-type VendorFormView struct {
-	Action        string
-	Cancel        string
-	Error         string
-	CompanyID     string
-	CompanyPicker string
-	ContactID     string
-	ContactPicker string
+type PDFDoc struct {
+	Title    string
+	Filename string
+	Source   string
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }

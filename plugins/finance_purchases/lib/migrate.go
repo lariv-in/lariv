@@ -27,20 +27,6 @@ func createFinancePurchasesUp(ctx context.Context, tx pgx.Tx) error {
 	statements := []string{
 		`CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public`,
 		`CREATE SEQUENCE IF NOT EXISTS purchase_number_seq`,
-		`CREATE TABLE purchase_vendors (
-			id bigserial PRIMARY KEY,
-			created_at timestamptz,
-			updated_at timestamptz,
-			is_individual boolean NOT NULL,
-			company_id bigint REFERENCES companies.companies(id) ON UPDATE CASCADE ON DELETE RESTRICT,
-			individual_id bigint REFERENCES contacts.contacts(id) ON UPDATE CASCADE ON DELETE RESTRICT,
-			CONSTRAINT ck_purchase_vendors_party CHECK (
-				(is_individual AND individual_id IS NOT NULL AND company_id IS NULL)
-				OR (NOT is_individual AND company_id IS NOT NULL AND individual_id IS NULL)
-			)
-		)`,
-		`CREATE UNIQUE INDEX ux_purchase_vendors_company ON purchase_vendors (company_id) WHERE NOT is_individual`,
-		`CREATE UNIQUE INDEX ux_purchase_vendors_individual ON purchase_vendors (individual_id) WHERE is_individual`,
 		`CREATE TABLE draft_purchase_payment_terms (
 			id bigserial PRIMARY KEY,
 			created_at timestamptz,
@@ -84,10 +70,10 @@ func createFinancePurchasesUp(ctx context.Context, tx pgx.Tx) error {
 			remarks text,
 			datetime timestamptz NOT NULL,
 			delivery_date date,
-			vendor_id bigint NOT NULL REFERENCES purchase_vendors(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			transacting_party_id bigint NOT NULL REFERENCES transacting_party.transacting_parties(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			draft_payment_term_id bigint UNIQUE REFERENCES draft_purchase_payment_terms(id) ON UPDATE CASCADE ON DELETE SET NULL
 		)`,
-		`CREATE INDEX idx_draft_purchases_vendor_id ON draft_purchases (vendor_id)`,
+		`CREATE INDEX idx_draft_purchases_transacting_party_id ON draft_purchases (transacting_party_id)`,
 		`CREATE INDEX draft_purchases_number_trgm_idx ON draft_purchases USING gin (lower(number) public.gin_trgm_ops)`,
 		`CREATE INDEX draft_purchases_reference_trgm_idx ON draft_purchases USING gin (lower(reference) public.gin_trgm_ops)`,
 		`CREATE TABLE draft_purchase_lines (
@@ -126,7 +112,7 @@ func createFinancePurchasesUp(ctx context.Context, tx pgx.Tx) error {
 			journal_id bigint NOT NULL REFERENCES finance_accounts.journals(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			datetime timestamptz NOT NULL,
 			delivery_date date,
-			vendor_id bigint NOT NULL REFERENCES purchase_vendors(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			transacting_party_id bigint NOT NULL REFERENCES transacting_party.transacting_parties(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			journal_entry_id bigint NOT NULL REFERENCES finance_accounts.journal_entries(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			posted_payment_term_id bigint UNIQUE REFERENCES posted_purchase_payment_terms(id) ON UPDATE CASCADE ON DELETE SET NULL
 		)`,
@@ -170,7 +156,7 @@ func createFinancePurchasesUp(ctx context.Context, tx pgx.Tx) error {
 			journal_id bigint NOT NULL REFERENCES finance_accounts.journals(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			datetime timestamptz NOT NULL,
 			delivery_date date,
-			vendor_id bigint NOT NULL REFERENCES purchase_vendors(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			transacting_party_id bigint NOT NULL REFERENCES transacting_party.transacting_parties(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			reversed_journal_entry_id bigint NOT NULL REFERENCES finance_accounts.journal_entries(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			reason text,
 			posted_payment_term_id bigint UNIQUE REFERENCES posted_purchase_payment_terms(id) ON UPDATE CASCADE ON DELETE SET NULL
@@ -242,7 +228,6 @@ func createFinancePurchasesDown(ctx context.Context, tx pgx.Tx) error {
 		`DROP TABLE IF EXISTS posted_purchase_payment_terms CASCADE`,
 		`DROP TABLE IF EXISTS draft_purchase_payment_term_lines CASCADE`,
 		`DROP TABLE IF EXISTS draft_purchase_payment_terms CASCADE`,
-		`DROP TABLE IF EXISTS purchase_vendors CASCADE`,
 		`DROP SEQUENCE IF EXISTS purchase_number_seq`,
 	}
 	for _, stmt := range statements {

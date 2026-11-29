@@ -1,13 +1,12 @@
 package lib
 
 import (
-	"bytes"
-	"context"
+	"strings"
 	"testing"
 )
 
 func TestRenderInvoicePDFParity(t *testing.T) {
-	pdf, err := renderInvoicePDF(context.Background(), "", pdfData{
+	src, err := renderInvoicePDF("", pdfData{
 		Kind:             "posted",
 		Title:            "Invoice",
 		DocHeading:       "TAX INVOICE",
@@ -44,7 +43,18 @@ func TestRenderInvoicePDFParity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("renderInvoicePDF failed: %v", err)
 	}
-	if !bytes.HasPrefix(pdf, []byte("%PDF-")) {
-		t.Fatalf("expected PDF output, got %q", pdf[:min(len(pdf), 32)])
+	for _, want := range []string{
+		"INV-2026-0001",
+		`Acme Corp \<test\@acme.com\>`,
+		`Consulting Service \<img src=x onerror=alert(1)\>`,
+		"Rupees Two Thousand Three Hundred Sixty Only",
+		"TAX INVOICE",
+	} {
+		if !strings.Contains(src, want) {
+			t.Fatalf("typst source missing %q\n%s", want, src)
+		}
+	}
+	if strings.Contains(src, "%PDF") {
+		t.Fatal("expected Typst source, got PDF bytes")
 	}
 }

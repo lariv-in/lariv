@@ -8,8 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
-	customer "github.com/lariv-in/lariv/plugins/customer/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
+	customer "github.com/lariv-in/lariv/plugins/transacting_party/lib"
 	"github.com/xuri/excelize/v2"
 )
 
@@ -56,7 +56,7 @@ func writePostedInvoicesWorkbook(invoices []exportInvoiceRow, lines []exportLine
 	defer func() { _ = f.Close() }()
 	_ = f.SetSheetName("Sheet1", "Invoices")
 	writeExportSheet(f, "Invoices",
-		[]string{"Number", "Customer", "Date", "Delivery Date", "Reference", "E-Way Bill", "Payment Ref", "Bank Account", "Remarks", "Total"},
+		[]string{"Number", "Transacting party", "Date", "Delivery Date", "Reference", "E-Way Bill", "Payment Ref", "Bank Account", "Remarks", "Total"},
 		func(r exportInvoiceRow) []string {
 			return []string{r.Number, r.Customer, r.Date, r.DeliveryDate, r.Reference, r.EWayBillNumber, r.PaymentReference, r.BankAccount, r.Remarks, r.Total}
 		}, invoices)
@@ -93,7 +93,7 @@ func loadPostedInvoicesForExport(ctx context.Context, app *core.App, pool *pgxpo
 		"finance_invoices.posted_invoice_lines", "posted_invoice_id",
 		"finance_invoices.posted_invoice_line_taxes", "posted_invoice_line_id",
 		"finance_invoices.posted_invoice_taxes", "posted_invoice_id")
-	q := fmt.Sprintf(`SELECT p.id, p.number, p.customer_id, p.datetime, p.delivery_date,
+	q := fmt.Sprintf(`SELECT p.id, p.number, p.transacting_party_id, p.datetime, p.delivery_date,
 		COALESCE(p.reference, ''), COALESCE(p.eway_bill_number, ''), COALESCE(p.payment_reference, ''),
 		MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(ba.bank, '')),
 		COALESCE(p.remarks, ''), %s
@@ -123,7 +123,7 @@ func loadPostedInvoicesForExport(ctx context.Context, app *core.App, pool *pgxpo
 		}
 		out = append(out, exportInvoiceRow{
 			Number:           number,
-			Customer:         customerLabelCtx(app, ctx, cid),
+			Customer:         transactingPartyLabelCtx(app, ctx, cid),
 			Date:             dt.Format("2006-01-02"),
 			DeliveryDate:     deliveryStr,
 			Reference:        ref,
@@ -169,11 +169,11 @@ func loadPostedInvoiceLinesForExport(ctx context.Context, pool *pgxpool.Pool) ([
 	return out, rows.Err()
 }
 
-func customerLabelCtx(app *core.App, ctx context.Context, cid int64) string {
-	if fn, ok := app.GetItem[customer.CustomerDisplayNameFunc]("customer", "services", "display_name"); ok && fn != nil {
+func transactingPartyLabelCtx(app *core.App, ctx context.Context, cid int64) string {
+	if fn, ok := app.GetItem[customer.TransactingPartyDisplayNameFunc]("transacting_party", "services", "display_name"); ok && fn != nil {
 		if name := fn(ctx, cid); name != "" {
 			return name
 		}
 	}
-	return fmt.Sprintf("Customer #%d", cid)
+	return fmt.Sprintf("Transacting party #%d", cid)
 }

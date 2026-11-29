@@ -17,7 +17,7 @@ import (
 	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
-	financecustomers "github.com/lariv-in/lariv/plugins/finance_customers/lib"
+	financeparties "github.com/lariv-in/lariv/plugins/finance_transacting_parties/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
@@ -67,16 +67,16 @@ func Install(app *core.App) error {
 		},
 	}, "finance_accounts", "source_docs", PaymentSourceDocType)
 
-	app.SetItem(financecustomers.CustomerSidebarLink{
+	app.SetItem(financeparties.TransactingPartySidebarLink{
 		Key:   "payments",
 		Title: "Payments",
 		Order: 80,
 		Href: func(a *core.App, customerID int64) string {
-			return routePath(a, nameCustomerPayments, "id", strconv.FormatInt(customerID, 10))
+			return routePath(a, nameTransactingPartyPayments, "id", strconv.FormatInt(customerID, 10))
 		},
-	}, "finance_customers", "sidebar_items", "payments")
+	}, "finance_transacting_parties", "sidebar_items", "payments")
 
-	app.SetItem(financecustomers.JournalSection{
+	app.SetItem(financeparties.JournalSection{
 		Key:   "payments",
 		Title: "Payments",
 		Order: 80,
@@ -87,7 +87,7 @@ func Install(app *core.App) error {
 			}
 			rows, err := pool.Query(ctx, `
 				SELECT id, number, amount, datetime
-				FROM finance_payments.payments WHERE customer_id = $1
+				FROM finance_payments.payments WHERE transacting_party_id = $1
 				ORDER BY datetime DESC, id DESC LIMIT 20`, customerID)
 			if err != nil {
 				return "", err
@@ -110,7 +110,7 @@ func Install(app *core.App) error {
 			b.WriteString(`</lariv-table-list-content></div></lariv-table>`)
 			return b.String(), rows.Err()
 		},
-	}, "finance_customers", "journal_sections", "payments")
+	}, "finance_transacting_parties", "journal_sections", "payments")
 
 	app.SetItem(dashboard.AppTile{
 		Key:         "lariv.finance_payments",

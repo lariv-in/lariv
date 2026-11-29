@@ -379,8 +379,9 @@ func accountSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	prev, next := buildPaginationHrefs(basePageURL, page, pages, q, "", cols)
 	createHref := routePath(app, nameAccountCreate)
 	if parentID > 0 {
-		createHref += "?parent_id=" + formatID(parentID)
+		createHref = webcomponents.AppendQuery(createHref, "parent_id", formatID(parentID))
 	}
+	createHref = webcomponents.AppendQuery(createHref, "for", webcomponents.SanitizeForID(forID))
 	var excludeStr string
 	if excludeID > 0 {
 		excludeStr = formatID(excludeID)
@@ -800,9 +801,10 @@ func accountCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Modal:   true,
 		Main: fragments.AccountForm(fragments.AccountFormView{
 			Title:         "New Account",
-			Action:        routePath(app, nameAccountCreateSubmit),
+			Action:        webcomponents.WithFor(routePath(app, nameAccountCreateSubmit), r),
 			Submit:        "Create",
 			Cancel:        routePath(app, nameAccountsList),
+			Name:          webcomponents.PrefilledName("", r),
 			BalanceType:   string(BalanceDebit),
 			ParentID:      parentIDStr,
 			ParentDisplay: parentDisplay,
@@ -825,7 +827,7 @@ func accountCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 			Sidebar: accountingSidebar(app, "accounts"),
 			Main: fragments.AccountForm(fragments.AccountFormView{
 				Title:        "New Account",
-				Action:       routePath(app, nameAccountCreateSubmit),
+				Action:       webcomponents.WithFor(routePath(app, nameAccountCreateSubmit), r),
 				Submit:       "Create",
 				Cancel:       routePath(app, nameAccountsList),
 				Error:        msg,
@@ -882,7 +884,7 @@ func accountCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 		renderErr(friendlyDBError(err))
 		return
 	}
-	http.Redirect(w, r, routePath(app, nameAccountDetail, "id", formatID(id)), http.StatusSeeOther)
+	webcomponents.FinishFkeyOrRedirect(w, r, formatID(id), name, routePath(app, nameAccountDetail, "id", formatID(id)), nil)
 }
 
 func accountEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {

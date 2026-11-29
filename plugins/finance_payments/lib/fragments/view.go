@@ -62,49 +62,49 @@ type PaymentRow struct {
 }
 
 type ListView struct {
-	Title        string
-	StorageKey   string
-	Action       string
-	CreateHref   string
-	Rows         []PaymentRow
-	Page         int
-	Pages        int
-	PrevHref     string
-	NextHref     string
-	Columns      []webcomponents.ColumnOption
-	Enabled      map[string]bool
-	SortNumber   financecommon.SortHeader
-	SortCustomer financecommon.SortHeader
-	SortAmount   financecommon.SortHeader
-	SortDate     financecommon.SortHeader
+	Title                string
+	StorageKey           string
+	Action               string
+	CreateHref           string
+	Rows                 []PaymentRow
+	Page                 int
+	Pages                int
+	PrevHref             string
+	NextHref             string
+	Columns              []webcomponents.ColumnOption
+	Enabled              map[string]bool
+	SortNumber           financecommon.SortHeader
+	SortTransactingParty financecommon.SortHeader
+	SortAmount           financecommon.SortHeader
+	SortDate             financecommon.SortHeader
 }
 
 type DetailView struct {
-	Title            string
-	Number           string
-	CustomerName     string
-	CustomerHref     string
-	Amount           string
-	Date             string
-	Taxes            string
-	JournalEntryHref string
-	JournalEntryID   string
+	Title                string
+	Number               string
+	CustomerName         string
+	TransactingPartyHref string
+	Amount               string
+	Date                 string
+	Taxes                string
+	JournalEntryHref     string
+	JournalEntryID       string
 }
 
 type FormView struct {
-	Title          string
-	Action         string
-	Cancel         string
-	Error          string
-	CustomerID     string
-	CustomerPicker string
-	Amount         string
-	Datetime       string
-	TaxIDs         string
-	TaxPicker      string
-	JournalID      string
-	JournalPicker  string
-	LinesJSON      string
+	Title                  string
+	Action                 string
+	Cancel                 string
+	Error                  string
+	TransactingPartyID     string
+	TransactingPartyPicker string
+	Amount                 string
+	Datetime               string
+	TaxIDs                 string
+	TaxPicker              string
+	JournalID              string
+	JournalPicker          string
+	LinesJSON              string
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }

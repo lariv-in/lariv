@@ -40,10 +40,10 @@ func createFinanceInvoicesUp(ctx context.Context, tx pgx.Tx) error {
 			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
 			number text COLLATE public.natural_sort, reference text, eway_bill_number text, payment_reference text, bank_account_id bigint REFERENCES bank_accounts.bank_accounts(id) ON UPDATE CASCADE ON DELETE SET NULL, remarks text,
 			datetime timestamptz NOT NULL, delivery_date date,
-			customer_id bigint NOT NULL REFERENCES customer.customers(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			transacting_party_id bigint NOT NULL REFERENCES transacting_party.transacting_parties(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			quotation_payment_term_id bigint UNIQUE REFERENCES quotation_payment_terms(id) ON UPDATE CASCADE ON DELETE SET NULL
 		)`,
-		`CREATE INDEX idx_quotation_invoices_customer_id ON quotation_invoices (customer_id)`,
+		`CREATE INDEX idx_quotation_invoices_transacting_party_id ON quotation_invoices (transacting_party_id)`,
 		`CREATE TABLE quotation_invoice_lines (
 			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
 			quotation_invoice_id bigint NOT NULL REFERENCES quotation_invoices(id) ON UPDATE CASCADE ON DELETE CASCADE,
@@ -75,10 +75,10 @@ func createFinanceInvoicesUp(ctx context.Context, tx pgx.Tx) error {
 			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
 			number text COLLATE public.natural_sort, reference text, eway_bill_number text, payment_reference text, bank_account_id bigint REFERENCES bank_accounts.bank_accounts(id) ON UPDATE CASCADE ON DELETE SET NULL, remarks text,
 			datetime timestamptz NOT NULL, delivery_date date,
-			customer_id bigint NOT NULL REFERENCES customer.customers(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			transacting_party_id bigint NOT NULL REFERENCES transacting_party.transacting_parties(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			draft_payment_term_id bigint UNIQUE REFERENCES draft_payment_terms(id) ON UPDATE CASCADE ON DELETE SET NULL
 		)`,
-		`CREATE INDEX idx_draft_invoices_customer_id ON draft_invoices (customer_id)`,
+		`CREATE INDEX idx_draft_invoices_transacting_party_id ON draft_invoices (transacting_party_id)`,
 		`CREATE INDEX draft_invoices_number_trgm_idx ON draft_invoices USING gin (lower(number) public.gin_trgm_ops)`,
 		`CREATE TABLE draft_invoice_lines (
 			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
@@ -112,11 +112,11 @@ func createFinanceInvoicesUp(ctx context.Context, tx pgx.Tx) error {
 			number text COLLATE public.natural_sort NOT NULL UNIQUE, reference text, eway_bill_number text, payment_reference text, bank_account_id bigint REFERENCES bank_accounts.bank_accounts(id) ON UPDATE CASCADE ON DELETE SET NULL, remarks text,
 			journal_id bigint NOT NULL REFERENCES finance_accounts.journals(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			datetime timestamptz NOT NULL, delivery_date date,
-			customer_id bigint NOT NULL REFERENCES customer.customers(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			transacting_party_id bigint NOT NULL REFERENCES transacting_party.transacting_parties(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			journal_entry_id bigint NOT NULL REFERENCES finance_accounts.journal_entries(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			posted_payment_term_id bigint UNIQUE REFERENCES posted_payment_terms(id) ON UPDATE CASCADE ON DELETE SET NULL
 		)`,
-		`CREATE INDEX idx_posted_invoices_customer_id ON posted_invoices (customer_id)`,
+		`CREATE INDEX idx_posted_invoices_transacting_party_id ON posted_invoices (transacting_party_id)`,
 		`CREATE INDEX posted_invoices_number_trgm_idx ON posted_invoices USING gin (lower(number) public.gin_trgm_ops)`,
 		`CREATE TABLE posted_invoice_lines (
 			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
@@ -147,7 +147,7 @@ func createFinanceInvoicesUp(ctx context.Context, tx pgx.Tx) error {
 			credit_note_id bigint NOT NULL REFERENCES finance_creditnotes.credit_notes(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			journal_id bigint NOT NULL REFERENCES finance_accounts.journals(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			datetime timestamptz NOT NULL, delivery_date date,
-			customer_id bigint NOT NULL REFERENCES customer.customers(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			transacting_party_id bigint NOT NULL REFERENCES transacting_party.transacting_parties(id) ON UPDATE CASCADE ON DELETE RESTRICT,
 			posted_payment_term_id bigint UNIQUE REFERENCES posted_payment_terms(id) ON UPDATE CASCADE ON DELETE SET NULL
 		)`,
 		`CREATE TABLE cancelled_invoice_lines (

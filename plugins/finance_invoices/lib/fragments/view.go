@@ -80,7 +80,7 @@ type HubView struct {
 	Enabled              map[string]bool
 	Rows                 []HubRow
 	SortNumber           financecommon.SortHeader
-	SortCustomer         financecommon.SortHeader
+	SortTransactingParty financecommon.SortHeader
 	SortDate             financecommon.SortHeader
 	SortDeliveryDate     financecommon.SortHeader
 	SortReference        financecommon.SortHeader
@@ -100,53 +100,59 @@ type DetailLineRow struct {
 	PreTax  string
 }
 
+type PDFDoc struct {
+	Title    string
+	Filename string
+	Source   string
+}
+
 type DetailView struct {
-	Title            string
-	Number           string
-	Customer         string
-	CustomerHref     string
-	Date             string
-	DeliveryDate     string
-	Reference        string
-	EWayBillNumber   string
-	PaymentReference string
-	BankAccount      string
-	BankAccountHref  string
-	Remarks          string
-	TaxLabels        string
-	Total            string
-	LineColumns      []webcomponents.ColumnOption
-	LineEnabled      map[string]bool
-	Lines            []DetailLineRow
-	PDFHref          string
-	EditHref         string
-	CreateDraftHref  string
-	ResetDraftHref   string
-	PostHref         string
-	DeleteHref       string
-	PayHref          string
-	CancelHref       string
-	EntryHref        string
-	EntryID          string
-	CreditHref       string
-	CreditID         string
+	Title                string
+	Number               string
+	Customer             string
+	TransactingPartyHref string
+	Date                 string
+	DeliveryDate         string
+	Reference            string
+	EWayBillNumber       string
+	PaymentReference     string
+	BankAccount          string
+	BankAccountHref      string
+	Remarks              string
+	TaxLabels            string
+	Total                string
+	LineColumns          []webcomponents.ColumnOption
+	LineEnabled          map[string]bool
+	Lines                []DetailLineRow
+	PDFHref              string
+	EditHref             string
+	CreateDraftHref      string
+	ResetDraftHref       string
+	PostHref             string
+	DeleteHref           string
+	PayHref              string
+	CancelHref           string
+	EntryHref            string
+	EntryID              string
+	CreditHref           string
+	CreditID             string
 }
 
 type InvoiceFormView struct {
-	Title              string
-	Action             string
-	Submit             string
-	Cancel             string
-	Error              string
-	CustomerID         string
-	CustomerPicker     string
-	BankAccountID      string
-	BankAccountDisplay string
-	Number             string
-	Reference          string
-	Datetime           string
-	Remarks            string
-	LinesJSON          string
+	Title                  string
+	Action                 string
+	Submit                 string
+	Cancel                 string
+	Error                  string
+	TransactingPartyID     string
+	TransactingPartyPicker string
+	BankAccountID          string
+	BankAccountDisplay     string
+	Number                 string
+	Reference              string
+	Datetime               string
+	Remarks                string
+	LinesJSON              string
 }
 
 type ConfirmFormView struct {

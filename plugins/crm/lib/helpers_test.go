@@ -10,10 +10,10 @@ import (
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
 	companies "github.com/lariv-in/lariv/plugins/companies/lib"
-	customer "github.com/lariv-in/lariv/plugins/customer/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	codemirror "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
+	customer "github.com/lariv-in/lariv/plugins/transacting_party/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
@@ -88,7 +88,7 @@ func newTestApp(t *testing.T) *core.App {
 		owner, name, path string
 	}{
 		{"users", "select", "/users/select"},
-		{"customer", "select", "/dashboard/customers/pick"},
+		{"transacting_party", "select", "/dashboard/transacting-parties/pick"},
 		{"companies", "detail", "/dashboard/companies/{id}"},
 	} {
 		if _, err := httplib.Mount(app, stub.owner, stub.name, http.MethodGet, stub.path, func(*core.App) (http.Handler, error) {
@@ -105,31 +105,31 @@ func newTestApp(t *testing.T) *core.App {
 		return "", nil
 	}), "companies", "services", "company_display_label")
 
-	app.SetItem(customer.GetCustomerFunc(func(_ context.Context, id int64) (customer.CustomerRecord, error) {
+	app.SetItem(customer.GetTransactingPartyFunc(func(_ context.Context, id int64) (customer.TransactingPartyRecord, error) {
 		if id == 1 {
 			cid := int64(1)
-			return customer.CustomerRecord{
+			return customer.TransactingPartyRecord{
 				ID: 1, CompanyID: &cid,
 				Name: "Acme Corp",
 				Href: "/dashboard/companies/1",
 			}, nil
 		}
-		return customer.CustomerRecord{}, NotFoundError{Message: "customer not found"}
-	}), "customer", "services", "get_customer")
+		return customer.TransactingPartyRecord{}, NotFoundError{Message: "transacting party not found"}
+	}), "transacting_party", "services", "get_transacting_party")
 
-	app.SetItem(customer.RequireExistingCustomerFunc(func(_ context.Context, id int64) (int64, error) {
+	app.SetItem(customer.RequireExistingTransactingPartyFunc(func(_ context.Context, id int64) (int64, error) {
 		if id == 1 {
 			return 1, nil
 		}
-		return 0, NotFoundError{Message: "customer not found"}
-	}), "customer", "services", "require_existing")
+		return 0, NotFoundError{Message: "transacting party not found"}
+	}), "transacting_party", "services", "require_existing")
 
-	app.SetItem(customer.CustomerDisplayNameFunc(func(_ context.Context, id int64) string {
+	app.SetItem(customer.TransactingPartyDisplayNameFunc(func(_ context.Context, id int64) string {
 		if id == 1 {
 			return "Acme Corp"
 		}
 		return ""
-	}), "customer", "services", "display_name")
+	}), "transacting_party", "services", "display_name")
 
 	if err := Install(app); err != nil {
 		t.Fatalf("Install: %v", err)

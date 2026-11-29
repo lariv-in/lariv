@@ -52,31 +52,31 @@ type LineInput struct {
 
 // DraftPurchaseInput holds fields for creating or updating a draft purchase.
 type DraftPurchaseInput struct {
-	VendorID         int64
-	Datetime         time.Time
-	DeliveryDate     *time.Time
-	Number           string
-	Reference        string
-	PaymentReference string
-	BankAccountID    *int64
-	Remarks          string
-	TaxIDs           []int64
-	Lines            []LineInput
+	TransactingPartyID int64
+	Datetime           time.Time
+	DeliveryDate       *time.Time
+	Number             string
+	Reference          string
+	PaymentReference   string
+	BankAccountID      *int64
+	Remarks            string
+	TaxIDs             []int64
+	Lines              []LineInput
 }
 
 type PurchaseSummary struct {
-	ID               int64
-	Kind             string
-	Number           string
-	VendorID         int64
-	Datetime         time.Time
-	DeliveryDate     *time.Time
-	Reference        string
-	PaymentReference string
-	BankAccountID    *int64
-	BankAccount      string
-	Remarks          string
-	Total            formula.Decimal
+	ID                 int64
+	Kind               string
+	Number             string
+	TransactingPartyID int64
+	Datetime           time.Time
+	DeliveryDate       *time.Time
+	Reference          string
+	PaymentReference   string
+	BankAccountID      *int64
+	BankAccount        string
+	Remarks            string
+	Total              formula.Decimal
 }
 
 // Service function types published under finance_purchases.services.*

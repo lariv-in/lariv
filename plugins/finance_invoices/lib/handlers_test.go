@@ -55,8 +55,8 @@ func TestInvoiceRoutesAndValidation422(t *testing.T) {
 	app.SetItem(&map[string]any{}, "finance_accounts", "sidebar_items")
 	app.SetItem(&map[string]any{}, "finance_accounts", "preferences_addons")
 	app.SetItem(&map[string]any{}, "finance_accounts", "source_docs")
-	app.SetItem(&map[string]any{}, "finance_customers", "sidebar_items")
-	app.SetItem(&map[string]any{}, "finance_customers", "journal_sections")
+	app.SetItem(&map[string]any{}, "finance_transacting_parties", "sidebar_items")
+	app.SetItem(&map[string]any{}, "finance_transacting_parties", "journal_sections")
 	app.SetItem(testGuard, "users", "guards", "auth")
 	app.SetItem(testCurrentUser, "users", "current_user")
 	app.SetItem(&map[string]webcomponents.Component{}, "web_components")
@@ -82,7 +82,7 @@ func TestInvoiceRoutesAndValidation422(t *testing.T) {
 		t.Fatalf("posted export route not registered: key=%q err=%v", exportKey, exportErr)
 	}
 
-	req := httptest.NewRequest(http.MethodPost, routePath(app, nameDraftCreateSub), strings.NewReader("customer_id=0&datetime=bad&lines=[]"))
+	req := httptest.NewRequest(http.MethodPost, routePath(app, nameDraftCreateSub), strings.NewReader("transacting_party_id=0&datetime=bad&lines=[]"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("X-Test-User", "1:admin:1")
 	req.Header.Set("Sec-Fetch-Dest", "empty")

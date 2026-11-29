@@ -260,7 +260,7 @@ func renderLeadListPage(app *core.App, w http.ResponseWriter, r *http.Request, s
 }
 
 func (d deps) customerPickerHref() string {
-	p, err := httplib.Path(d.app, "customer", "select")
+	p, err := httplib.Path(d.app, "transacting_party", "select")
 	if err != nil {
 		return ""
 	}
@@ -308,15 +308,15 @@ func leadCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := fragments.LeadFormView{
-		Title:           "New lead",
-		Action:          routePath(app, nameLeadCreateSubmit),
-		Submit:          "Create",
-		Cancel:          routePath(app, nameLeadsList),
-		CustomerHref:    d.customerPickerHref(),
-		TagsHref:        d.tagPickerHref(),
-		TagsJSON:        "[]",
-		SalespersonHref: d.userPickerHref(),
-		SourceChoices:   leadSourceOptions(""),
+		Title:                "New lead",
+		Action:               routePath(app, nameLeadCreateSubmit),
+		Submit:               "Create",
+		Cancel:               routePath(app, nameLeadsList),
+		TransactingPartyHref: d.customerPickerHref(),
+		TagsHref:             d.tagPickerHref(),
+		TagsJSON:             "[]",
+		SalespersonHref:      d.userPickerHref(),
+		SourceChoices:        leadSourceOptions(""),
 	}
 	crumbs := []fragments.Crumb{
 		{Label: "Leads", Href: routePath(app, nameLeadsList)},
@@ -345,7 +345,7 @@ func leadCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderPage(app, w, r, http.StatusUnprocessableEntity, d.page("New lead", crumbs, d.crmSidebar("leads"), fragments.LeadForm(formView), false))
 		return
 	}
-	if err := requireExistingCustomerFromBus(app, r.Context(), input.CustomerID); err != nil {
+	if err := requireExistingCustomerFromBus(app, r.Context(), input.TransactingPartyID); err != nil {
 		formView.Title = "New lead"
 		formView.Action = routePath(app, nameLeadCreateSubmit)
 		formView.Submit = "Create"
@@ -376,7 +376,7 @@ func leadCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 }
 
 func (d deps) parseLeadForm(ctx context.Context, vals url.Values, leadID int64, showReason bool) (LeadWrite, fragments.LeadFormView, error) {
-	customerID, _ := strconv.ParseInt(strings.TrimSpace(vals.Get("customer_id")), 10, 64)
+	customerID, _ := strconv.ParseInt(strings.TrimSpace(vals.Get("transacting_party_id")), 10, 64)
 	sourceRaw := strings.TrimSpace(vals.Get("source"))
 	assignedToID, _ := strconv.ParseInt(strings.TrimSpace(vals.Get("assigned_to_id")), 10, 64)
 	expectedRaw := strings.TrimSpace(vals.Get("order_expected_date"))
@@ -393,24 +393,24 @@ func (d deps) parseLeadForm(ctx context.Context, vals url.Values, leadID int64, 
 	}
 
 	view := fragments.LeadFormView{
-		CustomerID:         itoa64IfPos(customerID),
-		CustomerDisplay:    customerDisplayNameFromBus(d.app, ctx, customerID),
-		CustomerHref:       d.customerPickerHref(),
-		Source:             sourceRaw,
-		SourceChoices:      leadSourceOptions(sourceRaw),
-		TagsJSON:           encodeManyToManyItems(tags),
-		TagsHref:           d.tagPickerHref(),
-		SalespersonID:      itoa64IfPos(assignedToID),
-		SalespersonDisplay: assignedDisplay,
-		SalespersonHref:    d.userPickerHref(),
-		OrderExpectedDate:  expectedRaw,
-		Notes:              notesRaw,
-		Reason:             reasonRaw,
-		ShowReason:         showReason,
+		TransactingPartyID:      itoa64IfPos(customerID),
+		TransactingPartyDisplay: customerDisplayNameFromBus(d.app, ctx, customerID),
+		TransactingPartyHref:    d.customerPickerHref(),
+		Source:                  sourceRaw,
+		SourceChoices:           leadSourceOptions(sourceRaw),
+		TagsJSON:                encodeManyToManyItems(tags),
+		TagsHref:                d.tagPickerHref(),
+		SalespersonID:           itoa64IfPos(assignedToID),
+		SalespersonDisplay:      assignedDisplay,
+		SalespersonHref:         d.userPickerHref(),
+		OrderExpectedDate:       expectedRaw,
+		Notes:                   notesRaw,
+		Reason:                  reasonRaw,
+		ShowReason:              showReason,
 	}
 
 	if customerID <= 0 {
-		return LeadWrite{}, view, ValidationError{Message: "customer is required"}
+		return LeadWrite{}, view, ValidationError{Message: "transacting party is required"}
 	}
 	src, ok := ParseLeadSource(sourceRaw)
 	if !ok {
@@ -442,13 +442,13 @@ func (d deps) parseLeadForm(ctx context.Context, vals url.Values, leadID int64, 
 	}
 
 	return LeadWrite{
-		CustomerID:        customerID,
-		Source:            srcPtr,
-		Notes:             notesPtr,
-		AssignedToID:      assignedPtr,
-		OrderExpectedDate: expectedPtr,
-		TagIDs:            tagIDs,
-		ReplaceTags:       true,
+		TransactingPartyID: customerID,
+		Source:             srcPtr,
+		Notes:              notesPtr,
+		AssignedToID:       assignedPtr,
+		OrderExpectedDate:  expectedPtr,
+		TagIDs:             tagIDs,
+		ReplaceTags:        true,
 	}, view, nil
 }
 
@@ -532,32 +532,32 @@ func (d deps) buildLeadDetailView(ctx context.Context, rec LeadRecord) (fragment
 	}
 
 	return fragments.LeadDetailView{
-		LeadID:            rec.ID,
-		ConvertedID:       rec.ConvertedID,
-		FailedID:          rec.FailedID,
-		Status:            rec.Status,
-		DisplayName:       rec.DisplayName,
-		CustomerHref:      rec.CustomerHref,
-		CompanyName:       rec.CompanyName,
-		CompanyHref:       companyHref,
-		Email:             rec.Email,
-		Source:            sourceLabel,
-		Salesperson:       rec.AssignedToName,
-		OrderExpectedDate: expectedDate,
-		Notes:             notes,
-		ConvertedAt:       convertedAt,
-		FailedAt:          failedAt,
-		FailedReason:      rec.FailedReason,
-		Tags:              tagChips,
-		Updates:           updateViews,
-		Timelines:         timelineViews,
-		QuickUpdateAction: routePath(d.app, nameLeadUpdateAdd, itoa64(rec.ID)),
-		DefaultDatetime:   time.Now().UTC().Format("2006-01-02T15:04"),
-		ConvertHref:       routePath(d.app, nameLeadConvert, itoa64(rec.ID)),
-		FailHref:          routePath(d.app, nameLeadFail, itoa64(rec.ID)),
-		EditHref:          routePath(d.app, nameLeadEdit, itoa64(rec.ID)),
-		DeleteHref:        routePath(d.app, nameLeadDelete, itoa64(rec.ID)),
-		ReactivateAction:  reactivateHref,
+		LeadID:               rec.ID,
+		ConvertedID:          rec.ConvertedID,
+		FailedID:             rec.FailedID,
+		Status:               rec.Status,
+		DisplayName:          rec.DisplayName,
+		TransactingPartyHref: rec.TransactingPartyHref,
+		CompanyName:          rec.CompanyName,
+		CompanyHref:          companyHref,
+		Email:                rec.Email,
+		Source:               sourceLabel,
+		Salesperson:          rec.AssignedToName,
+		OrderExpectedDate:    expectedDate,
+		Notes:                notes,
+		ConvertedAt:          convertedAt,
+		FailedAt:             failedAt,
+		FailedReason:         rec.FailedReason,
+		Tags:                 tagChips,
+		Updates:              updateViews,
+		Timelines:            timelineViews,
+		QuickUpdateAction:    routePath(d.app, nameLeadUpdateAdd, itoa64(rec.ID)),
+		DefaultDatetime:      time.Now().UTC().Format("2006-01-02T15:04"),
+		ConvertHref:          routePath(d.app, nameLeadConvert, itoa64(rec.ID)),
+		FailHref:             routePath(d.app, nameLeadFail, itoa64(rec.ID)),
+		EditHref:             routePath(d.app, nameLeadEdit, itoa64(rec.ID)),
+		DeleteHref:           routePath(d.app, nameLeadDelete, itoa64(rec.ID)),
+		ReactivateAction:     reactivateHref,
 	}, nil
 }
 
@@ -708,25 +708,25 @@ func leadEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		deleteHref = routePath(app, nameLeadDelete, itoa64(rec.ID))
 	}
 	v := fragments.LeadFormView{
-		Title:              "Edit lead",
-		Action:             routePath(app, nameLeadEditSubmit, itoa64(rec.ID)),
-		Submit:             "Save",
-		Cancel:             retHref,
-		DeleteHref:         deleteHref,
-		CustomerID:         itoa64(rec.CustomerID),
-		CustomerDisplay:    rec.DisplayName,
-		CustomerHref:       d.customerPickerHref(),
-		Source:             src,
-		SourceChoices:      leadSourceOptions(src),
-		TagsJSON:           encodeManyToManyItems(rec.Tags),
-		TagsHref:           d.tagPickerHref(),
-		SalespersonID:      assignedID,
-		SalespersonDisplay: rec.AssignedToName,
-		SalespersonHref:    d.userPickerHref(),
-		OrderExpectedDate:  expected,
-		Notes:              notes,
-		Reason:             rec.FailedReason,
-		ShowReason:         rec.Status == LeadStatusFailed,
+		Title:                   "Edit lead",
+		Action:                  routePath(app, nameLeadEditSubmit, itoa64(rec.ID)),
+		Submit:                  "Save",
+		Cancel:                  retHref,
+		DeleteHref:              deleteHref,
+		TransactingPartyID:      itoa64(rec.TransactingPartyID),
+		TransactingPartyDisplay: rec.DisplayName,
+		TransactingPartyHref:    d.customerPickerHref(),
+		Source:                  src,
+		SourceChoices:           leadSourceOptions(src),
+		TagsJSON:                encodeManyToManyItems(rec.Tags),
+		TagsHref:                d.tagPickerHref(),
+		SalespersonID:           assignedID,
+		SalespersonDisplay:      rec.AssignedToName,
+		SalespersonHref:         d.userPickerHref(),
+		OrderExpectedDate:       expected,
+		Notes:                   notes,
+		Reason:                  rec.FailedReason,
+		ShowReason:              rec.Status == LeadStatusFailed,
 	}
 	crumbs := []fragments.Crumb{
 		{Label: "Leads", Href: routePath(app, nameLeadsList)},
@@ -755,7 +755,7 @@ func leadEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	vals := requestValues(r)
 	input, formView, err := d.parseLeadForm(r.Context(), vals, id, rec.Status == LeadStatusFailed)
 	if err == nil {
-		err = requireExistingCustomerFromBus(app, r.Context(), input.CustomerID)
+		err = requireExistingCustomerFromBus(app, r.Context(), input.TransactingPartyID)
 	}
 	if err == nil {
 		_, err = updateLead(r.Context(), d.pool, id, input)
@@ -1141,7 +1141,7 @@ func leadTagsSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		nextHref = buildPageURL(baseHref, extra, pageNum+1)
 	}
 	schema, _ := model.LuceneSchema()
-	createHref := routePath(app, nameLeadTagCreate) + "?picker=1"
+	createHref := webcomponents.AppendQuery(routePath(app, nameLeadTagCreate), "for", webcomponents.SanitizeForID(forID))
 	v := fragments.LeadTagPickerView{
 		Title:      model.Title(),
 		Action:     baseHref,
@@ -1168,16 +1168,12 @@ func leadTagCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	picker := r.URL.Query().Get("picker") == "1"
-	action := routePath(app, nameLeadTagCreateSubmit)
-	if picker {
-		action += "?picker=1"
-	}
 	v := fragments.LeadTagFormView{
 		Title:  "New lead tag",
-		Action: action,
+		Action: webcomponents.WithFor(routePath(app, nameLeadTagCreateSubmit), r),
 		Submit: "Create",
 		Cancel: routePath(app, nameLeadTagsList),
+		Name:   webcomponents.PrefilledName("", r),
 		Color:  RandomTagColor(),
 	}
 	crumbs := []fragments.Crumb{
@@ -1195,11 +1191,7 @@ func leadTagCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 	vals := requestValues(r)
 	name := vals.Get("name")
 	color := vals.Get("color")
-	picker := r.URL.Query().Get("picker") == "1"
-	action := routePath(app, nameLeadTagCreateSubmit)
-	if picker {
-		action += "?picker=1"
-	}
+	action := webcomponents.WithFor(routePath(app, nameLeadTagCreateSubmit), r)
 
 	tag, err := createLeadTag(r.Context(), d.pool, name, color)
 	if err != nil {
@@ -1219,11 +1211,11 @@ func leadTagCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 		renderPage(app, w, r, statusFor(err), d.page("New lead tag", crumbs, d.crmSidebar("tags"), fragments.LeadTagForm(v), false))
 		return
 	}
-	if picker {
-		http.Redirect(w, r, routePath(app, nameLeadTagsSelect)+"?multi=1", http.StatusSeeOther)
-		return
+	extra := map[string]string{}
+	if color != "" {
+		extra["color"] = color
 	}
-	http.Redirect(w, r, routePath(app, nameLeadTagDetail, itoa64(tag.ID)), http.StatusSeeOther)
+	webcomponents.FinishFkeyOrRedirect(w, r, itoa64(tag.ID), tag.Name, routePath(app, nameLeadTagDetail, itoa64(tag.ID)), extra)
 }
 
 func leadTagDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {

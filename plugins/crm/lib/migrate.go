@@ -31,31 +31,31 @@ func createCRMUp(ctx context.Context, tx pgx.Tx) error {
 			id bigserial PRIMARY KEY,
 			created_at timestamptz,
 			updated_at timestamptz,
-			customer_id bigint NOT NULL REFERENCES customer.customers(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+			transacting_party_id bigint NOT NULL REFERENCES transacting_party.transacting_parties(id) ON DELETE RESTRICT ON UPDATE CASCADE,
 			source varchar(32),
 			notes text,
 			assigned_to_id bigint REFERENCES users.users(id) ON DELETE SET NULL ON UPDATE CASCADE,
 			order_expected_date date
 		)`,
-		`CREATE INDEX idx_crm_leads_customer_id ON leads (customer_id)`,
+		`CREATE INDEX idx_crm_leads_transacting_party_id ON leads (transacting_party_id)`,
 		`CREATE INDEX idx_crm_leads_assigned_to_id ON leads (assigned_to_id)`,
 		`CREATE TABLE converted_leads (
 			id bigserial PRIMARY KEY,
 			created_at timestamptz,
 			lead_id bigint NOT NULL UNIQUE REFERENCES leads(id) ON DELETE CASCADE ON UPDATE CASCADE,
 			converted_at timestamptz NOT NULL,
-			customer_id bigint NOT NULL REFERENCES customer.customers(id) ON DELETE RESTRICT ON UPDATE CASCADE
+			transacting_party_id bigint NOT NULL REFERENCES transacting_party.transacting_parties(id) ON DELETE RESTRICT ON UPDATE CASCADE
 		)`,
-		`CREATE INDEX idx_crm_converted_leads_customer_id ON converted_leads (customer_id)`,
+		`CREATE INDEX idx_crm_converted_leads_transacting_party_id ON converted_leads (transacting_party_id)`,
 		`CREATE TABLE failed_leads (
 			id bigserial PRIMARY KEY,
 			created_at timestamptz,
 			lead_id bigint NOT NULL UNIQUE REFERENCES leads(id) ON DELETE CASCADE ON UPDATE CASCADE,
 			failed_at timestamptz NOT NULL,
 			reason text,
-			customer_id bigint NOT NULL REFERENCES customer.customers(id) ON DELETE RESTRICT ON UPDATE CASCADE
+			transacting_party_id bigint NOT NULL REFERENCES transacting_party.transacting_parties(id) ON DELETE RESTRICT ON UPDATE CASCADE
 		)`,
-		`CREATE INDEX idx_crm_failed_leads_customer_id ON failed_leads (customer_id)`,
+		`CREATE INDEX idx_crm_failed_leads_transacting_party_id ON failed_leads (transacting_party_id)`,
 		`CREATE TABLE lead_tags (
 			id bigserial PRIMARY KEY,
 			created_at timestamptz,

@@ -12,13 +12,13 @@ import (
 const routeOwner = "finance_payments"
 
 const (
-	nameList              = "list"
-	nameListQuery         = "list_query"
-	nameCreate            = "create"
-	nameCreateSubmit      = "create_submit"
-	nameDetail            = "detail"
-	nameCustomerPayments  = "customer_payments"
-	nameCustomerPaymentsQ = "customer_payments_query"
+	nameList                      = "list"
+	nameListQuery                 = "list_query"
+	nameCreate                    = "create"
+	nameCreateSubmit              = "create_submit"
+	nameDetail                    = "detail"
+	nameTransactingPartyPayments  = "transacting_party_payments"
+	nameTransactingPartyPaymentsQ = "transacting_party_payments_query"
 )
 
 type handlerFunc func(app *core.App, w http.ResponseWriter, r *http.Request)
@@ -36,8 +36,8 @@ var routeTable = []routeSpec{
 	{nameCreate, http.MethodGet, "/dashboard/finance-payments/payments/create", createForm},
 	{nameCreateSubmit, http.MethodPost, "/dashboard/finance-payments/payments/create", createSubmit},
 	{nameDetail, http.MethodGet, "/dashboard/finance-payments/payments/{id}", detailPage},
-	{nameCustomerPayments, http.MethodGet, "/dashboard/finance/customers/{id}/journal/payments", customerPaymentsPage},
-	{nameCustomerPaymentsQ, httplib.MethodQuery, "/dashboard/finance/customers/{id}/journal/payments", customerPaymentsPage},
+	{nameTransactingPartyPayments, http.MethodGet, "/dashboard/finance/transacting-parties/{id}/journal/payments", transactingPartyPaymentsPage},
+	{nameTransactingPartyPaymentsQ, httplib.MethodQuery, "/dashboard/finance/transacting-parties/{id}/journal/payments", transactingPartyPaymentsPage},
 }
 
 func installRoutes(app *core.App) error {

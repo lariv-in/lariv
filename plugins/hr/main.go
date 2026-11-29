@@ -15,6 +15,7 @@ func GetPlugin() core.Plugin {
 		Fingerprint:     uuid.MustParse("d8021f80-2c78-4979-b5a1-716ab84d74f1"),
 		Url:             "https://github.com/lariv-in/lariv/plugins/hr",
 		Dependencies: []core.PluginMeta{
+			meta("lariv.html_template", "69594f49-91ea-45f2-8a28-a11051d81810", "https://github.com/lariv-in/lariv/plugins/html_template"),
 			meta("lariv.pgdb", "cd31135f-df64-4153-bdba-e6b7046de967", "https://github.com/lariv-in/lariv/plugins/pgdb"),
 			meta("lariv.migration", "4cbeb23e-f98f-4e8c-9452-d5fdb8062881", "https://github.com/lariv-in/lariv/plugins/migration"),
 			meta("lariv.http_server", "13d02b15-5b90-45f4-9530-8531cd408486", "https://github.com/lariv-in/lariv/plugins/http_server"),

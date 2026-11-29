@@ -122,56 +122,56 @@ type LeadTimelineItemView struct {
 
 // LeadDetailView holds data for active, converted, and failed lead detail pages.
 type LeadDetailView struct {
-	LeadID            int64
-	ConvertedID       int64
-	FailedID          int64
-	Status            string
-	DisplayName       string
-	CustomerHref      string
-	CompanyName       string
-	CompanyHref       string
-	Email             string
-	Source            string
-	Salesperson       string
-	OrderExpectedDate string
-	Notes             string
-	ConvertedAt       string
-	FailedAt          string
-	FailedReason      string
-	Tags              []LeadTagChipView
-	Updates           []LeadUpdateItemView
-	Timelines         []LeadTimelineItemView
-	QuickUpdateAction string
-	DefaultDatetime   string
-	ConvertHref       string
-	FailHref          string
-	EditHref          string
-	DeleteHref        string
-	ReactivateAction  string
+	LeadID               int64
+	ConvertedID          int64
+	FailedID             int64
+	Status               string
+	DisplayName          string
+	TransactingPartyHref string
+	CompanyName          string
+	CompanyHref          string
+	Email                string
+	Source               string
+	Salesperson          string
+	OrderExpectedDate    string
+	Notes                string
+	ConvertedAt          string
+	FailedAt             string
+	FailedReason         string
+	Tags                 []LeadTagChipView
+	Updates              []LeadUpdateItemView
+	Timelines            []LeadTimelineItemView
+	QuickUpdateAction    string
+	DefaultDatetime      string
+	ConvertHref          string
+	FailHref             string
+	EditHref             string
+	DeleteHref           string
+	ReactivateAction     string
 }
 
 // LeadFormView holds data for creating or editing a lead.
 type LeadFormView struct {
-	Title              string
-	Action             string
-	Submit             string
-	Cancel             string
-	DeleteHref         string
-	Error              string
-	CustomerID         string
-	CustomerDisplay    string
-	CustomerHref       string
-	Source             string
-	SourceChoices      []SelectOption
-	TagsJSON           string
-	TagsHref           string
-	SalespersonID      string
-	SalespersonDisplay string
-	SalespersonHref    string
-	OrderExpectedDate  string
-	Notes              string
-	Reason             string
-	ShowReason         bool
+	Title                   string
+	Action                  string
+	Submit                  string
+	Cancel                  string
+	DeleteHref              string
+	Error                   string
+	TransactingPartyID      string
+	TransactingPartyDisplay string
+	TransactingPartyHref    string
+	Source                  string
+	SourceChoices           []SelectOption
+	TagsJSON                string
+	TagsHref                string
+	SalespersonID           string
+	SalespersonDisplay      string
+	SalespersonHref         string
+	OrderExpectedDate       string
+	Notes                   string
+	Reason                  string
+	ShowReason              bool
 }
 
 // ConvertLeadView holds data for the convert lead confirmation form.

@@ -165,21 +165,21 @@ func TestTagPickerAndLeadDetailMarkup(t *testing.T) {
 	}
 
 	detailHTML := renderDoc(t, app, fragments.LeadDetailPage(fragments.LeadDetailView{
-		LeadID:            1,
-		Status:            "active",
-		DisplayName:       "Acme Corp",
-		CustomerHref:      "/dashboard/companies/1",
-		CompanyName:       "Acme Corp",
-		CompanyHref:       "/dashboard/companies/1",
-		QuickUpdateAction: "/dashboard/crm/leads/1/updates",
-		ConvertHref:       "/dashboard/crm/leads/1/convert",
-		FailHref:          "/dashboard/crm/leads/1/fail",
-		EditHref:          "/dashboard/crm/leads/1/edit",
-		DeleteHref:        "/dashboard/crm/leads/1/delete",
+		LeadID:               1,
+		Status:               "active",
+		DisplayName:          "Acme Corp",
+		TransactingPartyHref: "/dashboard/companies/1",
+		CompanyName:          "Acme Corp",
+		CompanyHref:          "/dashboard/companies/1",
+		QuickUpdateAction:    "/dashboard/crm/leads/1/updates",
+		ConvertHref:          "/dashboard/crm/leads/1/convert",
+		FailHref:             "/dashboard/crm/leads/1/fail",
+		EditHref:             "/dashboard/crm/leads/1/edit",
+		DeleteHref:           "/dashboard/crm/leads/1/delete",
 	}))
 	for _, want := range []string{
 		`<lariv-detail-header title="Acme Corp">`,
-		`<lariv-field-link label="Customer" href="/dashboard/companies/1">`,
+		`<lariv-field-link label="Transacting party" href="/dashboard/companies/1">`,
 		`<lariv-field-link label="Company" href="/dashboard/companies/1">`,
 	} {
 		if !strings.Contains(detailHTML, want) {

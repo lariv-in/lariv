@@ -1,0 +1,319 @@
+package fragments
+
+import (
+	"context"
+
+	"github.com/a-h/templ"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+type pageKey struct{}
+
+// Page holds the shared layout data for every tasks response.
+type Page struct {
+	Title   string
+	Crumbs  []Crumb
+	Sidebar templ.Component
+	Main    templ.Component
+	Modal   bool
+}
+
+// WithPage stores page in ctx.
+func WithPage(ctx context.Context, page Page) context.Context {
+	return context.WithValue(ctx, pageKey{}, page)
+}
+
+// PageFrom reads Page from ctx.
+func PageFrom(ctx context.Context) Page {
+	page, _ := ctx.Value(pageKey{}).(Page)
+	return page
+}
+
+// Crumb is one breadcrumb item.
+type Crumb struct {
+	Label string
+	Href  string
+}
+
+// SidebarItem is one link inside a sidebar section.
+type SidebarItem struct {
+	Title  string
+	Href   string
+	Active bool
+}
+
+// SidebarSection is one sidebar menu.
+type SidebarSection struct {
+	Title string
+	Items []SidebarItem
+}
+
+// SidebarView holds sidebar sections, current record first.
+type SidebarView struct {
+	Sections []SidebarSection
+}
+
+// SelectOption is one option in a select input.
+type SelectOption struct {
+	Value    string
+	Label    string
+	Selected bool
+}
+
+// PostAction is a small POST button.
+type PostAction struct {
+	Label   string
+	Action  string
+	Variant string
+}
+
+// TaskTableRow is one task in a listing, picker, or child table.
+type TaskTableRow struct {
+	Title    string
+	Status   string
+	Assignee string
+	Priority string
+	Due      string
+	Href     string
+	Depth    int
+}
+
+// TaskTableView is a searchable task table.
+type TaskTableView struct {
+	Title              string
+	Action             string
+	Query              string
+	Schema             string
+	Error              string
+	StorageKey         string
+	ColumnsEncoded     string
+	Columns            []webcomponents.ColumnOption
+	Enabled            map[string]bool
+	Rows               []TaskTableRow
+	Page               int
+	Pages              int
+	PrevHref           string
+	NextHref           string
+	TitleHref          string
+	StatusHref         string
+	AssigneeHref       string
+	PriorityHref       string
+	DueHref            string
+	CreateHref         string
+	ShowCreate         bool
+	ShowAssigneeFilter bool
+	AssigneeID         string
+	AssigneeDisplay    string
+	AssigneePickerHref string
+	Empty              string
+}
+
+// TaskDetailView is one task.
+type TaskDetailView struct {
+	Title           string
+	Status          string
+	Description     string
+	Assignee        string
+	AssigneeHref    string
+	Parent          string
+	ParentHref      string
+	Priority        string
+	Due             string
+	CanEdit         bool
+	EditHref        string
+	DeleteHref      string
+	CreateChildHref string
+	PriorityUp      string
+	PriorityDown    string
+	StatusActions   []PostAction
+	Children        TaskTableView
+}
+
+// TaskFormView creates or edits a task.
+type TaskFormView struct {
+	Title           string
+	Action          string
+	Submit          string
+	Cancel          string
+	Error           string
+	TitleValue      string
+	Description     string
+	AssigneeID      string
+	AssigneeDisplay string
+	AssigneeHref    string
+	ParentID        string
+	ParentDisplay   string
+	ParentHref      string
+	Priority        string
+	Due             string
+	DeleteHref      string
+}
+
+// StatusRow is one status in the catalog table.
+type StatusRow struct {
+	Name  string
+	Color string
+	Href  string
+}
+
+// StatusTableView lists statuses.
+type StatusTableView struct {
+	Action         string
+	Query          string
+	Schema         string
+	Error          string
+	ColumnsEncoded string
+	Columns        []webcomponents.ColumnOption
+	Enabled        map[string]bool
+	Rows           []StatusRow
+	CreateHref     string
+	ShowCreate     bool
+	NameHref       string
+	ColorHref      string
+}
+
+// StatusFormView creates or edits a status.
+type StatusFormView struct {
+	Title      string
+	Action     string
+	Submit     string
+	Cancel     string
+	Error      string
+	Name       string
+	Color      string
+	Colors     []SelectOption
+	DeleteHref string
+}
+
+// StatusDetailView is one status and the tasks that use it.
+type StatusDetailView struct {
+	Name       string
+	Color      string
+	CanEdit    bool
+	EditHref   string
+	DeleteHref string
+	Tasks      TaskTableView
+}
+
+// PeriodicRow is one periodic template.
+type PeriodicRow struct {
+	Title     string
+	Assignee  string
+	Frequency string
+	Due       string
+	Href      string
+}
+
+// PeriodicTableView lists periodic templates.
+type PeriodicTableView struct {
+	Action         string
+	Query          string
+	Schema         string
+	Error          string
+	ColumnsEncoded string
+	Columns        []webcomponents.ColumnOption
+	Enabled        map[string]bool
+	Rows           []PeriodicRow
+	CreateHref     string
+	ShowCreate     bool
+	TitleHref      string
+	AssigneeHref   string
+	FrequencyHref  string
+	DueHref        string
+}
+
+// PeriodicFormView creates or edits a periodic template.
+type PeriodicFormView struct {
+	Title           string
+	Action          string
+	Submit          string
+	Cancel          string
+	Error           string
+	TitleValue      string
+	Description     string
+	AssigneeID      string
+	AssigneeDisplay string
+	AssigneeHref    string
+	ParentID        string
+	ParentDisplay   string
+	ParentHref      string
+	StatusID        string
+	Statuses        []SelectOption
+	Priority        string
+	Due             string
+	Frequency       string
+	DeleteHref      string
+}
+
+// PeriodicDetailView is one periodic template.
+type PeriodicDetailView struct {
+	Title        string
+	Description  string
+	Assignee     string
+	AssigneeHref string
+	Parent       string
+	ParentHref   string
+	Status       string
+	Priority     string
+	Due          string
+	Frequency    string
+	LastAdded    string
+	CanEdit      bool
+	EditHref     string
+	DeleteHref   string
+}
+
+// LogRow is one activity entry.
+type LogRow struct {
+	When        string
+	Description string
+	Href        string
+}
+
+// LogTableView lists logs for a task.
+type LogTableView struct {
+	Action          string
+	Query           string
+	Schema          string
+	Error           string
+	ColumnsEncoded  string
+	Columns         []webcomponents.ColumnOption
+	Enabled         map[string]bool
+	Rows            []LogRow
+	WhenHref        string
+	DescriptionHref string
+	Add             LogFormView
+	ShowAdd         bool
+}
+
+// LogFormView adds or edits a log.
+type LogFormView struct {
+	Title       string
+	Action      string
+	Submit      string
+	Cancel      string
+	Error       string
+	Description string
+	When        string
+	DeleteHref  string
+}
+
+// LogDetailView is one log entry.
+type LogDetailView struct {
+	When        string
+	Description string
+	Task        string
+	TaskHref    string
+	CanEdit     bool
+	EditHref    string
+	DeleteHref  string
+}
+
+// ConfirmView is a delete confirmation.
+type ConfirmView struct {
+	Title   string
+	Action  string
+	Message string
+	Cancel  string
+	Error   string
+}

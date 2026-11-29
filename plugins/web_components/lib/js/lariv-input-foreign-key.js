@@ -8,6 +8,7 @@ class LarivInputForeignKey extends LarivInputSearchableSelect {
   #hasSearched = false;
   #searchSeq = 0;
   #searchTimer = null;
+  #createHref = "";
 
   controlStyle() {
     return `${super.controlStyle()}
@@ -24,7 +25,9 @@ class LarivInputForeignKey extends LarivInputSearchableSelect {
 [part="clear"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, transparent); }
 [part="open"]:hover, [part="open"]:focus-visible, [part="clear"]:hover, [part="clear"]:focus-visible, [part="row"] [part="control"]:focus { position: relative; z-index: 1; }
 [part="open"] lariv-icon, [part="clear"] lariv-icon { width: 1.5rem; height: 1.5rem; }
-:host(:not([data-has-value])) [part="clear"] { display: none; }`;
+:host(:not([data-has-value])) [part="clear"] { display: none; }
+[part="create"] { display: flex; width: 100%; text-align: start; border: 0; border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent); background: transparent; color: inherit; font: inherit; font-weight: 600; padding: 0.5rem 0.75rem; border-radius: 0.25rem; cursor: pointer; }
+[part="create"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, transparent); }`;
   }
 
   choices() {
@@ -103,8 +106,13 @@ class LarivInputForeignKey extends LarivInputSearchableSelect {
     }
     if (seq !== this.#searchSeq || !result) return;
     const choices = [];
+    let createHref = "";
     for (const node of result.nodes) {
       if (node.nodeType !== 1) continue;
+      const button = node.matches?.("lariv-button-modal[href]")
+        ? node
+        : node.querySelector?.("lariv-button-modal[href]");
+      if (button && !createHref) createHref = button.getAttribute("href") || "";
       const rows = node.matches?.("lariv-table-row[value]")
         ? [node]
         : [...(node.querySelectorAll?.("lariv-table-row[value]") || [])];
@@ -123,10 +131,47 @@ class LarivInputForeignKey extends LarivInputSearchableSelect {
       }
     }
     this.#remoteChoices = choices;
+    this.#createHref = createHref;
     this.#hasSearched = true;
     const control = this.shadowRoot?.querySelector('[part="control"]');
     if (control && (this.shadowRoot.activeElement === control || document.activeElement === this)) {
       this.refreshMatches();
+    }
+  }
+
+  listFooter() {
+    if (!this.#createHref) return null;
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("part", "create");
+    button.textContent = "Create New…";
+    button.addEventListener("mousedown", (e) => e.preventDefault());
+    button.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.#openCreate();
+    });
+    item.append(button);
+    return item;
+  }
+
+  async #openCreate() {
+    if (!this.#createHref) return;
+    const list = this.shadowRoot?.querySelector('[part="list"]');
+    const control = this.shadowRoot?.querySelector('[part="control"]');
+    if (list) list.hidden = true;
+    if (control) control.setAttribute("aria-expanded", "false");
+    const href = new URL(this.#createHref, location.href);
+    if (this.id) href.searchParams.set("for", this.id);
+    const typed = (control?.value || "").trim();
+    if (typed) href.searchParams.set("Name", typed);
+    const result = await fetchFragment(href.toString(), { method: "GET" });
+    if (!result) return;
+    for (const node of result.nodes) {
+      if (node.nodeType === 1) {
+        if (this.id) node.setAttribute("for", this.id);
+        document.body.appendChild(node);
+      }
     }
   }
 

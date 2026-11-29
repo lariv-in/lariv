@@ -15,7 +15,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
-	financecustomers "github.com/lariv-in/lariv/plugins/finance_customers/lib"
+	financeparties "github.com/lariv-in/lariv/plugins/finance_transacting_parties/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
@@ -70,16 +70,16 @@ func Install(app *core.App) error {
 		},
 	}, "finance_accounts", "source_docs", PostedInvoiceSourceDocType)
 
-	app.SetItem(financecustomers.CustomerSidebarLink{
+	app.SetItem(financeparties.TransactingPartySidebarLink{
 		Key:   "invoices",
 		Title: "Invoices",
 		Order: 50,
 		Href: func(a *core.App, customerID int64) string {
 			return routePath(a, namePostedList)
 		},
-	}, "finance_customers", "sidebar_items", "invoices")
+	}, "finance_transacting_parties", "sidebar_items", "invoices")
 
-	app.SetItem(financecustomers.JournalSection{
+	app.SetItem(financeparties.JournalSection{
 		Key:   "invoices",
 		Title: "Invoices",
 		Order: 40,
@@ -92,7 +92,7 @@ func Install(app *core.App) error {
 				SELECT p.id, p.number, p.datetime, COALESCE(SUM(l.pre_tax_amount), 0)
 				FROM finance_invoices.posted_invoices p
 				LEFT JOIN finance_invoices.posted_invoice_lines l ON l.posted_invoice_id = p.id
-				WHERE p.customer_id = $1
+				WHERE p.transacting_party_id = $1
 				GROUP BY p.id ORDER BY p.datetime DESC, p.id DESC LIMIT 20`, customerID)
 			if err != nil {
 				return "", err
@@ -114,7 +114,7 @@ func Install(app *core.App) error {
 			b.WriteString(`</lariv-table-list-content></div></lariv-table>`)
 			return b.String(), rows.Err()
 		},
-	}, "finance_customers", "journal_sections", "invoices")
+	}, "finance_transacting_parties", "journal_sections", "invoices")
 	return nil
 }
 

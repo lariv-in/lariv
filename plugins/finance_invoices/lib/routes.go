@@ -32,7 +32,6 @@ const (
 	nameDraftDeleteSub      = "draft_delete_submit"
 	nameDraftPost           = "draft_post"
 	nameDraftPostSub        = "draft_post_submit"
-	nameDraftPDF            = "draft_pdf"
 	nameDraftPDFModal       = "draft_pdf_modal"
 	nameQuotationCreate     = "quotation_create"
 	nameQuotationCreateSub  = "quotation_create_submit"
@@ -43,7 +42,6 @@ const (
 	nameQuotationDeleteSub  = "quotation_delete_submit"
 	nameQuotationToDraft    = "quotation_to_draft"
 	nameQuotationToDraftSub = "quotation_to_draft_submit"
-	nameQuotationPDF        = "quotation_pdf"
 	nameQuotationPDFModal   = "quotation_pdf_modal"
 	namePostedDetail        = "posted_detail"
 	namePostedResetDraft    = "posted_reset_draft"
@@ -52,10 +50,8 @@ const (
 	namePostedCancelSub     = "posted_cancel_submit"
 	namePostedPay           = "posted_pay"
 	namePostedPaySub        = "posted_pay_submit"
-	namePostedPDF           = "posted_pdf"
 	namePostedPDFModal      = "posted_pdf_modal"
 	nameCancelledDetail     = "cancelled_detail"
-	nameCancelledPDF        = "cancelled_pdf"
 	nameCancelledPDFModal   = "cancelled_pdf_modal"
 	nameBulkPDFs            = "bulk_pdfs"
 )
@@ -91,7 +87,6 @@ var routeTable = []routeSpec{
 	{nameDraftPost, http.MethodGet, "/dashboard/finance-invoices/i/{id}/post", draftPostForm},
 	{nameDraftPostSub, http.MethodPost, "/dashboard/finance-invoices/i/{id}/post", draftPostSubmit},
 	{nameDraftPDFModal, http.MethodGet, "/dashboard/finance-invoices/i/{id}/pdf", draftPDFModal},
-	{nameDraftPDF, http.MethodGet, "/dashboard/finance-invoices/i/{id}/pdf/file", draftPDF},
 	{nameQuotationCreate, http.MethodGet, "/dashboard/finance-invoices/quotations/create", quotationCreateForm},
 	{nameQuotationCreateSub, http.MethodPost, "/dashboard/finance-invoices/quotations/create", quotationCreateSubmit},
 	{nameQuotationDetail, http.MethodGet, "/dashboard/finance-invoices/quotations/{id}", quotationDetailPage},
@@ -102,7 +97,6 @@ var routeTable = []routeSpec{
 	{nameQuotationToDraft, http.MethodGet, "/dashboard/finance-invoices/quotations/{id}/create-draft", quotationToDraftForm},
 	{nameQuotationToDraftSub, http.MethodPost, "/dashboard/finance-invoices/quotations/{id}/create-draft", quotationToDraftSubmit},
 	{nameQuotationPDFModal, http.MethodGet, "/dashboard/finance-invoices/quotations/{id}/pdf", quotationPDFModal},
-	{nameQuotationPDF, http.MethodGet, "/dashboard/finance-invoices/quotations/{id}/pdf/file", quotationPDF},
 	{namePostedDetail, http.MethodGet, "/dashboard/finance-invoices/posted/{id}", postedDetailPage},
 	{namePostedResetDraft, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/reset-draft", postedResetDraftForm},
 	{namePostedResetDraftSub, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/reset-draft", postedResetDraftSubmit},
@@ -111,10 +105,8 @@ var routeTable = []routeSpec{
 	{namePostedPay, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/pay", postedPayForm},
 	{namePostedPaySub, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/pay", postedPaySubmit},
 	{namePostedPDFModal, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/pdf", postedPDFModal},
-	{namePostedPDF, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/pdf/file", postedPDF},
 	{nameCancelledDetail, http.MethodGet, "/dashboard/finance-invoices/cancelled/{id}", cancelledDetailPage},
 	{nameCancelledPDFModal, http.MethodGet, "/dashboard/finance-invoices/cancelled/{id}/pdf", cancelledPDFModal},
-	{nameCancelledPDF, http.MethodGet, "/dashboard/finance-invoices/cancelled/{id}/pdf/file", cancelledPDF},
 	{nameBulkPDFs, http.MethodGet, "/dashboard/finance-invoices/bulk-pdfs", bulkPDFs},
 }
 

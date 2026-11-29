@@ -45,11 +45,30 @@ class CompileFailure extends Error {
   }
 }
 
-async function compile(source, args, format) {
+function assetPath(name) {
+  const clean = String(name).replace(/^\/+/, "");
+  if (clean === "" || clean.includes("..") || clean.includes("/") || clean.includes("\\")) {
+    throw new Error("lariv-typst asset path is invalid");
+  }
+  return "/" + clean;
+}
+
+function decodeBase64(encoded) {
+  const binary = atob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+async function compile(source, args, assets, format) {
   const compiler = await $typst.getCompiler();
   await compiler.reset();
   await $typst.resetShadow();
   await $typst.mapShadow(ARGS_PATH, encoder.encode(JSON.stringify(args)));
+  for (const [name, encoded] of Object.entries(assets)) {
+    if (typeof encoded !== "string" || encoded === "") continue;
+    await $typst.mapShadow(assetPath(name), decodeBase64(encoded));
+  }
   await $typst.addSource(MAIN_PATH, source);
   const { result, diagnostics } = await compiler.compile({
     mainFilePath: MAIN_PATH,
@@ -62,18 +81,26 @@ async function compile(source, args, format) {
   return result;
 }
 
-async function renderSvg(source, args) {
-  const vectorData = await compile(source, args, CompileFormatEnum.vector);
+async function renderSvg(source, args, assets) {
+  const vectorData = await compile(source, args, assets, CompileFormatEnum.vector);
   return $typst.svg({ vectorData });
 }
 
-function parseArgs(raw) {
+function parseObjectAttr(raw, label) {
   if (raw === null || raw.trim() === "") return {};
   const parsed = JSON.parse(raw);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("lariv-typst args must be a JSON object");
+    throw new Error(`lariv-typst ${label} must be a JSON object`);
   }
   return parsed;
+}
+
+function parseArgs(raw) {
+  return parseObjectAttr(raw, "args");
+}
+
+function parseAssets(raw) {
+  return parseObjectAttr(raw, "assets");
 }
 
 const STYLE = `
@@ -91,7 +118,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 `;
 
 class LarivTypst extends HTMLElement {
-  static observedAttributes = ["args"];
+  static observedAttributes = ["args", "assets"];
 
   #generation = 0;
   #debounce = null;
@@ -140,7 +167,7 @@ class LarivTypst extends HTMLElement {
   }
 
   attributeChangedCallback(name) {
-    if (name === "args" && this.isConnected) this.#schedule();
+    if ((name === "args" || name === "assets") && this.isConnected) this.#schedule();
   }
 
   #schedule(delay = 200) {
@@ -155,8 +182,10 @@ class LarivTypst extends HTMLElement {
     const generation = ++this.#generation;
     const isCurrent = () => generation === this.#generation && this.isConnected;
     let args;
+    let assets;
     try {
       args = parseArgs(this.getAttribute("args"));
+      assets = parseAssets(this.getAttribute("assets"));
     } catch (err) {
       this.#setError(err.message);
       return;
@@ -164,7 +193,7 @@ class LarivTypst extends HTMLElement {
     const source = this.textContent;
     this.#setStatus("Compiling...");
     try {
-      const svg = await runExclusive(() => (isCurrent() ? renderSvg(source, args) : null));
+      const svg = await runExclusive(() => (isCurrent() ? renderSvg(source, args, assets) : null));
       if (!isCurrent() || svg === null) return;
       this.#preview.innerHTML = svg;
       this.#button.disabled = false;
@@ -181,8 +210,10 @@ class LarivTypst extends HTMLElement {
     const generation = this.#generation;
     const isCurrent = () => generation === this.#generation && this.isConnected;
     let args;
+    let assets;
     try {
       args = parseArgs(this.getAttribute("args"));
+      assets = parseAssets(this.getAttribute("assets"));
     } catch (err) {
       this.#setError(err.message);
       return;
@@ -191,7 +222,7 @@ class LarivTypst extends HTMLElement {
     this.#button.disabled = true;
     try {
       const bytes = await runExclusive(() =>
-        isCurrent() ? compile(source, args, CompileFormatEnum.pdf) : null,
+        isCurrent() ? compile(source, args, assets, CompileFormatEnum.pdf) : null,
       );
       if (!isCurrent() || bytes === null) return;
       this.#revokePdf();

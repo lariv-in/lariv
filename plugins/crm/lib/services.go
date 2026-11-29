@@ -65,7 +65,7 @@ func poolFromBus(app *core.App) (*pgxpool.Pool, error) {
 
 func createLeadService(app *core.App) CreateLeadFunc {
 	return func(ctx context.Context, input LeadWrite) (int64, error) {
-		if err := requireExistingCustomerFromBus(app, ctx, input.CustomerID); err != nil {
+		if err := requireExistingCustomerFromBus(app, ctx, input.TransactingPartyID); err != nil {
 			return 0, err
 		}
 		pool, err := poolFromBus(app)
@@ -81,7 +81,7 @@ func createLeadService(app *core.App) CreateLeadFunc {
 
 func updateLeadService(app *core.App) UpdateLeadFunc {
 	return func(ctx context.Context, leadID int64, input LeadWrite) (int64, error) {
-		if err := requireExistingCustomerFromBus(app, ctx, input.CustomerID); err != nil {
+		if err := requireExistingCustomerFromBus(app, ctx, input.TransactingPartyID); err != nil {
 			return 0, err
 		}
 		pool, err := poolFromBus(app)

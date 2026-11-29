@@ -74,7 +74,7 @@ func TestPurchaseRoutesAndValidation422(t *testing.T) {
 	key, _ := httplib.Key(app, routeOwner, nameDraftCreateSub)
 	r, _ := routes[key](app)
 
-	req := httptest.NewRequest(http.MethodPost, routePath(app, nameDraftCreateSub), strings.NewReader("vendor_id=0&datetime=bad&lines=[]"))
+	req := httptest.NewRequest(http.MethodPost, routePath(app, nameDraftCreateSub), strings.NewReader("transacting_party_id=0&datetime=bad&lines=[]"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("X-Test-User", "1:admin:1")
 	req.Header.Set("Sec-Fetch-Dest", "empty")

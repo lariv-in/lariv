@@ -178,8 +178,9 @@ export class LarivInputSelect extends LarivInputText {
     const list = this.shadowRoot.querySelector('[part="list"]');
     const control = this.shadowRoot.querySelector('[part="control"]');
     const matches = this.matchingChoices();
+    const footer = typeof this.listFooter === "function" ? this.listFooter() : null;
     list.replaceChildren();
-    if (!open || !matches.length) {
+    if (!open || (!matches.length && !footer)) {
       list.hidden = true;
       control.setAttribute("aria-expanded", "false");
       return;
@@ -212,6 +213,7 @@ export class LarivInputSelect extends LarivInputText {
       item.append(button);
       list.append(item);
     });
+    if (footer) list.append(footer);
     list.hidden = false;
     control.setAttribute("aria-expanded", "true");
   }

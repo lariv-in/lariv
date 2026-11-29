@@ -22,8 +22,8 @@ templ HubPage(v HubView) {
 						if lineColEnabled(v.Enabled, "number") {
 							@sortLink(v.SortNumber, "Number")
 						}
-						if lineColEnabled(v.Enabled, "customer") {
-							@sortLink(v.SortCustomer, "Customer")
+						if lineColEnabled(v.Enabled, "transacting_party") {
+							@sortLink(v.SortTransactingParty, "Transacting party")
 						}
 						if lineColEnabled(v.Enabled, "date") {
 							@sortLink(v.SortDate, "Date")
@@ -55,7 +55,7 @@ templ HubPage(v HubView) {
 							if lineColEnabled(v.Enabled, "number") {
 								<span>{ row.Number }</span>
 							}
-							if lineColEnabled(v.Enabled, "customer") {
+							if lineColEnabled(v.Enabled, "transacting_party") {
 								<span>{ row.Customer }</span>
 							}
 							if lineColEnabled(v.Enabled, "date") {
@@ -158,10 +158,10 @@ templ DetailPage(v DetailView) {
 			if v.DeliveryDate != "" {
 				<lariv-field-text label="Delivery date">{ v.DeliveryDate }</lariv-field-text>
 			}
-			if v.CustomerHref != "" {
-				<lariv-field-link label="Customer" href={ v.CustomerHref }>{ v.Customer }</lariv-field-link>
+			if v.TransactingPartyHref != "" {
+				<lariv-field-link label="Transacting party" href={ v.TransactingPartyHref }>{ v.Customer }</lariv-field-link>
 			} else {
-				<lariv-field-text label="Customer">{ v.Customer }</lariv-field-text>
+				<lariv-field-text label="Transacting party">{ v.Customer }</lariv-field-text>
 			}
 			if v.TaxLabels != "" {
 				<lariv-field-text label="Taxes">{ v.TaxLabels }</lariv-field-text>
@@ -233,7 +233,7 @@ templ InvoiceForm(v InvoiceFormView) {
 	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
 		<lariv-container-column slot="inputs">
 			<lariv-container-error message={ v.Error }></lariv-container-error>
-			<lariv-input-foreign-key id="customer" name="customer_id" label="Customer" value={ v.CustomerID } href={ v.CustomerPicker } placeholder="Select customer…"></lariv-input-foreign-key>
+			<lariv-input-foreign-key id="transacting_party" name="transacting_party_id" label="Transacting party" value={ v.TransactingPartyID } href={ v.TransactingPartyPicker } placeholder="Select transacting party…"></lariv-input-foreign-key>
 			<lariv-input-foreign-key id="bank_account" name="bank_account_id" label="Bank Account" value={ v.BankAccountID } display={ v.BankAccountDisplay } href="/dashboard/bank-accounts/pick?for=bank_account" placeholder="Select bank account…"></lariv-input-foreign-key>
 			<lariv-input-datetime name="datetime" label="Date & Time" value={ v.Datetime } required></lariv-input-datetime>
 			<lariv-input-text name="number" label="Number (optional)" value={ v.Number }></lariv-input-text>
@@ -348,12 +348,19 @@ templ tableColumnPicker(columns []webcomponents.ColumnOption) {
 	}
 }
 
-templ PDFPreviewModal(title string, fileHref string) {
+templ PDFPreview(doc PDFDoc) {
 	<lariv-container-column>
-		<lariv-container-row>
-			<lariv-field-title title={ title }></lariv-field-title>
-			<lariv-button-link href={ fileHref } label="Open / Download" variant="neutral" fit></lariv-button-link>
-		</lariv-container-row>
-		<iframe src={ fileHref } style="width: 100%; min-width: min(75vw, 56rem); height: 75vh; border: none; border-radius: 0.25rem;"></iframe>
+		if doc.Title != "" {
+			<lariv-field-title title={ doc.Title }></lariv-field-title>
+		}
+		<lariv-typst filename={ doc.Filename }>{ doc.Source }</lariv-typst>
+	</lariv-container-column>
+}
+
+templ PDFBulk(docs []PDFDoc) {
+	<lariv-container-column>
+		for _, doc := range docs {
+			<lariv-typst filename={ doc.Filename }>{ doc.Source }</lariv-typst>
+		}
 	</lariv-container-column>
 }

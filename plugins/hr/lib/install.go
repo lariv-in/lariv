@@ -81,7 +81,7 @@ func installAppTile(app *core.App) {
 		Key:         AppTileKey,
 		VerboseName: "HR",
 		Route:       key,
-		Icon:        "user-group",
+		Icon:        "users-group",
 		Type:        dashboard.PluginTypeApp,
 		Roles:       []string{},
 	}

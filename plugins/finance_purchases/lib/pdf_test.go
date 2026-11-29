@@ -1,21 +1,20 @@
 package lib
 
 import (
-	"bytes"
-	"context"
+	"strings"
 	"testing"
 )
 
 func TestRenderPurchasePDFParity(t *testing.T) {
-	pdf, err := renderPurchasePDF(context.Background(), "", pdfData{
-		Title:          "Purchase",
-		DocHeading:     "TAX INVOICE",
-		Number:         "PUR-2026-0001",
-		Date:           "2026-11-28",
-		Vendor:         "Supplier Ltd",
-		Reference:      "BILL-789",
-		Remarks:        "Received in good condition",
-		CurrencySymbol: "INR",
+	src, err := renderPurchasePDF("", pdfData{
+		Title:            "Purchase",
+		DocHeading:       "TAX INVOICE",
+		Number:           "PUR-2026-0001",
+		Date:             "2026-11-28",
+		TransactingParty: "Supplier Ltd",
+		Reference:        "BILL-789",
+		Remarks:          "Received in good condition",
+		CurrencySymbol:   "INR",
 		Lines: []pdfLine{
 			{
 				Name:     "Cloud Server",
@@ -38,7 +37,18 @@ func TestRenderPurchasePDFParity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("renderPurchasePDF failed: %v", err)
 	}
-	if !bytes.HasPrefix(pdf, []byte("%PDF-")) {
-		t.Fatalf("expected PDF output, got %q", pdf[:min(len(pdf), 32)])
+	for _, want := range []string{
+		"PUR-2026-0001",
+		"Supplier Ltd",
+		"Cloud Server",
+		"Rupees Five Thousand Nine Hundred Only",
+		"TAX INVOICE",
+	} {
+		if !strings.Contains(src, want) {
+			t.Fatalf("typst source missing %q\n%s", want, src)
+		}
+	}
+	if strings.Contains(src, "%PDF") {
+		t.Fatal("expected Typst source, got PDF bytes")
 	}
 }

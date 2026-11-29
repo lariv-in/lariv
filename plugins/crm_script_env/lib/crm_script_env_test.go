@@ -21,9 +21,9 @@ func TestCRMScriptEnvAndHITLRegistration(t *testing.T) {
 		llmassistant.RegisterHITL(app, b)
 	}), "llm_assistant", "services", "register_hitl")
 
-	var createdCustomerID int64
+	var createdTransactingPartyID int64
 	app.SetItem(crm.CreateLeadFunc(func(_ context.Context, input crm.LeadWrite) (int64, error) {
-		createdCustomerID = input.CustomerID
+		createdTransactingPartyID = input.TransactingPartyID
 		return 42, nil
 	}), "crm", "services", "create_lead")
 
@@ -51,11 +51,11 @@ func TestCRMScriptEnvAndHITLRegistration(t *testing.T) {
 	res, err := scriptenv.Run(
 		scriptenv.Ctx{Context: context.Background(), App: app},
 		reg,
-		`return lariv.create_lead({ customer_id = 7, source = "referral" })`,
+		`return lariv.create_lead({ transacting_party_id = 7, source = "referral" })`,
 		scriptenv.DefaultLimits,
 	)
-	if err != nil || createdCustomerID != 7 || (res != int64(42) && res != float64(42)) {
-		t.Fatalf("create_lead = (%#v, %v), customer=%d, want 42", res, err, createdCustomerID)
+	if err != nil || createdTransactingPartyID != 7 || (res != int64(42) && res != float64(42)) {
+		t.Fatalf("create_lead = (%#v, %v), customer=%d, want 42", res, err, createdTransactingPartyID)
 	}
 
 	hitls := llmassistant.ListHITLBindings(app)

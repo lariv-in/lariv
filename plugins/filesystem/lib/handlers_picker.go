@@ -330,7 +330,11 @@ func (d deps) renderPicker(w http.ResponseWriter, r *http.Request, kind pickKind
 			return
 		}
 		view.CanCreate = true
-		view.CreateHref = createHref + "?picker=1"
+		if id := webcomponents.SanitizeForID(params.forID); id != "" {
+			view.CreateHref = webcomponents.AppendQuery(createHref, "for", id)
+		} else {
+			view.CreateHref = createHref + "?picker=1"
+		}
 	}
 	if page > 1 {
 		if view.PrevHref, err = d.pickerHref(routes, scope, params, query, page-1); err != nil {

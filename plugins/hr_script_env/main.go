@@ -16,6 +16,13 @@ func GetPlugin() core.Plugin {
 		Url:             "https://github.com/lariv-in/lariv/plugins/hr_script_env",
 		Dependencies: []core.PluginMeta{
 			{
+				Name:            "lariv.html_template",
+				Version:         "v0.0.1",
+				CompilerVersion: runtime.Version(),
+				Fingerprint:     uuid.MustParse("69594f49-91ea-45f2-8a28-a11051d81810"),
+				Url:             "https://github.com/lariv-in/lariv/plugins/html_template",
+			},
+			{
 				Name:            "lariv.hr",
 				Version:         "v0.0.1",
 				CompilerVersion: runtime.Version(),
