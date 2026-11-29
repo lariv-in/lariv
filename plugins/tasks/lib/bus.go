@@ -18,7 +18,6 @@ import (
 //	config.tasks             *TasksConfig, decoded from [tasks] by lariv.config.
 //	dashboard.apps           launchpad tile collection.
 //	head_nodes               full-page head contributors, set by lariv.web_components.
-//	topbar_buttons           topbar button collection, set by lariv.web_components.
 //	users.guards.auth        RequireAuth.
 //	users.current_user       effective user id, role, and superuser flag.
 //	users.allowlists         via users.SetAllowlist and users.Allowed. Allowlists are not a bus service.
@@ -33,9 +32,10 @@ import (
 //	models.lariv.periodic_task           *pgdb.Model for tasks.periodic_tasks.
 //	routes                               task, status, periodic, log, and push routes in routes.go.
 //	html_frags                           lariv.tasks.document, lariv.tasks.nav, lariv.tasks.body,
-//	                                     lariv.tasks.push_button, lariv.tasks.push_head.
-//	head_nodes["tasks.push"]             subscribe script.
-//	topbar_buttons["tasks.push"]         notification bell.
+//	                                     lariv.tasks.push_head.
+//	head_nodes["tasks.push"]             subscribe script. It subscribes once Notification
+//	                                     permission is granted, including on the
+//	                                     lariv:notifications-permission event from lariv.notifications.
 //	dashboard.apps["p_tasks"]            launchpad tile.
 //	migrations["tasks"]                  schema migration.
 //	pwa.sw_modules["/sw/tasks.js"]       push handler, written through pwa.services.register_sw.

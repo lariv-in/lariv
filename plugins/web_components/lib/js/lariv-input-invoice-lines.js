@@ -2,12 +2,16 @@ import "./lariv-icon.js";
 import "./lariv-input-foreign-key.js";
 import "./lariv-input-many-to-many.js";
 import "./lariv-input-number.js";
+import "./lariv-input-select.js";
 import "./lariv-input-text.js";
 
 class LarivInputInvoiceLines extends HTMLElement {
   static formAssociated = true;
 
   #rowSeq = 0;
+  // Quantity measure kinds with their units. Empty unless the host sets `qty-measures`,
+  // in which case each row gets a kind and a unit next to the quantity.
+  #measures = [];
 
   constructor() {
     super();
@@ -43,6 +47,13 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
       this.#sync();
     });
 
+    try {
+      const parsedMeasures = JSON.parse(this.getAttribute("qty-measures") || "[]");
+      if (Array.isArray(parsedMeasures)) this.#measures = parsedMeasures;
+    } catch {
+      this.#measures = [];
+    }
+
     const syncHandler = () => this.#sync();
     this.addEventListener("input", syncHandler);
     this.addEventListener("change", syncHandler);
@@ -72,6 +83,8 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     for (const row of this.querySelectorAll(":scope > [data-row]")) {
       const prodEl = row.querySelector('[data-field="product"]');
       const qtyEl = row.querySelector('[data-field="quantity"]');
+      const kindEl = row.querySelector('[data-field="qty_kind"]');
+      const unitEl = row.querySelector('[data-field="qty_unit"]');
       const rateEl = row.querySelector('[data-field="rate"]');
       const taxEl = row.querySelector('[data-field="taxes"]');
       const remEl = row.querySelector('[data-field="remarks"]');
@@ -88,6 +101,9 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
       out.push({
         product_id: Number.isFinite(productId) && productId > 0 ? productId : 0,
         quantity: qty,
+        ...(this.#measures.length > 0
+          ? { qty_kind: kindEl?.value || "quantity", qty_unit: unitEl?.value || "" }
+          : {}),
         rate,
         variable_values: "{}",
         tax_ids: taxIds,
@@ -138,6 +154,39 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     qty.setAttribute("value", item?.quantity ? String(item.quantity) : "1");
     qty.style.flex = "0 1 6.5rem";
 
+    const measureEls = [];
+    if (this.#measures.length > 0) {
+      const unitsFor = (kind) => this.#measures.find((m) => m.kind === kind);
+      const startKind = unitsFor(item?.qty_kind) ? item.qty_kind : "quantity";
+      const startMeasure = unitsFor(startKind) || this.#measures[0];
+
+      const kind = document.createElement("lariv-input-select");
+      kind.setAttribute("data-field", "qty_kind");
+      kind.setAttribute("label", "Qty kind");
+      kind.setAttribute("aria-label", "Quantity kind");
+      kind.setAttribute("choices", JSON.stringify(this.#measures.map((m) => [m.kind, m.label])));
+      kind.setAttribute("value", startMeasure.kind);
+      kind.style.flex = "0 1 7rem";
+
+      const unit = document.createElement("lariv-input-select");
+      unit.setAttribute("data-field", "qty_unit");
+      unit.setAttribute("label", "Qty unit");
+      unit.setAttribute("aria-label", "Quantity unit");
+      const setUnits = (measure, wanted) => {
+        unit.setAttribute("choices", JSON.stringify(measure.units.map((u) => [u, u])));
+        return measure.units.includes(wanted) ? wanted : measure.default;
+      };
+      unit.setAttribute("value", setUnits(startMeasure, item?.qty_unit));
+      unit.style.flex = "0 1 6rem";
+
+      kind.addEventListener("lariv-selection-changed", (e) => {
+        const measure = unitsFor(e.detail?.value);
+        if (!measure) return;
+        unit.value = setUnits(measure, "");
+      });
+      measureEls.push(kind, unit);
+    }
+
     const rate = document.createElement("lariv-input-number");
     rate.setAttribute("data-field", "rate");
     rate.setAttribute("label", "Rate");
@@ -185,7 +234,7 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
       this.#sync();
     });
 
-    row.append(prod, qty, rate, taxes, remarks, remove);
+    row.append(prod, qty, ...measureEls, rate, taxes, remarks, remove);
     this.appendChild(row);
   }
 

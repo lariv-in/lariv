@@ -55,8 +55,10 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 	var userParts []SessionMessagePart
 	var inputContents []imodels.Content
 	if strings.TrimSpace(req.Message) != "" {
-		b, _ := json.Marshal(map[string]string{"text": req.Message})
-		userParts = append(userParts, SessionMessagePart{Kind: PartKindText, Payload: b})
+		userParts = append(userParts, SessionMessagePart{
+			Kind: PartKindText,
+			Text: &PartText{Text: req.Message},
+		})
 		inputContents = append(inputContents, imodels.NewContent(imodels.TextContent{Text: req.Message}))
 	}
 	for _, fid := range req.FileIDs {
@@ -64,16 +66,31 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 		if err != nil {
 			continue
 		}
+		vid := info.ID
 		if utf8.Valid(data) {
 			txt := fmt.Sprintf("Attached file %s (vnode_id=%d):\n```\n%s\n```", info.SlashPath, info.ID, string(data))
-			b, _ := json.Marshal(map[string]any{"vnode_id": info.ID, "name": info.Name, "text": txt})
-			userParts = append(userParts, SessionMessagePart{Kind: PartKindText, Payload: b})
+			userParts = append(userParts, SessionMessagePart{
+				Kind: PartKindInlineData,
+				InlineData: &PartInlineData{
+					MimeType:    "text/plain",
+					Data:        data,
+					DisplayName: info.Name,
+					VNodeID:     &vid,
+				},
+			})
 			inputContents = append(inputContents, imodels.NewContent(imodels.TextContent{Text: txt}))
 		} else {
 			uploaded, err := EnsureGeminiFile(turnCtx, pool, client, info.ID, data, "application/octet-stream", info.Name)
 			if err == nil {
-				b, _ := json.Marshal(map[string]any{"vnode_id": info.ID, "name": info.Name, "file_uri": uploaded.URI, "mime_type": uploaded.MimeType})
-				userParts = append(userParts, SessionMessagePart{Kind: PartKindFileData, Payload: b})
+				userParts = append(userParts, SessionMessagePart{
+					Kind: PartKindFileData,
+					FileData: &PartFileData{
+						DisplayName: info.Name,
+						FileURI:     uploaded.URI,
+						MimeType:    uploaded.MimeType,
+						VNodeID:     &vid,
+					},
+				})
 				uri := uploaded.URI
 				inputContents = append(inputContents, imodels.NewContent(imodels.DocumentContent{URI: &uri}))
 			}
@@ -184,16 +201,27 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 
 		var modelParts []SessionMessagePart
 		if thoughtBuf.Len() > 0 {
-			b, _ := json.Marshal(map[string]string{"text": thoughtBuf.String()})
-			modelParts = append(modelParts, SessionMessagePart{Kind: PartKindThought, Payload: b})
+			modelParts = append(modelParts, SessionMessagePart{
+				Kind:    PartKindText,
+				Thought: true,
+				Text:    &PartText{Text: thoughtBuf.String()},
+			})
 		}
 		if textBuf.Len() > 0 {
-			b, _ := json.Marshal(map[string]string{"text": textBuf.String()})
-			modelParts = append(modelParts, SessionMessagePart{Kind: PartKindText, Payload: b})
+			modelParts = append(modelParts, SessionMessagePart{
+				Kind: PartKindText,
+				Text: &PartText{Text: textBuf.String()},
+			})
 		}
 		for _, fc := range calls {
-			b, _ := json.Marshal(fc)
-			modelParts = append(modelParts, SessionMessagePart{Kind: PartKindFunctionCall, Payload: b})
+			modelParts = append(modelParts, SessionMessagePart{
+				Kind: PartKindFunctionCall,
+				FunctionCall: &PartFunctionCall{
+					FunctionCallID: fc.ID,
+					Name:           fc.Name,
+					Args:           fc.Arguments,
+				},
+			})
 		}
 
 		var ixPtr *string
@@ -264,12 +292,14 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 				})
 			}
 
-			partPayload, _ := json.Marshal(map[string]any{
-				"call_id": fc.ID,
-				"name":    fc.Name,
-				"result":  resultStr,
+			toolParts = append(toolParts, SessionMessagePart{
+				Kind: PartKindFunctionResponse,
+				FunctionResponse: &PartFunctionResponse{
+					FunctionResponseID: fc.ID,
+					Name:               fc.Name,
+					Response:           json.RawMessage(resultStr),
+				},
 			})
-			toolParts = append(toolParts, SessionMessagePart{Kind: PartKindFunctionResponse, Payload: partPayload})
 
 			nameCopy := fc.Name
 			resultSteps = append(resultSteps, imodels.NewStep(imodels.FunctionResultStep{

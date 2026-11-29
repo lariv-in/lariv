@@ -59,6 +59,14 @@ func createLLMAssistantUp(ctx context.Context, tx pgx.Tx) error {
 			interaction_id text
 		)`,
 		`CREATE INDEX session_messages_session_id_idx ON session_messages (session_id)`,
+		`CREATE TABLE video_metadata (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			updated_at timestamptz NOT NULL DEFAULT now(),
+			start_offset bigint NOT NULL DEFAULT 0,
+			end_offset bigint NOT NULL DEFAULT 0,
+			fps double precision
+		)`,
 		`CREATE TABLE session_message_parts (
 			id bigserial PRIMARY KEY,
 			created_at timestamptz NOT NULL DEFAULT now(),
@@ -66,9 +74,135 @@ func createLLMAssistantUp(ctx context.Context, tx pgx.Tx) error {
 			message_id bigint NOT NULL REFERENCES session_messages(id) ON DELETE CASCADE,
 			part_order integer NOT NULL DEFAULT 0,
 			kind text NOT NULL,
-			payload jsonb NOT NULL DEFAULT '{}'::jsonb
+			thought boolean NOT NULL DEFAULT false,
+			thought_signature bytea,
+			video_metadata_id bigint REFERENCES video_metadata(id) ON DELETE SET NULL,
+			part_metadata jsonb
 		)`,
 		`CREATE INDEX session_message_parts_message_order_idx ON session_message_parts (message_id, part_order)`,
+		`CREATE TABLE session_message_texts (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			updated_at timestamptz NOT NULL DEFAULT now(),
+			part_id bigint NOT NULL UNIQUE REFERENCES session_message_parts(id) ON DELETE CASCADE,
+			text text NOT NULL
+		)`,
+		`CREATE TABLE session_message_inline_data (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			updated_at timestamptz NOT NULL DEFAULT now(),
+			part_id bigint NOT NULL UNIQUE REFERENCES session_message_parts(id) ON DELETE CASCADE,
+			mime_type text NOT NULL,
+			data bytea NOT NULL,
+			display_name text,
+			vnode_id bigint REFERENCES filesystem.filesystem_nodes(id) ON DELETE SET NULL
+		)`,
+		`CREATE TABLE session_message_file_data (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			updated_at timestamptz NOT NULL DEFAULT now(),
+			part_id bigint NOT NULL UNIQUE REFERENCES session_message_parts(id) ON DELETE CASCADE,
+			display_name text,
+			file_uri text NOT NULL,
+			mime_type text NOT NULL,
+			vnode_id bigint REFERENCES filesystem.filesystem_nodes(id) ON DELETE SET NULL
+		)`,
+		`CREATE TABLE session_message_function_calls (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			updated_at timestamptz NOT NULL DEFAULT now(),
+			part_id bigint NOT NULL UNIQUE REFERENCES session_message_parts(id) ON DELETE CASCADE,
+			function_call_id text,
+			name text,
+			args jsonb,
+			will_continue boolean
+		)`,
+		`CREATE INDEX session_message_function_calls_fc_id_idx ON session_message_function_calls (function_call_id)`,
+		`CREATE TABLE session_message_function_responses (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			updated_at timestamptz NOT NULL DEFAULT now(),
+			part_id bigint NOT NULL UNIQUE REFERENCES session_message_parts(id) ON DELETE CASCADE,
+			will_continue boolean,
+			scheduling text DEFAULT 'WHEN_IDLE',
+			function_response_id text,
+			name text NOT NULL,
+			response jsonb
+		)`,
+		`CREATE TABLE session_message_function_response_parts (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			updated_at timestamptz NOT NULL DEFAULT now(),
+			function_response_id bigint NOT NULL REFERENCES session_message_function_responses(id) ON DELETE CASCADE,
+			kind text NOT NULL
+		)`,
+		`CREATE INDEX session_message_fr_parts_fr_id_idx ON session_message_function_response_parts (function_response_id)`,
+		`CREATE TABLE session_message_function_response_blobs (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			updated_at timestamptz NOT NULL DEFAULT now(),
+			function_response_part_id bigint NOT NULL UNIQUE REFERENCES session_message_function_response_parts(id) ON DELETE CASCADE,
+			mime_type text NOT NULL,
+			data bytea NOT NULL,
+			display_name text
+		)`,
+		`CREATE TABLE session_message_function_response_file_data (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			updated_at timestamptz NOT NULL DEFAULT now(),
+			function_response_part_id bigint NOT NULL UNIQUE REFERENCES session_message_function_response_parts(id) ON DELETE CASCADE,
+			file_uri text NOT NULL,
+			mime_type text NOT NULL,
+			display_name text,
+			vnode_id bigint REFERENCES filesystem.filesystem_nodes(id) ON DELETE SET NULL
+		)`,
+		`CREATE TABLE session_message_executable_codes (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			updated_at timestamptz NOT NULL DEFAULT now(),
+			part_id bigint NOT NULL UNIQUE REFERENCES session_message_parts(id) ON DELETE CASCADE,
+			code text,
+			language text,
+			executable_code_id text
+		)`,
+		`CREATE INDEX session_message_executable_codes_id_idx ON session_message_executable_codes (executable_code_id)`,
+		`CREATE TABLE session_message_code_execution_results (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			updated_at timestamptz NOT NULL DEFAULT now(),
+			part_id bigint NOT NULL UNIQUE REFERENCES session_message_parts(id) ON DELETE CASCADE,
+			outcome text NOT NULL,
+			output text,
+			executable_code_id text
+		)`,
+		`CREATE TABLE session_message_tool_calls (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			updated_at timestamptz NOT NULL DEFAULT now(),
+			part_id bigint NOT NULL UNIQUE REFERENCES session_message_parts(id) ON DELETE CASCADE,
+			tool_call_id text,
+			tool_type text,
+			args jsonb
+		)`,
+		`CREATE INDEX session_message_tool_calls_id_idx ON session_message_tool_calls (tool_call_id)`,
+		`CREATE TABLE session_message_tool_responses (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			updated_at timestamptz NOT NULL DEFAULT now(),
+			part_id bigint NOT NULL UNIQUE REFERENCES session_message_parts(id) ON DELETE CASCADE,
+			tool_call_id text,
+			tool_type text,
+			response jsonb
+		)`,
+		`CREATE INDEX session_message_tool_responses_id_idx ON session_message_tool_responses (tool_call_id)`,
+		`CREATE TABLE session_message_media_resolutions (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			updated_at timestamptz NOT NULL DEFAULT now(),
+			part_id bigint NOT NULL UNIQUE REFERENCES session_message_parts(id) ON DELETE CASCADE,
+			level text NOT NULL,
+			num_tokens integer
+		)`,
 		`CREATE TABLE skills (
 			id bigserial PRIMARY KEY,
 			created_at timestamptz NOT NULL DEFAULT now(),
@@ -159,7 +293,21 @@ func createLLMAssistantDown(ctx context.Context, tx pgx.Tx) error {
 		`DROP TABLE IF EXISTS token_usage`,
 		`DROP TABLE IF EXISTS skill_file_links`,
 		`DROP TABLE IF EXISTS skills`,
+		`DROP TABLE IF EXISTS session_message_media_resolutions`,
+		`DROP TABLE IF EXISTS session_message_tool_responses`,
+		`DROP TABLE IF EXISTS session_message_tool_calls`,
+		`DROP TABLE IF EXISTS session_message_code_execution_results`,
+		`DROP TABLE IF EXISTS session_message_executable_codes`,
+		`DROP TABLE IF EXISTS session_message_function_response_file_data`,
+		`DROP TABLE IF EXISTS session_message_function_response_blobs`,
+		`DROP TABLE IF EXISTS session_message_function_response_parts`,
+		`DROP TABLE IF EXISTS session_message_function_responses`,
+		`DROP TABLE IF EXISTS session_message_function_calls`,
+		`DROP TABLE IF EXISTS session_message_file_data`,
+		`DROP TABLE IF EXISTS session_message_inline_data`,
+		`DROP TABLE IF EXISTS session_message_texts`,
 		`DROP TABLE IF EXISTS session_message_parts`,
+		`DROP TABLE IF EXISTS video_metadata`,
 		`DROP TABLE IF EXISTS session_messages`,
 		`DROP TABLE IF EXISTS sessions`,
 		`DROP TABLE IF EXISTS preferences`,

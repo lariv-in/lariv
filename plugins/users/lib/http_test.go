@@ -190,6 +190,17 @@ func TestLoginForm(t *testing.T) {
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "lariv-form") {
 		t.Fatalf("login post status=%d body=%s", rec.Code, rec.Body.String())
 	}
+	// The error fragment is swapped into a page that never used these elements,
+	// so the response must carry their scripts, and the form must be self-contained.
+	errBody := rec.Body.String()
+	for _, want := range []string{"lariv-container-error", "lariv-container-column", "/lariv-container-error.js"} {
+		if !strings.Contains(errBody, want) {
+			t.Fatalf("login 422 missing %s in %s", want, errBody)
+		}
+	}
+	if strings.Index(errBody, "</lariv-form>") != len(strings.TrimRight(errBody, " \n"))-len("</lariv-form>") {
+		t.Fatalf("login 422 renders content after the form: %s", errBody)
+	}
 }
 
 func TestDetailAndProfileMarkup(t *testing.T) {

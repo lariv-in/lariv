@@ -148,6 +148,12 @@ func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status in
 		serverError(w, err)
 		return
 	}
+	// Full pages already carry their component scripts. A bare fragment (a 422
+	// form re-render) must emit its own, or elements the page never used before
+	// (e.g. lariv-container-error) would not be registered when it is swapped in.
+	if name != fragments.FragDocument && name != fragments.FragNav && name != fragments.FragCard {
+		component = withComponents(app, component)
+	}
 	var buf bytes.Buffer
 	if err := component.Render(req.Context(), &buf); err != nil {
 		serverError(w, err)

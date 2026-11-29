@@ -98,12 +98,17 @@ func runTransitionHooks(ctx context.Context, app *core.App, tx pgx.Tx, fromKind 
 }
 
 type LineInput struct {
-	ProductID      int64           `json:"product_id"`
-	Rate           formula.Decimal `json:"rate"`
-	Quantity       formula.Decimal `json:"quantity"`
-	VariableValues string          `json:"variable_values"`
-	Remarks        string          `json:"remarks"`
-	TaxIDs         []int64         `json:"tax_ids"`
+	ProductID int64           `json:"product_id"`
+	Rate      formula.Decimal `json:"rate"`
+	// Quantity is the magnitude of the line's quantity measure. It multiplies the rate.
+	Quantity formula.Decimal `json:"quantity"`
+	// QtyKind is the measure kind of Quantity (length, weight, quantity, ...). Empty means quantity.
+	QtyKind string `json:"qty_kind"`
+	// QtyUnit is the unit of Quantity for QtyKind. Empty means that kind's default unit.
+	QtyUnit        string  `json:"qty_unit"`
+	VariableValues string  `json:"variable_values"`
+	Remarks        string  `json:"remarks"`
+	TaxIDs         []int64 `json:"tax_ids"`
 }
 
 type InvoiceInput struct {

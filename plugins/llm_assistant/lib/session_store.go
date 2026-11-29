@@ -1,9 +1,11 @@
 package lib
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -120,7 +122,44 @@ type MessageWithParts struct {
 	Parts   []SessionMessagePart
 }
 
-// AppendMessage inserts a SessionMessage and its ordered parts in a transaction.
+func stripNUL(s string) string {
+	return strings.ReplaceAll(s, "\x00", "")
+}
+
+func nullableStr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	v := stripNUL(s)
+	return &v
+}
+
+func derefStr(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+func positiveID(p *int64) *int64 {
+	if p == nil || *p <= 0 {
+		return nil
+	}
+	v := *p
+	return &v
+}
+
+func sanitizeJSONB(raw json.RawMessage) any {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return nil
+	}
+	cleaned := bytes.ReplaceAll(trimmed, []byte(`\u0000`), nil)
+	cleaned = bytes.ReplaceAll(cleaned, []byte{0}, nil)
+	return cleaned
+}
+
+// AppendMessage inserts a SessionMessage and its ordered normalized parts in a transaction.
 func AppendMessage(ctx context.Context, pool *pgxpool.Pool, sessionID int64, role string, interactionID *string, parts []SessionMessagePart) (SessionMessage, error) {
 	if pool == nil {
 		return SessionMessage{}, errors.New("database pool not available")
@@ -144,14 +183,40 @@ func AppendMessage(ctx context.Context, pool *pgxpool.Pool, sessionID int64, rol
 	}
 
 	for i, p := range parts {
-		payload := p.Payload
-		if len(payload) == 0 {
-			payload = json.RawMessage(`{}`)
+		kind, err := ClassifyPartKind(p)
+		if err != nil {
+			return SessionMessage{}, err
 		}
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO `+tableMessageParts+` (message_id, part_order, kind, payload)
-			VALUES ($1, $2, $3, $4)
-		`, msg.ID, i, string(p.Kind), payload); err != nil {
+
+		var vmID *int64
+		if p.VideoMetadata != nil {
+			var id int64
+			if err := tx.QueryRow(ctx, `
+				INSERT INTO `+tableVideoMetadata+` (start_offset, end_offset, fps)
+				VALUES ($1, $2, $3)
+				RETURNING id
+			`, p.VideoMetadata.StartOffset, p.VideoMetadata.EndOffset, p.VideoMetadata.FPS).Scan(&id); err != nil {
+				return SessionMessage{}, err
+			}
+			vmID = &id
+		}
+
+		thought := p.Thought || len(p.ThoughtSignature) > 0
+		var thoughtSig []byte
+		if len(p.ThoughtSignature) > 0 {
+			thoughtSig = p.ThoughtSignature
+		}
+
+		var partID int64
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO `+tableMessageParts+` (message_id, part_order, kind, thought, thought_signature, video_metadata_id, part_metadata)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)
+			RETURNING id
+		`, msg.ID, i, string(kind), thought, thoughtSig, vmID, sanitizeJSONB(p.PartMetadata)).Scan(&partID); err != nil {
+			return SessionMessage{}, err
+		}
+
+		if err := savePartPayload(ctx, tx, partID, kind, p); err != nil {
 			return SessionMessage{}, err
 		}
 	}
@@ -165,7 +230,193 @@ func AppendMessage(ctx context.Context, pool *pgxpool.Pool, sessionID int64, rol
 	return msg, nil
 }
 
-// LoadSessionMessages returns all messages and parts for sessionID in chronological order.
+func savePartPayload(ctx context.Context, tx pgx.Tx, partID int64, kind PartKind, p SessionMessagePart) error {
+	switch kind {
+	case PartKindText:
+		var text string
+		if p.Text != nil {
+			text = stripNUL(p.Text.Text)
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO `+tablePartTexts+` (part_id, text)
+			VALUES ($1, $2)
+		`, partID, text)
+		return err
+
+	case PartKindInlineData:
+		if p.InlineData == nil {
+			return errors.New("missing inline_data payload")
+		}
+		data := p.InlineData.Data
+		if data == nil {
+			data = []byte{}
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO `+tablePartInlineData+` (part_id, mime_type, data, display_name, vnode_id)
+			VALUES ($1, $2, $3, $4, $5)
+		`, partID, p.InlineData.MimeType, data, nullableStr(p.InlineData.DisplayName), positiveID(p.InlineData.VNodeID))
+		return err
+
+	case PartKindFileData:
+		if p.FileData == nil {
+			return errors.New("missing file_data payload")
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO `+tablePartFileData+` (part_id, display_name, file_uri, mime_type, vnode_id)
+			VALUES ($1, $2, $3, $4, $5)
+		`, partID, nullableStr(p.FileData.DisplayName), p.FileData.FileURI, p.FileData.MimeType, positiveID(p.FileData.VNodeID))
+		return err
+
+	case PartKindFunctionCall:
+		if p.FunctionCall == nil {
+			return errors.New("missing function_call payload")
+		}
+		var argsJSON any
+		if p.FunctionCall.Args != nil {
+			b, err := json.Marshal(p.FunctionCall.Args)
+			if err != nil {
+				return err
+			}
+			argsJSON = sanitizeJSONB(b)
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO `+tablePartFunctionCalls+` (part_id, function_call_id, name, args, will_continue)
+			VALUES ($1, $2, $3, $4, $5)
+		`, partID, nullableStr(p.FunctionCall.FunctionCallID), nullableStr(p.FunctionCall.Name), argsJSON, p.FunctionCall.WillContinue)
+		return err
+
+	case PartKindFunctionResponse:
+		if p.FunctionResponse == nil {
+			return errors.New("missing function_response payload")
+		}
+		scheduling := p.FunctionResponse.Scheduling
+		if scheduling == "" {
+			scheduling = "WHEN_IDLE"
+		}
+		var frID int64
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO `+tablePartFunctionResps+` (part_id, will_continue, scheduling, function_response_id, name, response)
+			VALUES ($1, $2, $3, $4, $5, $6)
+			RETURNING id
+		`, partID, p.FunctionResponse.WillContinue, scheduling, nullableStr(p.FunctionResponse.FunctionResponseID), stripNUL(p.FunctionResponse.Name), sanitizeJSONB(p.FunctionResponse.Response)).Scan(&frID); err != nil {
+			return err
+		}
+		for _, frp := range p.FunctionResponse.Parts {
+			if err := saveFRPart(ctx, tx, frID, frp); err != nil {
+				return err
+			}
+		}
+		return nil
+
+	case PartKindExecutableCode:
+		if p.ExecutableCode == nil {
+			return errors.New("missing executable_code payload")
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO `+tablePartExecutableCodes+` (part_id, code, language, executable_code_id)
+			VALUES ($1, $2, $3, $4)
+		`, partID, nullableStr(p.ExecutableCode.Code), nullableStr(p.ExecutableCode.Language), nullableStr(p.ExecutableCode.ExecutableCodeID))
+		return err
+
+	case PartKindCodeExecutionResult:
+		if p.CodeExecutionResult == nil {
+			return errors.New("missing code_execution_result payload")
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO `+tablePartCodeExecResults+` (part_id, outcome, output, executable_code_id)
+			VALUES ($1, $2, $3, $4)
+		`, partID, stripNUL(p.CodeExecutionResult.Outcome), nullableStr(p.CodeExecutionResult.Output), nullableStr(p.CodeExecutionResult.ExecutableCodeID))
+		return err
+
+	case PartKindToolCall:
+		if p.ToolCall == nil {
+			return errors.New("missing tool_call payload")
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO `+tablePartToolCalls+` (part_id, tool_call_id, tool_type, args)
+			VALUES ($1, $2, $3, $4)
+		`, partID, nullableStr(p.ToolCall.ToolCallID), nullableStr(p.ToolCall.ToolType), sanitizeJSONB(p.ToolCall.Args))
+		return err
+
+	case PartKindToolResponse:
+		if p.ToolResponse == nil {
+			return errors.New("missing tool_response payload")
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO `+tablePartToolResponses+` (part_id, tool_call_id, tool_type, response)
+			VALUES ($1, $2, $3, $4)
+		`, partID, nullableStr(p.ToolResponse.ToolCallID), nullableStr(p.ToolResponse.ToolType), sanitizeJSONB(p.ToolResponse.Response))
+		return err
+
+	case PartKindMediaResolution:
+		if p.MediaResolution == nil {
+			return errors.New("missing media_resolution payload")
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO `+tablePartMediaRes+` (part_id, level, num_tokens)
+			VALUES ($1, $2, $3)
+		`, partID, stripNUL(p.MediaResolution.Level), p.MediaResolution.NumTokens)
+		return err
+
+	default:
+		return fmt.Errorf("unknown session message part kind %q", kind)
+	}
+}
+
+func saveFRPart(ctx context.Context, tx pgx.Tx, frID int64, frp FunctionResponsePart) error {
+	kind := frp.Kind
+	if kind == "" {
+		switch {
+		case frp.Blob != nil:
+			kind = PartKindInlineData
+		case frp.FileData != nil:
+			kind = PartKindFileData
+		default:
+			return errors.New("unknown function response part kind")
+		}
+	}
+	var frpID int64
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO `+tablePartFRParts+` (function_response_id, kind)
+		VALUES ($1, $2)
+		RETURNING id
+	`, frID, string(kind)).Scan(&frpID); err != nil {
+		return err
+	}
+	switch kind {
+	case PartKindInlineData:
+		if frp.Blob == nil {
+			return errors.New("missing function response blob payload")
+		}
+		data := frp.Blob.Data
+		if data == nil {
+			data = []byte{}
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO `+tablePartFRBlobs+` (function_response_part_id, mime_type, data, display_name)
+			VALUES ($1, $2, $3, $4)
+		`, frpID, frp.Blob.MimeType, data, nullableStr(frp.Blob.DisplayName))
+		return err
+	case PartKindFileData:
+		if frp.FileData == nil {
+			return errors.New("missing function response file_data payload")
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO `+tablePartFRFileData+` (function_response_part_id, file_uri, mime_type, display_name, vnode_id)
+			VALUES ($1, $2, $3, $4, $5)
+		`, frpID, frp.FileData.FileURI, frp.FileData.MimeType, nullableStr(frp.FileData.DisplayName), positiveID(frp.FileData.VNodeID))
+		return err
+	default:
+		return fmt.Errorf("unsupported function response part kind %q", kind)
+	}
+}
+
+type partLoc struct {
+	msgIdx  int
+	partIdx int
+}
+
+// LoadSessionMessages returns all messages and normalized parts for sessionID in chronological order.
 func LoadSessionMessages(ctx context.Context, pool *pgxpool.Pool, sessionID int64) ([]MessageWithParts, error) {
 	if pool == nil {
 		return nil, nil
@@ -182,13 +433,13 @@ func LoadSessionMessages(ctx context.Context, pool *pgxpool.Pool, sessionID int6
 	defer rows.Close()
 
 	var msgs []MessageWithParts
-	byID := map[int64]int{}
+	byMsgID := map[int64]int{}
 	for rows.Next() {
 		var m SessionMessage
 		if err := rows.Scan(&m.ID, &m.CreatedAt, &m.UpdatedAt, &m.SessionID, &m.Role, &m.InteractionID); err != nil {
 			return nil, err
 		}
-		byID[m.ID] = len(msgs)
+		byMsgID[m.ID] = len(msgs)
 		msgs = append(msgs, MessageWithParts{Message: m})
 	}
 	if err := rows.Err(); err != nil {
@@ -199,7 +450,8 @@ func LoadSessionMessages(ctx context.Context, pool *pgxpool.Pool, sessionID int6
 	}
 
 	prows, err := pool.Query(ctx, `
-		SELECT p.id, p.created_at, p.updated_at, p.message_id, p.part_order, p.kind, p.payload
+		SELECT p.id, p.created_at, p.updated_at, p.message_id, p.part_order, p.kind,
+		       p.thought, p.thought_signature, p.video_metadata_id, p.part_metadata
 		FROM `+tableMessageParts+` p
 		JOIN `+tableSessionMessages+` m ON m.id = p.message_id
 		WHERE m.session_id = $1
@@ -209,18 +461,504 @@ func LoadSessionMessages(ctx context.Context, pool *pgxpool.Pool, sessionID int6
 		return nil, err
 	}
 	defer prows.Close()
+
+	locs := map[int64]partLoc{}
+	idsByKind := map[PartKind][]int64{}
+	var vmIDs []int64
+	vmByPart := map[int64][]int64{} // video_metadata_id -> []part_id
+
 	for prows.Next() {
 		var p SessionMessagePart
 		var kind string
-		if err := prows.Scan(&p.ID, &p.CreatedAt, &p.UpdatedAt, &p.MessageID, &p.PartOrder, &kind, &p.Payload); err != nil {
+		var meta []byte
+		if err := prows.Scan(
+			&p.ID, &p.CreatedAt, &p.UpdatedAt, &p.MessageID, &p.PartOrder, &kind,
+			&p.Thought, &p.ThoughtSignature, &p.VideoMetadataID, &meta,
+		); err != nil {
 			return nil, err
 		}
 		p.Kind = PartKind(kind)
-		if idx, ok := byID[p.MessageID]; ok {
-			msgs[idx].Parts = append(msgs[idx].Parts, p)
+		if len(p.ThoughtSignature) > 0 {
+			p.Thought = true
+		}
+		if len(meta) > 0 {
+			p.PartMetadata = json.RawMessage(meta)
+		}
+		msgIdx, ok := byMsgID[p.MessageID]
+		if !ok {
+			continue
+		}
+		partIdx := len(msgs[msgIdx].Parts)
+		msgs[msgIdx].Parts = append(msgs[msgIdx].Parts, p)
+		locs[p.ID] = partLoc{msgIdx: msgIdx, partIdx: partIdx}
+		idsByKind[p.Kind] = append(idsByKind[p.Kind], p.ID)
+		if p.VideoMetadataID != nil {
+			if _, seen := vmByPart[*p.VideoMetadataID]; !seen {
+				vmIDs = append(vmIDs, *p.VideoMetadataID)
+			}
+			vmByPart[*p.VideoMetadataID] = append(vmByPart[*p.VideoMetadataID], p.ID)
 		}
 	}
-	return msgs, prows.Err()
+	if err := prows.Err(); err != nil {
+		return nil, err
+	}
+
+	partAt := func(partID int64) *SessionMessagePart {
+		loc, ok := locs[partID]
+		if !ok {
+			return nil
+		}
+		return &msgs[loc.msgIdx].Parts[loc.partIdx]
+	}
+
+	if len(vmIDs) > 0 {
+		r, err := pool.Query(ctx, `
+			SELECT id, created_at, updated_at, start_offset, end_offset, fps
+			FROM `+tableVideoMetadata+`
+			WHERE id = ANY($1)
+		`, vmIDs)
+		if err != nil {
+			return nil, err
+		}
+		for r.Next() {
+			var vm VideoMetadata
+			if err := r.Scan(&vm.ID, &vm.CreatedAt, &vm.UpdatedAt, &vm.StartOffset, &vm.EndOffset, &vm.FPS); err != nil {
+				r.Close()
+				return nil, err
+			}
+			for _, pid := range vmByPart[vm.ID] {
+				if p := partAt(pid); p != nil {
+					vmCopy := vm
+					p.VideoMetadata = &vmCopy
+				}
+			}
+		}
+		if err := r.Err(); err != nil {
+			r.Close()
+			return nil, err
+		}
+		r.Close()
+	}
+
+	if ids := idsByKind[PartKindText]; len(ids) > 0 {
+		r, err := pool.Query(ctx, `
+			SELECT id, created_at, updated_at, part_id, text
+			FROM `+tablePartTexts+`
+			WHERE part_id = ANY($1)
+		`, ids)
+		if err != nil {
+			return nil, err
+		}
+		for r.Next() {
+			var row PartText
+			if err := r.Scan(&row.ID, &row.CreatedAt, &row.UpdatedAt, &row.PartID, &row.Text); err != nil {
+				r.Close()
+				return nil, err
+			}
+			if p := partAt(row.PartID); p != nil {
+				p.Text = &row
+			}
+		}
+		if err := r.Err(); err != nil {
+			r.Close()
+			return nil, err
+		}
+		r.Close()
+	}
+
+	if ids := idsByKind[PartKindInlineData]; len(ids) > 0 {
+		r, err := pool.Query(ctx, `
+			SELECT id, created_at, updated_at, part_id, mime_type, data, display_name, vnode_id
+			FROM `+tablePartInlineData+`
+			WHERE part_id = ANY($1)
+		`, ids)
+		if err != nil {
+			return nil, err
+		}
+		for r.Next() {
+			var row PartInlineData
+			var disp *string
+			if err := r.Scan(&row.ID, &row.CreatedAt, &row.UpdatedAt, &row.PartID, &row.MimeType, &row.Data, &disp, &row.VNodeID); err != nil {
+				r.Close()
+				return nil, err
+			}
+			row.DisplayName = derefStr(disp)
+			if p := partAt(row.PartID); p != nil {
+				p.InlineData = &row
+			}
+		}
+		if err := r.Err(); err != nil {
+			r.Close()
+			return nil, err
+		}
+		r.Close()
+	}
+
+	if ids := idsByKind[PartKindFileData]; len(ids) > 0 {
+		r, err := pool.Query(ctx, `
+			SELECT id, created_at, updated_at, part_id, display_name, file_uri, mime_type, vnode_id
+			FROM `+tablePartFileData+`
+			WHERE part_id = ANY($1)
+		`, ids)
+		if err != nil {
+			return nil, err
+		}
+		for r.Next() {
+			var row PartFileData
+			var disp *string
+			if err := r.Scan(&row.ID, &row.CreatedAt, &row.UpdatedAt, &row.PartID, &disp, &row.FileURI, &row.MimeType, &row.VNodeID); err != nil {
+				r.Close()
+				return nil, err
+			}
+			row.DisplayName = derefStr(disp)
+			if p := partAt(row.PartID); p != nil {
+				p.FileData = &row
+			}
+		}
+		if err := r.Err(); err != nil {
+			r.Close()
+			return nil, err
+		}
+		r.Close()
+	}
+
+	if ids := idsByKind[PartKindFunctionCall]; len(ids) > 0 {
+		r, err := pool.Query(ctx, `
+			SELECT id, created_at, updated_at, part_id, function_call_id, name, args, will_continue
+			FROM `+tablePartFunctionCalls+`
+			WHERE part_id = ANY($1)
+		`, ids)
+		if err != nil {
+			return nil, err
+		}
+		for r.Next() {
+			var row PartFunctionCall
+			var fcID, name *string
+			var argsRaw []byte
+			if err := r.Scan(&row.ID, &row.CreatedAt, &row.UpdatedAt, &row.PartID, &fcID, &name, &argsRaw, &row.WillContinue); err != nil {
+				r.Close()
+				return nil, err
+			}
+			row.FunctionCallID = derefStr(fcID)
+			row.Name = derefStr(name)
+			if len(argsRaw) > 0 {
+				var args map[string]any
+				if json.Unmarshal(argsRaw, &args) == nil {
+					row.Args = args
+				}
+			}
+			if p := partAt(row.PartID); p != nil {
+				p.FunctionCall = &row
+			}
+		}
+		if err := r.Err(); err != nil {
+			r.Close()
+			return nil, err
+		}
+		r.Close()
+	}
+
+	if ids := idsByKind[PartKindFunctionResponse]; len(ids) > 0 {
+		r, err := pool.Query(ctx, `
+			SELECT id, created_at, updated_at, part_id, will_continue, scheduling, function_response_id, name, response
+			FROM `+tablePartFunctionResps+`
+			WHERE part_id = ANY($1)
+		`, ids)
+		if err != nil {
+			return nil, err
+		}
+		frByID := map[int64]*PartFunctionResponse{}
+		var frIDs []int64
+		for r.Next() {
+			var row PartFunctionResponse
+			var sched, frCallID *string
+			var respRaw []byte
+			if err := r.Scan(&row.ID, &row.CreatedAt, &row.UpdatedAt, &row.PartID, &row.WillContinue, &sched, &frCallID, &row.Name, &respRaw); err != nil {
+				r.Close()
+				return nil, err
+			}
+			row.Scheduling = derefStr(sched)
+			if row.Scheduling == "" {
+				row.Scheduling = "WHEN_IDLE"
+			}
+			row.FunctionResponseID = derefStr(frCallID)
+			if len(respRaw) > 0 {
+				row.Response = json.RawMessage(respRaw)
+			}
+			if p := partAt(row.PartID); p != nil {
+				p.FunctionResponse = &row
+				frByID[row.ID] = p.FunctionResponse
+				frIDs = append(frIDs, row.ID)
+			}
+		}
+		if err := r.Err(); err != nil {
+			r.Close()
+			return nil, err
+		}
+		r.Close()
+
+		if len(frIDs) > 0 {
+			if err := loadFRParts(ctx, pool, frIDs, frByID); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	if ids := idsByKind[PartKindExecutableCode]; len(ids) > 0 {
+		r, err := pool.Query(ctx, `
+			SELECT id, created_at, updated_at, part_id, code, language, executable_code_id
+			FROM `+tablePartExecutableCodes+`
+			WHERE part_id = ANY($1)
+		`, ids)
+		if err != nil {
+			return nil, err
+		}
+		for r.Next() {
+			var row PartExecutableCode
+			var code, lang, ecID *string
+			if err := r.Scan(&row.ID, &row.CreatedAt, &row.UpdatedAt, &row.PartID, &code, &lang, &ecID); err != nil {
+				r.Close()
+				return nil, err
+			}
+			row.Code = derefStr(code)
+			row.Language = derefStr(lang)
+			row.ExecutableCodeID = derefStr(ecID)
+			if p := partAt(row.PartID); p != nil {
+				p.ExecutableCode = &row
+			}
+		}
+		if err := r.Err(); err != nil {
+			r.Close()
+			return nil, err
+		}
+		r.Close()
+	}
+
+	if ids := idsByKind[PartKindCodeExecutionResult]; len(ids) > 0 {
+		r, err := pool.Query(ctx, `
+			SELECT id, created_at, updated_at, part_id, outcome, output, executable_code_id
+			FROM `+tablePartCodeExecResults+`
+			WHERE part_id = ANY($1)
+		`, ids)
+		if err != nil {
+			return nil, err
+		}
+		for r.Next() {
+			var row PartCodeExecutionResult
+			var output, ecID *string
+			if err := r.Scan(&row.ID, &row.CreatedAt, &row.UpdatedAt, &row.PartID, &row.Outcome, &output, &ecID); err != nil {
+				r.Close()
+				return nil, err
+			}
+			row.Output = derefStr(output)
+			row.ExecutableCodeID = derefStr(ecID)
+			if p := partAt(row.PartID); p != nil {
+				p.CodeExecutionResult = &row
+			}
+		}
+		if err := r.Err(); err != nil {
+			r.Close()
+			return nil, err
+		}
+		r.Close()
+	}
+
+	if ids := idsByKind[PartKindToolCall]; len(ids) > 0 {
+		r, err := pool.Query(ctx, `
+			SELECT id, created_at, updated_at, part_id, tool_call_id, tool_type, args
+			FROM `+tablePartToolCalls+`
+			WHERE part_id = ANY($1)
+		`, ids)
+		if err != nil {
+			return nil, err
+		}
+		for r.Next() {
+			var row PartToolCall
+			var tcID, tcType *string
+			var argsRaw []byte
+			if err := r.Scan(&row.ID, &row.CreatedAt, &row.UpdatedAt, &row.PartID, &tcID, &tcType, &argsRaw); err != nil {
+				r.Close()
+				return nil, err
+			}
+			row.ToolCallID = derefStr(tcID)
+			row.ToolType = derefStr(tcType)
+			if len(argsRaw) > 0 {
+				row.Args = json.RawMessage(argsRaw)
+			}
+			if p := partAt(row.PartID); p != nil {
+				p.ToolCall = &row
+			}
+		}
+		if err := r.Err(); err != nil {
+			r.Close()
+			return nil, err
+		}
+		r.Close()
+	}
+
+	if ids := idsByKind[PartKindToolResponse]; len(ids) > 0 {
+		r, err := pool.Query(ctx, `
+			SELECT id, created_at, updated_at, part_id, tool_call_id, tool_type, response
+			FROM `+tablePartToolResponses+`
+			WHERE part_id = ANY($1)
+		`, ids)
+		if err != nil {
+			return nil, err
+		}
+		for r.Next() {
+			var row PartToolResponse
+			var tcID, tcType *string
+			var respRaw []byte
+			if err := r.Scan(&row.ID, &row.CreatedAt, &row.UpdatedAt, &row.PartID, &tcID, &tcType, &respRaw); err != nil {
+				r.Close()
+				return nil, err
+			}
+			row.ToolCallID = derefStr(tcID)
+			row.ToolType = derefStr(tcType)
+			if len(respRaw) > 0 {
+				row.Response = json.RawMessage(respRaw)
+			}
+			if p := partAt(row.PartID); p != nil {
+				p.ToolResponse = &row
+			}
+		}
+		if err := r.Err(); err != nil {
+			r.Close()
+			return nil, err
+		}
+		r.Close()
+	}
+
+	if ids := idsByKind[PartKindMediaResolution]; len(ids) > 0 {
+		r, err := pool.Query(ctx, `
+			SELECT id, created_at, updated_at, part_id, level, num_tokens
+			FROM `+tablePartMediaRes+`
+			WHERE part_id = ANY($1)
+		`, ids)
+		if err != nil {
+			return nil, err
+		}
+		for r.Next() {
+			var row PartMediaResolution
+			if err := r.Scan(&row.ID, &row.CreatedAt, &row.UpdatedAt, &row.PartID, &row.Level, &row.NumTokens); err != nil {
+				r.Close()
+				return nil, err
+			}
+			if p := partAt(row.PartID); p != nil {
+				p.MediaResolution = &row
+			}
+		}
+		if err := r.Err(); err != nil {
+			r.Close()
+			return nil, err
+		}
+		r.Close()
+	}
+
+	return msgs, nil
+}
+
+func loadFRParts(ctx context.Context, pool *pgxpool.Pool, frIDs []int64, frByID map[int64]*PartFunctionResponse) error {
+	r, err := pool.Query(ctx, `
+		SELECT id, created_at, updated_at, function_response_id, kind
+		FROM `+tablePartFRParts+`
+		WHERE function_response_id = ANY($1)
+		ORDER BY id ASC
+	`, frIDs)
+	if err != nil {
+		return err
+	}
+	type frpLoc struct {
+		frID int64
+		idx  int
+	}
+	locs := map[int64]frpLoc{}
+	var blobIDs, fileIDs []int64
+	for r.Next() {
+		var row FunctionResponsePart
+		var kind string
+		if err := r.Scan(&row.ID, &row.CreatedAt, &row.UpdatedAt, &row.FunctionResponseID, &kind); err != nil {
+			r.Close()
+			return err
+		}
+		row.Kind = PartKind(kind)
+		fr := frByID[row.FunctionResponseID]
+		if fr == nil {
+			continue
+		}
+		idx := len(fr.Parts)
+		fr.Parts = append(fr.Parts, row)
+		locs[row.ID] = frpLoc{frID: row.FunctionResponseID, idx: idx}
+		switch row.Kind {
+		case PartKindInlineData:
+			blobIDs = append(blobIDs, row.ID)
+		case PartKindFileData:
+			fileIDs = append(fileIDs, row.ID)
+		}
+	}
+	if err := r.Err(); err != nil {
+		r.Close()
+		return err
+	}
+	r.Close()
+
+	if len(blobIDs) > 0 {
+		br, err := pool.Query(ctx, `
+			SELECT id, created_at, updated_at, function_response_part_id, mime_type, data, display_name
+			FROM `+tablePartFRBlobs+`
+			WHERE function_response_part_id = ANY($1)
+		`, blobIDs)
+		if err != nil {
+			return err
+		}
+		for br.Next() {
+			var b FunctionResponseBlob
+			var disp *string
+			if err := br.Scan(&b.ID, &b.CreatedAt, &b.UpdatedAt, &b.FunctionResponsePartID, &b.MimeType, &b.Data, &disp); err != nil {
+				br.Close()
+				return err
+			}
+			b.DisplayName = derefStr(disp)
+			if loc, ok := locs[b.FunctionResponsePartID]; ok {
+				frByID[loc.frID].Parts[loc.idx].Blob = &b
+			}
+		}
+		if err := br.Err(); err != nil {
+			br.Close()
+			return err
+		}
+		br.Close()
+	}
+
+	if len(fileIDs) > 0 {
+		frr, err := pool.Query(ctx, `
+			SELECT id, created_at, updated_at, function_response_part_id, file_uri, mime_type, display_name, vnode_id
+			FROM `+tablePartFRFileData+`
+			WHERE function_response_part_id = ANY($1)
+		`, fileIDs)
+		if err != nil {
+			return err
+		}
+		for frr.Next() {
+			var fd FunctionResponseFileData
+			var disp *string
+			if err := frr.Scan(&fd.ID, &fd.CreatedAt, &fd.UpdatedAt, &fd.FunctionResponsePartID, &fd.FileURI, &fd.MimeType, &disp, &fd.VNodeID); err != nil {
+				frr.Close()
+				return err
+			}
+			fd.DisplayName = derefStr(disp)
+			if loc, ok := locs[fd.FunctionResponsePartID]; ok {
+				frByID[loc.frID].Parts[loc.idx].FileData = &fd
+			}
+		}
+		if err := frr.Err(); err != nil {
+			frr.Close()
+			return err
+		}
+		frr.Close()
+	}
+
+	return nil
 }
 
 // LastInteractionID returns the most recent non-empty interaction_id for sessionID.

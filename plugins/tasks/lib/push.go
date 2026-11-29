@@ -244,13 +244,7 @@ func installPush(app *core.App) error {
 	if err := httplib.Register(app, "lariv.tasks.push_head", httplib.HTMLFragFunc(renderPushHead)); err != nil {
 		return err
 	}
-	if err := httplib.Register(app, "lariv.tasks.push_button", httplib.HTMLFragFunc(renderPushButton)); err != nil {
-		return err
-	}
 	if err := webcomponents.AddHeadNode(app, webcomponents.HeadNode{Key: "tasks.push", Order: 40, Fragment: "lariv.tasks.push_head"}); err != nil {
-		return err
-	}
-	if err := webcomponents.AddTopbarButton(app, webcomponents.TopbarButton{Key: "tasks.push", Order: 40, Fragment: "lariv.tasks.push_button"}); err != nil {
 		return err
 	}
 	reg, ok := app.GetItem[func(string, string, int) error]("pwa", "services", "register_sw")
@@ -263,23 +257,11 @@ func installPush(app *core.App) error {
 func renderPushHead(app *core.App, _ context.Context) templ.Component {
 	vapid := routePath(app, namePushVAPID)
 	sub := routePath(app, namePushSubscribe)
-	unsub := routePath(app, namePushUnsubscribe)
 	script := subscribeJS
 	script = strings.ReplaceAll(script, "__VAPID_URL__", mustJSON(vapid))
 	script = strings.ReplaceAll(script, "__SUBSCRIBE_URL__", mustJSON(sub))
-	script = strings.ReplaceAll(script, "__UNSUBSCRIBE_URL__", mustJSON(unsub))
 	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
 		_, err := io.WriteString(w, "<script>"+script+"</script>")
-		return err
-	})
-}
-
-func renderPushButton(app *core.App, ctx context.Context) templ.Component {
-	if _, ok := actorFromBus(app, ctx); !ok {
-		return nil
-	}
-	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
-		_, err := io.WriteString(w, `<button id="tasks-push-enable" type="button" hidden aria-label="Enable task notifications"><lariv-icon name="bell"></lariv-icon></button>`)
 		return err
 	})
 }

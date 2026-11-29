@@ -51,6 +51,7 @@ func createFinanceInvoicesUp(ctx context.Context, tx pgx.Tx) error {
 			product_name text NOT NULL, product_remarks text, hsn_code bigint,
 			variable_types text NOT NULL DEFAULT '{}', sales_price_formula text NOT NULL DEFAULT '',
 			rate numeric(19,6) NOT NULL, quantity numeric(19,6) NOT NULL,
+			qty_kind text NOT NULL DEFAULT 'quantity', qty_unit text NOT NULL DEFAULT 'Number',
 			variable_values text NOT NULL DEFAULT '{}', pre_tax_amount numeric(19,6) NOT NULL DEFAULT 0, remarks text
 		)`,
 		`CREATE TABLE quotation_invoice_taxes (
@@ -87,6 +88,7 @@ func createFinanceInvoicesUp(ctx context.Context, tx pgx.Tx) error {
 			product_name text NOT NULL, product_remarks text, hsn_code bigint,
 			variable_types text NOT NULL DEFAULT '{}', sales_price_formula text NOT NULL DEFAULT '',
 			rate numeric(19,6) NOT NULL, quantity numeric(19,6) NOT NULL,
+			qty_kind text NOT NULL DEFAULT 'quantity', qty_unit text NOT NULL DEFAULT 'Number',
 			variable_values text NOT NULL DEFAULT '{}', pre_tax_amount numeric(19,6) NOT NULL DEFAULT 0, remarks text
 		)`,
 		`CREATE TABLE draft_invoice_taxes (
@@ -125,6 +127,7 @@ func createFinanceInvoicesUp(ctx context.Context, tx pgx.Tx) error {
 			product_name text NOT NULL, product_remarks text, hsn_code bigint,
 			variable_types text NOT NULL DEFAULT '{}', sales_price_formula text NOT NULL DEFAULT '',
 			rate numeric(19,6) NOT NULL, quantity numeric(19,6) NOT NULL,
+			qty_kind text NOT NULL DEFAULT 'quantity', qty_unit text NOT NULL DEFAULT 'Number',
 			variable_values text NOT NULL DEFAULT '{}', pre_tax_amount numeric(19,6) NOT NULL DEFAULT 0, remarks text,
 			journal_entry_item_id bigint NOT NULL REFERENCES finance_accounts.journal_entry_items(id) ON UPDATE CASCADE ON DELETE RESTRICT
 		)`,
@@ -157,6 +160,7 @@ func createFinanceInvoicesUp(ctx context.Context, tx pgx.Tx) error {
 			product_name text NOT NULL, product_remarks text, hsn_code bigint,
 			variable_types text NOT NULL DEFAULT '{}', sales_price_formula text NOT NULL DEFAULT '',
 			rate numeric(19,6) NOT NULL, quantity numeric(19,6) NOT NULL,
+			qty_kind text NOT NULL DEFAULT 'quantity', qty_unit text NOT NULL DEFAULT 'Number',
 			variable_values text NOT NULL DEFAULT '{}', pre_tax_amount numeric(19,6) NOT NULL DEFAULT 0, remarks text,
 			journal_entry_item_id bigint NOT NULL REFERENCES finance_accounts.journal_entry_items(id) ON UPDATE CASCADE ON DELETE RESTRICT
 		)`,

@@ -4,9 +4,12 @@ import financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
+	"strings"
 
 	"github.com/a-h/templ"
+	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -196,3 +199,32 @@ type PayFormView struct {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+type qtyMeasureOption struct {
+	Kind    string   `json:"kind"`
+	Label   string   `json:"label"`
+	Units   []string `json:"units"`
+	Default string   `json:"default"`
+}
+
+// qtyMeasuresJSON lists every quantity kind with its units for the line editor.
+func qtyMeasuresJSON() string {
+	opts := make([]qtyMeasureOption, 0, len(formula.AllVariableTypes()))
+	for _, ty := range formula.AllVariableTypes() {
+		label := string(ty)
+		if label != "" {
+			label = strings.ToUpper(label[:1]) + label[1:]
+		}
+		opts = append(opts, qtyMeasureOption{
+			Kind:    string(ty),
+			Label:   label,
+			Units:   formula.UnitsForType(ty),
+			Default: formula.DefaultUnit(ty),
+		})
+	}
+	b, err := json.Marshal(opts)
+	if err != nil {
+		return "[]"
+	}
+	return string(b)
+}

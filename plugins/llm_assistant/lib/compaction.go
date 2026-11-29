@@ -2,7 +2,6 @@ package lib
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -87,24 +86,17 @@ func CompactSession(ctx context.Context, app *core.App, pool *pgxpool.Pool, clie
 		for _, p := range m.Parts {
 			switch p.Kind {
 			case PartKindText:
-				var tp struct {
-					Text string `json:"text"`
-				}
-				if json.Unmarshal(p.Payload, &tp) == nil && tp.Text != "" {
-					sb.WriteString(tp.Text)
+				if !p.Thought && p.Text != nil && p.Text.Text != "" {
+					sb.WriteString(p.Text.Text)
 					sb.WriteByte('\n')
 				}
 			case PartKindFunctionCall:
-				var fc FunctionCallData
-				if json.Unmarshal(p.Payload, &fc) == nil {
-					sb.WriteString(fmt.Sprintf("(called %s)\n", fc.Name))
+				if p.FunctionCall != nil {
+					sb.WriteString(fmt.Sprintf("(called %s)\n", p.FunctionCall.Name))
 				}
 			case PartKindFunctionResponse:
-				var fr struct {
-					Name string `json:"name"`
-				}
-				if json.Unmarshal(p.Payload, &fr) == nil {
-					sb.WriteString(fmt.Sprintf("(result from %s)\n", fr.Name))
+				if p.FunctionResponse != nil {
+					sb.WriteString(fmt.Sprintf("(result from %s)\n", p.FunctionResponse.Name))
 				}
 			}
 		}

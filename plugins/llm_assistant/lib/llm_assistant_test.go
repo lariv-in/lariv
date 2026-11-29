@@ -187,7 +187,36 @@ func TestToChatMessageViewsMarkdownAndSkipHTML(t *testing.T) {
 			Parts: []SessionMessagePart{
 				{
 					Kind:    PartKindText,
-					Payload: json.RawMessage(`{"text":"# Heading\n\n**bold** ~~strike~~ 2^10^\n\n<script>alert(1)</script>\n\n[bad](javascript:alert(1))"}`),
+					Thought: true,
+					Text:    &PartText{Text: "internal *thinking*"},
+				},
+				{
+					Kind: PartKindText,
+					Text: &PartText{Text: "# Heading\n\n**bold** ~~strike~~ 2^10^\n\n<script>alert(1)</script>\n\n[bad](javascript:alert(1))"},
+				},
+				{
+					Kind:       PartKindInlineData,
+					InlineData: &PartInlineData{DisplayName: "notes.txt", MimeType: "text/plain"},
+				},
+				{
+					Kind:     PartKindFileData,
+					FileData: &PartFileData{DisplayName: "report.pdf", FileURI: "https://example/files/1", MimeType: "application/pdf"},
+				},
+				{
+					Kind: PartKindFunctionCall,
+					FunctionCall: &PartFunctionCall{
+						FunctionCallID: "call-1",
+						Name:           "run_script",
+						Args:           map[string]any{"source": "return 1"},
+					},
+				},
+				{
+					Kind: PartKindFunctionResponse,
+					FunctionResponse: &PartFunctionResponse{
+						FunctionResponseID: "call-1",
+						Name:               "run_script",
+						Response:           json.RawMessage(`{"result":1}`),
+					},
 				},
 			},
 		},
@@ -205,6 +234,43 @@ func TestToChatMessageViewsMarkdownAndSkipHTML(t *testing.T) {
 	}
 	if strings.Contains(got, "<script") || strings.Contains(got, "alert(1)") && strings.Contains(got, "javascript:") {
 		t.Fatalf("expected XSS payloads to be stripped, got %q", got)
+	}
+	if !strings.Contains(views[0].Thought, "<em>thinking</em>") {
+		t.Fatalf("expected thought markdown, got %q", views[0].Thought)
+	}
+	if len(views[0].Files) != 2 || views[0].Files[0] != "notes.txt" || views[0].Files[1] != "report.pdf" {
+		t.Fatalf("unexpected files: %#v", views[0].Files)
+	}
+	if len(views[0].Tools) != 2 || views[0].Tools[0].Kind != "call" || views[0].Tools[1].Kind != "response" {
+		t.Fatalf("unexpected tools: %#v", views[0].Tools)
+	}
+}
+
+func TestClassifyPartKind(t *testing.T) {
+	cases := []struct {
+		part SessionMessagePart
+		want PartKind
+	}{
+		{SessionMessagePart{Text: &PartText{Text: "hi"}}, PartKindText},
+		{SessionMessagePart{Thought: true}, PartKindText},
+		{SessionMessagePart{InlineData: &PartInlineData{MimeType: "text/plain"}}, PartKindInlineData},
+		{SessionMessagePart{FileData: &PartFileData{FileURI: "uri"}}, PartKindFileData},
+		{SessionMessagePart{FunctionCall: &PartFunctionCall{Name: "fn"}}, PartKindFunctionCall},
+		{SessionMessagePart{FunctionResponse: &PartFunctionResponse{Name: "fn"}}, PartKindFunctionResponse},
+		{SessionMessagePart{ExecutableCode: &PartExecutableCode{Code: "x=1"}}, PartKindExecutableCode},
+		{SessionMessagePart{CodeExecutionResult: &PartCodeExecutionResult{Outcome: "OUTCOME_OK"}}, PartKindCodeExecutionResult},
+		{SessionMessagePart{ToolCall: &PartToolCall{ToolType: "search"}}, PartKindToolCall},
+		{SessionMessagePart{ToolResponse: &PartToolResponse{ToolType: "search"}}, PartKindToolResponse},
+		{SessionMessagePart{MediaResolution: &PartMediaResolution{Level: "MEDIA_RESOLUTION_HIGH"}}, PartKindMediaResolution},
+	}
+	for _, tc := range cases {
+		got, err := ClassifyPartKind(tc.part)
+		if err != nil || got != tc.want {
+			t.Fatalf("ClassifyPartKind(%+v) = (%q, %v), want %q", tc.part, got, err, tc.want)
+		}
+	}
+	if _, err := ClassifyPartKind(SessionMessagePart{}); err == nil {
+		t.Fatal("expected error for empty part")
 	}
 }
 

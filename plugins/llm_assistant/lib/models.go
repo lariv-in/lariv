@@ -10,30 +10,47 @@ import (
 )
 
 const (
-	tablePreferences     = "llm_assistant.preferences"
-	tableSessions        = "llm_assistant.sessions"
-	tableSessionMessages = "llm_assistant.session_messages"
-	tableMessageParts    = "llm_assistant.session_message_parts"
-	tableSkills          = "llm_assistant.skills"
-	tableSkillFileLinks  = "llm_assistant.skill_file_links"
-	tableTokenUsage      = "llm_assistant.token_usage"
-	tableCompactions     = "llm_assistant.session_compactions"
-	tableVnodeReads      = "llm_assistant.session_vnode_reads"
-	tableGeminiFileCache = "llm_assistant.gemini_file_cache"
-	tableHITLRequests    = "llm_assistant.hitl_requests"
+	tablePreferences         = "llm_assistant.preferences"
+	tableSessions            = "llm_assistant.sessions"
+	tableSessionMessages     = "llm_assistant.session_messages"
+	tableVideoMetadata       = "llm_assistant.video_metadata"
+	tableMessageParts        = "llm_assistant.session_message_parts"
+	tablePartTexts           = "llm_assistant.session_message_texts"
+	tablePartInlineData      = "llm_assistant.session_message_inline_data"
+	tablePartFileData        = "llm_assistant.session_message_file_data"
+	tablePartFunctionCalls   = "llm_assistant.session_message_function_calls"
+	tablePartFunctionResps   = "llm_assistant.session_message_function_responses"
+	tablePartFRParts         = "llm_assistant.session_message_function_response_parts"
+	tablePartFRBlobs         = "llm_assistant.session_message_function_response_blobs"
+	tablePartFRFileData      = "llm_assistant.session_message_function_response_file_data"
+	tablePartExecutableCodes = "llm_assistant.session_message_executable_codes"
+	tablePartCodeExecResults = "llm_assistant.session_message_code_execution_results"
+	tablePartToolCalls       = "llm_assistant.session_message_tool_calls"
+	tablePartToolResponses   = "llm_assistant.session_message_tool_responses"
+	tablePartMediaRes        = "llm_assistant.session_message_media_resolutions"
+	tableSkills              = "llm_assistant.skills"
+	tableSkillFileLinks      = "llm_assistant.skill_file_links"
+	tableTokenUsage          = "llm_assistant.token_usage"
+	tableCompactions         = "llm_assistant.session_compactions"
+	tableVnodeReads          = "llm_assistant.session_vnode_reads"
+	tableGeminiFileCache     = "llm_assistant.gemini_file_cache"
+	tableHITLRequests        = "llm_assistant.hitl_requests"
 )
 
 // PartKind classifies a persisted message part.
 type PartKind string
 
 const (
-	PartKindText             PartKind = "text"
-	PartKindThought          PartKind = "thought"
-	PartKindFunctionCall     PartKind = "function_call"
-	PartKindFunctionResponse PartKind = "function_response"
-	PartKindFileData         PartKind = "file_data"
-	PartKindInlineData       PartKind = "inline_data"
-	PartKindHITLRequest      PartKind = "hitl_request"
+	PartKindText                PartKind = "text"
+	PartKindInlineData          PartKind = "inline_data"
+	PartKindFileData            PartKind = "file_data"
+	PartKindFunctionCall        PartKind = "function_call"
+	PartKindFunctionResponse    PartKind = "function_response"
+	PartKindExecutableCode      PartKind = "executable_code"
+	PartKindCodeExecutionResult PartKind = "code_execution_result"
+	PartKindToolCall            PartKind = "tool_call"
+	PartKindToolResponse        PartKind = "tool_response"
+	PartKindMediaResolution     PartKind = "media_resolution"
 )
 
 // Preferences is the singleton settings row (id = 1).
@@ -71,15 +88,218 @@ type SessionMessage struct {
 	InteractionID *string
 }
 
-// SessionMessagePart is one typed part inside a SessionMessage.
-type SessionMessagePart struct {
+// VideoMetadata stores optional video clipping/sampling metadata for a message part.
+type VideoMetadata struct {
+	ID          int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	StartOffset int64 // nanoseconds
+	EndOffset   int64 // nanoseconds
+	FPS         *float64
+}
+
+// PartText is the normalized payload row in session_message_texts.
+type PartText struct {
 	ID        int64
 	CreatedAt time.Time
 	UpdatedAt time.Time
-	MessageID int64
-	PartOrder int32
-	Kind      PartKind
-	Payload   json.RawMessage
+	PartID    int64
+	Text      string
+}
+
+// PartInlineData is the normalized payload row in session_message_inline_data.
+type PartInlineData struct {
+	ID          int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	PartID      int64
+	MimeType    string
+	Data        []byte
+	DisplayName string
+	VNodeID     *int64
+}
+
+// PartFileData is the normalized payload row in session_message_file_data.
+type PartFileData struct {
+	ID          int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	PartID      int64
+	DisplayName string
+	FileURI     string
+	MimeType    string
+	VNodeID     *int64
+}
+
+// PartFunctionCall is the normalized payload row in session_message_function_calls.
+type PartFunctionCall struct {
+	ID             int64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	PartID         int64
+	FunctionCallID string
+	Name           string
+	Args           map[string]any
+	WillContinue   *bool
+}
+
+// PartFunctionResponse is the normalized payload row in session_message_function_responses.
+type PartFunctionResponse struct {
+	ID                 int64
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	PartID             int64
+	WillContinue       *bool
+	Scheduling         string
+	FunctionResponseID string
+	Name               string
+	Response           json.RawMessage
+	Parts              []FunctionResponsePart
+}
+
+// FunctionResponsePart is a nested attachment row in session_message_function_response_parts.
+type FunctionResponsePart struct {
+	ID                 int64
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	FunctionResponseID int64
+	Kind               PartKind // PartKindInlineData or PartKindFileData
+	Blob               *FunctionResponseBlob
+	FileData           *FunctionResponseFileData
+}
+
+// FunctionResponseBlob is the payload row in session_message_function_response_blobs.
+type FunctionResponseBlob struct {
+	ID                     int64
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
+	FunctionResponsePartID int64
+	MimeType               string
+	Data                   []byte
+	DisplayName            string
+}
+
+// FunctionResponseFileData is the payload row in session_message_function_response_file_data.
+type FunctionResponseFileData struct {
+	ID                     int64
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
+	FunctionResponsePartID int64
+	FileURI                string
+	MimeType               string
+	DisplayName            string
+	VNodeID                *int64
+}
+
+// PartExecutableCode is the normalized payload row in session_message_executable_codes.
+type PartExecutableCode struct {
+	ID               int64
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	PartID           int64
+	Code             string
+	Language         string
+	ExecutableCodeID string
+}
+
+// PartCodeExecutionResult is the normalized payload row in session_message_code_execution_results.
+type PartCodeExecutionResult struct {
+	ID               int64
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	PartID           int64
+	Outcome          string
+	Output           string
+	ExecutableCodeID string
+}
+
+// PartToolCall is the normalized payload row in session_message_tool_calls.
+type PartToolCall struct {
+	ID         int64
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	PartID     int64
+	ToolCallID string
+	ToolType   string
+	Args       json.RawMessage
+}
+
+// PartToolResponse is the normalized payload row in session_message_tool_responses.
+type PartToolResponse struct {
+	ID         int64
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	PartID     int64
+	ToolCallID string
+	ToolType   string
+	Response   json.RawMessage
+}
+
+// PartMediaResolution is the normalized payload row in session_message_media_resolutions.
+type PartMediaResolution struct {
+	ID        int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	PartID    int64
+	Level     string
+	NumTokens *int32
+}
+
+// SessionMessagePart is one typed part inside a SessionMessage, with its normalized child payload.
+type SessionMessagePart struct {
+	ID               int64
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	MessageID        int64
+	PartOrder        int32
+	Kind             PartKind
+	Thought          bool
+	ThoughtSignature []byte
+	VideoMetadataID  *int64
+	VideoMetadata    *VideoMetadata
+	PartMetadata     json.RawMessage
+
+	Text                *PartText
+	InlineData          *PartInlineData
+	FileData            *PartFileData
+	FunctionCall        *PartFunctionCall
+	FunctionResponse    *PartFunctionResponse
+	ExecutableCode      *PartExecutableCode
+	CodeExecutionResult *PartCodeExecutionResult
+	ToolCall            *PartToolCall
+	ToolResponse        *PartToolResponse
+	MediaResolution     *PartMediaResolution
+}
+
+// ClassifyPartKind returns p.Kind if set, or infers the kind from the populated payload field.
+func ClassifyPartKind(p SessionMessagePart) (PartKind, error) {
+	if p.Kind != "" {
+		return p.Kind, nil
+	}
+	switch {
+	case p.InlineData != nil:
+		return PartKindInlineData, nil
+	case p.FunctionResponse != nil:
+		return PartKindFunctionResponse, nil
+	case p.MediaResolution != nil:
+		return PartKindMediaResolution, nil
+	case p.CodeExecutionResult != nil:
+		return PartKindCodeExecutionResult, nil
+	case p.ExecutableCode != nil:
+		return PartKindExecutableCode, nil
+	case p.ToolCall != nil:
+		return PartKindToolCall, nil
+	case p.FileData != nil:
+		return PartKindFileData, nil
+	case p.FunctionCall != nil:
+		return PartKindFunctionCall, nil
+	case p.ToolResponse != nil:
+		return PartKindToolResponse, nil
+	case p.Text != nil || p.Thought || len(p.ThoughtSignature) > 0:
+		return PartKindText, nil
+	default:
+		return "", errors.New("unknown session message part kind")
+	}
 }
 
 // Skill is a custom instruction template for the assistant.

@@ -8,7 +8,7 @@ import (
 
 templ ErrorText(msg string) {
 	if msg != "" {
-		<p>{ msg }</p>
+		<lariv-container-error message={ msg }></lariv-container-error>
 	}
 }
 
@@ -139,20 +139,24 @@ templ UserForm(app *core.App, ctx context.Context, method string, action string,
 	</lariv-form>
 }
 
+// LoginForm renders links inside the form: lariv-form replaces itself with the
+// response, so anything rendered after it would be duplicated on every error re-render.
 templ LoginForm(app *core.App, ctx context.Context, action string, email string, formError string, emailError string, passwordError string, links []string) {
 	<lariv-form method="POST" action={ action } title="Log in">
 		<div slot="inputs">
-			@Child(app, WithError(ctx, formError), FragErrorText)
 			@Child(app, WithField(ctx, Field{Tag: "lariv-input-email", Name: "email", Label: "Email", Value: email, Required: true}), FragField)
 			@Child(app, WithError(ctx, emailError), FragErrorText)
 			@Child(app, WithField(ctx, Field{Tag: "lariv-input-password", Name: "password", Label: "Password", Required: true}), FragField)
 			@Child(app, WithError(ctx, passwordError), FragErrorText)
+			@Child(app, WithError(ctx, formError), FragErrorText)
 		</div>
-		<lariv-button-submit slot="actions" label="Log in"></lariv-button-submit>
+		<lariv-container-column slot="actions">
+			<lariv-button-submit label="Log in"></lariv-button-submit>
+			for _, name := range links {
+				@Child(app, ctx, name)
+			}
+		</lariv-container-column>
 	</lariv-form>
-	for _, name := range links {
-		@Child(app, ctx, name)
-	}
 }
 
 templ PasswordForm(app *core.App, ctx context.Context, action string, formError string, passwordError string, confirmError string) {

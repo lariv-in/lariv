@@ -40,6 +40,12 @@ func TestDBMigrationAndRoundTrip(t *testing.T) {
 	if err := createLLMAssistantUp(ctx, tx); err != nil {
 		t.Fatalf("createLLMAssistantUp: %v", err)
 	}
+	if err := createLLMAssistantDown(ctx, tx); err != nil {
+		t.Fatalf("createLLMAssistantDown: %v", err)
+	}
+	if err := createLLMAssistantUp(ctx, tx); err != nil {
+		t.Fatalf("createLLMAssistantUp (second pass): %v", err)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}

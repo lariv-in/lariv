@@ -31,6 +31,8 @@ type exportLineRow struct {
 	Product       string
 	HSN           string
 	Quantity      string
+	QtyKind       string
+	QtyUnit       string
 	Rate          string
 	PreTax        string
 	Remarks       string
@@ -63,9 +65,9 @@ func writePostedInvoicesWorkbook(invoices []exportInvoiceRow, lines []exportLine
 
 	f.NewSheet("Lines")
 	writeExportSheet(f, "Lines",
-		[]string{"Invoice Number", "Product", "HSN/SAC", "Quantity", "Rate", "Pre-tax Amount", "Remarks"},
+		[]string{"Invoice Number", "Product", "HSN/SAC", "Quantity", "Quantity Kind", "Quantity Unit", "Rate", "Pre-tax Amount", "Remarks"},
 		func(r exportLineRow) []string {
-			return []string{r.InvoiceNumber, r.Product, r.HSN, r.Quantity, r.Rate, r.PreTax, r.Remarks}
+			return []string{r.InvoiceNumber, r.Product, r.HSN, r.Quantity, r.QtyKind, r.QtyUnit, r.Rate, r.PreTax, r.Remarks}
 		}, lines)
 
 	var buf bytes.Buffer
@@ -139,7 +141,7 @@ func loadPostedInvoicesForExport(ctx context.Context, app *core.App, pool *pgxpo
 
 func loadPostedInvoiceLinesForExport(ctx context.Context, pool *pgxpool.Pool) ([]exportLineRow, error) {
 	q := `SELECT p.number, COALESCE(l.product_name, ''), COALESCE(l.hsn_code::text, ''),
-		l.quantity, l.rate, l.pre_tax_amount, COALESCE(l.remarks, '')
+		l.quantity, l.qty_kind, l.qty_unit, l.rate, l.pre_tax_amount, COALESCE(l.remarks, '')
 		FROM finance_invoices.posted_invoices p
 		JOIN finance_invoices.posted_invoice_lines l ON l.posted_invoice_id = p.id
 		WHERE NOT EXISTS (SELECT 1 FROM finance_invoices.cancelled_invoices c WHERE c.posted_invoice_id = p.id)
@@ -152,8 +154,8 @@ func loadPostedInvoiceLinesForExport(ctx context.Context, pool *pgxpool.Pool) ([
 	var out []exportLineRow
 	for rows.Next() {
 		var number, product, hsn, remarks string
-		var qty, rate, pre string
-		if err := rows.Scan(&number, &product, &hsn, &qty, &rate, &pre, &remarks); err != nil {
+		var qty, qtyKind, qtyUnit, rate, pre string
+		if err := rows.Scan(&number, &product, &hsn, &qty, &qtyKind, &qtyUnit, &rate, &pre, &remarks); err != nil {
 			return nil, err
 		}
 		out = append(out, exportLineRow{
@@ -161,6 +163,8 @@ func loadPostedInvoiceLinesForExport(ctx context.Context, pool *pgxpool.Pool) ([
 			Product:       product,
 			HSN:           hsn,
 			Quantity:      qty,
+			QtyKind:       qtyKind,
+			QtyUnit:       qtyUnit,
 			Rate:          rate,
 			PreTax:        pre,
 			Remarks:       remarks,

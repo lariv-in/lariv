@@ -354,25 +354,25 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 	switch kind {
 	case KindQuotation:
 		headerSQL = `SELECT COALESCE(q.number, '#' || q.id::text), COALESCE(q.reference, ''), COALESCE(q.eway_bill_number, ''), COALESCE(q.payment_reference, ''), q.bank_account_id, COALESCE(q.remarks, ''), q.transacting_party_id, q.datetime, q.delivery_date, 0::bigint, 0::bigint FROM finance_invoices.quotation_invoices q WHERE q.id = $1`
-		linesSQL = `SELECT id, product_name, COALESCE(remarks, ''), quantity, rate, pre_tax_amount FROM finance_invoices.quotation_invoice_lines WHERE quotation_invoice_id = $1 ORDER BY id`
+		linesSQL = `SELECT id, product_name, COALESCE(remarks, ''), quantity, qty_unit, rate, pre_tax_amount FROM finance_invoices.quotation_invoice_lines WHERE quotation_invoice_id = $1 ORDER BY id`
 		lineTaxTable = "finance_invoices.quotation_invoice_line_taxes"
 		headerTaxTable = "finance_invoices.quotation_invoice_taxes"
 		headerTaxCol = "quotation_invoice_id"
 	case KindPosted:
 		headerSQL = `SELECT p.number, COALESCE(p.reference, ''), COALESCE(p.eway_bill_number, ''), COALESCE(p.payment_reference, ''), p.bank_account_id, COALESCE(p.remarks, ''), p.transacting_party_id, p.datetime, p.delivery_date, p.journal_entry_id, 0::bigint FROM finance_invoices.posted_invoices p WHERE p.id = $1`
-		linesSQL = `SELECT id, product_name, COALESCE(remarks, ''), quantity, rate, pre_tax_amount FROM finance_invoices.posted_invoice_lines WHERE posted_invoice_id = $1 ORDER BY id`
+		linesSQL = `SELECT id, product_name, COALESCE(remarks, ''), quantity, qty_unit, rate, pre_tax_amount FROM finance_invoices.posted_invoice_lines WHERE posted_invoice_id = $1 ORDER BY id`
 		lineTaxTable = "finance_invoices.posted_invoice_line_taxes"
 		headerTaxTable = "finance_invoices.posted_invoice_taxes"
 		headerTaxCol = "posted_invoice_id"
 	case KindCancelled:
 		headerSQL = `SELECT c.number, COALESCE(c.reference, ''), COALESCE(c.eway_bill_number, ''), COALESCE(c.payment_reference, ''), c.bank_account_id, COALESCE(c.remarks, ''), c.transacting_party_id, c.datetime, c.delivery_date, 0::bigint, c.credit_note_id FROM finance_invoices.cancelled_invoices c WHERE c.id = $1`
-		linesSQL = `SELECT id, product_name, COALESCE(remarks, ''), quantity, rate, pre_tax_amount FROM finance_invoices.cancelled_invoice_lines WHERE cancelled_invoice_id = $1 ORDER BY id`
+		linesSQL = `SELECT id, product_name, COALESCE(remarks, ''), quantity, qty_unit, rate, pre_tax_amount FROM finance_invoices.cancelled_invoice_lines WHERE cancelled_invoice_id = $1 ORDER BY id`
 		lineTaxTable = "finance_invoices.cancelled_invoice_line_taxes"
 		headerTaxTable = "finance_invoices.cancelled_invoice_taxes"
 		headerTaxCol = "cancelled_invoice_id"
 	default:
 		headerSQL = `SELECT COALESCE(d.number, '#' || d.id::text), COALESCE(d.reference, ''), COALESCE(d.eway_bill_number, ''), COALESCE(d.payment_reference, ''), d.bank_account_id, COALESCE(d.remarks, ''), d.transacting_party_id, d.datetime, d.delivery_date, 0::bigint, 0::bigint FROM finance_invoices.draft_invoices d WHERE d.id = $1`
-		linesSQL = `SELECT id, product_name, COALESCE(remarks, ''), quantity, rate, pre_tax_amount FROM finance_invoices.draft_invoice_lines WHERE draft_invoice_id = $1 ORDER BY id`
+		linesSQL = `SELECT id, product_name, COALESCE(remarks, ''), quantity, qty_unit, rate, pre_tax_amount FROM finance_invoices.draft_invoice_lines WHERE draft_invoice_id = $1 ORDER BY id`
 		lineTaxTable = "finance_invoices.draft_invoice_line_taxes"
 		headerTaxTable = "finance_invoices.draft_invoice_taxes"
 		headerTaxCol = "draft_invoice_id"
@@ -399,8 +399,9 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 	for rows.Next() {
 		var lid int64
 		var prod, lrem string
+		var qtyUnit string
 		var qty, rate, pre formula.Decimal
-		if err := rows.Scan(&lid, &prod, &lrem, &qty, &rate, &pre); err != nil {
+		if err := rows.Scan(&lid, &prod, &lrem, &qty, &qtyUnit, &rate, &pre); err != nil {
 			return fragments.DetailView{}, err
 		}
 		total = total.Add(pre)
@@ -409,7 +410,7 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 		lineRows = append(lineRows, fragments.DetailLineRow{
 			Product: prod,
 			Remarks: lrem,
-			Qty:     qty.String(),
+			Qty:     qtyLabel(qty.String(), qtyUnit),
 			Rate:    rate.FormatFixed(2),
 			PreTax:  pre.FormatFixed(2),
 		})
@@ -611,11 +612,11 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "draftEditForm query", err)
 		return
 	}
-	rows, _ := pool.Query(r.Context(), `SELECT COALESCE(product_id, 0), rate, quantity, variable_values, COALESCE(remarks, '') FROM finance_invoices.draft_invoice_lines WHERE draft_invoice_id = $1 ORDER BY id`, id)
+	rows, _ := pool.Query(r.Context(), `SELECT COALESCE(product_id, 0), rate, quantity, qty_kind, qty_unit, variable_values, COALESCE(remarks, '') FROM finance_invoices.draft_invoice_lines WHERE draft_invoice_id = $1 ORDER BY id`, id)
 	var lines []LineInput
 	for rows.Next() {
 		var l LineInput
-		if err := rows.Scan(&l.ProductID, &l.Rate, &l.Quantity, &l.VariableValues, &l.Remarks); err == nil {
+		if err := rows.Scan(&l.ProductID, &l.Rate, &l.Quantity, &l.QtyKind, &l.QtyUnit, &l.VariableValues, &l.Remarks); err == nil {
 			lines = append(lines, l)
 		}
 	}
@@ -1147,7 +1148,7 @@ func buildInvoicePDFSource(r *http.Request, app *core.App, tab string, id int64)
 		docHeading = "QUOTATION"
 		numLabel = "Quotation No."
 		headerSQL = `SELECT COALESCE(number, '#' || id::text), datetime, transacting_party_id, COALESCE(reference, ''), COALESCE(eway_bill_number, ''), COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, ''), delivery_date FROM finance_invoices.quotation_invoices WHERE id = $1`
-		linesSQL = `SELECT id, product_name, COALESCE(hsn_code::text, ''), quantity, rate, pre_tax_amount, COALESCE(remarks, '') FROM finance_invoices.quotation_invoice_lines WHERE quotation_invoice_id = $1 ORDER BY id`
+		linesSQL = `SELECT id, product_name, COALESCE(hsn_code::text, ''), quantity, qty_kind, qty_unit, rate, pre_tax_amount, COALESCE(remarks, '') FROM finance_invoices.quotation_invoice_lines WHERE quotation_invoice_id = $1 ORDER BY id`
 		lineTaxTable = "finance_invoices.quotation_invoice_line_taxes"
 		headerTaxTable = "finance_invoices.quotation_invoice_taxes"
 		headerTaxCol = "quotation_invoice_id"
@@ -1156,7 +1157,7 @@ func buildInvoicePDFSource(r *http.Request, app *core.App, tab string, id int64)
 		docHeading = "TAX INVOICE"
 		numLabel = "Invoice No."
 		headerSQL = `SELECT number, datetime, transacting_party_id, COALESCE(reference, ''), COALESCE(eway_bill_number, ''), COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, ''), delivery_date FROM finance_invoices.posted_invoices WHERE id = $1`
-		linesSQL = `SELECT id, product_name, COALESCE(hsn_code::text, ''), quantity, rate, pre_tax_amount, COALESCE(remarks, '') FROM finance_invoices.posted_invoice_lines WHERE posted_invoice_id = $1 ORDER BY id`
+		linesSQL = `SELECT id, product_name, COALESCE(hsn_code::text, ''), quantity, qty_kind, qty_unit, rate, pre_tax_amount, COALESCE(remarks, '') FROM finance_invoices.posted_invoice_lines WHERE posted_invoice_id = $1 ORDER BY id`
 		lineTaxTable = "finance_invoices.posted_invoice_line_taxes"
 		headerTaxTable = "finance_invoices.posted_invoice_taxes"
 		headerTaxCol = "posted_invoice_id"
@@ -1165,7 +1166,7 @@ func buildInvoicePDFSource(r *http.Request, app *core.App, tab string, id int64)
 		docHeading = "CANCELLED INVOICE"
 		numLabel = "Invoice No."
 		headerSQL = `SELECT number, datetime, transacting_party_id, COALESCE(reference, ''), COALESCE(eway_bill_number, ''), COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, ''), delivery_date FROM finance_invoices.cancelled_invoices WHERE id = $1`
-		linesSQL = `SELECT id, product_name, COALESCE(hsn_code::text, ''), quantity, rate, pre_tax_amount, COALESCE(remarks, '') FROM finance_invoices.cancelled_invoice_lines WHERE cancelled_invoice_id = $1 ORDER BY id`
+		linesSQL = `SELECT id, product_name, COALESCE(hsn_code::text, ''), quantity, qty_kind, qty_unit, rate, pre_tax_amount, COALESCE(remarks, '') FROM finance_invoices.cancelled_invoice_lines WHERE cancelled_invoice_id = $1 ORDER BY id`
 		lineTaxTable = "finance_invoices.cancelled_invoice_line_taxes"
 		headerTaxTable = "finance_invoices.cancelled_invoice_taxes"
 		headerTaxCol = "cancelled_invoice_id"
@@ -1174,7 +1175,7 @@ func buildInvoicePDFSource(r *http.Request, app *core.App, tab string, id int64)
 		docHeading = "DRAFT INVOICE"
 		numLabel = "Invoice No."
 		headerSQL = `SELECT COALESCE(number, '#' || id::text), datetime, transacting_party_id, COALESCE(reference, ''), COALESCE(eway_bill_number, ''), COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, ''), delivery_date FROM finance_invoices.draft_invoices WHERE id = $1`
-		linesSQL = `SELECT id, product_name, COALESCE(hsn_code::text, ''), quantity, rate, pre_tax_amount, COALESCE(remarks, '') FROM finance_invoices.draft_invoice_lines WHERE draft_invoice_id = $1 ORDER BY id`
+		linesSQL = `SELECT id, product_name, COALESCE(hsn_code::text, ''), quantity, qty_kind, qty_unit, rate, pre_tax_amount, COALESCE(remarks, '') FROM finance_invoices.draft_invoice_lines WHERE draft_invoice_id = $1 ORDER BY id`
 		lineTaxTable = "finance_invoices.draft_invoice_line_taxes"
 		headerTaxTable = "finance_invoices.draft_invoice_taxes"
 		headerTaxCol = "draft_invoice_id"
@@ -1214,9 +1215,9 @@ func buildInvoicePDFSource(r *http.Request, app *core.App, tab string, id int64)
 	sub := formula.Zero
 	for rows.Next() {
 		var lineID int64
-		var name, hsn, lineRem string
+		var name, hsn, lineRem, qtyKind, qtyUnit string
 		var qty, rate, pre formula.Decimal
-		if err := rows.Scan(&lineID, &name, &hsn, &qty, &rate, &pre, &lineRem); err != nil {
+		if err := rows.Scan(&lineID, &name, &hsn, &qty, &qtyKind, &qtyUnit, &rate, &pre, &lineRem); err != nil {
 			return "", "", err
 		}
 		sub = sub.Add(pre)
@@ -1226,6 +1227,8 @@ func buildInvoicePDFSource(r *http.Request, app *core.App, tab string, id int64)
 			Remarks:  lineRem,
 			HSN:      hsn,
 			Quantity: qty.String(),
+			QtyKind:  qtyKind,
+			QtyUnit:  qtyUnit,
 			Rate:     rate.String(),
 			PreTax:   pre.FormatFixed(2),
 		})
@@ -1343,14 +1346,14 @@ func quotationEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, _ := pool.Query(r.Context(), `
-		SELECT COALESCE(product_id, 0), quantity, rate, variable_values
+		SELECT COALESCE(product_id, 0), quantity, qty_kind, qty_unit, rate, variable_values
 		FROM finance_invoices.quotation_invoice_lines WHERE quotation_invoice_id = $1 ORDER BY id`, id)
 	var lines []LineInput
 	if rows != nil {
 		defer rows.Close()
 		for rows.Next() {
 			var li LineInput
-			if err := rows.Scan(&li.ProductID, &li.Quantity, &li.Rate, &li.VariableValues); err == nil {
+			if err := rows.Scan(&li.ProductID, &li.Quantity, &li.QtyKind, &li.QtyUnit, &li.Rate, &li.VariableValues); err == nil {
 				lines = append(lines, li)
 			}
 		}

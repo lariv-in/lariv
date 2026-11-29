@@ -258,6 +258,10 @@ func insertInvoiceDocLines(ctx context.Context, tx pgx.Tx, kind string, docID in
 		if l.Rate.Sign() < 0 {
 			return errors.New("line rate must be non-negative")
 		}
+		qtyKind, qtyUnit, err := normalizeQtyMeasure(l.QtyKind, l.QtyUnit)
+		if err != nil {
+			return err
+		}
 		prodName := fmt.Sprintf("Product #%d", l.ProductID)
 		var prodRem *string
 		var hsn *int64
@@ -291,10 +295,10 @@ func insertInvoiceDocLines(ctx context.Context, tx pgx.Tx, kind string, docID in
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s (
 				created_at, updated_at, %s, product_id, product_name, product_remarks, hsn_code,
-				variable_types, sales_price_formula, rate, quantity, variable_values, pre_tax_amount, remarks
-			) VALUES (now(), now(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, '')) RETURNING id`, lineTable, fkCol),
+				variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks
+			) VALUES (now(), now(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULLIF($14, '')) RETURNING id`, lineTable, fkCol),
 			docID, l.ProductID, prodName, prodRem, hsn, varTypes, spFormula,
-			unitRate.NumericValue(), l.Quantity.NumericValue(), vars, preTax.NumericValue(), strings.TrimSpace(l.Remarks),
+			unitRate.NumericValue(), l.Quantity.NumericValue(), qtyKind, qtyUnit, vars, preTax.NumericValue(), strings.TrimSpace(l.Remarks),
 		).Scan(&lineID); err != nil {
 			return err
 		}
@@ -363,10 +367,10 @@ func createDraftFromQuotation(ctx context.Context, app *core.App, pool *pgxpool.
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO finance_invoices.draft_invoice_lines (
 			created_at, updated_at, draft_invoice_id, product_id, product_name, product_remarks, hsn_code,
-			variable_types, sales_price_formula, rate, quantity, variable_values, pre_tax_amount, remarks
+			variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks
 		)
 		SELECT now(), now(), $1, product_id, product_name, product_remarks, hsn_code,
-		       variable_types, sales_price_formula, rate, quantity, variable_values, pre_tax_amount, remarks
+		       variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks
 		FROM finance_invoices.quotation_invoice_lines WHERE quotation_invoice_id = $2`, draftID, quotationID); err != nil {
 		return 0, err
 	}
@@ -512,13 +516,15 @@ func postDraftInvoiceWithJE(ctx context.Context, app *core.App, pool *pgxpool.Po
 		varTypes  string
 		spFormula string
 		rate, qty formula.Decimal
+		qtyKind   string
+		qtyUnit   string
 		vars      string
 		pre       formula.Decimal
 		remarks   string
 		taxIDs    []int64
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT id, product_id, product_name, product_remarks, hsn_code, variable_types, sales_price_formula, rate, quantity, variable_values, pre_tax_amount, COALESCE(remarks, '')
+		SELECT id, product_id, product_name, product_remarks, hsn_code, variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, COALESCE(remarks, '')
 		FROM finance_invoices.draft_invoice_lines WHERE draft_invoice_id = $1 ORDER BY id`, draftID)
 	if err != nil {
 		return 0, err
@@ -526,7 +532,7 @@ func postDraftInvoiceWithJE(ctx context.Context, app *core.App, pool *pgxpool.Po
 	var dLines []dLine
 	for rows.Next() {
 		var dl dLine
-		if err := rows.Scan(&dl.id, &dl.prodID, &dl.prodName, &dl.prodRem, &dl.hsn, &dl.varTypes, &dl.spFormula, &dl.rate, &dl.qty, &dl.vars, &dl.pre, &dl.remarks); err != nil {
+		if err := rows.Scan(&dl.id, &dl.prodID, &dl.prodName, &dl.prodRem, &dl.hsn, &dl.varTypes, &dl.spFormula, &dl.rate, &dl.qty, &dl.qtyKind, &dl.qtyUnit, &dl.vars, &dl.pre, &dl.remarks); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -608,10 +614,10 @@ func postDraftInvoiceWithJE(ctx context.Context, app *core.App, pool *pgxpool.Po
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO finance_invoices.posted_invoice_lines (
 				created_at, updated_at, posted_invoice_id, product_id, product_name, product_remarks, hsn_code,
-				variable_types, sales_price_formula, rate, quantity, variable_values, pre_tax_amount, remarks, journal_entry_item_id
-			) VALUES (now(), now(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULLIF($12, ''), $13) RETURNING id`,
+				variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks, journal_entry_item_id
+			) VALUES (now(), now(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULLIF($14, ''), $15) RETURNING id`,
 			postedID, dl.prodID, dl.prodName, dl.prodRem, dl.hsn, dl.varTypes, dl.spFormula,
-			dl.rate.NumericValue(), dl.qty.NumericValue(), dl.vars, dl.pre.NumericValue(), dl.remarks, firstItemID,
+			dl.rate.NumericValue(), dl.qty.NumericValue(), dl.qtyKind, dl.qtyUnit, dl.vars, dl.pre.NumericValue(), dl.remarks, firstItemID,
 		).Scan(&pLineID); err != nil {
 			return 0, err
 		}
@@ -682,10 +688,10 @@ func cancelPostedInvoice(ctx context.Context, app *core.App, pool *pgxpool.Pool,
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO finance_invoices.cancelled_invoice_lines (
 			created_at, updated_at, cancelled_invoice_id, product_id, product_name, product_remarks, hsn_code,
-			variable_types, sales_price_formula, rate, quantity, variable_values, pre_tax_amount, remarks, journal_entry_item_id
+			variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks, journal_entry_item_id
 		)
 		SELECT now(), now(), $1, product_id, product_name, product_remarks, hsn_code,
-		       variable_types, sales_price_formula, rate, quantity, variable_values, pre_tax_amount, remarks, journal_entry_item_id
+		       variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks, journal_entry_item_id
 		FROM finance_invoices.posted_invoice_lines WHERE posted_invoice_id = $2`, cancelledID, postedID); err != nil {
 		return 0, err
 	}
@@ -726,10 +732,10 @@ func resetPostedToDraft(ctx context.Context, app *core.App, pool *pgxpool.Pool, 
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO finance_invoices.draft_invoice_lines (
 			created_at, updated_at, draft_invoice_id, product_id, product_name, product_remarks, hsn_code,
-			variable_types, sales_price_formula, rate, quantity, variable_values, pre_tax_amount, remarks
+			variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks
 		)
 		SELECT now(), now(), $1, product_id, product_name, product_remarks, hsn_code,
-		       variable_types, sales_price_formula, rate, quantity, variable_values, pre_tax_amount, remarks
+		       variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks
 		FROM finance_invoices.posted_invoice_lines WHERE posted_invoice_id = $2`, draftID, postedID); err != nil {
 		return 0, err
 	}

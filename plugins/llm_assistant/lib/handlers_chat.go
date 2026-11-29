@@ -108,66 +108,51 @@ func toChatMessageViews(raw []MessageWithParts) []fragments.ChatMessageView {
 		}
 		for _, p := range m.Parts {
 			switch p.Kind {
-			case PartKindThought:
-				var tp struct {
-					Text string `json:"text"`
-				}
-				if json.Unmarshal(p.Payload, &tp) == nil && tp.Text != "" {
-					v.Thought += tp.Text
-				}
 			case PartKindText:
-				var tp struct {
-					Text string `json:"text"`
-					Name string `json:"name"`
+				if p.Text == nil || p.Text.Text == "" {
+					continue
 				}
-				if json.Unmarshal(p.Payload, &tp) == nil {
-					if tp.Name != "" {
-						v.Files = append(v.Files, tp.Name)
-					} else if tp.Text != "" {
-						v.Text += tp.Text
-					}
+				if p.Thought {
+					v.Thought += p.Text.Text
+				} else {
+					v.Text += p.Text.Text
+				}
+			case PartKindInlineData:
+				if p.InlineData != nil && p.InlineData.DisplayName != "" {
+					v.Files = append(v.Files, p.InlineData.DisplayName)
 				}
 			case PartKindFileData:
-				var fp struct {
-					Name string `json:"name"`
-				}
-				if json.Unmarshal(p.Payload, &fp) == nil && fp.Name != "" {
-					v.Files = append(v.Files, fp.Name)
+				if p.FileData != nil && p.FileData.DisplayName != "" {
+					v.Files = append(v.Files, p.FileData.DisplayName)
 				}
 			case PartKindFunctionCall:
-				var fc FunctionCallData
-				if json.Unmarshal(p.Payload, &fc) == nil && fc.Name != "" {
+				if p.FunctionCall != nil && p.FunctionCall.Name != "" {
 					argsJSON := "{}"
-					if len(fc.Arguments) > 0 {
-						if b, err := json.MarshalIndent(fc.Arguments, "", "  "); err == nil {
+					if len(p.FunctionCall.Args) > 0 {
+						if b, err := json.MarshalIndent(p.FunctionCall.Args, "", "  "); err == nil {
 							argsJSON = string(b)
 						}
 					}
 					v.Tools = append(v.Tools, fragments.ToolItemView{
 						Kind:        "call",
-						Name:        fc.Name,
-						CallID:      fc.ID,
+						Name:        p.FunctionCall.Name,
+						CallID:      p.FunctionCall.FunctionCallID,
 						PayloadJSON: argsJSON,
 					})
 				}
 			case PartKindFunctionResponse:
-				var fr struct {
-					CallID string `json:"call_id"`
-					Name   string `json:"name"`
-					Result string `json:"result"`
-				}
-				if json.Unmarshal(p.Payload, &fr) == nil && fr.Name != "" {
-					resText := fr.Result
+				if p.FunctionResponse != nil && p.FunctionResponse.Name != "" {
+					resText := string(p.FunctionResponse.Response)
 					var parsed any
-					if json.Unmarshal([]byte(fr.Result), &parsed) == nil {
+					if json.Unmarshal(p.FunctionResponse.Response, &parsed) == nil {
 						if b, err := json.MarshalIndent(parsed, "", "  "); err == nil {
 							resText = string(b)
 						}
 					}
 					v.Tools = append(v.Tools, fragments.ToolItemView{
 						Kind:        "response",
-						Name:        fr.Name,
-						CallID:      fr.CallID,
+						Name:        p.FunctionResponse.Name,
+						CallID:      p.FunctionResponse.FunctionResponseID,
 						PayloadJSON: resText,
 					})
 				}

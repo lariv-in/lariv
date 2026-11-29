@@ -66,6 +66,8 @@ const defaultInvoiceTypstTemplate = `#set page(paper: "a4", margin: 1.1cm)
     remarks: [{{ if .Remarks }}#text(size: 7.5pt, style: "italic")[{{ .Remarks }}]{{ end }}],
     hsn: "{{ .HSN }}",
     qty: {{ .Quantity }},
+    qty_kind: "{{ .QtyKind }}",
+    qty_unit: "{{ .QtyUnit }}",
     rate: {{ .Rate }},
     taxes: (
 {{ range .Taxes }}      (name: "{{ .Name }}", pct: {{ .Percentage }}, kind: "{{ .TaxType }}"),
@@ -192,7 +194,7 @@ const defaultInvoiceTypstTemplate = `#set page(paper: "a4", margin: 1.1cm)
     str(i + 1),
     ln.desc,
     ln.remarks,
-    fmt-qty(ln.qty),
+    [#fmt-qty(ln.qty)#if ln.qty_unit not in ("", "None") [ #ln.qty_unit]],
     fmt-num(ln.rate),
     tax-label(ln),
     money(line-untaxed(ln)),
@@ -277,9 +279,12 @@ type pdfLine struct {
 	Remarks  string
 	HSN      string
 	Quantity string
-	Rate     string
-	PreTax   string
-	Taxes    []pdfTax
+	// QtyKind and QtyUnit describe the measure Quantity is expressed in.
+	QtyKind string
+	QtyUnit string
+	Rate    string
+	PreTax  string
+	Taxes   []pdfTax
 }
 
 type pdfData struct {
@@ -329,6 +334,8 @@ func renderInvoicePDF(tmplSrc string, data pdfData) (string, error) {
 		ln.Name = financecommon.TypstEscape(ln.Name)
 		ln.Remarks = financecommon.TypstEscape(ln.Remarks)
 		ln.HSN = financecommon.TypstEscape(ln.HSN)
+		ln.QtyKind = financecommon.TypstEscape(ln.QtyKind)
+		ln.QtyUnit = financecommon.TypstEscape(ln.QtyUnit)
 		ln.Taxes = escapePDFTaxes(ln.Taxes)
 		escaped.Lines[i] = ln
 	}
