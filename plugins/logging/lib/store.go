@@ -162,10 +162,7 @@ func LoadLogs(ctx context.Context, app *core.App, pool *pgxpool.Pool, filter Lis
 	}
 
 	pages := max(int((total+int64(pageSize)-1)/int64(pageSize)), 1)
-	page := max(filter.Page, 1)
-	if page > pages {
-		page = pages
-	}
+	page := min(max(filter.Page, 1), pages)
 
 	type logColBinding struct {
 		key   string

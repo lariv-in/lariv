@@ -385,7 +385,7 @@ func updateJournalEntryItems(ctx context.Context, pool *pgxpool.Pool, entryID in
 	rows.Close()
 
 	common := min(len(lines), len(oldIDs))
-	for i := 0; i < common; i++ {
+	for i := range common {
 		if _, err := tx.Exec(ctx, `
 			UPDATE finance_accounts.journal_entry_items
 			SET updated_at = now(), account_id = $1, amount = $2

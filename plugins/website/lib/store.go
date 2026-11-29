@@ -179,10 +179,7 @@ func listRoutes(ctx context.Context, app *core.App, filter ListRoutesFilter) (Li
 	}
 
 	pages := max(int((total+int64(pageSize)-1)/int64(pageSize)), 1)
-	page := max(filter.Page, 1)
-	if page > pages {
-		page = pages
-	}
+	page := min(max(filter.Page, 1), pages)
 
 	type routeColBinding struct {
 		key   string

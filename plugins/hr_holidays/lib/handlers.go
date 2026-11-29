@@ -20,12 +20,12 @@ import (
 )
 
 const (
-	routeOwner      = "hr_holidays"
-	indiaCMSURL     = "https://www.india.gov.in/internal/cms"
-	importPageSize  = 100
-	importMaxPages  = 20
-	importYearMin   = 2000
-	importYearMax   = 2100
+	routeOwner     = "hr_holidays"
+	indiaCMSURL    = "https://www.india.gov.in/internal/cms"
+	importPageSize = 100
+	importMaxPages = 20
+	importYearMin  = 2000
+	importYearMax  = 2100
 )
 
 var errPool = errors.New("pg pool not found")

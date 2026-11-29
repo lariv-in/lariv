@@ -358,10 +358,10 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			BankAccountID:      baIDStr,
 			BankAccountDisplay: baDisp,
 			Number:             num,
-			Reference:    ref,
-			Datetime:     financecommon.FormatDatetimeLocal(dt),
-			Remarks:      rem,
-			LinesJSON:    string(lb),
+			Reference:          ref,
+			Datetime:           financecommon.FormatDatetimeLocal(dt),
+			Remarks:            rem,
+			LinesJSON:          string(lb),
 		}),
 	})
 }

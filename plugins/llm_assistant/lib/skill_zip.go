@@ -119,7 +119,7 @@ func (t *skillArchiveTarget) Lstat(name string) (fs.FileInfo, error) {
 	return skillEntryInfo{name: path.Base(key), isDir: isDir}, nil
 }
 
-func (t *skillArchiveTarget) Stat(name string) (fs.FileInfo, error)        { return t.Lstat(name) }
+func (t *skillArchiveTarget) Stat(name string) (fs.FileInfo, error)       { return t.Lstat(name) }
 func (t *skillArchiveTarget) Chmod(string, fs.FileMode) error             { return nil }
 func (t *skillArchiveTarget) Chtimes(string, time.Time, time.Time) error  { return nil }
 func (t *skillArchiveTarget) Lchtimes(string, time.Time, time.Time) error { return nil }

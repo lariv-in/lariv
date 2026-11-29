@@ -62,13 +62,13 @@ type PaymentRow struct {
 }
 
 type ListView struct {
-	Title      string
-	StorageKey string
-	Action     string
-	CreateHref string
-	Rows       []PaymentRow
-	Page       int
-	Pages      int
+	Title        string
+	StorageKey   string
+	Action       string
+	CreateHref   string
+	Rows         []PaymentRow
+	Page         int
+	Pages        int
 	PrevHref     string
 	NextHref     string
 	Columns      []webcomponents.ColumnOption

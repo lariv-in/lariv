@@ -10,11 +10,11 @@ import (
 
 	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
-	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 	"github.com/lariv-in/lariv/plugins/logging/lib/fragments"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 func TestInstallRegistersHooksAndTile(t *testing.T) {
