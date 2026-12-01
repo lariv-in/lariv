@@ -156,6 +156,9 @@ func TestEmployeeFormRendersFileInputsAndAdminGating(t *testing.T) {
 	if strings.Contains(html, `name="verified"`) || strings.Contains(html, `name="manager_id"`) || strings.Contains(html, `name="employee_code"`) {
 		t.Fatalf("non-admin form must not render admin-only fields")
 	}
+	if !strings.Contains(html, `<lariv-input-checkbox name="is_disabled"`) {
+		t.Fatalf("disabled flag must be a lariv-input-checkbox so the form submits it")
+	}
 
 	view.CanEditAdmin = true
 	buf.Reset()
@@ -163,10 +166,13 @@ func TestEmployeeFormRendersFileInputsAndAdminGating(t *testing.T) {
 		t.Fatalf("render admin form: %v", err)
 	}
 	adminHTML := buf.String()
-	for _, needle := range []string{`name="verified"`, `name="manager_id"`, `name="employee_code"`} {
+	for _, needle := range []string{`<lariv-input-checkbox name="verified"`, `name="manager_id"`, `name="employee_code"`} {
 		if !strings.Contains(adminHTML, needle) {
 			t.Fatalf("admin form missing %q", needle)
 		}
+	}
+	if strings.Contains(adminHTML, `<input type="checkbox" name="verified"`) {
+		t.Fatalf("verified must not be a native checkbox; lariv-form does not submit those")
 	}
 }
 

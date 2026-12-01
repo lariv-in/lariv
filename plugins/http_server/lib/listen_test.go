@@ -39,6 +39,35 @@ func TestListenReplacesStaleSocket(t *testing.T) {
 	}
 }
 
+func TestListenKeepsSocketPermissions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.sock")
+	stale, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale.(*net.UnixListener).SetUnlinkOnClose(false)
+	if err := os.Chmod(path, 0o660); err != nil {
+		t.Fatal(err)
+	}
+	if err := stale.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	ln, err := listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+
+	fi, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm() != 0o660 {
+		t.Fatalf("perm = %o, want 660", fi.Mode().Perm())
+	}
+}
+
 func TestListenRejectsNonSocket(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "app.sock")
 	if err := os.WriteFile(path, []byte("nope"), 0o644); err != nil {
