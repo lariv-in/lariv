@@ -10,6 +10,11 @@ import (
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
+const (
+	AllowView   = "hr_attendance.view"
+	AllowMutate = "hr_attendance.mutate"
+)
+
 var routes = []struct {
 	name, method, path string
 	h                  func(*core.App, http.ResponseWriter, *http.Request)
@@ -38,7 +43,19 @@ func Install(app *core.App) error {
 			if !ok || g == nil {
 				g = func(a *core.App, n http.Handler) http.Handler { return n }
 			}
-			inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { spec.h(a, w, r) })
+			allow := spec.allow
+			inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				actor, ok := hr.CurrentActor(a, r.Context())
+				if !ok {
+					http.Error(w, "unauthenticated", http.StatusUnauthorized)
+					return
+				}
+				if !actor.Superuser && !hr.Allowed(a, allow, actor.Role) {
+					http.Error(w, "forbidden", http.StatusForbidden)
+					return
+				}
+				spec.h(a, w, r)
+			})
 			return g(a, inner), nil
 		}
 		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, factory); err != nil {
@@ -55,9 +72,9 @@ func Install(app *core.App) error {
 			}
 		}
 	}
-	_ = usersLib.SetAllowlist(app, "hr_attendance.view", []string{usersLib.RoleUnassigned})
-	_ = usersLib.SetAllowlist(app, "hr_attendance.mutate", []string{})
-	app.SetItem(hr.SidebarItem{Key: "attendance", Section: "attendance", Label: "Attendance", URL: routePath(app, "list"), Order: 40, Icon: "clock"}, "hr", "sidebar_items", "attendance")
+	_ = usersLib.SetAllowlist(app, AllowView, []string{usersLib.RoleUnassigned})
+	_ = usersLib.SetAllowlist(app, AllowMutate, []string{})
+	app.SetItem(hr.SidebarItem{Key: "attendance", Section: "attendance", Label: "Attendance", URL: routePath(app, "list"), Order: 40, Icon: "clock", Allow: AllowView}, "hr", "sidebar_items", "attendance")
 	apps, ok := app.GetItem[*map[string]any]("dashboard", "apps")
 	if ok && apps != nil {
 		k, _ := httplib.Key(app, routeOwner, "list")

@@ -44,6 +44,7 @@ const (
 	Namespace = "hr"
 
 	// allowlist names used with users.SetAllowlist/Allowed.
+	AllowHrHome           = "hr.home"
 	AllowHrPeopleView     = "hr.people_view"
 	AllowEmployeeMutate   = "hr.employee_mutate"
 	AllowExEmployeeMutate = "hr.ex_employee_mutate"

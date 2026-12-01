@@ -74,3 +74,29 @@ func visibleApps(app *core.App, role string, superuser bool) ([]AppTile, error) 
 	})
 	return tiles, nil
 }
+
+// GrantTileRole appends role to the launchpad tile named key. A role already on the tile is left as it is.
+func GrantTileRole(app *core.App, key, role string) error {
+	if key == "" || role == "" {
+		return errors.New("tile key and role are required")
+	}
+	apps, err := appsMap(app)
+	if err != nil {
+		return err
+	}
+	raw, ok := (*apps)[key]
+	if !ok {
+		return fmt.Errorf("dashboard app %q not found", key)
+	}
+	tile, ok := raw.(AppTile)
+	if !ok {
+		return fmt.Errorf("dashboard app %q is not an AppTile", key)
+	}
+	if slices.Contains(tile.Roles, role) {
+		(*apps)[key] = tile
+		return nil
+	}
+	tile.Roles = append(tile.Roles, role)
+	(*apps)[key] = tile
+	return nil
+}

@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
+	"github.com/lariv-in/lariv/plugins/finance_creditnotes/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
@@ -73,5 +75,89 @@ func TestCreditNotesInstallAndGuard(t *testing.T) {
 	r.Handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status=%d, want 401", rec.Code)
+	}
+}
+
+func TestCreditNoteSearchCoversTableFields(t *testing.T) {
+	m := creditNoteModel()
+	schema, err := m.LuceneSchema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{
+		"credit_note_number",
+		"datetime",
+		"reason",
+		"original_note_number",
+		"original_note_date",
+		"journal_entry_id",
+		"reversed_journal_entry_id",
+	} {
+		if !strings.Contains(schema, `"name":"`+name+`"`) {
+			t.Fatalf("schema missing %s: %s", name, schema)
+		}
+	}
+	idField, ok := m.Field("id")
+	if !ok {
+		t.Fatal("id field missing")
+	}
+	numberPred, err := m.EvaluateLucene("CN-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	numberSQL, _, err := m.Select(idField).Where(numberPred).SQL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(numberSQL, `"credit_note_number"`) {
+		t.Fatalf("bare term did not search the number: %s", numberSQL)
+	}
+	reasonPred, err := m.EvaluateLucene("reason:refund")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reasonSQL, _, err := m.Select(idField).Where(reasonPred).SQL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(reasonSQL, `"reason"`) {
+		t.Fatalf("reason query did not search reason: %s", reasonSQL)
+	}
+	entryPred, err := m.EvaluateLucene("journal_entry_id:4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entrySQL, _, err := m.Select(idField).Where(entryPred).SQL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(entrySQL, `"journal_entry_id"`) {
+		t.Fatalf("entry query did not search journal_entry_id: %s", entrySQL)
+	}
+
+	var buf bytes.Buffer
+	err = fragments.ListPage(fragments.ListView{
+		Title:  "Credit Notes",
+		Action: "/dashboard/finance-credit-notes",
+		Query:  "reason:refund",
+		Schema: schema,
+		Sort:   "date:desc",
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`slot="search"`,
+		`language="lucene"`,
+		`placeholder="Search credit notes"`,
+		`credit_note_number`,
+		`original_note_date`,
+		`journal_entry_id`,
+		`value="reason:refund"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("list page missing %s", want)
+		}
 	}
 }

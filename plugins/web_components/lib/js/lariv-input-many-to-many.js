@@ -1,5 +1,6 @@
 import "./lariv-modal.js";
 import { fetchFragment } from "./lariv-runtime.js";
+import { tableFromFragment } from "./lariv-table.js";
 
 {
   const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
@@ -12,7 +13,27 @@ import { fetchFragment } from "./lariv-runtime.js";
   }
 }
 
+// The default page size of the selected-lines table, as the server's first page-size choice.
+const DEFAULT_PAGE_SIZE = 12;
 
+/**
+ * A many-to-many input: the keys of the records picked from a picker modal.
+ *
+ * Attributes:
+ *   name, label, placeholder  as for any input.
+ *   items       JSON [{Key, Value, Color?}] of the initial selection. `value` (comma separated keys)
+ *               with an optional `displays` (comma separated names) is read when `items` is absent.
+ *   href        the picker modal. Its rows send lariv-toggle / lariv-select back to this element.
+ *   table-href  optional. The selected-lines endpoint. When set, the selection is shown as a table of
+ *               the selected records, one row per record, with a header, sortable columns, paging and a
+ *               remove button on every row. Without it the selection is shown as removable chips.
+ *   page-size   optional. The table's initial page size.
+ *
+ * With table-href the input holds only the keys. After each change, and for each sort, page or
+ * page-size change, it QUERYs table-href with `ids` (the keys), `for` (its id), `sort`, `page` and `page_size`.
+ * The endpoint answers with a <lariv-table managed> holding that page, which is shown in the
+ * "table" slot. The form value is always the full list of keys, whichever page is showing.
+ */
 class LarivInputManyToMany extends HTMLElement {
   static formAssociated = true;
 
@@ -24,9 +45,54 @@ class LarivInputManyToMany extends HTMLElement {
   }
 
   #items;
+  // Table mode state, sent with every request to table-href.
+  #sort = "";
+  #page = 1;
+  #pageSize = "";
+  // Counts requests, so a slow response cannot replace the result of a newer one.
+  #seq = 0;
+
+  get #tableHref() {
+    return this.getAttribute("table-href") || "";
+  }
 
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
+    this.#items = this.#readItems();
+    if (this.#tableHref) {
+      this.#pageSize = this.getAttribute("page-size") || "";
+      this.#connectTable();
+    } else {
+      this.#connectChips();
+    }
+
+    this.addEventListener("lariv-toggle", (e) => {
+      const { value, display } = e.detail || {};
+      this.#toggle(value, display, e.detail?.color);
+    });
+    this.addEventListener("lariv-select", (e) => {
+      const { value, display } = e.detail || {};
+      if (value == null || value === "") return;
+      const idx = this.#items.findIndex((i) => String(i.Key ?? i.value) === String(value));
+      if (idx >= 0) return;
+      this.#items.push(this.#item(value, display, e.detail?.color));
+      this.#commitSelection();
+    });
+  }
+
+  #readItems() {
+    try {
+      const parsed = JSON.parse(this.getAttribute("items") || "[]");
+      if (Array.isArray(parsed) && parsed.length) return parsed;
+    } catch {
+      /* fall through to value */
+    }
+    const keys = (this.getAttribute("value") || "").split(",").map((s) => s.trim()).filter(Boolean);
+    const names = (this.getAttribute("displays") || "").split(",").map((s) => s.trim());
+    return keys.map((key, i) => this.#item(key, names[i] || key));
+  }
+
+  #connectChips() {
     this.shadowRoot.innerHTML = `<style>
 :host { display: block; position: relative; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
 :host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
@@ -50,30 +116,88 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
 </label>`;
 
     this.shadowRoot.querySelector('[part="label-text"]').textContent = this.getAttribute("label") || "";
-    try {
-      this.#items = JSON.parse(this.getAttribute("items") || "[]");
-    } catch {
-      this.#items = [];
-    }
     this.#render();
 
     this.shadowRoot.querySelector('[part="display"]').addEventListener("click", (e) => {
       if (e.target.closest('[part="remove"]')) return;
       this.#openPicker();
     });
+  }
 
-    this.addEventListener("lariv-toggle", (e) => {
-      const { value, display } = e.detail || {};
-      this.#toggle(value, display, e.detail?.color);
-    });
-    this.addEventListener("lariv-select", (e) => {
-      const { value, display } = e.detail || {};
-      if (value == null || value === "") return;
-      const idx = this.#items.findIndex((i) => String(i.Key ?? i.value) === String(value));
-      if (idx >= 0) return;
-      this.#items.push(this.#item(value, display, e.detail?.color));
+  #connectTable() {
+    this.shadowRoot.innerHTML = `<style>
+:host { display: block; position: relative; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
+:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
+[part="label"] { font-size: 0.875rem; font-weight: 700; color: color-mix(in srgb, var(--lariv-base-content, #1f2937) 70%, transparent); }
+:host-context([data-theme="dark"]) [part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 70%, transparent); }
+[part="label"]:empty { display: none; }
+[part="toolbar"] { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-block: 0.25rem; }
+[part="actions"] { display: flex; align-items: center; gap: 0.25rem; margin-left: auto; }
+[part="add"], [part="clear"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.5rem; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); background: transparent; color: var(--lariv-base-content, #1f2937); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+:host-context([data-theme="dark"]) [part="add"], :host-context([data-theme="dark"]) [part="clear"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); color: var(--lariv-base-content, #a6adbb); }
+[part="add"]:hover, [part="clear"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, transparent); }
+:host-context([data-theme="dark"]) [part="add"]:hover, :host-context([data-theme="dark"]) [part="clear"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 10%, transparent); }
+[part="clear"] { border-color: transparent; }
+[part="clear"][hidden] { display: none; }
+[part="empty"] { box-sizing: border-box; min-height: 3rem; padding: 0.75rem; display: flex; align-items: center; border: 1px dashed color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); border-radius: 0.5rem; opacity: 0.6; cursor: pointer; }
+:host-context([data-theme="dark"]) [part="empty"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); }
+[part="empty"][hidden], [part="status"][hidden] { display: none; }
+[part="status"] { margin-top: 0.25rem; font-size: 0.8125rem; color: var(--lariv-error, #dc2626); }
+</style>
+<div part="toolbar">
+  <span part="label"></span>
+  <div part="actions">
+    <button part="clear" type="button" aria-label="Remove all" hidden>Clear</button>
+    <button part="add" type="button">+ Add</button>
+  </div>
+</div>
+<div part="empty"></div>
+<slot name="table"></slot>
+<div part="status" role="status" hidden></div>`;
+
+    const root = this.shadowRoot;
+    root.querySelector('[part="label"]').textContent = this.getAttribute("label") || "";
+    root.querySelector('[part="empty"]').textContent = this.getAttribute("placeholder") || "Nothing selected.";
+    root.querySelector('[part="add"]').addEventListener("click", () => this.#openPicker());
+    root.querySelector('[part="empty"]').addEventListener("click", () => this.#openPicker());
+    root.querySelector('[part="clear"]').addEventListener("click", () => {
+      this.#items = [];
+      this.#page = 1;
       this.#commitSelection();
     });
+
+    // The table asks to navigate (sort, page, page size). The keys live here, so this element fetches the page.
+    this.addEventListener("lariv-table-navigate", (e) => {
+      if (e.target?.closest?.("lariv-input-many-to-many") !== this) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.#navigate(e.detail?.href);
+    });
+    this.addEventListener("click", (e) => {
+      const button = e.target.closest?.("[data-m2m-remove]");
+      if (!button || !this.contains(button)) return;
+      e.stopPropagation();
+      this.#remove(button.value);
+    });
+
+    this.#render();
+  }
+
+  #navigate(href) {
+    if (!href) return;
+    const params = new URL(href, location.href).searchParams;
+    if (params.has("sort")) this.#sort = params.get("sort") || "";
+    if (params.has("page_size")) this.#pageSize = params.get("page_size") || "";
+    this.#page = Math.max(Number.parseInt(params.get("page") || "1", 10) || 1, 1);
+    this.#refresh();
+  }
+
+  #remove(key) {
+    this.#items = this.#items.filter((i) => String(i.Key ?? i.value) !== String(key));
+    // Removing the last row of a page leaves that page empty, so show the one before it.
+    const size = Number.parseInt(this.#pageSize, 10) || DEFAULT_PAGE_SIZE;
+    this.#page = Math.min(this.#page, Math.max(Math.ceil(this.#items.length / size), 1));
+    this.#commitSelection();
   }
 
   #item(value, display, color) {
@@ -102,6 +226,16 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
   }
 
   #render() {
+    const fd = new FormData();
+    const name = this.getAttribute("name") || "ids";
+    for (const item of this.#items) fd.append(name, item.Key ?? item.value);
+    this.internals_.setFormValue(fd);
+
+    if (this.#tableHref) {
+      this.#renderTable();
+      return;
+    }
+
     const display = this.shadowRoot.querySelector('[part="display"]');
     display.innerHTML = "";
     if (!this.#items.length) {
@@ -136,10 +270,50 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
         display.appendChild(chip);
       }
     }
-    const fd = new FormData();
-    const name = this.getAttribute("name") || "ids";
-    for (const item of this.#items) fd.append(name, item.Key ?? item.value);
-    this.internals_.setFormValue(fd);
+  }
+
+  // Table mode: the toolbar and the empty state follow the selection, and the table is fetched for it.
+  #renderTable() {
+    const empty = !this.#items.length;
+    this.shadowRoot.querySelector('[part="clear"]').hidden = empty;
+    this.shadowRoot.querySelector('[part="empty"]').hidden = !empty;
+    this.#refresh();
+  }
+
+  async #refresh() {
+    const seq = ++this.#seq;
+    const table = () => this.querySelector(":scope > lariv-table[slot='table']");
+    const status = this.shadowRoot.querySelector('[part="status"]');
+    if (!this.#items.length) {
+      table()?.remove();
+      status.hidden = true;
+      return;
+    }
+    const body = new URLSearchParams();
+    for (const item of this.#items) body.append("ids", String(item.Key ?? item.value));
+    if (this.#sort) body.set("sort", this.#sort);
+    if (this.id) body.set("for", this.id);
+    body.set("page", String(this.#page));
+    if (this.#pageSize) body.set("page_size", this.#pageSize);
+
+    let result = null;
+    try {
+      result = await fetchFragment(this.#tableHref, { method: "QUERY", body });
+    } catch {
+      result = null;
+    }
+    if (seq !== this.#seq) return;
+    const next = result && result.status < 400 ? tableFromFragment(result.nodes) : null;
+    if (!next) {
+      status.textContent = "Could not load the selected items.";
+      status.hidden = false;
+      return;
+    }
+    status.hidden = true;
+    next.setAttribute("slot", "table");
+    const current = table();
+    if (current) current.replaceWith(next);
+    else this.append(next);
   }
 
   async #openPicker() {

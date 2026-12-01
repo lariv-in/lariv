@@ -3,9 +3,11 @@ package lib
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
@@ -44,13 +46,28 @@ type TransactingPartySidebarLink struct {
 	Href  func(app *core.App, partyID int64) string
 }
 
-// StatementEntry represents one invoice or payment row in a transacting party's Excel statement.
+// StatementKind distinguishes the rows of a transacting party statement.
+type StatementKind string
+
+const (
+	StatementInvoice StatementKind = "Invoice"
+	StatementPayment StatementKind = "Payment"
+)
+
+func (k StatementKind) sortKey() int {
+	if k == StatementPayment {
+		return 1
+	}
+	return 0
+}
+
+// StatementEntry represents one posted invoice or payment row in a transacting party's Excel statement.
 type StatementEntry struct {
-	Date        time.Time
-	Number      string
-	Description string
-	Debit       formula.Decimal
-	Credit      formula.Decimal
+	Date    time.Time
+	Number  string
+	Kind    StatementKind
+	Remarks string
+	Amount  formula.Decimal
 }
 
 // StatementEntriesFunc is optionally published by finance_invoices and finance_payments.
@@ -97,3 +114,44 @@ func collectTransactingPartySidebarLinks(app *core.App) []TransactingPartySideba
 	})
 	return out
 }
+
+func poolFromBus(app *core.App) (*pgxpool.Pool, error) {
+	pool, ok := app.GetItem[*pgxpool.Pool]("db", "pg")
+	if !ok || pool == nil {
+		return nil, errors.New("database pool not found; is lariv.pgdb installed?")
+	}
+	return pool, nil
+}
+
+// ChromeCrumb is one breadcrumb of the transacting party chrome.
+type ChromeCrumb struct {
+	Label string
+	Href  string
+}
+
+// ChromeItem is one sidebar entry of the transacting party chrome.
+type ChromeItem struct {
+	Title    string
+	Href     string
+	Active   bool
+	Open     bool
+	Children []ChromeItem
+}
+
+// ChromeSection is one stacked sidebar menu of the transacting party chrome.
+type ChromeSection struct {
+	Title string
+	Items []ChromeItem
+}
+
+// PartyChrome is the breadcrumbs and sidebar that wrap every page scoped to one transacting party.
+type PartyChrome struct {
+	Name     string
+	Crumbs   []ChromeCrumb
+	Sections []ChromeSection
+}
+
+// PartyChromeFunc is published as finance_transacting_parties.services.party_chrome. Peer plugins use
+// it to render their party-scoped pages (invoices, payments) inside the party's own navigation.
+// activeKey is the sidebar link key to highlight and action is the last breadcrumb.
+type PartyChromeFunc = func(ctx context.Context, partyID int64, activeKey, action string) (PartyChrome, error)

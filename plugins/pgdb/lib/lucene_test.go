@@ -518,3 +518,34 @@ func TestEvaluateLuceneErrors(t *testing.T) {
 		t.Fatalf("bare relation err = %v, want ErrUnknownField", err)
 	}
 }
+
+func TestEvaluateLuceneSubstringSearchUsesILike(t *testing.T) {
+	ifsc := &Field[string]{Column: "ifsc", SubstringSearch: true}
+	name := newField("name")
+	banks := &Model{Table: "banks", Fields: []ModelField{ifsc, name}}
+
+	sql, args := mustSQL(t, banks.Select(ifsc).Where(mustLucene(t, banks, "ifsc:hdfc00")))
+	want := `SELECT "banks"."ifsc" FROM "banks" WHERE "banks"."ifsc" ILIKE $1::text`
+	if sql != want {
+		t.Fatalf("sql\n got: %s\nwant: %s", sql, want)
+	}
+	if len(args) != 1 || args[0] != "%hdfc00%" {
+		t.Fatalf("args = %#v", args)
+	}
+
+	sql, args = mustSQL(t, banks.Select(ifsc).Where(mustLucene(t, banks, "ifsc:HDFC*")))
+	want = `SELECT "banks"."ifsc" FROM "banks" WHERE "banks"."ifsc" ILIKE $1::text`
+	if sql != want || len(args) != 1 || args[0] != "hdfc%" {
+		t.Fatalf("wildcard sql %s args %#v", sql, args)
+	}
+
+	// ~ stays exact, and other fields keep trigram matching.
+	sql, _ = mustSQL(t, banks.Select(ifsc).Where(mustLucene(t, banks, "ifsc:HDFC0001234~")))
+	if !strings.Contains(sql, `LOWER("banks"."ifsc") = LOWER(`) {
+		t.Fatalf("exact sql: %s", sql)
+	}
+	sql, _ = mustSQL(t, banks.Select(ifsc).Where(mustLucene(t, banks, "name:hdfc")))
+	if !strings.Contains(sql, "word_similarity") {
+		t.Fatalf("other fields keep fuzzy matching: %s", sql)
+	}
+}

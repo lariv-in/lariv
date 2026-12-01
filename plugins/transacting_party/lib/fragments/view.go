@@ -75,6 +75,7 @@ type PickerView struct {
 	Enabled    map[string]bool
 	Rows       []TransactingPartyRow
 	Page       int
+	PageSize   int
 	Pages      int
 	PrevHref   string
 	NextHref   string

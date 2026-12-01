@@ -99,3 +99,14 @@ func TestSidebarOrdering(t *testing.T) {
 		t.Fatalf("expected external item sorted after internal items, got %+v", items)
 	}
 }
+
+func TestPaginationHrefsCarryNonDefaultPageSize(t *testing.T) {
+	prev, next := buildPaginationHrefs("/a", 2, 3, 25, "", "", nil)
+	if !strings.Contains(prev, "page_size=25") || !strings.Contains(next, "page_size=25") {
+		t.Fatalf("hrefs %q %q should carry page_size=25", prev, next)
+	}
+	prev, _ = buildPaginationHrefs("/a", 2, 3, 12, "", "", nil)
+	if strings.Contains(prev, "page_size") {
+		t.Fatalf("default size should be omitted: %q", prev)
+	}
+}

@@ -94,6 +94,7 @@ type TableView struct {
 	Movements  []MovementRow
 	Lines      []LineRow
 	Page       int
+	PageSize   int
 	Pages      int
 	PrevHref   string
 	NextHref   string
@@ -144,9 +145,11 @@ type FormView struct {
 	InItems                 string
 	InDisplays              string
 	InHref                  string
+	InSelectedHref          string
 	ProcessItems            string
 	ProcessDisplays         string
 	ProcessHref             string
+	ProcessSelectedHref     string
 	LinesJSON               string
 	InputsJSON              string
 	OutputsJSON             string

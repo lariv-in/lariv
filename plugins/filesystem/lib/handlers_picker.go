@@ -53,6 +53,8 @@ type pickerParams struct {
 	forID   string
 	exclude string
 	multi   bool
+	// pageSize is the rows per page, one of the table control's choices.
+	pageSize int
 }
 
 func parsePickerBool(raw string) bool {
@@ -114,9 +116,10 @@ func pickerHandler(kind pickKind, routes pickerRoutes) handlerFunc {
 			return
 		}
 		params := pickerParams{
-			forID:   pickerForID(values.Get("for")),
-			exclude: strings.TrimSpace(values.Get("exclude")),
-			multi:   parsePickerBool(values.Get("multi")),
+			forID:    pickerForID(values.Get("for")),
+			exclude:  strings.TrimSpace(values.Get("exclude")),
+			multi:    parsePickerBool(values.Get("multi")),
+			pageSize: webcomponents.ParsePageSize(values.Get("page_size")),
 		}
 		var excluded *Node
 		if params.exclude != "" {
@@ -154,7 +157,8 @@ func pickerHandler(kind pickKind, routes pickerRoutes) handlerFunc {
 		sortSpec := normalizeFsSort(values.Get("sort"))
 		d.sortNodes(ctx, visible, sortSpec)
 		colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(values.Get("columns"), fsColumnSpecs)
-		page, pages := pageOf(values, len(visible))
+		pageSize := params.pageSize
+		page, pages := pageOf(values, len(visible), pageSize)
 		slice := visible[(page-1)*pageSize : min(page*pageSize, len(visible))]
 		rows, err := d.pickerPickRows(ctx, slice, kind, routes, params, colEnabled)
 		if err != nil {
@@ -304,6 +308,7 @@ func (d deps) renderPicker(w http.ResponseWriter, r *http.Request, kind pickKind
 		Rows:         rows,
 		Page:         page,
 		Pages:        pages,
+		PageSize:     params.pageSize,
 		Empty:        "Nothing here yet.",
 	}
 	if kind != pickFiles {
@@ -384,6 +389,9 @@ func (d deps) pickerHref(routes pickerRoutes, folder *Node, params pickerParams,
 	}
 	if query != "" {
 		q.Set("q", query)
+	}
+	if params.pageSize != webcomponents.ParsePageSize("") {
+		q.Set("page_size", strconv.Itoa(params.pageSize))
 	}
 	if page > 0 {
 		q.Set("page", strconv.Itoa(page))

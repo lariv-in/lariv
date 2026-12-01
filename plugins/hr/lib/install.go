@@ -53,6 +53,7 @@ func setModel(app *core.App, name, schema, table, search string) {
 }
 
 func installAllowlists(app *core.App) {
+	_ = usersLib.SetAllowlist(app, AllowHrHome, []string{})
 	_ = usersLib.SetAllowlist(app, AllowHrPeopleView, []string{})
 	_ = usersLib.SetAllowlist(app, AllowEmployeeMutate, []string{})
 	_ = usersLib.SetAllowlist(app, AllowExEmployeeMutate, []string{})
@@ -61,8 +62,11 @@ func installAllowlists(app *core.App) {
 
 func installBaseExtensions(app *core.App) {
 	peopleHref := routePath(app, namePeople)
-	RegisterSidebarItem(app, SidebarItem{Key: "people", Section: "people", Label: "People", URL: peopleHref, Order: 10, Icon: "users", Roles: []string{}})
-	RegisterSidebarItem(app, SidebarItem{Key: "preferences", Section: "preferences", Label: "Preferences", URL: routePath(app, namePrefs), Order: 1000, Icon: "settings", Roles: []string{}, Visible: func() bool { return true }})
+	RegisterSidebarItem(app, SidebarItem{Key: "people", Section: "people", Label: "People", URL: peopleHref, Order: 10, Icon: "users", Allow: AllowHrPeopleView})
+	RegisterSidebarItem(app, SidebarItem{
+		Key: "preferences", Section: "preferences", Label: "Preferences", URL: routePath(app, namePrefs), Order: 1000, Icon: "settings",
+		Allow: AllowHrPrefsAdmin, VisibleFor: func(app *core.App, ctx context.Context) bool { return !SelfService(app, ctx) },
+	})
 	RegisterEmployeeDetailLink(app, EmployeeDetailLink{Key: "detail", Title: "Detail", Order: 0, URL: func(app *core.App, ctx context.Context, id int64) (string, error) {
 		return httplib.Path(app, routeOwner, nameEmpDetail, fmt.Sprint(id))
 	}})

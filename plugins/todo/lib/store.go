@@ -100,7 +100,7 @@ func listPages(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, userI
 		page = 1
 	}
 	if pageSize < 1 {
-		pageSize = 25
+		pageSize = 12
 	}
 	var whereParts []string
 	var args []any

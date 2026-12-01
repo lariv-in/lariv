@@ -37,11 +37,17 @@ func statusListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		}
 		viewRows = append(viewRows, fragments.StatusRow{Name: row.Name, Color: u24ToHex(uint32(row.Color)), Href: routePath(app, nameStatusDetail, itoa64(row.ID))})
 	}
+	action := routePath(app, nameStatusList)
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
+	viewRows, page, pages := slicePage(viewRows, webcomponents.ParsePage(vals.Get("page")), pageSize)
 	view := fragments.StatusTableView{
-		Action: routePath(app, nameStatusList), Query: vals.Get("q"), Schema: luceneSchema(app, modelTaskStatus),
+		Action: action, Query: vals.Get("q"), Schema: luceneSchema(app, modelTaskStatus),
 		ColumnsEncoded: encoded, Columns: cols, Enabled: enabled, Rows: viewRows,
 		CreateHref: routePath(app, nameStatusCreate), ShowCreate: actorAllowed(app, allowMutate, actor),
-		NameHref: sortHref(routePath(app, nameStatusList), vals, "name"), ColorHref: sortHref(routePath(app, nameStatusList), vals, "color"),
+		NameHref: sortHref(action, vals, "name"), ColorHref: sortHref(action, vals, "color"),
+		Page: page, Pages: pages, PageSize: pageSize,
+		PrevHref: pageHref(action, vals, page-1, pages, pageSize),
+		NextHref: pageHref(action, vals, page+1, pages, pageSize),
 	}
 	renderPage(app, w, r, http.StatusOK, shell(app, "Statuses", append(taskCrumbs(app, "Statuses", ""), []fragments.Crumb{}...), "statuses", fragments.SidebarSection{}, fragments.StatusTable(view), false))
 }
@@ -104,8 +110,21 @@ func statusDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	filtered := listPage{Rows: matched, Total: len(matched)}
-	table := taskTableView(app, r, "Tasks", "tasks-status-tasks", url.Values{}, filtered, false, false)
+	statusVals := url.Values{}
+	for _, key := range []string{"page", "page_size"} {
+		if v := r.URL.Query().Get(key); v != "" {
+			statusVals.Set(key, v)
+		}
+	}
+	statusSize := webcomponents.ParsePageSize(statusVals.Get("page_size"))
+	statusPage := min(webcomponents.ParsePage(statusVals.Get("page")), webcomponents.PageCount(int64(len(matched)), statusSize))
+	lo := min((statusPage-1)*statusSize, len(matched))
+	hi := min(lo+statusSize, len(matched))
+	filtered := listPage{Rows: matched[lo:hi], Total: len(matched)}
+	table := taskTableView(app, r, "Tasks", "tasks-status-tasks", statusVals, filtered, statusSize, false, false)
+	statusAction := routePath(app, nameStatusDetail, itoa64(row.ID))
+	table.PrevHref = pageHref(statusAction, statusVals, table.Page-1, table.Pages, statusSize)
+	table.NextHref = pageHref(statusAction, statusVals, table.Page+1, table.Pages, statusSize)
 	canEdit := actorAllowed(app, allowMutate, actor)
 	view := fragments.StatusDetailView{
 		Name: row.Name, Color: u24ToHex(uint32(row.Color)), CanEdit: canEdit,

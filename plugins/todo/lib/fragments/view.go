@@ -79,6 +79,7 @@ type ListView struct {
 	Rows        []PageRow
 	Page        int
 	Pages       int
+	PageSize    int
 	PrevHref    string
 	NextHref    string
 }

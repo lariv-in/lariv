@@ -95,7 +95,7 @@ func listContacts(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, lu
 		page = 1
 	}
 	if pageSize < 1 {
-		pageSize = 25
+		pageSize = 12
 	}
 
 	var whereParts []string

@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/a-h/templ"
@@ -16,6 +17,7 @@ import (
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	"github.com/lariv-in/lariv/plugins/finance_creditnotes/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -96,14 +98,35 @@ func resolveAccountingSidebarItem(app *core.App, it financeaccounts.SidebarItem,
 }
 
 func accountingSidebar(app *core.App) templ.Component {
-	items := collectAccountingSidebar(app)
+	return fragments.Sidebar(fragments.SidebarView{Sections: []fragments.SidebarSection{creditNotesAccountingSection(app)}})
+}
+
+func creditNoteRecordSidebar(app *core.App, id int64, number string) templ.Component {
+	label := strings.TrimSpace(number)
+	if label == "" {
+		label = "#" + strconv.FormatInt(id, 10)
+	}
+	return fragments.Sidebar(fragments.SidebarView{Sections: []fragments.SidebarSection{
+		{
+			Title: "Credit note " + label,
+			Items: []fragments.SidebarItem{{
+				Title:  "Credit Note Detail",
+				Href:   routePath(app, nameDetail, "id", strconv.FormatInt(id, 10)),
+				Active: true,
+			}},
+		},
+		creditNotesAccountingSection(app),
+	}})
+}
+
+func creditNotesAccountingSection(app *core.App) fragments.SidebarSection {
 	sec := fragments.SidebarSection{Title: "Accounting"}
-	for _, it := range items {
+	for _, it := range collectAccountingSidebar(app) {
 		if resolved, ok := resolveAccountingSidebarItem(app, it, "credit-notes"); ok {
 			sec.Items = append(sec.Items, resolved)
 		}
 	}
-	return fragments.Sidebar(fragments.SidebarView{Sections: []fragments.SidebarSection{sec}})
+	return sec
 }
 
 func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -112,14 +135,35 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "listPage pool", err)
 		return
 	}
-	vals := financecommon.RequestValues(r)
-	page := 1
-	if p, err := strconv.Atoi(vals.Get("page")); err == nil && p > 0 {
-		page = p
+	m, ok := app.GetItem[*pgdb.Model]("models", busNamespace, "credit_note")
+	if !ok || m == nil {
+		internalError(w, "listPage model", errors.New("credit note model not found"))
+		return
 	}
-	size := 12
+	vals := financecommon.RequestValues(r)
+	q := strings.TrimSpace(vals.Get("q"))
+	sortParam := strings.TrimSpace(vals.Get("sort"))
+	page := financecommon.ParsePage(vals.Get("page"))
+	size := financecommon.ParsePageSize(vals.Get("page_size"))
+	whereSQL := "TRUE"
+	var args []any
+	var filterErr string
+	if q != "" {
+		pred, err := m.EvaluateLuceneQuery(r.Context(), pool, q)
+		if err != nil {
+			filterErr = err.Error()
+		} else if idField, ok := m.Field("id"); ok {
+			subSQL, subArgs, err := m.Select(idField).Where(pred).SQL()
+			if err != nil {
+				filterErr = err.Error()
+			} else {
+				whereSQL = fmt.Sprintf("id IN (%s)", subSQL)
+				args = subArgs
+			}
+		}
+	}
 	var total int
-	if err := pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM finance_creditnotes.credit_notes`).Scan(&total); err != nil {
+	if err := pool.QueryRow(r.Context(), fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s`, m.TableIdent(), whereSQL), args...).Scan(&total); err != nil {
 		internalError(w, "listPage count", err)
 		return
 	}
@@ -160,7 +204,8 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	rows, err := pool.Query(r.Context(), fmt.Sprintf(`
 		SELECT id, credit_note_number, datetime, COALESCE(original_note_number, ''), original_note_date, COALESCE(reason, ''), journal_entry_id, reversed_journal_entry_id
 		FROM finance_creditnotes.credit_notes
-		ORDER BY %s LIMIT $1 OFFSET $2`, orderBy), size, offset)
+		WHERE %s
+		ORDER BY %s LIMIT $%d OFFSET $%d`, whereSQL, orderBy, len(args)+1, len(args)+2), append(args, size, offset)...)
 	if err != nil {
 		internalError(w, "listPage query", err)
 		return
@@ -195,10 +240,10 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	base := routePath(app, nameList)
 	var prev, next string
 	if page > 1 {
-		prev = financecommon.PageHref(base, vals, page-1)
+		prev = financecommon.PageSizeHref(base, vals, page-1, size)
 	}
 	if page < pages {
-		next = financecommon.PageHref(base, vals, page+1)
+		next = financecommon.PageSizeHref(base, vals, page+1, size)
 	}
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Credit Notes",
@@ -208,10 +253,15 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:                  "Credit Notes",
 			StorageKey:             "finance-credit-notes-list",
 			Action:                 base,
+			Query:                  q,
+			Schema:                 luceneSchema(app),
+			Sort:                   sortParam,
+			Error:                  filterErr,
 			Columns:                cols,
 			Enabled:                enabledCols,
 			Rows:                   items,
 			Page:                   page,
+			PageSize:               size,
 			Pages:                  pages,
 			PrevHref:               prev,
 			NextHref:               next,
@@ -259,8 +309,8 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	renderPage(app, w, r, fragments.Page{
 		Title:   num,
-		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: "Credit Notes", Href: routePath(app, nameList)}, {Label: num}},
-		Sidebar: accountingSidebar(app),
+		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: "Credit Notes", Href: routePath(app, nameList)}, {Label: "#" + strconv.FormatInt(id, 10)}},
+		Sidebar: creditNoteRecordSidebar(app, id, num),
 		Main: fragments.DetailPage(fragments.DetailView{
 			Title:              num,
 			Number:             num,

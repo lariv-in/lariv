@@ -67,6 +67,7 @@ class LarivTable extends HTMLElement {
 [part="view"] { flex: none; width: 8rem; margin: 0; }
 [part="view"]::part(label) { display: none; }
 [part="search-menu"] { display: inline-block; flex: none; }
+[part="search-menu"][hidden] { display: none; }
 [part="search-button"] { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; list-style: none; cursor: pointer; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #eeeeee); background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #18181b); }
 :host-context([data-theme="dark"]) [part="search-button"] { border-color: var(--lariv-base-300, #15191e); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
 [part="search-button"]::-webkit-details-marker { display: none; }
@@ -126,7 +127,7 @@ class LarivTable extends HTMLElement {
       applyView();
     };
     this.addEventListener("lariv-columns-changed", async (e) => {
-      const form = this.closest("lariv-form");
+      const form = this.#formHost();
       if (form) {
         if (!form.shadowRoot?.querySelector("form")) {
           await customElements.whenDefined("lariv-form");
@@ -174,7 +175,7 @@ class LarivTable extends HTMLElement {
       pageSizeSelect.append(option);
     }
     const syncFormPageSize = (val) => {
-      const form = this.closest("lariv-form");
+      const form = this.#formHost();
       if (!form || !val) return null;
       let input = form.querySelector('lariv-input-text[name="page_size"]');
       if (!input) {
@@ -200,7 +201,7 @@ class LarivTable extends HTMLElement {
       }
       const locPS = new URLSearchParams(location.search).get("page_size");
       if (locPS && pageSizes.includes(locPS)) return locPS;
-      const formPS = this.closest("lariv-form")?.querySelector('lariv-input-text[name="page_size"], input[name="page_size"]')?.value;
+      const formPS = this.#formHost()?.querySelector('lariv-input-text[name="page_size"], input[name="page_size"]')?.value;
       if (formPS && pageSizes.includes(formPS)) return formPS;
       return defaultPageSize;
     };
@@ -253,6 +254,8 @@ class LarivTable extends HTMLElement {
 
     const searchMenu = this.shadowRoot.querySelector('[part="search-menu"]');
     const searchButton = this.shadowRoot.querySelector('[part="search-button"]');
+    // A table with no search field has nothing for the button to open.
+    if (!this.querySelector('[slot="search"]')) searchMenu.hidden = true;
     const searchPanel = this.shadowRoot.querySelector('[part="search-panel"]');
     searchMenu.addEventListener("toggle", () => {
       if (!searchMenu.open) return;
@@ -274,6 +277,13 @@ class LarivTable extends HTMLElement {
         this.#reload(a.getAttribute("href"));
       }
     });
+  }
+
+  // The lariv-form whose submit drives this table's paging, or null. A table with the `managed`
+  // attribute sits inside someone else's form (a many-to-many input inside an edit form) and
+  // must never submit it: its host handles lariv-table-navigate instead.
+  #formHost() {
+    return this.hasAttribute("managed") ? null : this.closest("lariv-form");
   }
 
   disconnectedCallback() {
@@ -337,6 +347,15 @@ class LarivTable extends HTMLElement {
 
   async #reload(href) {
     if (!href) return;
+    // A host that owns the table's data (for example lariv-input-many-to-many, which sends its selected
+    // ids with every request) cancels this event and fetches the next page itself.
+    const navigate = new CustomEvent("lariv-table-navigate", {
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+      detail: { href },
+    });
+    if (!this.dispatchEvent(navigate)) return;
     const url = new URL(href, location.href);
     const cols = this.querySelector("lariv-table-enabled-columns")?.value;
     if (cols && !url.searchParams.has("columns")) {
@@ -385,7 +404,7 @@ function gridField(label, value) {
   return field;
 }
 
-function tableFromFragment(nodes) {
+export function tableFromFragment(nodes) {
   for (const node of nodes) {
     if (node.nodeType !== 1) continue;
     if (node.localName === "lariv-table") return node;

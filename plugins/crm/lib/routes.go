@@ -12,6 +12,9 @@ import (
 // routeOwner is the bus namespace under which crm mounts its routes.
 const routeOwner = "crm"
 
+// AllowAccess is the CRM allowlist. Empty until a deployment grants a role.
+const AllowAccess = "crm.access"
+
 const (
 	nameLeadsList               = "leads_list"
 	nameLeadsListQuery          = "leads_list_query"
@@ -41,6 +44,8 @@ const (
 	nameLeadTagsListQuery   = "lead_tags_list_query"
 	nameLeadTagsSelect      = "lead_tags_select"
 	nameLeadTagsSelectQuery = "lead_tags_select_query"
+	nameLeadTagsSelected    = "lead_tags_selected"
+	nameLeadTagsSelectedQry = "lead_tags_selected_query"
 	nameLeadTagCreate       = "lead_tag_create"
 	nameLeadTagCreateSubmit = "lead_tag_create_submit"
 	nameLeadTagDetail       = "lead_tag_detail"
@@ -97,6 +102,8 @@ var routeTable = []routeSpec{
 	{nameLeadTagsListQuery, httplib.MethodQuery, "/dashboard/crm/lead-tags", leadTagsListPage},
 	{nameLeadTagsSelect, http.MethodGet, "/dashboard/crm/lead-tags/pick", leadTagsSelectPage},
 	{nameLeadTagsSelectQuery, httplib.MethodQuery, "/dashboard/crm/lead-tags/pick", leadTagsSelectPage},
+	{nameLeadTagsSelected, http.MethodGet, "/dashboard/crm/lead-tags/selected", leadTagsSelectedPage},
+	{nameLeadTagsSelectedQry, httplib.MethodQuery, "/dashboard/crm/lead-tags/selected", leadTagsSelectedPage},
 	{nameLeadTagCreate, http.MethodGet, "/dashboard/crm/lead-tags/create", leadTagCreateForm},
 	{nameLeadTagCreateSubmit, http.MethodPost, "/dashboard/crm/lead-tags/create", leadTagCreateSubmit},
 	{nameLeadTagDetail, http.MethodGet, "/dashboard/crm/lead-tags/{id}", leadTagDetailPage},
@@ -115,6 +122,9 @@ var routeTable = []routeSpec{
 }
 
 func installRoutes(app *core.App) error {
+	if err := usersLib.SetAllowlist(app, AllowAccess, nil); err != nil {
+		return err
+	}
 	for _, spec := range routeTable {
 		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guardedHandler(spec.handle)); err != nil {
 			return err
@@ -133,8 +143,11 @@ func installRoutes(app *core.App) error {
 	return nil
 }
 
-func roleAllowed(actor usersLib.Actor) bool {
-	return actor.Superuser
+func roleAllowed(app *core.App, actor usersLib.Actor) bool {
+	if actor.Superuser {
+		return true
+	}
+	return usersLib.Allowed(app, AllowAccess, actor.Role)
 }
 
 // guardedHandler fetches users.guards.auth from the bus at route resolution time
@@ -151,7 +164,7 @@ func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
 				http.Error(w, "unauthenticated", http.StatusUnauthorized)
 				return
 			}
-			if !roleAllowed(actor) {
+			if !roleAllowed(a, actor) {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}

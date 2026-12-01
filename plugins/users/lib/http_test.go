@@ -43,6 +43,15 @@ func TestRolesAndAllowlist(t *testing.T) {
 	if !Allowed(app, nameList, RoleAdmin) || !Allowed(app, nameList, RoleSuperuser) {
 		t.Fatal("admin allowlist")
 	}
+	if err := GrantAllowlist(app, nameList, RoleUnassigned); err != nil {
+		t.Fatal(err)
+	}
+	if !Allowed(app, nameList, RoleUnassigned) || !Allowed(app, nameList, RoleAdmin) {
+		t.Fatal("grant dropped the baseline")
+	}
+	if err := GrantAllowlist(app, nameList, RoleUnassigned); err != nil {
+		t.Fatal(err)
+	}
 	if err := assignableRole(RoleAdmin, RoleSuperuser, ""); err == nil {
 		t.Fatal("admin granted superuser")
 	}
@@ -396,5 +405,42 @@ func TestNormalize(t *testing.T) {
 	phone, err := normalizePhone("9876543210")
 	if err != nil || phone != "+919876543210" {
 		t.Fatalf("phone = %s %v", phone, err)
+	}
+}
+
+// The picker is the list table with the picker extras: Lucene search, the column enabler, a create
+// button that names the widget to fill, and a pager that keeps the for query.
+func TestUsersPickerMarkup(t *testing.T) {
+	app := newTestApp(t)
+	email := "ada@example.com"
+	path := pathOf(t, app, nameSelect)
+	view := listView{
+		Path:   path,
+		Picker: true,
+		Total:  100,
+		Query:  listQuery{For: "assignee", Page: 2, PageSize: webcomponents.ParsePageSize("12")},
+		Users:  []User{{ID: 3, Name: "Ada", Email: &email}},
+	}
+	ctx := withPage(context.Background(), pageState{List: view})
+	html := renderRegistered(t, app, ctx, fragments.FragListForm)
+	for _, want := range []string{
+		`storage-key="users-picker"`,
+		`views="Grid,list"`,
+		`<lariv-table-enabled-columns slot="actions">`,
+		`<lariv-codemirror-singleline`,
+		`slot="search"`,
+		`language="lucene"`,
+		`aria-label="New user"`,
+		`for=assignee`,
+		`<lariv-table-pagination slot="pagination">`,
+		`<lariv-table-row value="3" display="Ada" for="assignee">`,
+		`<lariv-table-row header>`,
+	} {
+		if !strings.Contains(strings.ReplaceAll(html, `"`, ""), strings.ReplaceAll(want, `"`, "")) {
+			t.Fatalf("missing %s in %s", want, html)
+		}
+	}
+	if strings.Contains(html, `name="email"`) {
+		t.Fatalf("picker still renders the old Name/Email filter form: %s", html)
 	}
 }

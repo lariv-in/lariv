@@ -183,6 +183,17 @@ func TestFileDetailEditorUsesCodeTextarea(t *testing.T) {
 	}
 }
 
+func TestDetailMissingFileShowsNotice(t *testing.T) {
+	t.Parallel()
+	markup := renderString(t, DetailPage(DetailView{Name: "app.css", Kind: "File", Size: "-", Missing: true}))
+	if !strings.Contains(markup, "This file could not be found in storage.") {
+		t.Errorf("missing file detail has no not-found notice: %s", markup)
+	}
+	if strings.Contains(markup, "lariv-input-code-textarea") || strings.Contains(markup, "cannot be previewed") {
+		t.Errorf("missing file detail still shows an editor or preview notice: %s", markup)
+	}
+}
+
 func TestListContentsRendersSelectionAndModalActions(t *testing.T) {
 	t.Parallel()
 	markup := renderString(t, ListContents(ListView{
@@ -348,7 +359,7 @@ func TestPickerFormFeatureParityAndRowSemantics(t *testing.T) {
 		`<lariv-table-row href="/fs/file-select/in/2?for=file_id"><a href="/fs/file-select/in/2?for=file_id" data-lariv-reload>sub</a>`,
 		`<lariv-table-row for="file_id" value="3" display="docs/notes.txt"><span>notes.txt</span>`,
 		`<lariv-table-pagination slot="pagination">`,
-		`<a href="/fs/file-select/in/1?for=file_id&amp;page=2">Next</a>`,
+		`<a href="/fs/file-select/in/1?for=file_id&amp;page=2" aria-label="Next page" rel="next">Next</a>`,
 	} {
 		if !strings.Contains(markup, want) {
 			t.Errorf("picker missing %s: %s", want, markup)

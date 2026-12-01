@@ -1,145 +1,67 @@
 package lib
 
 import (
-	"bytes"
 	"context"
-	"encoding/base64"
-	"encoding/json"
+	_ "embed"
 	"fmt"
-	"io"
-	"path"
 	"strings"
-	"text/template"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	companies "github.com/lariv-in/lariv/plugins/companies/lib"
 	contacts "github.com/lariv-in/lariv/plugins/contacts/lib"
-	filesystem "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 	customer "github.com/lariv-in/lariv/plugins/transacting_party/lib"
 )
 
-const defaultInTemplate = `#set page(paper: "a4", margin: 1.2cm)
-#set text(font: "Liberation Sans", size: 10pt)
+// The default templates are the Rust movement templates in text/template syntax.
+//
+//go:embed templates/movement_in.typ.tmpl
+var defaultInTemplate string
 
-{{if .Logo}}#align(right)[#image("{{.Logo}}", height: 1.6cm)]{{end}}
+//go:embed templates/movement_out.typ.tmpl
+var defaultOutTemplate string
 
-#text(size: 14pt, weight: "bold")[{{.CompanyName}}]
-{{.CompanyAddress}}
-
-{{.CompanyPhone}}{{if .CompanyEmail}} · {{.CompanyEmail}}{{end}}{{if .CompanyGSTIN}} · GSTIN {{.CompanyGSTIN}}{{end}}
-
-#v(10pt)
-#text(size: 13pt, weight: "bold")[Stock movement in]
-{{.Number}} · {{.Datetime}}
-
-#v(6pt)
-#table(
-  columns: (auto, 1fr),
-  inset: 6pt,
-  stroke: 0.4pt,
-  [Customer], [{{.Customer.Name}}],
-  [Address], [{{.Customer.Address}}],
-  [Vehicle], [{{.VehicleType}} {{.VehicleNumber}}],
-  {{if .EwayBill}}[E-way bill], [{{.EwayBill}}],{{end}}
-  [Driver], [{{.Driver.Name}}],
-)
-
-#v(8pt)
-#table(
-  columns: (1fr, auto, auto, auto),
-  inset: 6pt,
-  stroke: 0.4pt,
-  [*Stock*], [*Qty*], [*Unit*], [*Type*],
-  {{range .Lines}}[{{.Stock}}], [{{.Qty}}], [{{.Unit}}], [{{.QtyType}}],
-  {{end}}
-)
-
-#v(12pt)
-#text(size: 8.5pt)[{{.Terms}}]
-
-{{if .Signature}}#v(8pt)
-#align(right)[#image("{{.Signature}}", height: 1.6cm)]{{end}}
-`
-
-const defaultOutTemplate = `#set page(paper: "a4", margin: 1.2cm)
-#set text(font: "Liberation Sans", size: 10pt)
-
-{{if .Logo}}#align(right)[#image("{{.Logo}}", height: 1.6cm)]{{end}}
-
-#align(center)[#text(size: 14pt, weight: "bold")[DELIVERY CHALLAN]]
-
-#v(8pt)
-#text(size: 12pt, weight: "bold")[{{.CompanyName}}]
-{{.CompanyAddress}}
-{{.CompanyPhone}}{{if .CompanyEmail}} · {{.CompanyEmail}}{{end}}{{if .CompanyGSTIN}} · GSTIN {{.CompanyGSTIN}}{{end}}
-
-#v(8pt)
-{{.Number}} · {{.Datetime}}
-
-#table(
-  columns: (auto, 1fr),
-  inset: 6pt,
-  stroke: 0.4pt,
-  [Customer], [{{.Customer.Name}}],
-  [Address], [{{.Customer.Address}}],
-  [GSTIN], [{{.Customer.Gstin}}],
-  [Vehicle], [{{.VehicleType}} {{.VehicleNumber}}],
-  [E-way bill], [{{.EwayBill}}],
-  [Driver], [{{.Driver.Name}}],
-)
-
-#v(8pt)
-#table(
-  columns: (1fr, auto, auto, auto),
-  inset: 6pt,
-  stroke: 0.4pt,
-  [*Stock*], [*Qty*], [*Unit*], [*Type*],
-  {{range .Lines}}[{{.Stock}}], [{{.Qty}}], [{{.Unit}}], [{{.QtyType}}],
-  {{end}}
-)
-
-#v(12pt)
-{{.Terms}}
-
-{{if .Signature}}#align(right)[#image("{{.Signature}}", height: 1.6cm)]{{end}}
-`
-
+// pdfParty is a customer or driver. The json tags are the names templates use,
+// matching the Rust context. Address is Typst markup; every other field is raw
+// text that templates pass through `typst`.
 type pdfParty struct {
-	Name    string
-	Address string
-	Phone   string
-	Email   string
-	Gstin   string
+	Name    string `json:"Name"`
+	Address string `json:"Address"`
+	Phone   string `json:"Phone"`
+	Email   string `json:"Email"`
+	Gstin   string `json:"Gstin"`
 }
 
 type pdfLine struct {
-	Stock   string
-	Qty     string
-	Unit    string
-	QtyType string
+	Stock   string `json:"Stock"`
+	Qty     string `json:"Qty"`
+	Unit    string `json:"Unit"`
+	QtyType string `json:"QtyType"`
 }
 
+// pdfDoc is the context a movement template renders against (the Rust `PdfRoot`).
+// Logo and Signature are filesystem node ids (0 when unset) for `vnodeImage`.
 type pdfDoc struct {
-	Number         string
-	Datetime       string
-	MovementType   string
-	Customer       pdfParty
-	Driver         pdfParty
-	VehicleType    string
-	VehicleNumber  string
-	EwayBill       string
-	Lines          []pdfLine
-	CompanyName    string
-	CompanyAddress string
-	CompanyPhone   string
-	CompanyEmail   string
-	CompanyGSTIN   string
-	Terms          string
-	Logo           string
-	Signature      string
+	Number         string    `json:"Number"`
+	Datetime       string    `json:"Datetime"`
+	MovementType   string    `json:"MovementType"`
+	Customer       pdfParty  `json:"Customer"`
+	Driver         pdfParty  `json:"Driver"`
+	VehicleType    string    `json:"VehicleType"`
+	VehicleNumber  string    `json:"VehicleNumber"`
+	EwayBill       string    `json:"EwayBill"`
+	Lines          []pdfLine `json:"Lines"`
+	CompanyName    string    `json:"CompanyName"`
+	CompanyAddress string    `json:"CompanyAddress"`
+	CompanyPhone   string    `json:"CompanyPhone"`
+	CompanyEmail   string    `json:"CompanyEmail"`
+	CompanyGSTIN   string    `json:"CompanyGstin"`
+	Terms          string    `json:"Terms"`
+	Logo           int64     `json:"Logo"`
+	Signature      int64     `json:"Signature"`
 }
 
 type pdfView struct {
@@ -149,39 +71,25 @@ type pdfView struct {
 	Assets   string
 }
 
-func typstEscape(s string) string {
-	r := strings.NewReplacer(
-		`\`, `\\`,
-		`"`, `\"`,
-		`#`, `\#`,
-		`[`, `\[`,
-		`]`, `\]`,
-		`<`, `\<`,
-		`>`, `\>`,
-		`*`, `\*`,
-		`_`, `\_`,
-		`$`, `\$`,
-		`@`, `\@`,
-		"`", "\\`",
-		"\r", "",
-		"\n", `\n`,
-	)
-	return r.Replace(s)
-}
-
-func renderTypst(tmplSrc string, doc pdfDoc) (string, error) {
+// renderTypst renders a movement template against doc and returns the Typst
+// source plus the assets JSON collected by its vnodeImage calls.
+func renderTypst(ctx context.Context, app *core.App, tmplSrc string, doc pdfDoc) (source, assets string, err error) {
 	if strings.TrimSpace(tmplSrc) == "" {
-		return "", fmt.Errorf("movement PDF template is empty")
+		return "", "", fmt.Errorf("movement PDF template is empty")
 	}
-	tmpl, err := template.New("movement").Option("missingkey=error").Parse(tmplSrc)
+	data, err := financecommon.TemplateData(doc)
 	if err != nil {
-		return "", fmt.Errorf("invalid stock movement PDF template: %w", err)
+		return "", "", err
 	}
-	var buf bytes.Buffer
-	if err := tmpl.Execute(&buf, doc); err != nil {
-		return "", fmt.Errorf("rendering stock movement PDF template failed: %w", err)
+	collected := &financecommon.PDFAssets{}
+	funcs := financecommon.PDFFuncs(financecommon.PDFFuncOptions{
+		App: app, Ctx: ctx, Assets: collected, AllowURLImages: true,
+	})
+	source, err = financecommon.RenderTypstTemplate("stock movement", tmplSrc, data, funcs)
+	if err != nil {
+		return "", "", err
 	}
-	return buf.String(), nil
+	return source, collected.JSON(), nil
 }
 
 func sampleDoc(kind string, prefs preferences) pdfDoc {
@@ -189,14 +97,14 @@ func sampleDoc(kind string, prefs preferences) pdfDoc {
 		Number:         "SM-2026-1",
 		Datetime:       "09/10/2026 12:00:00",
 		MovementType:   kindLabel(kind),
-		VehicleType:    typstEscape("Truck"),
-		VehicleNumber:  typstEscape("MH12AB1234"),
-		EwayBill:       typstEscape("391234567890"),
-		CompanyName:    typstEscape(firstNonEmpty(prefs.CompanyName, "Acme")),
-		CompanyAddress: firstNonEmpty(prefs.CompanyAddress, "Pune"),
-		CompanyPhone:   typstEscape(firstNonEmpty(prefs.CompanyPhone, "020")),
-		CompanyEmail:   typstEscape(firstNonEmpty(prefs.CompanyEmail, "a@b.c")),
-		CompanyGSTIN:   typstEscape(firstNonEmpty(prefs.CompanyGSTIN, "27AAAAA0000A1Z5")),
+		VehicleType:    "Truck",
+		VehicleNumber:  "MH12AB1234",
+		EwayBill:       "391234567890",
+		CompanyName:    firstNonEmpty(prefs.CompanyName, "Acme"),
+		CompanyAddress: financecommon.TypstAddressLines(financecommon.TypstMarkup(firstNonEmpty(prefs.CompanyAddress, "Pune"))),
+		CompanyPhone:   firstNonEmpty(prefs.CompanyPhone, "020"),
+		CompanyEmail:   firstNonEmpty(prefs.CompanyEmail, "a@b.c"),
+		CompanyGSTIN:   firstNonEmpty(prefs.CompanyGSTIN, "27AAAAA0000A1Z5"),
 		Terms:          firstNonEmpty(prefs.Terms, "Goods received in good condition."),
 		Customer: pdfParty{
 			Name: "Sample customer", Address: `12 Market Road \ Pune`, Phone: "020-40000000",
@@ -277,16 +185,14 @@ func fillContact(ctx context.Context, app *core.App, id int64, party *pdfParty) 
 		}
 		return
 	}
-	if party.Name == "" || party.Name == contact.Name {
-		party.Name = typstEscape(contact.Name)
-	} else {
-		party.Name = typstEscape(party.Name)
+	if party.Name == "" {
+		party.Name = contact.Name
 	}
 	if contact.Phone != nil {
-		party.Phone = typstEscape(*contact.Phone)
+		party.Phone = *contact.Phone
 	}
 	if contact.Email != nil {
-		party.Email = typstEscape(*contact.Email)
+		party.Email = *contact.Email
 	}
 }
 
@@ -301,18 +207,18 @@ func fillCompany(ctx context.Context, app *core.App, id int64, party *pdfParty) 
 		party.Name = fmt.Sprintf("#%d", id)
 		return
 	}
-	party.Name = typstEscape(company.Name)
+	party.Name = company.Name
 	if format, ok := app.GetItem[companies.FormattedAddressForTypstFunc]("companies", "services", "formatted_address_for_typst"); ok && format != nil {
 		party.Address = format(company)
 	}
 	if company.Phone != nil {
-		party.Phone = typstEscape(*company.Phone)
+		party.Phone = *company.Phone
 	}
 	if company.Email != nil {
-		party.Email = typstEscape(*company.Email)
+		party.Email = *company.Email
 	}
 	if company.GSTIN != nil {
-		party.Gstin = typstEscape(*company.GSTIN)
+		party.Gstin = *company.GSTIN
 	}
 }
 
@@ -325,74 +231,33 @@ func driverParty(ctx context.Context, app *core.App, id *int64) pdfParty {
 	return party
 }
 
-type vnodeAsset struct {
-	Filename string
-	Bytes    []byte
-}
-
-func vnodeImage(ctx context.Context, app *core.App, id *int64) (vnodeAsset, bool) {
-	if id == nil || *id <= 0 {
-		return vnodeAsset{}, false
-	}
-	open, ok := app.GetItem[filesystem.OpenNodeFunc]("filesystem", "services", "open_node")
-	if !ok || open == nil {
-		return vnodeAsset{}, false
-	}
-	rc, info, _, err := open(ctx, *id)
-	if err != nil || info.IsDirectory {
-		return vnodeAsset{}, false
-	}
-	defer rc.Close()
-	data, err := io.ReadAll(rc)
-	if err != nil || len(data) == 0 {
-		return vnodeAsset{}, false
-	}
-	ext := path.Ext(info.Name)
-	return vnodeAsset{Filename: fmt.Sprintf("vnode-%d%s", *id, ext), Bytes: data}, true
-}
-
-func assetsJSON(items ...vnodeAsset) string {
-	m := map[string]string{}
-	for _, item := range items {
-		if item.Filename == "" || len(item.Bytes) == 0 {
-			continue
-		}
-		m[item.Filename] = base64.StdEncoding.EncodeToString(item.Bytes)
-	}
-	if len(m) == 0 {
-		return ""
-	}
-	b, err := json.Marshal(m)
-	if err != nil {
-		return ""
-	}
-	return string(b)
-}
-
-func applyPrefs(doc *pdfDoc, prefs preferences, logo, signature vnodeAsset) {
+// applyPrefs fills the company block, terms and image ids from preferences
+// where the document did not set them.
+func applyPrefs(doc *pdfDoc, prefs preferences) {
 	if strings.TrimSpace(doc.CompanyName) == "" {
-		doc.CompanyName = typstEscape(prefs.CompanyName)
+		doc.CompanyName = prefs.CompanyName
 	}
 	if doc.CompanyAddress == "" {
-		doc.CompanyAddress = prefs.CompanyAddress
+		// Addresses are markup: escape, then turn newlines into Typst line breaks.
+		doc.CompanyAddress = financecommon.TypstAddressLines(financecommon.TypstMarkup(strings.TrimSpace(prefs.CompanyAddress)))
 	}
 	if doc.CompanyPhone == "" {
-		doc.CompanyPhone = typstEscape(prefs.CompanyPhone)
+		doc.CompanyPhone = prefs.CompanyPhone
 	}
 	if doc.CompanyEmail == "" {
-		doc.CompanyEmail = typstEscape(prefs.CompanyEmail)
+		doc.CompanyEmail = prefs.CompanyEmail
 	}
 	if doc.CompanyGSTIN == "" {
-		doc.CompanyGSTIN = typstEscape(prefs.CompanyGSTIN)
+		doc.CompanyGSTIN = prefs.CompanyGSTIN
 	}
 	if doc.Terms == "" {
 		doc.Terms = prefs.Terms
 	}
-	if logo.Filename != "" {
-		doc.Logo = logo.Filename
+	if prefs.LogoVNodeID != nil && *prefs.LogoVNodeID > 0 {
+		doc.Logo = *prefs.LogoVNodeID
 	}
-	if signature.Filename != "" {
-		doc.Signature = signature.Filename
+	if prefs.SignatureVNodeID != nil && *prefs.SignatureVNodeID > 0 {
+		doc.Signature = *prefs.SignatureVNodeID
 	}
 }
 
@@ -437,7 +302,7 @@ func movementLinesForPDF(ctx context.Context, pool *pgxpool.Pool, kind string, i
 			return nil, err
 		}
 		lines = append(lines, pdfLine{
-			Stock: typstEscape(name), Qty: typstEscape(qty.String()), Unit: typstEscape(unit), QtyType: typstEscape(typeLabel(ty)),
+			Stock: name, Qty: qty.String(), Unit: unit, QtyType: typeLabel(ty),
 		})
 	}
 	return lines, rows.Err()

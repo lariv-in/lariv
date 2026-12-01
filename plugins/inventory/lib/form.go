@@ -140,15 +140,7 @@ func formatDatetimeLocal(t time.Time) string {
 }
 
 func parsePage(vals url.Values) (int, int) {
-	page := 1
-	if n := parsePositiveInt64(vals.Get("page")); n > 0 {
-		page = int(n)
-	}
-	size := 25
-	if n := parsePositiveInt64(vals.Get("size")); n > 0 && n <= 200 {
-		size = int(n)
-	}
-	return page, size
+	return webcomponents.ParsePage(vals.Get("page")), webcomponents.ParsePageSize(vals.Get("page_size"))
 }
 
 func optionalTime(raw string) (*time.Time, error) {
@@ -169,7 +161,7 @@ func idString(id *int64) string {
 	return strconv.FormatInt(*id, 10)
 }
 
-func pageHref(action string, page int, q, sort string, cols []webcomponents.ColumnOption, extra url.Values) string {
+func pageHref(action string, page, size int, q, sort string, cols []webcomponents.ColumnOption, extra url.Values) string {
 	vals := url.Values{}
 	if q != "" {
 		vals.Set("q", q)
@@ -179,6 +171,9 @@ func pageHref(action string, page int, q, sort string, cols []webcomponents.Colu
 	}
 	if page > 1 {
 		vals.Set("page", strconv.Itoa(page))
+	}
+	if size != webcomponents.ParsePageSize("") {
+		vals.Set("page_size", strconv.Itoa(size))
 	}
 	var enabled []string
 	for _, col := range cols {

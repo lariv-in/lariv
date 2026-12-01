@@ -51,12 +51,17 @@ func logListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	action := routePath(app, nameTaskLogs, itoa64(task.ID))
 	canEdit := actorAllowed(app, allowMutate, actor)
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
+	rows, page, pages := slicePage(rows, webcomponents.ParsePage(vals.Get("page")), pageSize)
 	view := fragments.LogTableView{
 		Action: action, Query: vals.Get("q"), Schema: luceneSchema(app, modelTaskLog),
 		ColumnsEncoded: encoded, Columns: cols, Enabled: enabled, Rows: rows,
 		WhenHref: sortHref(action, vals, "when"), DescriptionHref: sortHref(action, vals, "description"),
 		ShowAdd: canEdit,
 		Add:     fragments.LogFormView{Title: "Add activity", Action: action, Submit: "Add", Description: "", When: time.Now().UTC().Format("2006-01-02T15:04")},
+		Page:    page, Pages: pages, PageSize: pageSize,
+		PrevHref: pageHref(action, vals, page-1, pages, pageSize),
+		NextHref: pageHref(action, vals, page+1, pages, pageSize),
 	}
 	renderPage(app, w, r, http.StatusOK, shell(app, "Activity", taskCrumbs(app, task.Title, routePath(app, nameTaskDetail, itoa64(task.ID))), "logs", taskMenu(app, task.ID, "logs"), fragments.LogTable(view), false))
 }

@@ -192,7 +192,7 @@ templ DeleteConfirmForm(v DeleteConfirmView) {
 			<lariv-field-text label="Confirm">{ v.Message }</lariv-field-text>
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
-			<lariv-button-submit fit label="Delete" variant="danger"></lariv-button-submit>
+			<lariv-button-submit fit label={ confirmLabel(v) } variant={ confirmVariant(v) }></lariv-button-submit>
 			if v.Cancel != "" {
 				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
 			}

@@ -70,10 +70,20 @@ func (m *Model) luceneView() (*Model, error) {
 	return &view, nil
 }
 
+// maxSchemaRelationDepth is how many relation hops LuceneSchema lists, so a model reaches its
+// related models' columns (transacting_party.name) and theirs (transacting_party.company.name).
+const maxSchemaRelationDepth = 2
+
 // LuceneSchema returns the JSON schema the Lucene editor uses for field completion and linting:
-// {"fields":[{"name":...}]}, in model field order, with LuceneExclude removed.
+// {"fields":[{"name":...}]}, in model field order, with LuceneExclude removed. After the model's own
+// columns it lists relation paths such as user.name, which Lucene queries can traverse. Related
+// models' LuceneExclude and computed fields stay hidden.
 func (m *Model) LuceneSchema() (string, error) {
 	view, err := m.luceneView()
+	if err != nil {
+		return "", err
+	}
+	names, err := view.schemaNames("", 0, map[*Model]bool{m: true})
 	if err != nil {
 		return "", err
 	}
@@ -82,17 +92,62 @@ func (m *Model) LuceneSchema() (string, error) {
 	}
 	schema := struct {
 		Fields []field `json:"fields"`
-	}{Fields: make([]field, 0, len(view.Fields))}
-	for _, f := range view.Fields {
-		if name := f.Name(); name != "" {
-			schema.Fields = append(schema.Fields, field{Name: name})
-		}
+	}{Fields: make([]field, 0, len(names))}
+	for _, name := range names {
+		schema.Fields = append(schema.Fields, field{Name: name})
 	}
 	raw, err := json.Marshal(schema)
 	if err != nil {
 		return "", err
 	}
 	return string(raw), nil
+}
+
+// schemaNames lists the view's column names under prefix, then the names reachable through its
+// relations up to maxSchemaRelationDepth hops. seen holds the models on the current path, so a
+// relation back to one of them is not followed.
+func (view *Model) schemaNames(prefix string, depth int, seen map[*Model]bool) ([]string, error) {
+	var names []string
+	for _, f := range view.Fields {
+		if f == nil || f.Name() == "" || (prefix != "" && f.IsComputed()) {
+			continue
+		}
+		names = append(names, prefix+f.Name())
+	}
+	if depth >= maxSchemaRelationDepth {
+		return names, nil
+	}
+	for _, f := range view.Fields {
+		if f == nil {
+			continue
+		}
+		for _, c := range f.Constraints() {
+			rel, ok := c.(Relation)
+			if !ok || rel == nil || rel.Name() == "" {
+				continue
+			}
+			links := rel.Links(f)
+			if len(links) == 0 || links[len(links)-1].Model == nil {
+				continue
+			}
+			target := links[len(links)-1].Model
+			if seen[target] {
+				continue
+			}
+			remote, err := target.luceneView()
+			if err != nil {
+				return nil, err
+			}
+			seen[target] = true
+			sub, err := remote.schemaNames(prefix+rel.Name()+".", depth+1, seen)
+			delete(seen, target)
+			if err != nil {
+				return nil, err
+			}
+			names = append(names, sub...)
+		}
+	}
+	return names, nil
 }
 
 // SearchField returns the field named by DefaultSearchField.

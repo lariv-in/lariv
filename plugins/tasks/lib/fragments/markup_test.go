@@ -22,7 +22,7 @@ func TestTaskTableMarkup(t *testing.T) {
 		Title: "Tasks", Action: "/dashboard/tasks", Schema: `{"fields":[]}`, StorageKey: "tasks-list",
 		Columns: cols, Enabled: enabled, CreateHref: "/dashboard/tasks/create", ShowCreate: true,
 		TitleHref: "/dashboard/tasks?sort=title", StatusHref: "/s", AssigneeHref: "/a", PriorityHref: "/p", DueHref: "/d",
-		Page: 1, Pages: 1, Empty: "No tasks yet.",
+		Page: 1, Pages: 2, PageSize: 50, NextHref: "/dashboard/tasks?page=2", Empty: "No tasks yet.",
 		Rows: []TaskTableRow{{Title: "Write", Status: "To Do", Assignee: "Ada", Priority: "1", Due: "2026-01-02 03:04", Href: "/dashboard/tasks/9"}},
 	}).Render(context.Background(), &buf)
 	if err != nil {
@@ -31,6 +31,8 @@ func TestTaskTableMarkup(t *testing.T) {
 	html := buf.String()
 	for _, want := range []string{
 		`storage-key="tasks-list"`,
+		`page-size="50"`,
+		`name="page_size" value="50"`,
 		"<lariv-table-enabled-columns",
 		`<lariv-codemirror-singleline`,
 		"<lariv-table-pagination",
@@ -99,5 +101,39 @@ func TestDetailStatusButtons(t *testing.T) {
 	}
 	if strings.Contains(html, "Back to") {
 		t.Fatal("detail has a back button")
+	}
+}
+
+// A task picker reports each row to the widget named by for, can create, and keeps its state on every page link.
+func TestTaskPickerMarkup(t *testing.T) {
+	cols, enabled, _ := webcomponents.ParseColumns("", []webcomponents.ColumnSpec{{Key: "title", Label: "Title"}, {Key: "status", Label: "Status"}})
+	var buf bytes.Buffer
+	err := TaskTable(TaskTableView{
+		Title: "Select task", Action: "/dashboard/tasks/select", Schema: `{"fields":[]}`, StorageKey: "tasks-picker",
+		Columns: cols, Enabled: enabled, CreateHref: "/dashboard/tasks/create?for=parent", ShowCreate: true,
+		Picker: true, ForID: "parent", ExcludeID: "4", Page: 1, Pages: 2, PageSize: 12,
+		NextHref: "/dashboard/tasks/select?for=parent&page=2",
+		Rows:     []TaskTableRow{{IDText: "9", Title: "Write", Status: "To Do", Href: "/dashboard/tasks/9"}},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`storage-key="tasks-picker"`,
+		`name="for" value="parent"`,
+		`name="exclude" value="4"`,
+		`<lariv-table-row for="parent" value="9" display="Write">`,
+		`href="/dashboard/tasks/create?for=parent"`,
+		"<lariv-table-enabled-columns",
+		"<lariv-codemirror-singleline",
+		`for=parent&amp;page=2`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing %s in %s", want, html)
+		}
+	}
+	if strings.Contains(html, `<lariv-table-row href=`) {
+		t.Fatalf("picker rows navigate instead of selecting: %s", html)
 	}
 }

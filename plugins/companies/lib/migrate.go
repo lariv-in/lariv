@@ -20,12 +20,54 @@ func installMigration(app *core.App) error {
 		Up:      createCompaniesUp,
 		Down:    createCompaniesDown,
 	})
+	registry.Add("companies", migration.Migration{
+		Name:    "company_logo_and_bank_account",
+		Version: 2,
+		Up:      companyLogoAndBankAccountUp,
+		Down:    companyLogoAndBankAccountDown,
+	})
+	registry.Add("companies", migration.Migration{
+		Name:    "drop_company_memberships_and_prefs",
+		Version: 3,
+		Up:      dropCompanyMembershipsAndPrefsUp,
+		Down:    dropCompanyMembershipsAndPrefsDown,
+	})
+	return nil
+}
+
+func companyLogoAndBankAccountUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE companies ADD COLUMN IF NOT EXISTS logo_vnode_id bigint REFERENCES filesystem.filesystem_nodes(id) ON UPDATE CASCADE ON DELETE SET NULL`,
+		`ALTER TABLE companies ADD COLUMN IF NOT EXISTS bank_account_id bigint REFERENCES bank_accounts.bank_accounts(id) ON UPDATE CASCADE ON DELETE SET NULL`,
+		`CREATE INDEX IF NOT EXISTS idx_companies_logo_vnode_id ON companies (logo_vnode_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_companies_bank_account_id ON companies (bank_account_id)`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func companyLogoAndBankAccountDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`DROP INDEX IF EXISTS idx_companies_bank_account_id`,
+		`DROP INDEX IF EXISTS idx_companies_logo_vnode_id`,
+		`ALTER TABLE companies DROP COLUMN IF EXISTS bank_account_id`,
+		`ALTER TABLE companies DROP COLUMN IF EXISTS logo_vnode_id`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 func createCompaniesUp(ctx context.Context, tx pgx.Tx) error {
 	// pgx Exec uses the extended protocol and rejects multiple statements in one call.
-	// search_path during Up is only the companies schema, so public.* and users.* are qualified.
+	// search_path during Up is only the companies schema, so public.* is qualified.
 	statements := []string{
 		`CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public`,
 		`CREATE TABLE companies (
@@ -48,6 +90,44 @@ func createCompaniesUp(ctx context.Context, tx pgx.Tx) error {
 		`CREATE INDEX companies_name_trgm ON companies USING gin (name public.gin_trgm_ops)`,
 		`CREATE INDEX companies_email_trgm ON companies USING gin (email public.gin_trgm_ops)`,
 		`CREATE INDEX companies_city_trgm ON companies USING gin (city public.gin_trgm_ops)`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func createCompaniesDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`DROP TABLE IF EXISTS company_user_prefs`,
+		`DROP TABLE IF EXISTS company_memberships`,
+		`DROP TABLE IF EXISTS companies`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func dropCompanyMembershipsAndPrefsUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`DROP TABLE IF EXISTS company_user_prefs`,
+		`DROP TABLE IF EXISTS company_memberships`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func dropCompanyMembershipsAndPrefsDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
 		`CREATE TABLE company_memberships (
 			id bigserial PRIMARY KEY,
 			created_at timestamptz,
@@ -63,20 +143,6 @@ func createCompaniesUp(ctx context.Context, tx pgx.Tx) error {
 			active_company_id bigint REFERENCES companies(id) ON DELETE CASCADE ON UPDATE CASCADE,
 			updated_at timestamptz
 		)`,
-	}
-	for _, stmt := range statements {
-		if _, err := tx.Exec(ctx, stmt); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func createCompaniesDown(ctx context.Context, tx pgx.Tx) error {
-	statements := []string{
-		`DROP TABLE IF EXISTS company_user_prefs`,
-		`DROP TABLE IF EXISTS company_memberships`,
-		`DROP TABLE IF EXISTS companies`,
 	}
 	for _, stmt := range statements {
 		if _, err := tx.Exec(ctx, stmt); err != nil {

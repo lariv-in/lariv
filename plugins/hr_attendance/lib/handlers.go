@@ -54,7 +54,7 @@ func renderNav(app *core.App, ctx context.Context) templ.Component {
 	if err != nil {
 		return fragments.Fail(err)
 	}
-	return webcomponents.Document(app, reg, fragments.Nav(fragments.PageFrom(ctx)))
+	return webcomponents.Document(app, reg, fragments.Nav(app, fragments.PageFrom(ctx)))
 }
 
 func renderBody(app *core.App, ctx context.Context) templ.Component {
@@ -74,6 +74,9 @@ func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status in
 		name = fragments.FragBody
 	}
 	page.Modal = page.Modal && r.Method == http.MethodGet && isPartial
+	if page.Menu == "" {
+		page.Menu = "attendance"
+	}
 	req := r.WithContext(httplib.ContextWithApp(fragments.WithPage(r.Context(), page), app))
 	if status == http.StatusOK {
 		httplib.HTMLFragHandler(name).ServeHTTP(w, req)
@@ -114,7 +117,9 @@ func renderListWithPunchError(app *core.App, w http.ResponseWriter, r *http.Requ
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	vals := requestValues(r)
+	q := trimQ(vals)
+	action := path(app, "list", 0)
 	actor := userID(app, r)
 
 	var hasOpen bool
@@ -124,41 +129,76 @@ func renderListWithPunchError(app *core.App, w http.ResponseWriter, r *http.Requ
 		hasOpen = openCount > 0
 	}
 
-	sql := `SELECT a.id, a.user_id, COALESCE(u.name, 'User #' || a.user_id::text),
-		to_char(a.started_at, 'YYYY-MM-DD HH24:MI'),
-		COALESCE(to_char(a.ended_at, 'YYYY-MM-DD HH24:MI'), '')
+	from := `
 		FROM hr.hr_attendances a
 		LEFT JOIN users.users u ON u.id = a.user_id`
-	var args []any
-	if q != "" {
-		sql += ` WHERE u.name ILIKE $1 OR a.user_id::text = $2`
-		args = append(args, "%"+q+"%", q)
+	search, err := hr.NewListSearch(r.Context(), pool, hr.AttendanceSearchModel(), q)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
 	}
-	sql += ` ORDER BY a.started_at DESC LIMIT 100`
+	cond, args := search.Condition("a", nil, func(n int) string {
+		return fmt.Sprintf("LOWER(COALESCE(u.name, '')) LIKE $%d", n)
+	})
+	if cond != "" {
+		from += " WHERE " + cond
+	}
+	var total int64
+	if err := pool.QueryRow(r.Context(), `SELECT COUNT(*)`+from, args...).Scan(&total); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	pg := newPaging(action, vals, total)
+	sql := `SELECT a.id, a.user_id, COALESCE(u.name, 'User #' || a.user_id::text),
+		to_char(a.started_at, 'YYYY-MM-DD HH24:MI'),
+		COALESCE(to_char(a.ended_at, 'YYYY-MM-DD HH24:MI'), ''),
+		public.ST_Y(a.started_position::public.geometry), public.ST_X(a.started_position::public.geometry),
+		public.ST_Y(a.ended_position::public.geometry), public.ST_X(a.ended_position::public.geometry)` + from +
+		fmt.Sprintf(` ORDER BY a.started_at DESC, a.id DESC LIMIT $%d OFFSET $%d`, len(args)+1, len(args)+2)
+	args = append(args, pg.PageSize, pg.Offset())
 
 	rs, err := pool.Query(r.Context(), sql, args...)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	defer rs.Close()
 	var rows []fragments.AttendanceRow
-	if err == nil {
-		defer rs.Close()
-		for rs.Next() {
-			var id, uid int64
-			var uname, s, e string
-			_ = rs.Scan(&id, &uid, &uname, &s, &e)
-			rows = append(rows, fragments.AttendanceRow{
-				ID:        id,
-				UserID:    strconv.FormatInt(uid, 10),
-				UserName:  uname,
-				StartedAt: s,
-				EndedAt:   e,
-				Href:      path(app, "detail", id),
-			})
+	for rs.Next() {
+		var id, uid int64
+		var uname, s, e string
+		var entryLat, entryLon, exitLat, exitLon *float64
+		if err := rs.Scan(&id, &uid, &uname, &s, &e, &entryLat, &entryLon, &exitLat, &exitLon); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
 		}
+		rows = append(rows, fragments.AttendanceRow{
+			ID:            id,
+			UserID:        strconv.FormatInt(uid, 10),
+			UserName:      uname,
+			StartedAt:     s,
+			EndedAt:       e,
+			EntryLocation: formatLocation(entryLat, entryLon),
+			ExitLocation:  formatLocation(exitLat, exitLon),
+			Href:          path(app, "detail", id),
+		})
+	}
+	if err := rs.Err(); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
 	}
 
 	view := fragments.AttendanceListView{
 		Rows:         rows,
 		Query:        q,
-		Action:       path(app, "list", 0),
+		Schema:       search.Schema,
+		Error:        search.Error,
+		Action:       action,
+		Page:         pg.Page,
+		Pages:        pg.Pages,
+		PageSize:     pg.PageSize,
+		PrevHref:     pg.PrevHref,
+		NextHref:     pg.NextHref,
 		CreateHref:   path(app, "create", 0),
 		PunchInHref:  path(app, "punch_in", 0),
 		PunchOutHref: path(app, "punch_out", 0),
@@ -207,7 +247,7 @@ func punchOut(app *core.App, w http.ResponseWriter, r *http.Request) {
 func applyPunch(app *core.App, w http.ResponseWriter, r *http.Request, service string) {
 	uid := userID(app, r)
 	var loc *hr.LocationPoint
-	if err := r.ParseForm(); err == nil {
+	if err := parsePostForm(r); err == nil {
 		latStr := strings.TrimSpace(r.PostForm.Get("latitude"))
 		lonStr := strings.TrimSpace(r.PostForm.Get("longitude"))
 		if latStr != "" && lonStr != "" {
@@ -253,58 +293,28 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	if err := r.ParseForm(); err != nil {
+	if err := parsePostForm(r); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
-	uidStr := strings.TrimSpace(r.PostForm.Get("user_id"))
-	startedStr := strings.TrimSpace(r.PostForm.Get("started_at"))
-	endedStr := strings.TrimSpace(r.PostForm.Get("ended_at"))
-
+	form := attendanceFormFromRequest(r)
 	renderErr := func(msg string) {
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title: "New attendance",
-			Main: fragments.AttendanceForm(fragments.AttendanceFormView{
-				Title:     "New attendance",
-				Action:    path(app, "create_submit", 0),
-				UserID:    uidStr,
-				StartedAt: startedStr,
-				EndedAt:   endedStr,
-				Users:     loadUsers(r.Context(), pool),
-				Error:     msg,
-			}),
+			Main:  fragments.AttendanceForm(form.view("New attendance", path(app, "create_submit", 0), loadUsers(r.Context(), pool), msg)),
 		})
 	}
-
-	uid, err := strconv.ParseInt(uidStr, 10, 64)
-	if err != nil || uid <= 0 {
-		renderErr("user is required")
-		return
-	}
-	startedAt, err := parseDateTime(startedStr)
+	uid, startedAt, endedAt, entry, exit, err := form.parsed()
 	if err != nil {
-		renderErr("valid started_at is required")
+		renderErr(err.Error())
 		return
-	}
-	var endedAt *time.Time
-	if endedStr != "" {
-		t, err := parseDateTime(endedStr)
-		if err != nil {
-			renderErr("invalid ended_at")
-			return
-		}
-		if t.Before(startedAt) {
-			renderErr("ended_at must not be before started_at")
-			return
-		}
-		endedAt = &t
 	}
 
 	var id int64
 	err = pool.QueryRow(r.Context(),
-		`INSERT INTO hr.hr_attendances (created_at, updated_at, user_id, started_at, ended_at)
-		 VALUES (now(), now(), $1, $2, $3) RETURNING id`,
-		uid, startedAt, endedAt).Scan(&id)
+		`INSERT INTO hr.hr_attendances (created_at, updated_at, user_id, started_at, ended_at, started_position, ended_position)
+		 VALUES (now(), now(), $1, $2, $3, `+pointSQL("$4", "$5")+`, `+pointSQL("$6", "$7")+`) RETURNING id`,
+		uid, startedAt, endedAt, coordArg(entry, true), coordArg(entry, false), coordArg(exit, true), coordArg(exit, false)).Scan(&id)
 	if err != nil {
 		renderErr(err.Error())
 		return
@@ -321,13 +331,16 @@ func detail(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	var uid int64
 	var uname, s, e string
+	var entryLat, entryLon, exitLat, exitLon *float64
 	err = pool.QueryRow(r.Context(),
 		`SELECT a.user_id, COALESCE(u.name, 'User #' || a.user_id::text),
 		 to_char(a.started_at, 'YYYY-MM-DD HH24:MI'),
-		 COALESCE(to_char(a.ended_at, 'YYYY-MM-DD HH24:MI'), '')
+		 COALESCE(to_char(a.ended_at, 'YYYY-MM-DD HH24:MI'), ''),
+		 public.ST_Y(a.started_position::public.geometry), public.ST_X(a.started_position::public.geometry),
+		 public.ST_Y(a.ended_position::public.geometry), public.ST_X(a.ended_position::public.geometry)
 		 FROM hr.hr_attendances a
 		 LEFT JOIN users.users u ON u.id = a.user_id
-		 WHERE a.id = $1`, id).Scan(&uid, &uname, &s, &e)
+		 WHERE a.id = $1`, id).Scan(&uid, &uname, &s, &e, &entryLat, &entryLon, &exitLat, &exitLon)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -335,12 +348,14 @@ func detail(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "Attendance #" + strconv.FormatInt(id, 10),
 		Main: fragments.AttendanceDetail(fragments.AttendanceDetailView{
-			Title:      "Attendance #" + strconv.FormatInt(id, 10),
-			UserName:   uname,
-			StartedAt:  s,
-			EndedAt:    e,
-			EditHref:   path(app, "edit", id),
-			DeleteHref: path(app, "delete", id),
+			Title:         "Attendance #" + strconv.FormatInt(id, 10),
+			UserName:      uname,
+			StartedAt:     s,
+			EndedAt:       e,
+			EntryLocation: formatLocation(entryLat, entryLon),
+			ExitLocation:  formatLocation(exitLat, exitLon),
+			EditHref:      path(app, "edit", id),
+			DeleteHref:    path(app, "delete", id),
 		}),
 	})
 }
@@ -354,13 +369,18 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	var uid int64
 	var s, e string
+	var entryLat, entryLon, exitLat, exitLon *float64
 	err = pool.QueryRow(r.Context(),
-		`SELECT user_id, to_char(started_at, 'YYYY-MM-DD"T"HH24:MI'), COALESCE(to_char(ended_at, 'YYYY-MM-DD"T"HH24:MI'), '')
-		 FROM hr.hr_attendances WHERE id = $1`, id).Scan(&uid, &s, &e)
+		`SELECT user_id, to_char(started_at, 'YYYY-MM-DD"T"HH24:MI'), COALESCE(to_char(ended_at, 'YYYY-MM-DD"T"HH24:MI'), ''),
+		 public.ST_Y(started_position::public.geometry), public.ST_X(started_position::public.geometry),
+		 public.ST_Y(ended_position::public.geometry), public.ST_X(ended_position::public.geometry)
+		 FROM hr.hr_attendances WHERE id = $1`, id).Scan(&uid, &s, &e, &entryLat, &entryLon, &exitLat, &exitLon)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
+	entryLatText, entryLonText := coordFields(entryLat, entryLon)
+	exitLatText, exitLonText := coordFields(exitLat, exitLon)
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "Edit attendance",
 		Modal: true,
@@ -370,6 +390,10 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			UserID:    strconv.FormatInt(uid, 10),
 			StartedAt: s,
 			EndedAt:   e,
+			EntryLat:  entryLatText,
+			EntryLon:  entryLonText,
+			ExitLat:   exitLatText,
+			ExitLon:   exitLonText,
 			Users:     loadUsers(r.Context(), pool),
 		}),
 	})
@@ -382,56 +406,29 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	if err := r.ParseForm(); err != nil {
+	if err := parsePostForm(r); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
-	uidStr := strings.TrimSpace(r.PostForm.Get("user_id"))
-	startedStr := strings.TrimSpace(r.PostForm.Get("started_at"))
-	endedStr := strings.TrimSpace(r.PostForm.Get("ended_at"))
-
+	form := attendanceFormFromRequest(r)
 	renderErr := func(msg string) {
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title: "Edit attendance",
-			Main: fragments.AttendanceForm(fragments.AttendanceFormView{
-				Title:     "Edit attendance",
-				Action:    path(app, "edit_submit", id),
-				UserID:    uidStr,
-				StartedAt: startedStr,
-				EndedAt:   endedStr,
-				Users:     loadUsers(r.Context(), pool),
-				Error:     msg,
-			}),
+			Main:  fragments.AttendanceForm(form.view("Edit attendance", path(app, "edit_submit", id), loadUsers(r.Context(), pool), msg)),
 		})
 	}
-
-	uid, err := strconv.ParseInt(uidStr, 10, 64)
-	if err != nil || uid <= 0 {
-		renderErr("user is required")
-		return
-	}
-	startedAt, err := parseDateTime(startedStr)
+	uid, startedAt, endedAt, entry, exit, err := form.parsed()
 	if err != nil {
-		renderErr("valid started_at is required")
+		renderErr(err.Error())
 		return
-	}
-	var endedAt *time.Time
-	if endedStr != "" {
-		t, err := parseDateTime(endedStr)
-		if err != nil {
-			renderErr("invalid ended_at")
-			return
-		}
-		if t.Before(startedAt) {
-			renderErr("ended_at must not be before started_at")
-			return
-		}
-		endedAt = &t
 	}
 
 	_, err = pool.Exec(r.Context(),
-		`UPDATE hr.hr_attendances SET user_id=$2, started_at=$3, ended_at=$4, updated_at=now() WHERE id=$1`,
-		id, uid, startedAt, endedAt)
+		`UPDATE hr.hr_attendances SET user_id=$2, started_at=$3, ended_at=$4,
+		 started_position = `+pointSQL("$5", "$6")+`,
+		 ended_position = `+pointSQL("$7", "$8")+`,
+		 updated_at=now() WHERE id=$1`,
+		id, uid, startedAt, endedAt, coordArg(entry, true), coordArg(entry, false), coordArg(exit, true), coordArg(exit, false))
 	if err != nil {
 		renderErr(err.Error())
 		return
@@ -459,6 +456,118 @@ func deleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, path(app, "list", 0), http.StatusSeeOther)
 }
 
+type attendanceForm struct {
+	UserID    string
+	StartedAt string
+	EndedAt   string
+	EntryLat  string
+	EntryLon  string
+	ExitLat   string
+	ExitLon   string
+}
+
+func attendanceFormFromRequest(r *http.Request) attendanceForm {
+	return attendanceForm{
+		UserID:    strings.TrimSpace(r.PostForm.Get("user_id")),
+		StartedAt: strings.TrimSpace(r.PostForm.Get("started_at")),
+		EndedAt:   strings.TrimSpace(r.PostForm.Get("ended_at")),
+		EntryLat:  strings.TrimSpace(r.PostForm.Get("entry_latitude")),
+		EntryLon:  strings.TrimSpace(r.PostForm.Get("entry_longitude")),
+		ExitLat:   strings.TrimSpace(r.PostForm.Get("exit_latitude")),
+		ExitLon:   strings.TrimSpace(r.PostForm.Get("exit_longitude")),
+	}
+}
+
+func (f attendanceForm) view(title, action string, users []fragments.UserOption, msg string) fragments.AttendanceFormView {
+	return fragments.AttendanceFormView{
+		Title:     title,
+		Action:    action,
+		UserID:    f.UserID,
+		StartedAt: f.StartedAt,
+		EndedAt:   f.EndedAt,
+		EntryLat:  f.EntryLat,
+		EntryLon:  f.EntryLon,
+		ExitLat:   f.ExitLat,
+		ExitLon:   f.ExitLon,
+		Users:     users,
+		Error:     msg,
+	}
+}
+
+func (f attendanceForm) parsed() (int64, time.Time, *time.Time, *hr.LocationPoint, *hr.LocationPoint, error) {
+	uid, err := strconv.ParseInt(f.UserID, 10, 64)
+	if err != nil || uid <= 0 {
+		return 0, time.Time{}, nil, nil, nil, errors.New("user is required")
+	}
+	startedAt, err := parseDateTime(f.StartedAt)
+	if err != nil {
+		return 0, time.Time{}, nil, nil, nil, errors.New("valid started_at is required")
+	}
+	var endedAt *time.Time
+	if f.EndedAt != "" {
+		t, err := parseDateTime(f.EndedAt)
+		if err != nil {
+			return 0, time.Time{}, nil, nil, nil, errors.New("invalid ended_at")
+		}
+		if t.Before(startedAt) {
+			return 0, time.Time{}, nil, nil, nil, errors.New("ended_at must not be before started_at")
+		}
+		endedAt = &t
+	}
+	entry, err := parsePoint(f.EntryLat, f.EntryLon, "entry location")
+	if err != nil {
+		return 0, time.Time{}, nil, nil, nil, err
+	}
+	exit, err := parsePoint(f.ExitLat, f.ExitLon, "exit location")
+	if err != nil {
+		return 0, time.Time{}, nil, nil, nil, err
+	}
+	return uid, startedAt, endedAt, entry, exit, nil
+}
+
+func parsePoint(latS, lonS, label string) (*hr.LocationPoint, error) {
+	if latS == "" && lonS == "" {
+		return nil, nil
+	}
+	if latS == "" || lonS == "" {
+		return nil, fmt.Errorf("%s needs both latitude and longitude", label)
+	}
+	lat, err1 := strconv.ParseFloat(latS, 64)
+	lon, err2 := strconv.ParseFloat(lonS, 64)
+	if err1 != nil || err2 != nil || lat < -90 || lat > 90 || lon < -180 || lon > 180 {
+		return nil, fmt.Errorf("invalid %s", label)
+	}
+	return &hr.LocationPoint{Latitude: lat, Longitude: lon}, nil
+}
+
+func pointSQL(latPlaceholder, lonPlaceholder string) string {
+	return fmt.Sprintf(`CASE WHEN %s::double precision IS NULL OR %s::double precision IS NULL THEN NULL ELSE public.ST_SetSRID(public.ST_MakePoint(%s, %s), 4326)::public.geography END`, latPlaceholder, lonPlaceholder, lonPlaceholder, latPlaceholder)
+}
+
+func coordArg(p *hr.LocationPoint, latitude bool) any {
+	if p == nil {
+		return nil
+	}
+	if latitude {
+		return p.Latitude
+	}
+	return p.Longitude
+}
+
+func formatLocation(lat, lon *float64) string {
+	if lat == nil || lon == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*lat, 'f', 6, 64) + ", " + strconv.FormatFloat(*lon, 'f', 6, 64)
+}
+
+func coordFields(lat, lon *float64) (string, string) {
+	if lat == nil || lon == nil {
+		return "", ""
+	}
+	return strconv.FormatFloat(*lat, 'f', -1, 64), strconv.FormatFloat(*lon, 'f', -1, 64)
+}
+
 func parseDateTime(s string) (time.Time, error) {
 	for _, layout := range []string{
 		time.RFC3339,
@@ -482,4 +591,15 @@ func path(app *core.App, name string, id int64, extra ...string) string {
 	}
 	p, _ := httplib.Path(app, routeOwner, name, args...)
 	return p
+}
+
+// parsePostForm reads urlencoded and multipart bodies into r.PostForm.
+// lariv-form submits FormData, which arrives as multipart.
+func parsePostForm(r *http.Request) error {
+	const maxMemory = 1 << 20
+	err := r.ParseMultipartForm(maxMemory)
+	if errors.Is(err, http.ErrNotMultipart) {
+		return nil
+	}
+	return err
 }

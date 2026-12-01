@@ -69,11 +69,21 @@ func TestBankAccountsDBCRUDAndSearch(t *testing.T) {
 	app, pool := openTestPool(t)
 	ctx := context.Background()
 
-	bank := "HDFC Bank"
+	if err := upsertBanks(ctx, pool, []Bank{{
+		BankName:   strPtr("HDFC Bank"),
+		BankCode:   "HDFC",
+		IFSC:       "HDFC0001234",
+		BranchName: strPtr("Andheri"),
+		City:       strPtr("MUMBAI"),
+	}}); err != nil {
+		t.Fatalf("upsertBanks: %v", err)
+	}
+
+	// The IFSC is matched case-insensitively and the bank is resolved from it.
 	acct, err := createBankAccount(ctx, pool, BankAccountWrite{
 		Name:          "Operating",
 		AccountNumber: "1234567890",
-		Bank:          &bank,
+		IfscCode:      " hdfc0001234 ",
 	})
 	if err != nil {
 		t.Fatalf("createBankAccount: %v", err)
@@ -81,11 +91,23 @@ func TestBankAccountsDBCRUDAndSearch(t *testing.T) {
 	if acct.ID <= 0 || acct.Name != "Operating" {
 		t.Fatalf("unexpected account: %+v", acct)
 	}
+	if acct.IfscCode != "HDFC0001234" || acct.BankName != "HDFC Bank" || acct.BranchName != "Andheri" {
+		t.Fatalf("bank not resolved from IFSC: %+v", acct)
+	}
+
+	// Unknown IFSC and missing IFSC fail with ValidationError.
+	for _, ifsc := range []string{"ZZZZ0000000", ""} {
+		_, err = createBankAccount(ctx, pool, BankAccountWrite{Name: "Bad", AccountNumber: "1", IfscCode: ifsc})
+		if _, ok := errors.AsType[ValidationError](err); !ok {
+			t.Fatalf("expected ValidationError for IFSC %q, got %v", ifsc, err)
+		}
+	}
 
 	// Missing name should fail with ValidationError.
 	_, err = createBankAccount(ctx, pool, BankAccountWrite{
 		Name:          "",
 		AccountNumber: "999",
+		IfscCode:      "HDFC0001234",
 	})
 	if _, ok := errors.AsType[ValidationError](err); !ok {
 		t.Fatalf("expected ValidationError for empty name, got %v", err)
@@ -101,6 +123,25 @@ func TestBankAccountsDBCRUDAndSearch(t *testing.T) {
 	}
 	if total != 1 || len(rows) != 1 || rows[0].AccountNumber != "1234567890" {
 		t.Fatalf("unexpected list result: total=%d rows=%+v", total, rows)
+	}
+	if rows[0].BankName != "HDFC Bank" {
+		t.Fatalf("list should join the bank name, got %+v", rows[0])
+	}
+
+	// IFSC searches by case-insensitive substring, with no trigram index on it.
+	rows, total, err = listBankAccounts(ctx, pool, model, "ifsc_code:hdfc00", "Name", 1, 25, nil)
+	if err != nil || total != 1 || len(rows) != 1 {
+		t.Fatalf("ifsc substring search: total=%d rows=%+v err=%v", total, rows, err)
+	}
+	var trgm int
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM pg_indexes WHERE schemaname = 'bank_accounts' AND indexdef ILIKE '%gin_trgm_ops%' AND indexdef ILIKE '%(ifsc%'`).Scan(&trgm); err != nil || trgm != 0 {
+		t.Fatalf("expected no trigram index on ifsc, got %d (err %v)", trgm, err)
+	}
+
+	// Lucene traverses the bank relation.
+	rows, total, err = listBankAccounts(ctx, pool, model, "bank.bank_name:\"HDFC Bank\"", "Bank", 1, 25, nil)
+	if err != nil || total != 1 || len(rows) != 1 {
+		t.Fatalf("search through bank relation: total=%d rows=%+v err=%v", total, rows, err)
 	}
 
 	// Verify POST /dashboard/bank-accounts/create with empty account_number returns 422 without double <lariv-modal>.
@@ -118,5 +159,30 @@ func TestBankAccountsDBCRUDAndSearch(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), "<lariv-modal>") {
 		t.Fatalf("422 POST must not wrap in <lariv-modal>")
+	}
+}
+
+func strPtr(s string) *string { return &s }
+
+func TestBankPickerListsDirectory(t *testing.T) {
+	app, pool := openTestPool(t)
+	ctx := context.Background()
+	if err := upsertBanks(ctx, pool, []Bank{
+		{BankName: strPtr("HDFC Bank"), BankCode: "HDFC", IFSC: "HDFC0001234", BranchName: strPtr("Andheri")},
+		{BankName: strPtr("State Bank of India"), BankCode: "SBIN", IFSC: "SBIN0000001", BranchName: strPtr("Main")},
+	}); err != nil {
+		t.Fatalf("upsertBanks: %v", err)
+	}
+	h := resolveRoute(t, app, nameBankSelect+"_partial")
+	req := httptest.NewRequest(http.MethodGet, httplib.PartialPath("/dashboard/bank-accounts/banks/pick")+"?for=bank_account_ifsc&q=bank_name:HDFC*", nil)
+	req.Header.Set("X-Test-User", "1:"+usersLib.RoleAdmin+":0")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, `value="HDFC0001234"`) || strings.Contains(body, "SBIN0000001") {
+		t.Fatalf("picker should list only matching banks:\n%s", body)
 	}
 }

@@ -4,10 +4,11 @@ import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 
 templ ListPage(v ListView) {
 	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
 		if v.Error != "" {
 			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 		}
-		<lariv-table slot="body" title="Pages" views="Grid,list" view="list" storage-key="todo-pages">
+		<lariv-table slot="body" title="Pages" views="Grid,list" view="list" storage-key="todo-pages" page-size={ webcomponents.PageSizeText(v.PageSize) }>
 			<lariv-codemirror-singleline
 				slot="search"
 				name="q"
@@ -59,15 +60,7 @@ templ ListPage(v ListView) {
 					<lariv-field-subtitle>No pages yet.</lariv-field-subtitle>
 				}
 			</div>
-			<lariv-table-pagination slot="pagination">
-				if v.PrevHref != "" {
-					<a href={ v.PrevHref }>Previous</a>
-				}
-				<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
-				if v.NextHref != "" {
-					<a href={ v.NextHref }>Next</a>
-				}
-			</lariv-table-pagination>
+			@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
 		</lariv-table>
 	</lariv-form>
 }

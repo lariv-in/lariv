@@ -33,7 +33,10 @@ func BankAccountLabel(ctx context.Context, db interface {
 		return ""
 	}
 	var name, acctNum, bank string
-	if err := db.QueryRow(ctx, `SELECT COALESCE(name, ''), COALESCE(account_number, ''), COALESCE(bank, '') FROM bank_accounts.bank_accounts WHERE id = $1`, id).
+	if err := db.QueryRow(ctx, `SELECT COALESCE(ba.name, ''), COALESCE(ba.account_number, ''), COALESCE(bk.bank_name, '')
+		FROM bank_accounts.bank_accounts ba
+		LEFT JOIN bank_accounts.banks bk ON bk.ifsc = ba.ifsc_code
+		WHERE ba.id = $1`, id).
 		Scan(&name, &acctNum, &bank); err != nil {
 		return ""
 	}

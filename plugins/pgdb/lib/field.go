@@ -39,6 +39,17 @@ type Field[T any] struct {
 	// input, and it refers to the model's own table by bare column name, so it cannot be used
 	// through a join. Writes reject expression fields with ErrExpressionField.
 	Expression string
+
+	// SubstringSearch makes Lucene match text terms on the field with a case-insensitive
+	// ILIKE '%term%' substring test instead of pg_trgm word_similarity. A wildcard term uses
+	// ILIKE too. Use it for codes and identifiers, where fuzzy matching returns near misses.
+	// ~ and ~1 stay exact equality.
+	SubstringSearch bool
+}
+
+// usesSubstringSearch reports whether Lucene matches the field with ILIKE rather than trigrams.
+func (f *Field[T]) usesSubstringSearch() bool {
+	return f != nil && f.SubstringSearch
 }
 
 // SQLExpression returns the field's Expression, or "" for a plain column.

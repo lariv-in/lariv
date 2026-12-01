@@ -23,8 +23,9 @@ class LarivTablePagination extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>
 :host { display: flex; justify-content: flex-start; max-width: 100%; min-width: 0; padding: 0.5rem 0; box-sizing: border-box; font-family: Satoshi, sans-serif; }
 [part="nav"] { display: flex; flex-wrap: nowrap; margin-inline: auto; max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
-::slotted(a), [part="page"] { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; margin-left: -1px; border: 1px solid var(--lariv-base-300, #e5e6e6); background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #1f2937); text-decoration: none; font-weight: 600; font-size: 0.875rem; cursor: pointer; white-space: nowrap; }
-:host-context([data-theme="dark"]) ::slotted(a), :host-context([data-theme="dark"]) [part="page"] { border-color: var(--lariv-base-300, #15191e); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
+::slotted(a), ::slotted([data-gap]), [part="page"] { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; margin-left: -1px; border: 1px solid var(--lariv-base-300, #e5e6e6); background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #1f2937); text-decoration: none; font-weight: 600; font-size: 0.875rem; cursor: pointer; white-space: nowrap; }
+::slotted([data-gap]) { cursor: default; opacity: 0.6; }
+:host-context([data-theme="dark"]) ::slotted(a), :host-context([data-theme="dark"]) ::slotted([data-gap]), :host-context([data-theme="dark"]) [part="page"] { border-color: var(--lariv-base-300, #15191e); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
 ::slotted(a:first-child) { margin-left: 0; border-radius: 0.25rem 0 0 0.25rem; }
 ::slotted(a:last-child) { border-radius: 0 0.25rem 0.25rem 0; }
 ::slotted(a:only-child) { border-radius: 0.25rem; }

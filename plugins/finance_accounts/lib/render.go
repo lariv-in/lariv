@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -117,14 +118,74 @@ func resolveAccountingSidebarItem(app *core.App, it SidebarItem, activeKey strin
 }
 
 func accountingSidebar(app *core.App, activeKey string) templ.Component {
-	items := collectSidebarItems(app)
+	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		view := fragments.SidebarView{Sections: []fragments.SidebarSection{accountingSection(app, ctx, activeKey)}}
+		return fragments.Sidebar(view).Render(ctx, w)
+	})
+}
+
+func journalEntryCrumbs(app *core.App, journalID int64, journalName string, entryID int64) []fragments.Crumb {
+	return []fragments.Crumb{
+		{Label: "Journals", Href: routePath(app, nameJournalsList)},
+		{Label: fmt.Sprintf("%s (#%d)", strings.TrimSpace(journalName), journalID), Href: routePath(app, nameJournalDetail, "id", formatID(journalID))},
+		{Label: "#" + formatID(entryID)},
+	}
+}
+
+func recordTitle(prefix, name string, id int64) string {
+	label := strings.TrimSpace(name)
+	if label == "" {
+		label = "#" + formatID(id)
+	}
+	return prefix + label
+}
+
+func namedRecordSidebar(app *core.App, moduleKey, menuTitle, itemTitle, href string) templ.Component {
+	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		view := fragments.SidebarView{Sections: []fragments.SidebarSection{
+			{
+				Title: menuTitle,
+				Items: []fragments.SidebarItem{{Title: itemTitle, Href: href, Active: true}},
+			},
+			accountingSection(app, ctx, moduleKey),
+		}}
+		return fragments.Sidebar(view).Render(ctx, w)
+	})
+}
+
+func accountRecordSidebar(app *core.App, id int64, name, active string) templ.Component {
+	label := strings.TrimSpace(name)
+	if label == "" {
+		label = "#" + formatID(id)
+	}
+	idStr := formatID(id)
+	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		view := fragments.SidebarView{Sections: []fragments.SidebarSection{
+			{
+				Title: "Account: " + label,
+				Items: []fragments.SidebarItem{
+					{Title: "Account Detail", Href: routePath(app, nameAccountDetail, "id", idStr), Active: active == "detail"},
+					{Title: "Journal Entries", Href: routePath(app, nameAccountJournalEntries, "id", idStr), Active: active == "journal-entries"},
+					{Title: "Journal Entry Items", Href: routePath(app, nameAccountJournalItems, "id", idStr), Active: active == "journal-entry-items"},
+				},
+			},
+			accountingSection(app, ctx, "accounts"),
+		}}
+		return fragments.Sidebar(view).Render(ctx, w)
+	})
+}
+
+func accountingSection(app *core.App, ctx context.Context, activeKey string) fragments.SidebarSection {
 	sec := fragments.SidebarSection{Title: "Accounting"}
-	for _, it := range items {
+	for _, it := range collectSidebarItems(app) {
+		if !SidebarVisible(app, ctx, it) {
+			continue
+		}
 		if resolved, ok := resolveAccountingSidebarItem(app, it, activeKey); ok {
 			sec.Items = append(sec.Items, resolved)
 		}
 	}
-	return fragments.Sidebar(fragments.SidebarView{Sections: []fragments.SidebarSection{sec}})
+	return sec
 }
 
 func luceneSchema(app *core.App, modelName string) string {
@@ -143,8 +204,11 @@ func formatID(id int64) string {
 	return strconv.FormatInt(id, 10)
 }
 
-func pageHref(base string, page int, query, sort string, cols []webcomponents.ColumnOption) string {
+func pageHref(base string, page, size int, query, sort string, cols []webcomponents.ColumnOption) string {
 	params := fmt.Sprintf("page=%d", page)
+	if size != webcomponents.ParsePageSize("") {
+		params += fmt.Sprintf("&page_size=%d", size)
+	}
 	if query != "" {
 		params += "&q=" + url.QueryEscape(query)
 	}
@@ -166,30 +230,15 @@ func pageHref(base string, page int, query, sort string, cols []webcomponents.Co
 	return base + "?" + params
 }
 
-func buildPaginationHrefs(base string, page, pages int, query, sort string, cols []webcomponents.ColumnOption) (string, string) {
+func buildPaginationHrefs(base string, page, pages, size int, query, sort string, cols []webcomponents.ColumnOption) (string, string) {
 	var prev, next string
 	if page > 1 {
-		prev = pageHref(base, page-1, query, sort, cols)
+		prev = pageHref(base, page-1, size, query, sort, cols)
 	}
 	if page < pages {
-		next = pageHref(base, page+1, query, sort, cols)
+		next = pageHref(base, page+1, size, query, sort, cols)
 	}
 	return prev, next
-}
-
-func buildPageLinks(base string, page, pages int, query, sort string, cols []webcomponents.ColumnOption) []fragments.PageLink {
-	if pages <= 1 {
-		return nil
-	}
-	links := make([]fragments.PageLink, 0, pages)
-	for p := 1; p <= pages; p++ {
-		links = append(links, fragments.PageLink{
-			Label:   strconv.Itoa(p),
-			Href:    pageHref(base, p, query, sort, cols),
-			Current: p == page,
-		})
-	}
-	return links
 }
 
 func modelByName(app *core.App, name string) (*pgdb.Model, error) {

@@ -15,6 +15,7 @@ import (
 	financeproducts "github.com/lariv-in/lariv/plugins/finance_products/lib"
 	financetaxes "github.com/lariv-in/lariv/plugins/finance_taxes/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	party "github.com/lariv-in/lariv/plugins/transacting_party/lib"
 )
 
@@ -155,8 +156,23 @@ func insertDraftLinesAndTaxes(ctx context.Context, tx pgx.Tx, draftID int64, in 
 		}
 	}
 	for _, l := range in.Lines {
-		if l.ProductID <= 0 {
-			return errors.New("line product is required")
+		// A line either references a product, or stands alone with a name typed by the user.
+		var productID *int64
+		prodName := strings.TrimSpace(l.ProductName)
+		if l.ProductID > 0 {
+			id := l.ProductID
+			productID = &id
+			var catalogName string
+			if err := tx.QueryRow(ctx, `SELECT name FROM finance_products.products WHERE id = $1`, id).Scan(&catalogName); err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return fmt.Errorf("product %d not found", id)
+				}
+				return err
+			}
+			prodName = catalogName
+		}
+		if productID == nil && prodName == "" {
+			return errors.New("line needs a product or a product name")
 		}
 		if l.Quantity.Sign() <= 0 {
 			return errors.New("line quantity must be positive")
@@ -170,8 +186,8 @@ func insertDraftLinesAndTaxes(ctx context.Context, tx pgx.Tx, draftID int64, in 
 		}
 		unitRate := l.Rate
 		preTax := l.Quantity.Mul(l.Rate)
-		if priceFn != nil {
-			u, p, err := priceFn(ctx, l.ProductID, l.Quantity, l.Rate, vars)
+		if productID != nil && priceFn != nil {
+			u, p, err := priceFn(ctx, *productID, l.Quantity, l.Rate, vars)
 			if err != nil {
 				return err
 			}
@@ -181,9 +197,9 @@ func insertDraftLinesAndTaxes(ctx context.Context, tx pgx.Tx, draftID int64, in 
 		var lineID int64
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO finance_purchases.draft_purchase_lines (
-				created_at, updated_at, draft_purchase_id, product_id, rate, quantity, variable_values, pre_tax_amount, remarks
-			) VALUES (now(), now(), $1, $2, $3, $4, $5, $6, NULLIF($7, '')) RETURNING id`,
-			draftID, l.ProductID, unitRate.NumericValue(), l.Quantity.NumericValue(), vars, preTax.NumericValue(), strings.TrimSpace(l.Remarks),
+				created_at, updated_at, draft_purchase_id, product_id, product_name, rate, quantity, variable_values, pre_tax_amount, remarks
+			) VALUES (now(), now(), $1, $2, $3, $4, $5, $6, $7, NULLIF($8, '')) RETURNING id`,
+			draftID, productID, prodName, unitRate.NumericValue(), l.Quantity.NumericValue(), vars, preTax.NumericValue(), strings.TrimSpace(l.Remarks),
 		).Scan(&lineID); err != nil {
 			return err
 		}
@@ -240,7 +256,8 @@ func previewDraftPurchasePost(ctx context.Context, app *core.App, pool *pgxpool.
 		return 0, "", dt, "[]", err
 	}
 	type previewLine struct {
-		id, prodID     int64
+		id             int64
+		prodID         *int64
 		rate, qty, pre formula.Decimal
 		vars           string
 	}
@@ -258,8 +275,8 @@ func previewDraftPurchasePost(ctx context.Context, app *core.App, pool *pgxpool.
 	var journalID int64
 	var items []financecommon.JournalLineItem
 	for _, dl := range dLines {
-		if evalProd != nil {
-			jid, pEval, err := evalProd(ctx, dl.prodID, dl.qty, dl.rate, dl.pre, dl.vars)
+		if evalProd != nil && dl.prodID != nil {
+			jid, pEval, err := evalProd(ctx, *dl.prodID, dl.qty, dl.rate, dl.pre, dl.vars)
 			if err != nil {
 				return 0, "", dt, "[]", err
 			}
@@ -370,16 +387,18 @@ func postDraftPurchaseWithJE(ctx context.Context, app *core.App, pool *pgxpool.P
 
 	// Load draft lines.
 	type dLine struct {
-		id, prodID     int64
-		prodName, vars string
-		rate, qty, pre formula.Decimal
-		remarks        string
-		taxIDs         []int64
+		id        int64
+		prodID    *int64
+		prodName  string
+		vars      string
+		rate, qty formula.Decimal
+		pre       formula.Decimal
+		remarks   string
+		taxIDs    []int64
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT l.id, l.product_id, p.name, l.rate, l.quantity, l.variable_values, l.pre_tax_amount, COALESCE(l.remarks, '')
+		SELECT l.id, l.product_id, l.product_name, l.rate, l.quantity, l.variable_values, l.pre_tax_amount, COALESCE(l.remarks, '')
 		FROM finance_purchases.draft_purchase_lines l
-		JOIN finance_products.products p ON p.id = l.product_id
 		WHERE l.draft_purchase_id = $1 ORDER BY l.id`, draftID)
 	if err != nil {
 		return 0, err
@@ -415,15 +434,17 @@ func postDraftPurchaseWithJE(ctx context.Context, app *core.App, pool *pgxpool.P
 		}
 		tRows.Close()
 
-		jid, pEval, err := evalProd(ctx, dl.prodID, dl.qty, dl.rate, dl.pre, dl.vars)
-		if err != nil {
-			return 0, err
-		}
-		if journalID == 0 {
-			journalID = jid
-		}
-		for _, el := range pEval {
-			jeLines = append(jeLines, financeaccounts.JournalLineSpec{AccountID: el.AccountID, Amount: el.Amount})
+		if dl.prodID != nil {
+			jid, pEval, err := evalProd(ctx, *dl.prodID, dl.qty, dl.rate, dl.pre, dl.vars)
+			if err != nil {
+				return 0, err
+			}
+			if journalID == 0 {
+				journalID = jid
+			}
+			for _, el := range pEval {
+				jeLines = append(jeLines, financeaccounts.JournalLineSpec{AccountID: el.AccountID, Amount: el.Amount})
+			}
 		}
 		for _, tid := range dl.taxIDs {
 			_, tEval, err := evalTax(ctx, tid, dl.pre)
@@ -440,6 +461,9 @@ func postDraftPurchaseWithJE(ctx context.Context, app *core.App, pool *pgxpool.P
 		journalID = override.JournalID
 		dt = override.Datetime
 		jeLines = override.Lines
+	}
+	if journalID <= 0 {
+		return 0, errors.New("choose a journal for the entry; no product supplies one")
 	}
 
 	sdID, err := createSD(ctx, tx, PostedPurchaseSourceDocType, 0)
@@ -553,6 +577,106 @@ func searchPurchasesSorted(ctx context.Context, pool *pgxpool.Pool, tab, query, 
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
+	return searchPurchasesPage(ctx, pool, tab, purchaseFilter{Needle: pgdb.LikePattern(query)}, sortKey, sortDir, limit, 0)
+}
+
+// purchaseFilter narrows a purchase list by its search box. Plain text is a substring match on the
+// number (Needle); field syntax such as reference:ABC is evaluated by the tab's model into SubSQL.
+type purchaseFilter struct {
+	Needle  string
+	SubSQL  string
+	SubArgs []any
+}
+
+func purchaseModelKey(tab string) string {
+	switch tab {
+	case "posted":
+		return "posted_purchase"
+	case "cancelled":
+		return "cancelled_purchase"
+	default:
+		return "draft_purchase"
+	}
+}
+
+func purchaseTabModel(tab string) *pgdb.Model {
+	return purchaseModel(purchaseModelKey(tab))
+}
+
+// purchasePlainSQL is the plain-text match over every text column of tab's table, qualified by
+// alias. It uses the LIKE pattern in $1.
+func purchasePlainSQL(tab, alias string) string {
+	return purchaseTabModel(tab).PlainTextMatch(alias, 1)
+}
+
+// purchaseSearchSchema is the autocomplete schema for tab's search box.
+func purchaseSearchSchema(app *core.App, tab string) string {
+	return pgdb.LuceneSchemaJSON(purchaseTabModel(tab))
+}
+
+// newPurchaseFilter builds the filter for query. A query the user must fix returns a
+// pgdb.SearchError.
+func newPurchaseFilter(ctx context.Context, app *core.App, pool *pgxpool.Pool, tab, query string) (purchaseFilter, error) {
+	query = strings.TrimSpace(query)
+	if query == "" || !pgdb.IsLuceneQuery(query) {
+		return purchaseFilter{Needle: pgdb.LikePattern(query)}, nil
+	}
+	sub, args, err := pgdb.LuceneIDSubquery(ctx, pool, purchaseTabModel(tab), query)
+	if err != nil {
+		return purchaseFilter{}, err
+	}
+	return purchaseFilter{SubSQL: sub, SubArgs: args}, nil
+}
+
+// apply restricts sqlStr to the Lucene-matched ids; paramBase placeholders are already taken. A
+// grouped statement (the page query) gets the clause before GROUP BY, the count query at the end.
+func (f purchaseFilter) apply(sqlStr, tab string, paramBase int, grouped bool) (string, []any) {
+	if f.SubSQL == "" {
+		return sqlStr, nil
+	}
+	alias := map[string]string{"posted": "p", "cancelled": "c"}[tab]
+	if alias == "" {
+		alias = "d"
+	}
+	extra := fmt.Sprintf("\n\t\t\t  AND %s.id IN (%s)", alias, pgdb.ShiftPlaceholders(f.SubSQL, paramBase))
+	if grouped {
+		return strings.Replace(sqlStr, "\n\t\t\tGROUP BY", extra+"\n\t\t\tGROUP BY", 1), f.SubArgs
+	}
+	return sqlStr + extra, f.SubArgs
+}
+
+// countPurchases returns how many purchases of tab match query, ignoring paging.
+func countPurchases(ctx context.Context, pool *pgxpool.Pool, tab string, f purchaseFilter) (int64, error) {
+	var sqlStr string
+	switch tab {
+	case "posted":
+		sqlStr = `SELECT COUNT(*) FROM finance_purchases.posted_purchases p
+			WHERE NOT EXISTS (SELECT 1 FROM finance_purchases.cancelled_purchases c WHERE c.posted_purchase_id = p.id)
+			  AND ($1 = '' OR ` + purchasePlainSQL(tab, "p") + `)`
+	case "cancelled":
+		sqlStr = `SELECT COUNT(*) FROM finance_purchases.cancelled_purchases c
+			WHERE ($1 = '' OR ` + purchasePlainSQL(tab, "c") + `)`
+	default:
+		sqlStr = `SELECT COUNT(*) FROM finance_purchases.draft_purchases d
+			WHERE NOT EXISTS (SELECT 1 FROM finance_purchases.posted_purchases p WHERE p.draft_purchase_id = d.id)
+			  AND ($1 = '' OR ` + purchasePlainSQL(tab, "d") + `)`
+	}
+	sqlStr, extra := f.apply(sqlStr, tab, 1, false)
+	var n int64
+	if err := pool.QueryRow(ctx, sqlStr, append([]any{f.Needle}, extra...)...).Scan(&n); err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+// searchPurchasesPage returns one page of purchases of tab: limit rows after skipping offset.
+func searchPurchasesPage(ctx context.Context, pool *pgxpool.Pool, tab string, f purchaseFilter, sortKey, sortDir string, limit, offset int) ([]PurchaseSummary, error) {
+	if limit < 1 {
+		limit = 1
+	}
+	if offset < 0 {
+		offset = 0
+	}
 	dir := "DESC"
 	if strings.EqualFold(sortDir, "asc") {
 		dir = "ASC"
@@ -588,7 +712,7 @@ func searchPurchasesSorted(ctx context.Context, pool *pgxpool.Pool, tab, query, 
 		}
 	}
 	extraJoins := func(alias string) string {
-		j := fmt.Sprintf(` LEFT JOIN bank_accounts.bank_accounts ba ON ba.id = %s.bank_account_id`, alias)
+		j := fmt.Sprintf(` LEFT JOIN bank_accounts.bank_accounts ba ON ba.id = %s.bank_account_id LEFT JOIN bank_accounts.banks bk ON bk.ifsc = ba.ifsc_code`, alias)
 		if sortKey == "transacting_party" {
 			j += fmt.Sprintf(`
 			LEFT JOIN transacting_party.transacting_parties v ON v.id = %s.transacting_party_id
@@ -602,34 +726,35 @@ func searchPurchasesSorted(ctx context.Context, pool *pgxpool.Pool, tab, query, 
 	case "posted":
 		tot := totalExprFor("p", "finance_purchases.posted_purchase_lines", "posted_purchase_id", "finance_purchases.posted_purchase_line_taxes", "posted_purchase_line_id", "finance_purchases.posted_purchase_taxes", "posted_purchase_id")
 		sqlStr = fmt.Sprintf(`SELECT p.id, 'posted', p.number, p.transacting_party_id, p.datetime, p.delivery_date,
-			       COALESCE(p.reference, ''), COALESCE(p.payment_reference, ''), p.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(ba.bank, '')), COALESCE(p.remarks, ''),
+			       COALESCE(p.reference, ''), COALESCE(p.payment_reference, ''), p.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(bk.bank_name, '')), COALESCE(p.remarks, ''),
 			       %s
 			FROM finance_purchases.posted_purchases p
 			LEFT JOIN finance_purchases.posted_purchase_lines l ON l.posted_purchase_id = p.id%s
 			WHERE NOT EXISTS (SELECT 1 FROM finance_purchases.cancelled_purchases c WHERE c.posted_purchase_id = p.id)
-			  AND ($1 = '' OR lower(p.number) LIKE '%%' || lower($1) || '%%')
-			GROUP BY p.id ORDER BY %s LIMIT $2`, tot, extraJoins("p"), orderExpr("p", false, tot))
+			  AND ($1 = '' OR `+purchasePlainSQL(tab, "p")+`)
+			GROUP BY p.id ORDER BY %s LIMIT $2 OFFSET $3`, tot, extraJoins("p"), orderExpr("p", false, tot))
 	case "cancelled":
 		tot := totalExprFor("c", "finance_purchases.cancelled_purchase_lines", "cancelled_purchase_id", "finance_purchases.cancelled_purchase_line_taxes", "cancelled_purchase_line_id", "finance_purchases.cancelled_purchase_taxes", "cancelled_purchase_id")
 		sqlStr = fmt.Sprintf(`SELECT c.id, 'cancelled', c.number, c.transacting_party_id, c.datetime, c.delivery_date,
-			       COALESCE(c.reference, ''), COALESCE(c.payment_reference, ''), c.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(ba.bank, '')), COALESCE(c.remarks, ''),
+			       COALESCE(c.reference, ''), COALESCE(c.payment_reference, ''), c.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(bk.bank_name, '')), COALESCE(c.remarks, ''),
 			       %s
 			FROM finance_purchases.cancelled_purchases c
 			LEFT JOIN finance_purchases.cancelled_purchase_lines l ON l.cancelled_purchase_id = c.id%s
-			WHERE ($1 = '' OR lower(c.number) LIKE '%%' || lower($1) || '%%')
-			GROUP BY c.id ORDER BY %s LIMIT $2`, tot, extraJoins("c"), orderExpr("c", false, tot))
+			WHERE ($1 = '' OR `+purchasePlainSQL(tab, "c")+`)
+			GROUP BY c.id ORDER BY %s LIMIT $2 OFFSET $3`, tot, extraJoins("c"), orderExpr("c", false, tot))
 	default:
 		tot := totalExprFor("d", "finance_purchases.draft_purchase_lines", "draft_purchase_id", "finance_purchases.draft_purchase_line_taxes", "draft_purchase_line_id", "finance_purchases.draft_purchase_taxes", "draft_purchase_id")
 		sqlStr = fmt.Sprintf(`SELECT d.id, 'draft', COALESCE(d.number, '#' || d.id::text), d.transacting_party_id, d.datetime, d.delivery_date,
-			       COALESCE(d.reference, ''), COALESCE(d.payment_reference, ''), d.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(ba.bank, '')), COALESCE(d.remarks, ''),
+			       COALESCE(d.reference, ''), COALESCE(d.payment_reference, ''), d.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(bk.bank_name, '')), COALESCE(d.remarks, ''),
 			       %s
 			FROM finance_purchases.draft_purchases d
 			LEFT JOIN finance_purchases.draft_purchase_lines l ON l.draft_purchase_id = d.id%s
 			WHERE NOT EXISTS (SELECT 1 FROM finance_purchases.posted_purchases p WHERE p.draft_purchase_id = d.id)
-			  AND ($1 = '' OR lower(COALESCE(d.number, '')) LIKE '%%' || lower($1) || '%%')
-			GROUP BY d.id ORDER BY %s LIMIT $2`, tot, extraJoins("d"), orderExpr("d", true, tot))
+			  AND ($1 = '' OR `+purchasePlainSQL(tab, "d")+`)
+			GROUP BY d.id ORDER BY %s LIMIT $2 OFFSET $3`, tot, extraJoins("d"), orderExpr("d", true, tot))
 	}
-	rows, err := pool.Query(ctx, sqlStr, strings.TrimSpace(query), limit)
+	sqlStr, extra := f.apply(sqlStr, tab, 3, true)
+	rows, err := pool.Query(ctx, sqlStr, append([]any{f.Needle, limit, offset}, extra...)...)
 	if err != nil {
 		return nil, err
 	}

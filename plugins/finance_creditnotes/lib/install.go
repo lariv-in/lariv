@@ -28,6 +28,7 @@ func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
 	}
+	installModels(app)
 	if err := installMigration(app); err != nil {
 		return err
 	}
@@ -62,6 +63,7 @@ func Install(app *core.App) error {
 		DetailHref: func(a *core.App, id int64) string {
 			return routePath(a, nameDetail, "id", strconv.FormatInt(id, 10))
 		},
+		GenerateJournalEntryItems: generateCreditNoteJournalEntryItems,
 	}, "finance_accounts", "source_docs", CreditNoteSourceDocType)
 
 	app.SetItem(dashboard.AppTile{

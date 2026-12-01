@@ -27,6 +27,10 @@ const (
 	nameInPickQuery       = "movement_in_pick_query"
 	nameProcessPick       = "movement_process_pick"
 	nameProcessPickQuery  = "movement_process_pick_query"
+	nameInSelected        = "movement_in_selected"
+	nameInSelectedQuery   = "movement_in_selected_query"
+	nameProcessSelected   = "movement_process_selected"
+	nameProcessSelQuery   = "movement_process_selected_query"
 	nameMovementCreate    = "movement_create"
 	nameCreateIn          = "movement_create_in"
 	nameCreateOut         = "movement_create_out"
@@ -71,6 +75,10 @@ func routeTable() []routeSpec {
 		{nameInPickQuery, httplib.MethodQuery, "/dashboard/inventory/movements/in/pick", movementPickPage, false},
 		{nameProcessPick, http.MethodGet, "/dashboard/inventory/movements/process/pick", movementPickPage, false},
 		{nameProcessPickQuery, httplib.MethodQuery, "/dashboard/inventory/movements/process/pick", movementPickPage, false},
+		{nameInSelected, http.MethodGet, "/dashboard/inventory/movements/in/selected", movementSelectedPage, false},
+		{nameInSelectedQuery, httplib.MethodQuery, "/dashboard/inventory/movements/in/selected", movementSelectedPage, false},
+		{nameProcessSelected, http.MethodGet, "/dashboard/inventory/movements/process/selected", movementSelectedPage, false},
+		{nameProcessSelQuery, httplib.MethodQuery, "/dashboard/inventory/movements/process/selected", movementSelectedPage, false},
 		{nameMovementCreate, http.MethodGet, "/dashboard/inventory/movements/{kind}/create", movementCreateForm, true},
 		{nameCreateIn, http.MethodPost, "/dashboard/inventory/movements/create/in", movementCreateIn, true},
 		{nameCreateOut, http.MethodPost, "/dashboard/inventory/movements/create/out", movementCreateOut, true},

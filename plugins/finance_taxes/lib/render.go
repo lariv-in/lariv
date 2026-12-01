@@ -119,14 +119,35 @@ func resolveAccountingSidebarItem(app *core.App, it financeaccounts.SidebarItem,
 }
 
 func accountingSidebar(app *core.App) templ.Component {
-	items := collectAccountingSidebar(app)
+	return fragments.Sidebar(fragments.SidebarView{Sections: []fragments.SidebarSection{taxesAccountingSection(app)}})
+}
+
+func taxRecordSidebar(app *core.App, id int64, name string) templ.Component {
+	label := strings.TrimSpace(name)
+	if label == "" {
+		label = "#" + formatID(id)
+	}
+	return fragments.Sidebar(fragments.SidebarView{Sections: []fragments.SidebarSection{
+		{
+			Title: "Tax: " + label,
+			Items: []fragments.SidebarItem{{
+				Title:  "Tax Detail",
+				Href:   routePath(app, nameDetail, "id", formatID(id)),
+				Active: true,
+			}},
+		},
+		taxesAccountingSection(app),
+	}})
+}
+
+func taxesAccountingSection(app *core.App) fragments.SidebarSection {
 	sec := fragments.SidebarSection{Title: "Accounting"}
-	for _, it := range items {
+	for _, it := range collectAccountingSidebar(app) {
 		if resolved, ok := resolveAccountingSidebarItem(app, it, "taxes"); ok {
 			sec.Items = append(sec.Items, resolved)
 		}
 	}
-	return fragments.Sidebar(fragments.SidebarView{Sections: []fragments.SidebarSection{sec}})
+	return sec
 }
 
 func requestValues(r *http.Request) url.Values {
@@ -187,15 +208,7 @@ func parsePositiveInt64(raw string) int64 {
 }
 
 func parsePage(vals url.Values) (int, int) {
-	page := 1
-	if p, err := strconv.Atoi(strings.TrimSpace(vals.Get("page"))); err == nil && p > 0 {
-		page = p
-	}
-	size := 12
-	if s, err := strconv.Atoi(strings.TrimSpace(vals.Get("page_size"))); err == nil && s > 0 && s <= 200 {
-		size = s
-	}
-	return page, size
+	return webcomponents.ParsePage(vals.Get("page")), webcomponents.ParsePageSize(vals.Get("page_size"))
 }
 
 func formatID(id int64) string { return strconv.FormatInt(id, 10) }
@@ -212,9 +225,12 @@ func luceneSchema(app *core.App) string {
 	return s
 }
 
-func buildPaginationHrefs(base string, page, pages int, query, sort string, cols []webcomponents.ColumnOption) (string, string) {
+func buildPaginationHrefs(base string, page, pages, size int, query, sort string, cols []webcomponents.ColumnOption) (string, string) {
 	mk := func(p int) string {
 		params := fmt.Sprintf("page=%d", p)
+		if size != webcomponents.ParsePageSize("") {
+			params += fmt.Sprintf("&page_size=%d", size)
+		}
 		if query != "" {
 			params += "&q=" + url.QueryEscape(query)
 		}

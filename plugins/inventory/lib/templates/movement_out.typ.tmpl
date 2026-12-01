@@ -1,0 +1,96 @@
+{{- /*
+  Stock movement out (delivery challan), a Go text/template that must render valid Typst.
+  Context:
+    Number, Datetime, MovementType,
+    Customer { Name, Address, Gstin, Phone, Email },
+    Lines [ { Stock, Qty, Unit, QtyType } ],
+    VehicleType, VehicleNumber, EwayBill,
+    Driver { Name, Phone, Email },
+    CompanyName, CompanyAddress, CompanyPhone, CompanyEmail, CompanyGstin,
+    Terms, Logo, Signature
+  CompanyAddress and Customer.Address are Typst markup. Print any other text
+  with `typst` (markup) or `typstStr` (inside a Typst string).
+  Functions: typst, typstStr, vnodeImage (vnode id -> image file name).
+*/ -}}
+#set page(paper: "a4", margin: 1.2cm)
+#set text(font: "Liberation Sans", size: 10pt)
+
+#align(center)[
+  #text(size: 14pt, weight: "bold")[DELIVERY CHALLAN]
+]
+
+#v(0.6em)
+#grid(
+  columns: (1fr, auto),
+  column-gutter: 1em,
+  [
+    #text(size: 12pt, weight: "bold")[{{ typst .CompanyName }}] \
+    {{ .CompanyAddress }} \
+    {{ if .CompanyPhone }}Phone: {{ typst .CompanyPhone }} \ {{ end }}
+    {{ if .CompanyEmail }}Email: {{ typst .CompanyEmail }} \ {{ end }}
+    {{ if .CompanyGstin }}GSTIN: {{ typst .CompanyGstin }}{{ end }}
+  ],
+  [
+    {{ if .Logo }}#image("{{ vnodeImage .Logo }}", width: 3.2cm){{ end }}
+  ],
+)
+
+#v(0.8em)
+#table(
+  columns: (1fr, 1fr),
+  [
+    *Delivered to* \
+    {{ if .Customer.Name }}*{{ typst .Customer.Name }}* \ {{ end }}
+    {{ if .Customer.Address }}{{ .Customer.Address }} \ {{ end }}
+    {{ if .Customer.Gstin }}GSTIN: {{ typst .Customer.Gstin }} \ {{ end }}
+    {{ if .Customer.Phone }}Phone: {{ typst .Customer.Phone }} \ {{ end }}
+    {{ if .Customer.Email }}Email: {{ typst .Customer.Email }}{{ end }}
+  ],
+  [
+    *Challan No.:* {{ typst .Number }} \
+    *Date:* {{ typst .Datetime }} \
+    {{ if .VehicleType }}*Vehicle:* {{ typst .VehicleType }} \ {{ end }}
+    {{ if .VehicleNumber }}*Vehicle No.:* {{ typst .VehicleNumber }} \ {{ end }}
+    {{ if .EwayBill }}*E-Way Bill:* {{ typst .EwayBill }} \ {{ end }}
+    {{ if .Driver.Name }}*Driver:* {{ typst .Driver.Name }}{{ end }}
+  ],
+)
+
+#v(0.8em)
+#table(
+  columns: (auto, 1fr, auto),
+  align: (center, left, right),
+  [*Sr. No.*], [*Product*], [*Qty*],
+  {{ range $i, $line := .Lines }}
+  [{{ jadd $i 1 }}], [{{ typst $line.Stock }}], [{{ typst $line.Qty }}{{ if $line.Unit }} {{ typst $line.Unit }}{{ end }}],
+  {{ end }}
+)
+
+{{ if .Terms }}
+#v(0.8em)
+#text(size: 8.5pt)[
+  *Terms and conditions* \
+  {{ typst .Terms }}
+]
+{{ end }}
+
+#v(1.6em)
+#grid(
+  columns: (1fr, auto),
+  [
+    #text(size: 8pt)[Goods delivered as above.],
+  ],
+  [
+    {{ if .Signature }}
+    #align(center)[
+      #image("{{ vnodeImage .Signature }}", height: 1.6cm) \
+      Authorised signatory
+    ]
+    {{ else }}
+    #align(center)[
+      #v(1.6cm)
+      Authorised signatory
+    ]
+    {{ end }}
+  ],
+)

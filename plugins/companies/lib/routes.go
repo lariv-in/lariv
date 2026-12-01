@@ -12,6 +12,9 @@ import (
 // routeOwner is the bus namespace under which companies mounts its routes.
 const routeOwner = "companies"
 
+// AllowAccess is the companies allowlist. Baseline is unassigned and admin.
+const AllowAccess = "companies.access"
+
 const (
 	nameList         = "list"
 	nameListQuery    = "list_query"
@@ -24,8 +27,6 @@ const (
 	nameEditSubmit   = "edit_submit"
 	nameDelete       = "delete"
 	nameDeleteSubmit = "delete_submit"
-	nameMemberAdd    = "member_add"
-	nameMemberRemove = "member_remove"
 )
 
 type handlerFunc func(app *core.App, w http.ResponseWriter, r *http.Request)
@@ -50,11 +51,12 @@ var routeTable = []routeSpec{
 	{nameEditSubmit, http.MethodPost, "/dashboard/companies/{id}/edit", editSubmit},
 	{nameDelete, http.MethodGet, "/dashboard/companies/{id}/delete", deleteForm},
 	{nameDeleteSubmit, http.MethodPost, "/dashboard/companies/{id}/delete", deleteSubmit},
-	{nameMemberAdd, http.MethodPost, "/dashboard/companies/{id}/members", memberAddSubmit},
-	{nameMemberRemove, http.MethodPost, "/dashboard/companies/{id}/members/{membership_id}/remove", memberRemoveSubmit},
 }
 
 func installRoutes(app *core.App) error {
+	if err := usersLib.SetAllowlist(app, AllowAccess, []string{usersLib.RoleUnassigned, usersLib.RoleAdmin}); err != nil {
+		return err
+	}
 	for _, spec := range routeTable {
 		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guardedHandler(spec.handle)); err != nil {
 			return err
@@ -73,11 +75,11 @@ func installRoutes(app *core.App) error {
 	return nil
 }
 
-func roleAllowed(actor usersLib.Actor) bool {
+func roleAllowed(app *core.App, actor usersLib.Actor) bool {
 	if actor.Superuser {
 		return true
 	}
-	return actor.Role == usersLib.RoleUnassigned || actor.Role == usersLib.RoleAdmin
+	return usersLib.Allowed(app, AllowAccess, actor.Role)
 }
 
 // guardedHandler fetches users.guards.auth from the bus at route resolution time
@@ -94,7 +96,7 @@ func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
 				http.Error(w, "unauthenticated", http.StatusUnauthorized)
 				return
 			}
-			if !roleAllowed(actor) {
+			if !roleAllowed(a, actor) {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}

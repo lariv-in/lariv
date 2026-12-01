@@ -70,6 +70,7 @@ type ListView struct {
 	Enabled    map[string]bool
 	Rows       []TaxRow
 	Page       int
+	PageSize   int
 	Pages      int
 	PrevHref   string
 	NextHref   string
@@ -89,6 +90,7 @@ type PickerView struct {
 	Enabled    map[string]bool
 	Rows       []TaxRow
 	Page       int
+	PageSize   int
 	Pages      int
 	PrevHref   string
 	NextHref   string

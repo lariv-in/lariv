@@ -1,12 +1,14 @@
 package lib
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"html"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,6 +17,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
+	"github.com/lariv-in/lariv/plugins/finance_invoices/lib/fragments"
 	financeparties "github.com/lariv-in/lariv/plugins/finance_transacting_parties/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
@@ -68,6 +71,9 @@ func Install(app *core.App) error {
 		DetailHref: func(a *core.App, id int64) string {
 			return routePath(a, namePostedDetail, "id", strconv.FormatInt(id, 10))
 		},
+		GenerateJournalEntryItems: func(ctx context.Context, tx pgx.Tx, id int64) (financeaccounts.GeneratedJournalEntry, error) {
+			return generatePostedInvoiceJournalEntryItems(ctx, app, tx, id)
+		},
 	}, "finance_accounts", "source_docs", PostedInvoiceSourceDocType)
 
 	app.SetItem(financeparties.TransactingPartySidebarLink{
@@ -75,7 +81,7 @@ func Install(app *core.App) error {
 		Title: "Invoices",
 		Order: 50,
 		Href: func(a *core.App, customerID int64) string {
-			return routePath(a, namePostedList)
+			return routePath(a, nameTransactingPartyInvoices, "id", strconv.FormatInt(customerID, 10))
 		},
 	}, "finance_transacting_parties", "sidebar_items", "invoices")
 
@@ -84,35 +90,17 @@ func Install(app *core.App) error {
 		Title: "Invoices",
 		Order: 40,
 		Render: func(ctx context.Context, a *core.App, customerID int64) (string, error) {
-			pool, err := poolFromBus(a)
+			// The same table as the party's invoices page, so search, sorting, column choice and
+			// paging all work in place. Its controls reload from that page's routes.
+			view, err := invoiceHubView(ctx, a, url.Values{}, KindPosted, customerID, "finance-invoices-journal")
 			if err != nil {
 				return "", err
 			}
-			rows, err := pool.Query(ctx, `
-				SELECT p.id, p.number, p.datetime, COALESCE(SUM(l.pre_tax_amount), 0)
-				FROM finance_invoices.posted_invoices p
-				LEFT JOIN finance_invoices.posted_invoice_lines l ON l.posted_invoice_id = p.id
-				WHERE p.transacting_party_id = $1
-				GROUP BY p.id ORDER BY p.datetime DESC, p.id DESC LIMIT 20`, customerID)
-			if err != nil {
+			var buf bytes.Buffer
+			if err := fragments.HubPage(view).Render(ctx, &buf); err != nil {
 				return "", err
 			}
-			defer rows.Close()
-			var b strings.Builder
-			b.WriteString(`<lariv-table title="Invoices" views="list" view="list" storage-key="customer-invoices-section"><div slot="displays" data-view="list"><lariv-table-list-content><lariv-table-row header><span>Number</span><span>Date</span><span>Total</span></lariv-table-row>`)
-			for rows.Next() {
-				var id int64
-				var num string
-				var dt, tot any
-				if err := rows.Scan(&id, &num, &dt, &tot); err != nil {
-					return "", err
-				}
-				href := routePath(a, namePostedDetail, "id", strconv.FormatInt(id, 10))
-				fmt.Fprintf(&b, `<lariv-table-row href="%s"><span>%s</span><span>%v</span><span>%v</span></lariv-table-row>`,
-					html.EscapeString(href), html.EscapeString(num), dt, tot)
-			}
-			b.WriteString(`</lariv-table-list-content></div></lariv-table>`)
-			return b.String(), rows.Err()
+			return buf.String(), nil
 		},
 	}, "finance_transacting_parties", "journal_sections", "invoices")
 	return nil
@@ -124,10 +112,10 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 		return "", err
 	}
 	var fmtStr, quotFmtStr, tmplStr string
-	var defaultBankAcctID *int64
+	var companyID *int64
 	err = pool.QueryRow(ctx, `
-		SELECT COALESCE(invoice_number_format, ''), COALESCE(quotation_number_format, ''), COALESCE(invoice_pdf_template, ''), default_bank_account_id
-		FROM finance_invoices.invoice_preferences WHERE id = 1`).Scan(&fmtStr, &quotFmtStr, &tmplStr, &defaultBankAcctID)
+		SELECT COALESCE(invoice_number_format, ''), COALESCE(quotation_number_format, ''), COALESCE(invoice_pdf_template, ''), company_id
+		FROM finance_invoices.invoice_preferences WHERE id = 1`).Scan(&fmtStr, &quotFmtStr, &tmplStr, &companyID)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return "", err
 	}
@@ -140,17 +128,18 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 	if tmplStr == "" {
 		tmplStr = defaultInvoiceTypstTemplate
 	}
-	var bankVal, bankDisp string
-	if defaultBankAcctID != nil && *defaultBankAcctID > 0 {
-		bankVal = strconv.FormatInt(*defaultBankAcctID, 10)
-		bankDisp = financecommon.BankAccountLabel(ctx, pool, *defaultBankAcctID)
+	var companyVal, companyDisp string
+	if companyID != nil && *companyID > 0 {
+		companyVal = strconv.FormatInt(*companyID, 10)
+		_ = pool.QueryRow(ctx, `SELECT name FROM companies.companies WHERE id = $1`, *companyID).Scan(&companyDisp)
 	}
+	companyHref, _ := httplib.Path(app, "companies", "select")
 	return fmt.Sprintf(
 		`<lariv-input-text name="invoice_number_format" label="Invoice Number Format" value="%s"></lariv-input-text>`+
 			`<lariv-input-text name="quotation_number_format" label="Quotation Number Format" value="%s"></lariv-input-text>`+
-			`<lariv-input-foreign-key id="invoice_default_bank_account" name="default_bank_account_id" label="Default Bank Account" value="%s" display="%s" href="/dashboard/bank-accounts/pick?for=invoice_default_bank_account" placeholder="Select bank account…"></lariv-input-foreign-key>`+
+			`<lariv-input-foreign-key id="invoice_company" name="company_id" label="Company" value="%s" display="%s" href="%s?for=invoice_company" placeholder="Select a company…"></lariv-input-foreign-key>`+
 			`<lariv-input-code-textarea name="invoice_pdf_template" label="Invoice Typst Template" language="typst" value="%s"></lariv-input-code-textarea>`,
-		html.EscapeString(fmtStr), html.EscapeString(quotFmtStr), html.EscapeString(bankVal), html.EscapeString(bankDisp), html.EscapeString(tmplStr),
+		html.EscapeString(fmtStr), html.EscapeString(quotFmtStr), html.EscapeString(companyVal), html.EscapeString(companyDisp), html.EscapeString(companyHref), html.EscapeString(tmplStr),
 	), nil
 }
 
@@ -170,16 +159,16 @@ func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error
 	if err := financecommon.ValidateNumberTemplate(quotFmtStr); err != nil {
 		return fmt.Errorf("quotation_number_format: %w", err)
 	}
-	var defaultBankAcctID *int64
-	if bid := parsePositiveInt64(r.FormValue("default_bank_account_id")); bid > 0 {
-		defaultBankAcctID = &bid
+	var companyID *int64
+	if id := parsePositiveInt64(r.FormValue("company_id")); id > 0 {
+		companyID = &id
 	}
 	tmplStr := r.FormValue("invoice_pdf_template")
 	_, err := tx.Exec(ctx, `
-		INSERT INTO finance_invoices.invoice_preferences (id, created_at, updated_at, invoice_number_format, quotation_number_format, default_bank_account_id, invoice_pdf_template)
+		INSERT INTO finance_invoices.invoice_preferences (id, created_at, updated_at, invoice_number_format, quotation_number_format, company_id, invoice_pdf_template)
 		VALUES (1, now(), now(), $1, $2, $3, NULLIF($4, ''))
-		ON CONFLICT (id) DO UPDATE SET updated_at = now(), invoice_number_format = EXCLUDED.invoice_number_format, quotation_number_format = EXCLUDED.quotation_number_format, default_bank_account_id = EXCLUDED.default_bank_account_id, invoice_pdf_template = EXCLUDED.invoice_pdf_template`,
-		fmtStr, quotFmtStr, defaultBankAcctID, tmplStr)
+		ON CONFLICT (id) DO UPDATE SET updated_at = now(), invoice_number_format = EXCLUDED.invoice_number_format, quotation_number_format = EXCLUDED.quotation_number_format, company_id = EXCLUDED.company_id, invoice_pdf_template = EXCLUDED.invoice_pdf_template`,
+		fmtStr, quotFmtStr, companyID, tmplStr)
 	return err
 }
 

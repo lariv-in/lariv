@@ -58,6 +58,7 @@ type BankAccountRow struct {
 	IDText        string
 	Name          string
 	AccountNumber string
+	IFSC          string
 	Bank          string
 	Href          string
 }
@@ -71,6 +72,7 @@ type ListView struct {
 	Sort       string
 	NameHref   string
 	AcctHref   string
+	IFSCHref   string
 	BankHref   string
 	Error      string
 	Columns    []webcomponents.ColumnOption
@@ -78,6 +80,7 @@ type ListView struct {
 	Rows       []BankAccountRow
 	Page       int
 	Pages      int
+	PageSize   int
 	PrevHref   string
 	NextHref   string
 }
@@ -93,6 +96,7 @@ type PickerView struct {
 	Sort       string
 	NameHref   string
 	AcctHref   string
+	IFSCHref   string
 	BankHref   string
 	Error      string
 	Columns    []webcomponents.ColumnOption
@@ -100,6 +104,7 @@ type PickerView struct {
 	Rows       []BankAccountRow
 	Page       int
 	Pages      int
+	PageSize   int
 	PrevHref   string
 	NextHref   string
 }
@@ -109,7 +114,9 @@ type DetailView struct {
 	IDText        string
 	Name          string
 	AccountNumber string
+	IFSC          string
 	Bank          string
+	Branch        string
 	EditHref      string
 }
 
@@ -123,7 +130,9 @@ type FormView struct {
 	Error         string
 	Name          string
 	AccountNumber string
-	Bank          string
+	IFSC          string
+	IFSCDisplay   string
+	IFSCPicker    string
 }
 
 // DeleteView drives DeleteConfirm.
@@ -133,4 +142,33 @@ type DeleteView struct {
 	Cancel  string
 	Message string
 	Error   string
+}
+
+// BankRow is one row in the IFSC picker table.
+type BankRow struct {
+	IFSC    string
+	Bank    string
+	Branch  string
+	City    string
+	Display string
+}
+
+// BankPickerView drives BankPickerPage.
+type BankPickerView struct {
+	Action     string
+	ForID      string
+	Query      string
+	Schema     string
+	Sort       string
+	IFSCHref   string
+	BankHref   string
+	BranchHref string
+	CityHref   string
+	Error      string
+	Rows       []BankRow
+	Page       int
+	Pages      int
+	PageSize   int
+	PrevHref   string
+	NextHref   string
 }

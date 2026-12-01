@@ -183,3 +183,22 @@ func TestInventoryRoutesAuthAndMarkup(t *testing.T) {
 		t.Fatalf("movement create status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestParsePageAndPageHrefUsePageSize(t *testing.T) {
+	page, size := parsePage(url.Values{"page": {"3"}, "page_size": {"50"}, "size": {"7"}})
+	if page != 3 || size != 50 {
+		t.Fatalf("got page=%d size=%d", page, size)
+	}
+	if _, size = parsePage(url.Values{}); size != 12 {
+		t.Fatalf("default size = %d, want 12", size)
+	}
+	if _, size = parsePage(url.Values{"page_size": {"13"}}); size != 12 {
+		t.Fatalf("unsupported size = %d, want 12", size)
+	}
+	if h := pageHref("/x", 2, 25, "", "", nil, nil); !strings.Contains(h, "page_size=25") {
+		t.Fatalf("href %q missing page_size", h)
+	}
+	if h := pageHref("/x", 2, 12, "", "", nil, nil); strings.Contains(h, "page_size") {
+		t.Fatalf("href %q should omit default page_size", h)
+	}
+}

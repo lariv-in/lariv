@@ -7,9 +7,13 @@ import (
 	"github.com/lariv-in/lariv/core"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 const routeOwner = "finance_payments"
+
+// AllowAccess is the payments allowlist. Empty until a deployment grants a role.
+const AllowAccess = "finance_payments.access"
 
 const (
 	nameList                      = "list"
@@ -41,6 +45,9 @@ var routeTable = []routeSpec{
 }
 
 func installRoutes(app *core.App) error {
+	if err := usersLib.SetAllowlist(app, AllowAccess, nil); err != nil {
+		return err
+	}
 	for _, spec := range routeTable {
 		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guardedHandler(spec.handle)); err != nil {
 			return err
@@ -71,7 +78,7 @@ func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
 				http.Error(w, "unauthenticated", http.StatusUnauthorized)
 				return
 			}
-			if !actor.Superuser {
+			if !actor.Superuser && !usersLib.Allowed(a, AllowAccess, actor.Role) {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}

@@ -92,7 +92,9 @@ func TestListPageMarkupAndScripts(t *testing.T) {
 		`lariv-json-diff.js?v=`,
 		`lariv-codemirror-singleline.js?v=`,
 		`<lariv-table-pagination slot="pagination">`,
-		`Page 2 of 3`,
+		`aria-current="page">2</a>`,
+		`rel="prev">Previous</a>`,
+		`rel="next">Next</a>`,
 		`<span>Ada</span>`,
 		`href="/dashboard/logs/99"`,
 	} {

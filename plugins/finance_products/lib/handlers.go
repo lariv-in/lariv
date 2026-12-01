@@ -115,9 +115,10 @@ func queryProductsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 
 	if picker {
 		action := routePath(app, nameSelect)
-		prev, next := buildPaginationHrefs(action, page, pages, q, "", cols)
+		prev, next := buildPaginationHrefs(webcomponents.PickerBase(action, vals), page, pages, size, q, "", cols)
 		renderPage(app, w, r, fragments.Page{
 			Title: "Select Product",
+			Modal: true,
 			Main: fragments.PickerPage(fragments.PickerView{
 				Title:      "Select Product",
 				StorageKey: "finance-products-picker",
@@ -132,6 +133,7 @@ func queryProductsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 				Enabled:    enabled,
 				Rows:       tableRows,
 				Page:       page,
+				PageSize:   size,
 				Pages:      pages,
 				PrevHref:   prev,
 				NextHref:   next,
@@ -141,7 +143,7 @@ func queryProductsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 	}
 
 	action := routePath(app, nameList)
-	prev, next := buildPaginationHrefs(action, page, pages, q, sortParam, cols)
+	prev, next := buildPaginationHrefs(action, page, pages, size, q, sortParam, cols)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Products",
 		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: "Products"}},
@@ -159,6 +161,7 @@ func queryProductsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 			Enabled:    enabled,
 			Rows:       tableRows,
 			Page:       page,
+			PageSize:   size,
 			Pages:      pages,
 			PrevHref:   prev,
 			NextHref:   next,
@@ -225,20 +228,25 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	journalName := ""
+	journalHref := ""
 	if jid > 0 {
+		journalHref = "/dashboard/finance/journals/" + formatID(jid)
 		if fn, ok := app.GetItem[financeaccounts.JournalLabelsFunc]("finance_accounts", "services", "journal_labels"); ok && fn != nil {
 			if jm, err := fn(r.Context(), []int64{jid}); err == nil {
 				journalName = jm[jid]
 			}
 		}
+		if journalName == "" {
+			journalName = "#" + formatID(jid)
+		}
 	}
-	var linesText []string
+	var templateLines []fragments.JournalLineRow
 	for _, l := range specs {
 		lbl := acctLabels[l.AccountID]
 		if lbl == "" {
 			lbl = fmt.Sprintf("Account #%d", l.AccountID)
 		}
-		linesText = append(linesText, fmt.Sprintf("%s: %s", lbl, l.Formula))
+		templateLines = append(templateLines, fragments.JournalLineRow{Account: lbl, Formula: l.Formula})
 	}
 	hsnStr := ""
 	if p.HSNCode != nil {
@@ -252,22 +260,93 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, fragments.Page{
 		Title:   p.Name,
 		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: "Products", Href: routePath(app, nameList)}, {Label: p.Name}},
-		Sidebar: accountingSidebar(app),
+		Sidebar: productRecordSidebar(app, id, p.Name),
 		Main: fragments.DetailPage(fragments.DetailView{
-			Title:        p.Name,
-			Name:         p.Name,
-			Kind:         string(p.ProductKind),
-			HSNCode:      hsnStr,
-			Remarks:      rem,
-			Variables:    p.Variables,
-			PriceFormula: p.SalesPriceFormula,
-			Taxes:        strings.Join(taxLabels, ", "),
-			JournalName:  journalName,
-			TemplateText: strings.Join(linesText, "\n"),
-			EditHref:     routePath(app, nameEdit, "id", idStr),
-			DeleteHref:   routePath(app, nameDelete, "id", idStr),
+			Title:         p.Name,
+			Name:          p.Name,
+			Kind:          string(p.ProductKind),
+			HSNCode:       hsnStr,
+			Remarks:       rem,
+			Variables:     productVariableRows(p.Variables),
+			PriceFormula:  p.SalesPriceFormula,
+			Taxes:         strings.Join(taxLabels, ", "),
+			JournalName:   journalName,
+			JournalHref:   journalHref,
+			TemplateLines: templateLines,
+			EditHref:      routePath(app, nameEdit, "id", idStr),
+			DeleteHref:    routePath(app, nameDelete, "id", idStr),
 		}),
 	})
+}
+
+// productVariableRows reads a stored schema object in key order.
+// A value may be {"type","accepted_unit"} or a bare type name.
+func productVariableRows(raw string) []fragments.VariableRow {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "{}" {
+		return nil
+	}
+	dec := json.NewDecoder(strings.NewReader(raw))
+	tok, err := dec.Token()
+	if err != nil || tok != json.Delim('{') {
+		return nil
+	}
+	var rows []fragments.VariableRow
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			return rows
+		}
+		name, ok := keyTok.(string)
+		if !ok || strings.TrimSpace(name) == "" {
+			return rows
+		}
+		var spec json.RawMessage
+		if err := dec.Decode(&spec); err != nil {
+			return rows
+		}
+		typeName, unit := variableTypeAndUnit(spec)
+		if typeName == "" {
+			continue
+		}
+		rows = append(rows, fragments.VariableRow{Name: name, Type: typeName, Unit: unit})
+	}
+	return rows
+}
+
+func variableTypeAndUnit(raw json.RawMessage) (string, string) {
+	var asString string
+	if err := json.Unmarshal(raw, &asString); err == nil {
+		return displayVariableType(asString)
+	}
+	var spec struct {
+		Type         string `json:"type"`
+		AcceptedUnit string `json:"accepted_unit"`
+	}
+	if err := json.Unmarshal(raw, &spec); err != nil {
+		return "", ""
+	}
+	typeName, unit := displayVariableType(spec.Type)
+	if spec.AcceptedUnit != "" {
+		unit = spec.AcceptedUnit
+	}
+	return typeName, unit
+}
+
+func displayVariableType(raw string) (string, string) {
+	parsed, err := formula.ParseVariableType(raw)
+	if err != nil {
+		label := strings.TrimSpace(raw)
+		if label == "" {
+			return "", ""
+		}
+		return label, ""
+	}
+	label := string(parsed)
+	if label != "" {
+		label = strings.ToUpper(label[:1]) + label[1:]
+	}
+	return label, formula.DefaultUnit(parsed)
 }
 
 func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -531,7 +610,7 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	idStr := formatID(id)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Edit Product",
-		Sidebar: accountingSidebar(app),
+		Sidebar: productRecordSidebar(app, id, p.Name),
 		Modal:   true,
 		Main: fragments.ProductForm(fragments.FormView{
 			Title:             "Edit Product",
@@ -570,7 +649,7 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderErr := func(msg string) {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Edit Product",
-			Sidebar: accountingSidebar(app),
+			Sidebar: productRecordSidebar(app, id, name),
 			Main: fragments.ProductForm(fragments.FormView{
 				Title:             "Edit Product",
 				Action:            routePath(app, nameEditSubmit, "id", idStr),
@@ -705,7 +784,7 @@ func deleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	idStr := formatID(id)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Delete Product",
-		Sidebar: accountingSidebar(app),
+		Sidebar: productRecordSidebar(app, id, ""),
 		Modal:   true,
 		Main: fragments.DeleteForm(fragments.DeleteView{
 			Title:   "Delete Product",
@@ -728,7 +807,7 @@ func deleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Delete Product",
-			Sidebar: accountingSidebar(app),
+			Sidebar: productRecordSidebar(app, id, ""),
 			Main: fragments.DeleteForm(fragments.DeleteView{
 				Title:   "Delete Product",
 				Message: "Delete this product?",

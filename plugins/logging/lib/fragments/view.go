@@ -111,6 +111,7 @@ type ListView struct {
 	Rows         []LogRow
 	Page         int
 	Pages        int
+	PageSize     int
 	PrevHref     string
 	NextHref     string
 	SortWhen     SortHeader

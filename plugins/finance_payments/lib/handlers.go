@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -19,8 +20,10 @@ import (
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	"github.com/lariv-in/lariv/plugins/finance_payments/lib/fragments"
 	financetaxes "github.com/lariv-in/lariv/plugins/finance_taxes/lib"
+	financeparties "github.com/lariv-in/lariv/plugins/finance_transacting_parties/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	customer "github.com/lariv-in/lariv/plugins/transacting_party/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
@@ -124,14 +127,35 @@ func resolveAccountingSidebarItem(app *core.App, it financeaccounts.SidebarItem,
 }
 
 func accountingSidebar(app *core.App) templ.Component {
-	items := collectAccountingSidebar(app)
+	return fragments.Sidebar(fragments.SidebarView{Sections: []fragments.SidebarSection{paymentsAccountingSection(app)}})
+}
+
+func paymentRecordSidebar(app *core.App, id int64, number string) templ.Component {
+	label := strings.TrimSpace(number)
+	if label == "" {
+		label = "#" + strconv.FormatInt(id, 10)
+	}
+	return fragments.Sidebar(fragments.SidebarView{Sections: []fragments.SidebarSection{
+		{
+			Title: "Payment " + label,
+			Items: []fragments.SidebarItem{{
+				Title:  "Payment Detail",
+				Href:   routePath(app, nameDetail, "id", strconv.FormatInt(id, 10)),
+				Active: true,
+			}},
+		},
+		paymentsAccountingSection(app),
+	}})
+}
+
+func paymentsAccountingSection(app *core.App) fragments.SidebarSection {
 	sec := fragments.SidebarSection{Title: "Accounting"}
-	for _, it := range items {
+	for _, it := range collectAccountingSidebar(app) {
 		if resolved, ok := resolveAccountingSidebarItem(app, it, "payments"); ok {
 			sec.Items = append(sec.Items, resolved)
 		}
 	}
-	return fragments.Sidebar(fragments.SidebarView{Sections: []fragments.SidebarSection{sec}})
+	return sec
 }
 
 func parsePositiveInt64(raw string) int64 {
@@ -171,27 +195,72 @@ func transactingPartyPaymentsPage(app *core.App, w http.ResponseWriter, r *http.
 }
 
 func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, customerID int64) {
+	view, err := paymentsListView(r.Context(), app, financecommon.RequestValues(r), customerID, "")
+	if err != nil {
+		internalError(w, "renderPaymentsTable", err)
+		return
+	}
+	crumbs := []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: "Payments"}}
+	sidebar := accountingSidebar(app)
+	if customerID > 0 {
+		if pc, ps, ok := partyChrome(app, r, customerID, "payments", "Payments"); ok {
+			crumbs, sidebar = pc, ps
+		}
+	}
+	renderPage(app, w, r, fragments.Page{
+		Title:   "Payments",
+		Crumbs:  crumbs,
+		Sidebar: sidebar,
+		Main:    fragments.ListPage(view),
+	})
+}
+
+// paymentsListView builds the payments table for the query values vals. A positive customerID scopes
+// it to one transacting party, with every control (search, sort, columns, paging) pointing at that
+// party's payments page. storageKey overrides the table's localStorage key when not empty.
+func paymentsListView(ctx context.Context, app *core.App, vals url.Values, customerID int64, storageKey string) (fragments.ListView, error) {
 	pool, err := poolFromBus(app)
 	if err != nil {
-		internalError(w, "renderPaymentsTable pool", err)
-		return
+		return fragments.ListView{}, err
 	}
-	vals := financecommon.RequestValues(r)
-	page := 1
-	if p, err := strconv.Atoi(vals.Get("page")); err == nil && p > 0 {
-		page = p
-	}
-	size := 12
-	where := "TRUE"
+	page := financecommon.ParsePage(vals.Get("page"))
+	size := financecommon.ParsePageSize(vals.Get("page_size"))
+	q := strings.TrimSpace(vals.Get("q"))
+	var conds []string
 	var args []any
 	if customerID > 0 {
-		where = "p.transacting_party_id = $1"
 		args = append(args, customerID)
+		conds = append(conds, "p.transacting_party_id = $1")
+	}
+	var searchErr string
+	switch {
+	case q == "":
+	case !financecommon.IsLuceneQuery(q):
+		args = append(args, pgdb.LikePattern(q))
+		conds = append(conds, paymentModel().PlainTextMatch("p", len(args)))
+	default:
+		sub, subArgs, err := financecommon.LuceneIDSubquery(ctx, pool, paymentModel(), q)
+		if se, ok := errors.AsType[financecommon.SearchError](err); ok {
+			searchErr = se.Message
+		} else if err != nil {
+			return fragments.ListView{}, err
+		} else {
+			conds = append(conds, "p.id IN ("+financecommon.ShiftPlaceholders(sub, len(args))+")")
+			args = append(args, subArgs...)
+		}
+	}
+	if searchErr != "" {
+		conds = append(conds, "FALSE")
+	}
+	where := "TRUE"
+	if len(conds) > 0 {
+		where = strings.Join(conds, " AND ")
 	}
 	var total int
-	if err := pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM finance_payments.payments p WHERE `+where, args...).Scan(&total); err != nil {
-		internalError(w, "renderPaymentsTable count", err)
-		return
+	if searchErr == "" {
+		if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM finance_payments.payments p WHERE `+where, args...).Scan(&total); err != nil {
+			return fragments.ListView{}, err
+		}
 	}
 	pages := max((total+size-1)/size, 1)
 	if page > pages {
@@ -220,14 +289,13 @@ func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 			LEFT JOIN companies.companies cust_co ON cust_co.id = cust.company_id
 			LEFT JOIN contacts.contacts cust_ct ON cust_ct.id = cust.individual_id`
 	}
-	rows, err := pool.Query(r.Context(),
+	rows, err := pool.Query(ctx,
 		fmt.Sprintf(`SELECT p.id, p.number, p.transacting_party_id, p.amount, p.datetime FROM finance_payments.payments p%s WHERE %s ORDER BY %s LIMIT $%d OFFSET $%d`,
 			custJoins, where, orderBy, len(args)+1, len(args)+2),
 		append(args, size, offset)...,
 	)
 	if err != nil {
-		internalError(w, "renderPaymentsTable query", err)
-		return
+		return fragments.ListView{}, err
 	}
 	defer rows.Close()
 
@@ -242,8 +310,7 @@ func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 	for rows.Next() {
 		var rr rawRow
 		if err := rows.Scan(&rr.id, &rr.num, &rr.cid, &rr.amt, &rr.dt); err != nil {
-			internalError(w, "renderPaymentsTable scan", err)
-			return
+			return fragments.ListView{}, err
 		}
 		raw = append(raw, rr)
 		custIDs = append(custIDs, rr.cid)
@@ -253,7 +320,7 @@ func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 	if getCust, ok := app.GetItem[customer.GetTransactingPartyFunc]("transacting_party", "services", "get_transacting_party"); ok && getCust != nil {
 		for _, cid := range custIDs {
 			if _, seen := custNames[cid]; !seen {
-				if c, err := getCust(r.Context(), cid); err == nil {
+				if c, err := getCust(ctx, cid); err == nil {
 					custNames[cid] = c.Name
 				}
 			}
@@ -279,10 +346,10 @@ func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 	}
 	var prev, next string
 	if page > 1 {
-		prev = financecommon.PageHref(base, vals, page-1)
+		prev = financecommon.PageSizeHref(base, vals, page-1, size)
 	}
 	if page < pages {
-		next = financecommon.PageHref(base, vals, page+1)
+		next = financecommon.PageSizeHref(base, vals, page+1, size)
 	}
 	cols, enabledCols, _ := webcomponents.ParseColumns(vals.Get("columns"), []webcomponents.ColumnSpec{
 		{Key: "number", Label: "Number"},
@@ -290,28 +357,31 @@ func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 		{Key: "amount", Label: "Amount"},
 		{Key: "date", Label: "Date"},
 	})
-	renderPage(app, w, r, fragments.Page{
-		Title:   "Payments",
-		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: "Payments"}},
-		Sidebar: accountingSidebar(app),
-		Main: fragments.ListPage(fragments.ListView{
-			Title:                "Payments",
-			StorageKey:           "finance-payments-list",
-			Action:               base,
-			CreateHref:           routePath(app, nameCreate),
-			Columns:              cols,
-			Enabled:              enabledCols,
-			Rows:                 items,
-			Page:                 page,
-			Pages:                pages,
-			PrevHref:             prev,
-			NextHref:             next,
-			SortNumber:           financecommon.BuildSortHeader(base, vals, "Number", "number", sortKey, sortDir),
-			SortTransactingParty: financecommon.BuildSortHeader(base, vals, "Transacting party", "transacting_party", sortKey, sortDir),
-			SortAmount:           financecommon.BuildSortHeader(base, vals, "Amount", "amount", sortKey, sortDir),
-			SortDate:             financecommon.BuildSortHeader(base, vals, "Date", "date", sortKey, sortDir),
-		}),
-	})
+	if storageKey == "" {
+		storageKey = "finance-payments-list"
+	}
+	return fragments.ListView{
+		Title:                "Payments",
+		StorageKey:           storageKey,
+		Action:               base,
+		Query:                q,
+		Sort:                 strings.TrimSpace(vals.Get("sort")),
+		Schema:               paymentSearchSchema(app),
+		Error:                searchErr,
+		CreateHref:           routePath(app, nameCreate),
+		Columns:              cols,
+		Enabled:              enabledCols,
+		Rows:                 items,
+		Page:                 page,
+		PageSize:             size,
+		Pages:                pages,
+		PrevHref:             prev,
+		NextHref:             next,
+		SortNumber:           financecommon.BuildSortHeader(base, vals, "Number", "number", sortKey, sortDir),
+		SortTransactingParty: financecommon.BuildSortHeader(base, vals, "Transacting party", "transacting_party", sortKey, sortDir),
+		SortAmount:           financecommon.BuildSortHeader(base, vals, "Amount", "amount", sortKey, sortDir),
+		SortDate:             financecommon.BuildSortHeader(base, vals, "Date", "date", sortKey, sortDir),
+	}, nil
 }
 
 func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -364,10 +434,14 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	payLabel := strings.TrimSpace(rec.Number)
+	if payLabel == "" {
+		payLabel = "#" + strconv.FormatInt(id, 10)
+	}
 	renderPage(app, w, r, fragments.Page{
-		Title:   rec.Number,
-		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: "Payments", Href: routePath(app, nameList)}, {Label: rec.Number}},
-		Sidebar: accountingSidebar(app),
+		Title:   payLabel,
+		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: "Payments", Href: routePath(app, nameList)}, {Label: payLabel}},
+		Sidebar: paymentRecordSidebar(app, id, rec.Number),
 		Main: fragments.DetailPage(fragments.DetailView{
 			Title:                rec.Number,
 			Number:               rec.Number,
@@ -389,7 +463,7 @@ func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Modal:   true,
 		Main: fragments.PaymentForm(fragments.FormView{
 			Title:                  "New Payment",
-			Action:                 routePath(app, nameCreateSubmit),
+			Action:                 webcomponents.WithFor(routePath(app, nameCreateSubmit), r),
 			Cancel:                 routePath(app, nameList),
 			TransactingPartyID:     r.URL.Query().Get("TransactingPartyID"),
 			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
@@ -416,7 +490,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Sidebar: accountingSidebar(app),
 			Main: fragments.PaymentForm(fragments.FormView{
 				Title:                  "New Payment",
-				Action:                 routePath(app, nameCreateSubmit),
+				Action:                 webcomponents.WithFor(routePath(app, nameCreateSubmit), r),
 				Cancel:                 routePath(app, nameList),
 				Error:                  msg,
 				TransactingPartyID:     r.FormValue("transacting_party_id"),
@@ -481,10 +555,44 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "createSubmit commit", err)
 		return
 	}
-	http.Redirect(w, r, routePath(app, nameDetail, "id", strconv.FormatInt(payID, 10)), http.StatusSeeOther)
+	webcomponents.FinishFkeyOrRedirect(w, r, strconv.FormatInt(payID, 10), financecommon.DocLabel(r.Context(), pool, "finance_payments.payments", payID), routePath(app, nameDetail, "id", strconv.FormatInt(payID, 10)), nil)
 }
 
 func internalError(w http.ResponseWriter, action string, err error) {
 	log.Printf("finance_payments: %s: %v", action, err)
 	http.Error(w, err.Error(), http.StatusInternalServerError)
+}
+
+// partyChrome loads the transacting party's own breadcrumbs and sidebar for a party-scoped page.
+// ok is false when the party plugin is not installed or the party does not exist.
+func partyChrome(app *core.App, r *http.Request, partyID int64, activeKey, action string) (crumbs []fragments.Crumb, sidebar templ.Component, ok bool) {
+	fn, found := app.GetItem[financeparties.PartyChromeFunc]("finance_transacting_parties", "services", "party_chrome")
+	if !found || fn == nil {
+		return nil, nil, false
+	}
+	chrome, err := fn(r.Context(), partyID, activeKey, action)
+	if err != nil {
+		return nil, nil, false
+	}
+	for _, c := range chrome.Crumbs {
+		crumbs = append(crumbs, fragments.Crumb{Label: c.Label, Href: c.Href})
+	}
+	var convert func([]financeparties.ChromeItem) []fragments.SidebarItem
+	convert = func(items []financeparties.ChromeItem) []fragments.SidebarItem {
+		out := make([]fragments.SidebarItem, 0, len(items))
+		for _, it := range items {
+			out = append(out, fragments.SidebarItem{Title: it.Title, Href: it.Href, Active: it.Active, Open: it.Open, Children: convert(it.Children)})
+		}
+		return out
+	}
+	sections := make([]fragments.SidebarSection, 0, len(chrome.Sections))
+	for _, s := range chrome.Sections {
+		sections = append(sections, fragments.SidebarSection{Title: s.Title, Items: convert(s.Items)})
+	}
+	return crumbs, fragments.Sidebar(fragments.SidebarView{Sections: sections}), true
+}
+
+// paymentSearchSchema is the autocomplete schema for the payments search box.
+func paymentSearchSchema(app *core.App) string {
+	return financecommon.LuceneSchemaJSON(paymentModel())
 }

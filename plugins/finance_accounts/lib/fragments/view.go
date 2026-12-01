@@ -62,12 +62,6 @@ type TableRow struct {
 	Title     string
 }
 
-type PageLink struct {
-	Label   string
-	Href    string
-	Current bool
-}
-
 type ListView struct {
 	Title       string
 	StorageKey  string
@@ -83,10 +77,10 @@ type ListView struct {
 	ColHeaders  []Column
 	Rows        []TableRow
 	Page        int
+	PageSize    int
 	Pages       int
 	PrevHref    string
 	NextHref    string
-	PageLinks   []PageLink
 	EmptyText   string
 }
 
@@ -109,10 +103,10 @@ type PickerView struct {
 	ColHeaders []Column
 	Rows       []TableRow
 	Page       int
+	PageSize   int
 	Pages      int
 	PrevHref   string
 	NextHref   string
-	PageLinks  []PageLink
 	EmptyText  string
 }
 
@@ -232,12 +226,30 @@ type TemplateFormView struct {
 	AccountPicker string
 }
 
+// DeleteConfirmView renders a confirmation form. Submit and Variant default to
+// the destructive "Delete"/"danger" button; set them for other confirmations.
 type DeleteConfirmView struct {
 	Title   string
 	Message string
 	Action  string
 	Cancel  string
 	Error   string
+	Submit  string
+	Variant string
+}
+
+func confirmLabel(v DeleteConfirmView) string {
+	if v.Submit != "" {
+		return v.Submit
+	}
+	return "Delete"
+}
+
+func confirmVariant(v DeleteConfirmView) string {
+	if v.Variant != "" {
+		return v.Variant
+	}
+	return "danger"
 }
 
 type PreferencesAddonSection struct {

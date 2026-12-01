@@ -26,7 +26,6 @@ const (
 	FragLoginForm         = "lariv.users.login_form"
 	FragPasswordForm      = "lariv.users.password_form"
 	FragListForm          = "lariv.users.list_form"
-	FragPickerForm        = "lariv.users.picker_form"
 	FragListTable         = "lariv.users.list_table"
 	FragColumnPicker      = "lariv.users.column_picker"
 	FragFilterInput       = "lariv.users.filter_input"

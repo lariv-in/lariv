@@ -13,6 +13,7 @@ import (
 	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
+	hr "github.com/lariv-in/lariv/plugins/hr/lib"
 	"github.com/lariv-in/lariv/plugins/hr_overtime/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
@@ -53,7 +54,7 @@ func renderNav(app *core.App, ctx context.Context) templ.Component {
 	if err != nil {
 		return fragments.Fail(err)
 	}
-	return webcomponents.Document(app, reg, fragments.Nav(fragments.PageFrom(ctx)))
+	return webcomponents.Document(app, reg, fragments.Nav(app, fragments.PageFrom(ctx)))
 }
 
 func renderBody(app *core.App, ctx context.Context) templ.Component {
@@ -73,6 +74,9 @@ func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status in
 		name = fragments.FragBody
 	}
 	page.Modal = page.Modal && r.Method == http.MethodGet && isPartial
+	if page.Menu == "" {
+		page.Menu = overtimeMenu(r.URL.Path)
+	}
 	req := r.WithContext(httplib.ContextWithApp(fragments.WithPage(r.Context(), page), app))
 	if status == http.StatusOK {
 		httplib.HTMLFragHandler(name).ServeHTTP(w, req)
@@ -153,17 +157,11 @@ func renderApplicationsList(app *core.App, w http.ResponseWriter, r *http.Reques
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	vals := requestValues(r)
+	q := trimQ(vals)
 	actorID, isSuper := actorInfo(app, r)
 
-	sql := `SELECT o.id, COALESCE(u.name, 'User #' || o.user_id::text),
-		to_char(o.start_time, 'YYYY-MM-DD HH24:MI'),
-		to_char(o.end_time, 'YYYY-MM-DD HH24:MI'),
-		CASE
-			WHEN ao.id IS NOT NULL THEN 'Approved'
-			WHEN ro.id IS NOT NULL THEN 'Rejected'
-			ELSE 'Pending'
-		END AS status
+	from := `
 		FROM hr.hr_overtime_applications o
 		LEFT JOIN users.users u ON u.id = o.user_id
 		LEFT JOIN hr.hr_approved_overtimes ao ON ao.overtime_application_id = o.id
@@ -173,44 +171,82 @@ func renderApplicationsList(app *core.App, w http.ResponseWriter, r *http.Reques
 	var args []any
 	argIdx := 1
 	switch mode {
+	case "all":
+		if !isSuper {
+			from += fmt.Sprintf(` AND o.user_id = $%d`, argIdx)
+			args = append(args, actorID)
+			argIdx++
+		}
 	case "applications":
 		if !isSuper && actorID > 0 {
-			sql += fmt.Sprintf(` AND o.user_id = $%d`, argIdx)
+			from += fmt.Sprintf(` AND o.user_id = $%d`, argIdx)
 			args = append(args, actorID)
 			argIdx++
 		}
 	case "approvals":
-		sql += ` AND ao.id IS NULL AND ro.id IS NULL`
+		from += ` AND ao.id IS NULL AND ro.id IS NULL`
 		if !isSuper {
-			sql += fmt.Sprintf(` AND EXISTS (SELECT 1 FROM hr.hr_employees e WHERE e.user_id = o.user_id AND e.manager_id = $%d)`, argIdx)
+			from += fmt.Sprintf(` AND EXISTS (SELECT 1 FROM hr.hr_employees e WHERE e.user_id = o.user_id AND e.manager_id = $%d)`, argIdx)
 			args = append(args, actorID)
 			argIdx++
 		}
 	}
-	if q != "" {
-		sql += fmt.Sprintf(` AND (u.name ILIKE $%d OR o.reason ILIKE $%d)`, argIdx, argIdx)
-		args = append(args, "%"+q+"%")
-		argIdx++
+	search, err := hr.NewListSearch(r.Context(), pool, hr.OvertimeSearchModel(), q)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
 	}
-	sql += ` ORDER BY o.start_time DESC LIMIT 100`
+	cond, args := search.Condition("o", args, func(n int) string {
+		return fmt.Sprintf("LOWER(COALESCE(u.name, '')) LIKE $%d", n)
+	})
+	if cond != "" {
+		from += " AND " + cond
+	}
+	argIdx = len(args) + 1
+
+	var total int64
+	if err := pool.QueryRow(r.Context(), `SELECT COUNT(*)`+from, args...).Scan(&total); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	pg := newPaging(action, vals, total)
+	sql := `SELECT o.id, COALESCE(u.name, 'User #' || o.user_id::text),
+		to_char(o.start_time, 'YYYY-MM-DD HH24:MI'),
+		to_char(o.end_time, 'YYYY-MM-DD HH24:MI'),
+		CASE
+			WHEN ao.id IS NOT NULL THEN 'Approved'
+			WHEN ro.id IS NOT NULL THEN 'Rejected'
+			ELSE 'Pending'
+		END AS status` + from +
+		fmt.Sprintf(` ORDER BY o.start_time DESC, o.id DESC LIMIT $%d OFFSET $%d`, argIdx, argIdx+1)
+	args = append(args, pg.PageSize, pg.Offset())
 
 	rs, err := pool.Query(r.Context(), sql, args...)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	defer rs.Close()
 	var rows []fragments.OvertimeRow
-	if err == nil {
-		defer rs.Close()
-		for rs.Next() {
-			var id int64
-			var uname, s, e, st string
-			_ = rs.Scan(&id, &uname, &s, &e, &st)
-			rows = append(rows, fragments.OvertimeRow{
-				ID:        id,
-				UserName:  uname,
-				StartTime: s,
-				EndTime:   e,
-				Status:    st,
-				Href:      path(app, "detail", id),
-			})
+	for rs.Next() {
+		var id int64
+		var uname, s, e, st string
+		if err := rs.Scan(&id, &uname, &s, &e, &st); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
 		}
+		rows = append(rows, fragments.OvertimeRow{
+			ID:        id,
+			UserName:  uname,
+			StartTime: s,
+			EndTime:   e,
+			Status:    st,
+			Href:      path(app, "detail", id),
+		})
+	}
+	if err := rs.Err(); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
 	}
 
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
@@ -221,9 +257,16 @@ func renderApplicationsList(app *core.App, w http.ResponseWriter, r *http.Reques
 			Tabs:       overtimeTabs(app, mode),
 			Rows:       rows,
 			Query:      q,
+			Schema:     search.Schema,
+			Error:      search.Error,
 			Action:     action,
 			CreateHref: path(app, "create", 0),
 			ShowStatus: true,
+			Page:       pg.Page,
+			Pages:      pg.Pages,
+			PageSize:   pg.PageSize,
+			PrevHref:   pg.PrevHref,
+			NextHref:   pg.NextHref,
 		}),
 	})
 }
@@ -234,42 +277,67 @@ func approved(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	vals := requestValues(r)
+	q := trimQ(vals)
 	_, isSuper := actorInfo(app, r)
+	action := path(app, "approved", 0)
 
+	from := `
+		FROM hr.hr_approved_overtimes ao
+		LEFT JOIN users.users u ON u.id = ao.user_id`
+	search, err := hr.NewListSearch(r.Context(), pool, hr.ApprovedOvertimeSearchModel(), q)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	cond, args := search.Condition("ao", nil, func(n int) string {
+		return fmt.Sprintf("LOWER(COALESCE(u.name, '')) LIKE $%d", n)
+	})
+	if cond != "" {
+		from += " WHERE " + cond
+	}
+	var total int64
+	if err := pool.QueryRow(r.Context(), `SELECT COUNT(*)`+from, args...).Scan(&total); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	pg := newPaging(action, vals, total)
 	sql := `SELECT ao.id, COALESCE(u.name, 'User #' || ao.user_id::text),
 		to_char(ao.start_time, 'YYYY-MM-DD HH24:MI'),
 		to_char(ao.end_time, 'YYYY-MM-DD HH24:MI'),
-		COALESCE(ao.overtime_application_id, 0)
-		FROM hr.hr_approved_overtimes ao
-		LEFT JOIN users.users u ON u.id = ao.user_id`
-	var args []any
-	if q != "" {
-		sql += ` WHERE u.name ILIKE $1`
-		args = append(args, "%"+q+"%")
-	}
-	sql += ` ORDER BY ao.start_time DESC LIMIT 100`
+		COALESCE(ao.overtime_application_id, 0)` + from +
+		fmt.Sprintf(` ORDER BY ao.start_time DESC, ao.id DESC LIMIT $%d OFFSET $%d`, len(args)+1, len(args)+2)
+	args = append(args, pg.PageSize, pg.Offset())
 
 	rs, err := pool.Query(r.Context(), sql, args...)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	defer rs.Close()
 	var rows []fragments.OvertimeRow
-	if err == nil {
-		defer rs.Close()
-		for rs.Next() {
-			var id, appID int64
-			var uname, s, e string
-			_ = rs.Scan(&id, &uname, &s, &e, &appID)
-			href := ""
-			if appID > 0 {
-				href = path(app, "detail", appID)
-			}
-			rows = append(rows, fragments.OvertimeRow{
-				ID:        id,
-				UserName:  uname,
-				StartTime: s,
-				EndTime:   e,
-				Href:      href,
-			})
+	for rs.Next() {
+		var id, appID int64
+		var uname, s, e string
+		if err := rs.Scan(&id, &uname, &s, &e, &appID); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
 		}
+		href := ""
+		if appID > 0 {
+			href = path(app, "detail", appID)
+		}
+		rows = append(rows, fragments.OvertimeRow{
+			ID:        id,
+			UserName:  uname,
+			StartTime: s,
+			EndTime:   e,
+			Href:      href,
+		})
+	}
+	if err := rs.Err(); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
 	}
 
 	createHref := ""
@@ -284,9 +352,16 @@ func approved(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Tabs:       overtimeTabs(app, "approved"),
 			Rows:       rows,
 			Query:      q,
-			Action:     path(app, "approved", 0),
+			Schema:     search.Schema,
+			Error:      search.Error,
+			Action:     action,
 			CreateHref: createHref,
 			ShowStatus: false,
+			Page:       pg.Page,
+			Pages:      pg.Pages,
+			PageSize:   pg.PageSize,
+			PrevHref:   pg.PrevHref,
+			NextHref:   pg.NextHref,
 		}),
 	})
 }
@@ -843,6 +918,15 @@ func parseDateTime(s string) (time.Time, error) {
 		}
 	}
 	return time.Time{}, errors.New("invalid datetime")
+}
+
+func overtimeMenu(path string) string {
+	path = strings.TrimPrefix(path, httplib.NavPrefix)
+	path = strings.TrimPrefix(path, httplib.PartialPrefix)
+	if strings.Contains(path, "/approvals") {
+		return "overtime_approvals"
+	}
+	return "overtime"
 }
 
 func path(app *core.App, name string, id int64, extra ...string) string {

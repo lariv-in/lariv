@@ -73,13 +73,6 @@ func colEnabled(enabled map[string]bool, key string) bool {
 	return enabled == nil || enabled[key]
 }
 
-// PageLink is one pagination anchor.
-type PageLink struct {
-	Href    string
-	Label   string
-	Current bool
-}
-
 // Column is one entry in the enabled-columns picker.
 type Column struct {
 	Key     string
@@ -120,6 +113,7 @@ type UserFormView struct {
 // ListTableView is the users table.
 type ListTableView struct {
 	Picker        bool
+	PageSize      int
 	Slot          string
 	NewPath       string
 	ViewName      string

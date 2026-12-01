@@ -11,6 +11,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	"github.com/lariv-in/lariv/plugins/users/lib/fragments"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 func listUsersPage(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -79,8 +80,10 @@ func createUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	form := userForm{Timezone: defaultTimezone, Role: RoleUnassigned}
+	// A create opened from a picker keeps its for query, to hand the new user back to the picker.
+	action := webcomponents.WithFor(links.Users, r)
 	if r.Method == http.MethodGet {
-		state := userFormState(form, "POST", links.Users, "New user", "Create", "").withCrumbs(newUserCrumbs(links))
+		state := userFormState(form, "POST", action, "New user", "Create", "").withCrumbs(newUserCrumbs(links))
 		if wantsDocument(r) {
 			state.Title = "New user"
 			renderPage(app, w, r, http.StatusOK, fragments.FragDocument, state)
@@ -98,7 +101,7 @@ func createUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	form = parsed
 	email := validateUserForm(app, &form, false, session.Actual.Role, "")
 	if !form.ok() {
-		formResponse(app, w, r, http.StatusUnprocessableEntity, "New user", userFormState(form, "POST", links.Users, "New user", "Create", "").withCrumbs(newUserCrumbs(links)))
+		formResponse(app, w, r, http.StatusUnprocessableEntity, "New user", userFormState(form, "POST", action, "New user", "Create", "").withCrumbs(newUserCrumbs(links)))
 		return
 	}
 	pool, err := database(app)
@@ -113,11 +116,14 @@ func createUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Role:     form.Role,
 		Timezone: form.Timezone,
 	})
-	if writeConflict(app, w, r, &form, err, userFormState(form, "POST", links.Users, "New user", "Create", "").withCrumbs(newUserCrumbs(links))) {
+	if writeConflict(app, w, r, &form, err, userFormState(form, "POST", action, "New user", "Create", "").withCrumbs(newUserCrumbs(links))) {
 		return
 	}
 	if err != nil {
 		serverError(w, err)
+		return
+	}
+	if webcomponents.RespondFkeyCreated(w, webcomponents.ForID(r), strconv.FormatInt(id, 10), form.Name, nil) {
 		return
 	}
 	created, err := userHref(app, id)
@@ -535,17 +541,23 @@ func renderPicker(app *core.App, w http.ResponseWriter, r *http.Request, name st
 	filter := query.filter(false)
 	filter.Phone = ""
 	filter.ExcludeSuperuser = effective
-	users, err := searchUsers(r.Context(), pool, app, filter)
+	users, total, err := listUsers(r.Context(), pool, app, filter)
+	if errors.Is(err, errInvalidSearch) {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	if err != nil {
 		serverError(w, err)
 		return
 	}
 	view := listView{
-		Query:      query,
-		Users:      users,
-		Path:       path,
-		Picker:     true,
-		ShowMyself: effective,
+		Query:  query,
+		Users:  users,
+		Total:  total,
+		Path:   path,
+		Picker: true,
+		// The Myself shortcut belongs to the first page only.
+		ShowMyself: effective && query.Page <= 1,
 		MyselfID:   session.Actual.ID,
 	}
 	state := pageState{Title: "Users", Crumbs: listCrumbs(links), Main: fragments.FragListForm, List: view}

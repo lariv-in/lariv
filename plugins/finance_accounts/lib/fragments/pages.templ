@@ -7,7 +7,8 @@ templ ListPage(v ListView) {
 		if v.Error != "" {
 			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 		}
-		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } page-size={ webcomponents.PageSizeText(v.PageSize) }>
 			<lariv-codemirror-singleline
 				slot="search"
 				name="q"
@@ -44,7 +45,7 @@ templ ListPage(v ListView) {
 					<lariv-field-subtitle>{ v.EmptyText }</lariv-field-subtitle>
 				}
 			</div>
-			@tablePagination(v.Page, v.Pages, v.PrevHref, v.NextHref, v.PageLinks)
+			@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
 		</lariv-table>
 	</lariv-form>
 }
@@ -69,7 +70,8 @@ templ PickerPage(v PickerView) {
 		if v.Error != "" {
 			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 		}
-		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } page-size={ webcomponents.PageSizeText(v.PageSize) }>
 			<lariv-codemirror-singleline
 				slot="search"
 				name="q"
@@ -124,7 +126,7 @@ templ PickerPage(v PickerView) {
 					<lariv-field-subtitle>{ v.EmptyText }</lariv-field-subtitle>
 				}
 			</div>
-			@tablePagination(v.Page, v.Pages, v.PrevHref, v.NextHref, v.PageLinks)
+			@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
 		</lariv-table>
 	</lariv-form>
 }
@@ -153,30 +155,6 @@ templ DetailPage(v DetailView) {
 			@v.Extra
 		}
 	</lariv-container-column>
-}
-
-templ tablePagination(page, pages int, prevHref, nextHref string, links []PageLink) {
-	if len(links) > 0 {
-		<lariv-table-pagination slot="pagination">
-			for _, link := range links {
-				if link.Current {
-					<a href={ link.Href } data-current="">{ link.Label }</a>
-				} else {
-					<a href={ link.Href }>{ link.Label }</a>
-				}
-			}
-		</lariv-table-pagination>
-	} else if pages > 1 {
-		<lariv-table-pagination slot="pagination">
-			if prevHref != "" {
-				<a href={ prevHref }>Previous</a>
-			}
-			<a href="#" data-current="">{ itoa(page) } / { itoa(pages) }</a>
-			if nextHref != "" {
-				<a href={ nextHref }>Next</a>
-			}
-		</lariv-table-pagination>
-	}
 }
 
 templ tableColumnPicker(columns []webcomponents.ColumnOption) {

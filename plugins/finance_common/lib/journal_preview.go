@@ -79,6 +79,22 @@ func BuildJournalLinesJSON(ctx context.Context, pool *pgxpool.Pool, journalID in
 	return journalDisplay, string(b), nil
 }
 
+// ResolveJournalLinesJSON returns raw journal lines JSON (as submitted by
+// <lariv-input-journal-lines>) with every account's display label filled in, so a
+// form re-rendered with it shows account codes and names instead of bare ids.
+// raw is returned unchanged when it cannot be parsed.
+func ResolveJournalLinesJSON(ctx context.Context, pool *pgxpool.Pool, raw string) string {
+	var items []JournalLineItem
+	if err := json.Unmarshal([]byte(raw), &items); err != nil || len(items) == 0 {
+		return raw
+	}
+	_, resolved, err := BuildJournalLinesJSON(ctx, pool, 0, items)
+	if err != nil {
+		return raw
+	}
+	return resolved
+}
+
 // ParsePostJEInput parses journal_id, datetime, and lines JSON from a posting form submission.
 func ParsePostJEInput(r *http.Request) (journalID int64, dt time.Time, items []JournalLineItem, rawLines string, err error) {
 	_ = ParseRequestForm(r)

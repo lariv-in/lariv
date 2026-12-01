@@ -46,6 +46,7 @@ templ RouteForm(v RouteFormView) {
 				label="Reference Files"
 				items={ v.RefsJSON }
 				href={ v.RefsHref }
+				table-href={ v.RefsTableHref }
 				placeholder="Select reference files..."
 			></lariv-input-many-to-many>
 			<lariv-input-checkbox name="is_active" label="Is Active" checked?={ v.IsActive }></lariv-input-checkbox>

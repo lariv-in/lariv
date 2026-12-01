@@ -43,6 +43,27 @@ func TestComponentSourceFillsAssetURLs(t *testing.T) {
 	}
 }
 
+func TestWasmServedBrotliEncoded(t *testing.T) {
+	t.Parallel()
+	handler, err := AssetHandler()
+	if err != nil {
+		t.Fatalf("AssetHandler: %v", err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /typst/{file...}", handler)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/typst/typst_ts_web_compiler_bg.wasm", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if got := rec.Header().Get("Content-Encoding"); got != "br" {
+		t.Fatalf("Content-Encoding = %q, want br", got)
+	}
+	if got := rec.Header().Get("Content-Type"); got != "application/wasm" {
+		t.Fatalf("Content-Type = %q, want application/wasm", got)
+	}
+}
+
 func TestAssetHandler(t *testing.T) {
 	t.Parallel()
 	handler, err := AssetHandler()

@@ -10,7 +10,8 @@ templ StockTable(v TableView) {
 		if v.Error != "" {
 			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 		}
-		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } page-size={ webcomponents.PageSizeText(v.PageSize) }>
 			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search stocks"></lariv-codemirror-singleline>
 			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
 			@tableColumnPicker(v.Columns)
@@ -80,7 +81,8 @@ templ MovementTable(v TableView) {
 		if v.Error != "" {
 			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 		}
-		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } page-size={ webcomponents.PageSizeText(v.PageSize) }>
 			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search movements"></lariv-codemirror-singleline>
 			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
 			@tableColumnPicker(v.Columns)
@@ -259,15 +261,7 @@ templ DeleteForm(v DeleteView) {
 
 templ pager(v TableView) {
 	if v.Pages > 1 {
-		<lariv-table-pagination slot="pagination">
-			if v.PrevHref != "" {
-				<a href={ v.PrevHref }>Previous</a>
-			}
-			<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
-			if v.NextHref != "" {
-				<a href={ v.NextHref }>Next</a>
-			}
-		</lariv-table-pagination>
+		@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
 	}
 }
 

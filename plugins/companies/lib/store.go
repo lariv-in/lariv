@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
-	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // ValidationError reports bad user input and maps to HTTP 422.
@@ -21,7 +20,7 @@ type ValidationError struct {
 
 func (e ValidationError) Error() string { return e.Message }
 
-// NotFoundError reports a missing company or membership and maps to HTTP 404.
+// NotFoundError reports a missing company and maps to HTTP 404.
 type NotFoundError struct {
 	Message string
 }
@@ -49,7 +48,7 @@ func requireCompanyName(name string) (string, error) {
 	return trimmed, nil
 }
 
-const companyColumns = `id, created_at, updated_at, name, address_line_1, address_line_2, city, pincode, state, website, gstin, cin, pan, phone, email`
+const companyColumns = `id, created_at, updated_at, name, address_line_1, address_line_2, city, pincode, state, website, gstin, cin, pan, phone, email, logo_vnode_id, bank_account_id`
 
 func scanCompany(row pgx.Row) (Company, error) {
 	var c Company
@@ -69,16 +68,10 @@ func scanCompany(row pgx.Row) (Company, error) {
 		&c.PAN,
 		&c.Phone,
 		&c.Email,
+		&c.LogoVNodeID,
+		&c.BankAccountID,
 	)
 	return c, err
-}
-
-func visibleCondition(actor usersLib.Actor, nextArg int) (string, []any, int) {
-	if actor.Superuser || actor.UserID <= 0 {
-		return "", nil, nextArg
-	}
-	cond := fmt.Sprintf("id IN (SELECT company_id FROM companies.company_memberships WHERE user_id = $%d)", nextArg)
-	return cond, []any{actor.UserID}, nextArg + 1
 }
 
 var sortableColumns = map[string]string{
@@ -110,23 +103,17 @@ func orderByClause(sort string) string {
 	return col + " ASC NULLS LAST, id ASC"
 }
 
-func listCompanies(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, actor usersLib.Actor, luceneQuery, sort string, page, pageSize int, enabled map[string]bool) ([]Company, int64, error) {
+func listCompanies(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, luceneQuery, sort string, page, pageSize int, enabled map[string]bool) ([]Company, int64, error) {
 	if page < 1 {
 		page = 1
 	}
 	if pageSize < 1 {
-		pageSize = 25
+		pageSize = 12
 	}
 
 	var whereParts []string
 	var args []any
 	nextArg := 1
-
-	if visSQL, visArgs, next := visibleCondition(actor, nextArg); visSQL != "" {
-		whereParts = append(whereParts, visSQL)
-		args = append(args, visArgs...)
-		nextArg = next
-	}
 
 	if q := strings.TrimSpace(luceneQuery); q != "" {
 		pred, err := model.EvaluateLuceneQuery(ctx, pool, q)
@@ -241,18 +228,12 @@ func shiftPlaceholders(sql string, offset int) string {
 	return b.String()
 }
 
-func findCompanyScoped(ctx context.Context, q dbQuerier, actor usersLib.Actor, id int64) (Company, bool, error) {
+func findCompany(ctx context.Context, q dbQuerier, id int64) (Company, bool, error) {
 	if id <= 0 {
 		return Company{}, false, nil
 	}
-	whereParts := []string{"id = $1"}
-	args := []any{id}
-	if visSQL, visArgs, _ := visibleCondition(actor, 2); visSQL != "" {
-		whereParts = append(whereParts, visSQL)
-		args = append(args, visArgs...)
-	}
-	sql := fmt.Sprintf(`SELECT %s FROM companies.companies WHERE %s`, companyColumns, strings.Join(whereParts, " AND "))
-	c, err := scanCompany(q.QueryRow(ctx, sql, args...))
+	sql := fmt.Sprintf(`SELECT %s FROM companies.companies WHERE id = $1`, companyColumns)
+	c, err := scanCompany(q.QueryRow(ctx, sql, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Company{}, false, nil
 	}
@@ -262,40 +243,26 @@ func findCompanyScoped(ctx context.Context, q dbQuerier, actor usersLib.Actor, i
 	return c, true, nil
 }
 
-func createCompany(ctx context.Context, pool *pgxpool.Pool, input CompanyWrite, ownerUserID int64) (Company, error) {
-	if ownerUserID <= 0 {
-		return Company{}, ValidationError{Message: "create_company requires a signed-in user"}
-	}
+func createCompany(ctx context.Context, q dbQuerier, input CompanyWrite) (Company, error) {
 	name, err := requireCompanyName(input.Name)
 	if err != nil {
 		return Company{}, err
 	}
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		return Company{}, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
 	now := time.Now().UTC()
 	sql := fmt.Sprintf(
-		`INSERT INTO companies.companies (created_at, updated_at, name, address_line_1, address_line_2, city, pincode, state, website, gstin, cin, pan, phone, email)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+		`INSERT INTO companies.companies (created_at, updated_at, name, address_line_1, address_line_2, city, pincode, state, website, gstin, cin, pan, phone, email, logo_vnode_id, bank_account_id)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 		 RETURNING %s`,
 		companyColumns,
 	)
-	c, err := scanCompany(tx.QueryRow(
+	c, err := scanCompany(q.QueryRow(
 		ctx, sql,
 		now, now, name,
 		input.AddressLine1, input.AddressLine2, input.City, input.Pincode, input.State,
 		input.Website, input.GSTIN, input.CIN, input.PAN, input.Phone, input.Email,
+		input.LogoVNodeID, input.BankAccountID,
 	))
 	if err != nil {
-		return Company{}, err
-	}
-	if _, err := addMembershipTx(ctx, tx, c.ID, ownerUserID, true); err != nil {
-		return Company{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
 		return Company{}, err
 	}
 	return c, nil
@@ -312,8 +279,8 @@ func updateCompany(ctx context.Context, q dbQuerier, companyID int64, input Comp
 	now := time.Now().UTC()
 	sql := fmt.Sprintf(
 		`UPDATE companies.companies
-		 SET updated_at = $1, name = $2, address_line_1 = $3, address_line_2 = $4, city = $5, pincode = $6, state = $7, website = $8, gstin = $9, cin = $10, pan = $11, phone = $12, email = $13
-		 WHERE id = $14
+		 SET updated_at = $1, name = $2, address_line_1 = $3, address_line_2 = $4, city = $5, pincode = $6, state = $7, website = $8, gstin = $9, cin = $10, pan = $11, phone = $12, email = $13, logo_vnode_id = $14, bank_account_id = $15
+		 WHERE id = $16
 		 RETURNING %s`,
 		companyColumns,
 	)
@@ -322,6 +289,7 @@ func updateCompany(ctx context.Context, q dbQuerier, companyID int64, input Comp
 		now, name,
 		input.AddressLine1, input.AddressLine2, input.City, input.Pincode, input.State,
 		input.Website, input.GSTIN, input.CIN, input.PAN, input.Phone, input.Email,
+		input.LogoVNodeID, input.BankAccountID,
 		companyID,
 	))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -344,7 +312,7 @@ func deleteCompany(ctx context.Context, q dbQuerier, companyID int64) error {
 	return nil
 }
 
-func searchCompanies(ctx context.Context, q dbQuerier, actor usersLib.Actor, query string, limit int) ([]Company, error) {
+func searchCompanies(ctx context.Context, q dbQuerier, query string, limit int) ([]Company, error) {
 	if limit <= 0 {
 		limit = 20
 	}
@@ -355,11 +323,6 @@ func searchCompanies(ctx context.Context, q dbQuerier, actor usersLib.Actor, que
 	var args []any
 	nextArg := 1
 
-	if visSQL, visArgs, next := visibleCondition(actor, nextArg); visSQL != "" {
-		whereParts = append(whereParts, visSQL)
-		args = append(args, visArgs...)
-		nextArg = next
-	}
 	if needle := strings.TrimSpace(query); needle != "" {
 		pattern := likePattern(needle)
 		whereParts = append(whereParts, fmt.Sprintf(
@@ -400,168 +363,6 @@ func likePattern(needle string) string {
 	return "%" + escaped + "%"
 }
 
-func addMembershipTx(ctx context.Context, q dbQuerier, companyID, userID int64, ownedBy bool) (CompanyMembership, error) {
-	if companyID <= 0 || userID <= 0 {
-		return CompanyMembership{}, ValidationError{Message: "membership requires a company and a user"}
-	}
-	now := time.Now().UTC()
-	var m CompanyMembership
-	err := q.QueryRow(ctx,
-		`INSERT INTO companies.company_memberships (created_at, updated_at, user_id, company_id, owned_by)
-		 VALUES ($1, $2, $3, $4, $5)
-		 RETURNING id, created_at, updated_at, user_id, company_id, owned_by`,
-		now, now, userID, companyID, ownedBy,
-	).Scan(&m.ID, &m.CreatedAt, &m.UpdatedAt, &m.UserID, &m.CompanyID, &m.OwnedBy)
-	return m, err
-}
-
-func removeMembership(ctx context.Context, q dbQuerier, companyID, membershipID int64) error {
-	if membershipID <= 0 {
-		return ValidationError{Message: "remove_membership requires a positive id"}
-	}
-	_, err := q.Exec(ctx, `DELETE FROM companies.company_memberships WHERE id = $1 AND company_id = $2`, membershipID, companyID)
-	return err
-}
-
-func membershipForUser(ctx context.Context, q dbQuerier, companyID, userID int64) (CompanyMembership, bool, error) {
-	var m CompanyMembership
-	err := q.QueryRow(ctx,
-		`SELECT id, created_at, updated_at, user_id, company_id, owned_by
-		 FROM companies.company_memberships
-		 WHERE company_id = $1 AND user_id = $2`,
-		companyID, userID,
-	).Scan(&m.ID, &m.CreatedAt, &m.UpdatedAt, &m.UserID, &m.CompanyID, &m.OwnedBy)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return CompanyMembership{}, false, nil
-	}
-	if err != nil {
-		return CompanyMembership{}, false, err
-	}
-	return m, true, nil
-}
-
-func userOwnsCompany(ctx context.Context, q dbQuerier, companyID, userID int64) (bool, error) {
-	if companyID <= 0 || userID <= 0 {
-		return false, nil
-	}
-	m, ok, err := membershipForUser(ctx, q, companyID, userID)
-	if err != nil || !ok {
-		return false, err
-	}
-	return m.OwnedBy, nil
-}
-
-func listMembershipsForCompany(ctx context.Context, q dbQuerier, companyID int64) ([]CompanyMembership, error) {
-	rows, err := q.Query(ctx,
-		`SELECT id, created_at, updated_at, user_id, company_id, owned_by
-		 FROM companies.company_memberships
-		 WHERE company_id = $1
-		 ORDER BY id ASC`,
-		companyID,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var out []CompanyMembership
-	for rows.Next() {
-		var m CompanyMembership
-		if err := rows.Scan(&m.ID, &m.CreatedAt, &m.UpdatedAt, &m.UserID, &m.CompanyID, &m.OwnedBy); err != nil {
-			return nil, err
-		}
-		out = append(out, m)
-	}
-	return out, rows.Err()
-}
-
-func listMembershipsForUser(ctx context.Context, q dbQuerier, userID int64) ([]CompanyMembership, error) {
-	rows, err := q.Query(ctx,
-		`SELECT id, created_at, updated_at, user_id, company_id, owned_by
-		 FROM companies.company_memberships
-		 WHERE user_id = $1
-		 ORDER BY owned_by DESC, id ASC`,
-		userID,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var out []CompanyMembership
-	for rows.Next() {
-		var m CompanyMembership
-		if err := rows.Scan(&m.ID, &m.CreatedAt, &m.UpdatedAt, &m.UserID, &m.CompanyID, &m.OwnedBy); err != nil {
-			return nil, err
-		}
-		out = append(out, m)
-	}
-	return out, rows.Err()
-}
-
-func setActiveCompany(ctx context.Context, q dbQuerier, userID int64, companyID *int64) error {
-	if companyID != nil {
-		_, ok, err := membershipForUser(ctx, q, *companyID, userID)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return ValidationError{Message: "not a member of that company"}
-		}
-	}
-	now := time.Now().UTC()
-	_, err := q.Exec(ctx,
-		`INSERT INTO companies.company_user_prefs (user_id, active_company_id, updated_at)
-		 VALUES ($1, $2, $3)
-		 ON CONFLICT (user_id) DO UPDATE SET active_company_id = EXCLUDED.active_company_id, updated_at = EXCLUDED.updated_at`,
-		userID, companyID, now,
-	)
-	return err
-}
-
-func activeCompanyForUser(ctx context.Context, q dbQuerier, userID int64) (*int64, error) {
-	var hasPref bool
-	var preferred *int64
-	err := q.QueryRow(ctx,
-		`SELECT active_company_id FROM companies.company_user_prefs WHERE user_id = $1`,
-		userID,
-	).Scan(&preferred)
-	if err == nil {
-		hasPref = true
-	} else if !errors.Is(err, pgx.ErrNoRows) {
-		return nil, err
-	}
-
-	// Explicit prefs row with NULL means "no company" — do not fall back.
-	if hasPref && preferred == nil {
-		return nil, nil
-	}
-
-	memberships, err := listMembershipsForUser(ctx, q, userID)
-	if err != nil {
-		return nil, err
-	}
-	if len(memberships) == 0 {
-		return nil, nil
-	}
-	if preferred != nil {
-		for _, m := range memberships {
-			if m.CompanyID == *preferred {
-				id := *preferred
-				return &id, nil
-			}
-		}
-	}
-	for _, m := range memberships {
-		if m.OwnedBy {
-			id := m.CompanyID
-			return &id, nil
-		}
-	}
-	id := memberships[0].CompanyID
-	return &id, nil
-}
-
 func companyDisplayLabel(ctx context.Context, q dbQuerier, id int64) (string, error) {
 	if id <= 0 {
 		return "", nil
@@ -572,25 +373,4 @@ func companyDisplayLabel(ctx context.Context, q dbQuerier, id int64) (string, er
 		return "", nil
 	}
 	return name, err
-}
-
-func userDisplayNames(ctx context.Context, q dbQuerier, ids []int64) (map[int64]string, error) {
-	names := make(map[int64]string, len(ids))
-	if len(ids) == 0 {
-		return names, nil
-	}
-	rows, err := q.Query(ctx, `SELECT id, name FROM users.users WHERE id = ANY($1)`, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		var name string
-		if err := rows.Scan(&id, &name); err != nil {
-			return nil, err
-		}
-		names[id] = name
-	}
-	return names, rows.Err()
 }

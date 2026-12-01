@@ -20,6 +20,40 @@ func installMigration(app *core.App) error {
 		Up:      createFinanceInvoicesUp,
 		Down:    createFinanceInvoicesDown,
 	})
+	registry.Add(busNamespace, migration.Migration{
+		Name:    "invoice_preferences_company",
+		Version: 2,
+		Up:      invoicePreferencesCompanyUp,
+		Down:    invoicePreferencesCompanyDown,
+	})
+	return nil
+}
+
+func invoicePreferencesCompanyUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE invoice_preferences ADD COLUMN IF NOT EXISTS company_id bigint REFERENCES companies.companies(id) ON UPDATE CASCADE ON DELETE SET NULL`,
+		`CREATE INDEX IF NOT EXISTS idx_invoice_preferences_company_id ON invoice_preferences (company_id)`,
+		`ALTER TABLE invoice_preferences DROP COLUMN IF EXISTS default_bank_account_id`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func invoicePreferencesCompanyDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE invoice_preferences ADD COLUMN IF NOT EXISTS default_bank_account_id bigint REFERENCES bank_accounts.bank_accounts(id) ON UPDATE CASCADE ON DELETE SET NULL`,
+		`DROP INDEX IF EXISTS idx_invoice_preferences_company_id`,
+		`ALTER TABLE invoice_preferences DROP COLUMN IF EXISTS company_id`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

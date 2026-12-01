@@ -25,8 +25,11 @@ func zoneCheck(ctx context.Context, pool *pgxpool.Pool, at *LocationPoint) error
 		return err
 	}
 	zone, rng := prefs.AttendanceZone()
-	if zone == nil || at == nil {
+	if zone == nil {
 		return nil
+	}
+	if at == nil {
+		return &ValidationError{Msg: "location is required to punch in or out"}
 	}
 	max := MaxAttendanceRangeMeters
 	if rng != nil {

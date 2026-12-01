@@ -10,10 +10,11 @@ templ PickerPage(v PickerView) {
 		if v.Multi {
 			<lariv-input-text slot="inputs" name="multi" value="1" hidden></lariv-input-text>
 		}
+		<lariv-input-text slot="inputs" name="page_size" value={ pageSizeText(v.PageSize) } hidden></lariv-input-text>
 		if v.Error != "" {
 			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 		}
-		<lariv-table slot="body" title="Select transacting party" views="Grid,list" view="list" storage-key="transacting-party-picker">
+		<lariv-table slot="body" title="Select transacting party" views="Grid,list" view="list" storage-key="transacting-party-picker" page-size={ pageSizeText(v.PageSize) }>
 			<lariv-codemirror-singleline
 				slot="search"
 				name="q"
@@ -53,15 +54,7 @@ templ PickerPage(v PickerView) {
 				}
 			</div>
 			if v.Pages > 1 {
-				<lariv-table-pagination slot="pagination">
-					if v.PrevHref != "" {
-						<a href={ v.PrevHref }>Previous</a>
-					}
-					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
-					if v.NextHref != "" {
-						<a href={ v.NextHref }>Next</a>
-					}
-				</lariv-table-pagination>
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
 			}
 		</lariv-table>
 	</lariv-form>

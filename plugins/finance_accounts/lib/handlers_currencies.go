@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -103,12 +102,8 @@ func queryCurrenciesTable(app *core.App, w http.ResponseWriter, r *http.Request,
 	}
 	if picker {
 		action := routePath(app, nameCurrencySelect)
-		pageBase := action
-		if forID != "" {
-			pageBase += "?for=" + url.QueryEscape(forID)
-		}
-		prev, next := buildPaginationHrefs(pageBase, page, pages, q, "", cols)
-		links := buildPageLinks(pageBase, page, pages, q, "", cols)
+		pageBase := webcomponents.PickerBase(action, vals)
+		prev, next := buildPaginationHrefs(pageBase, page, pages, size, q, "", cols)
 		renderPage(app, w, r, fragments.Page{
 			Title: "Select Currency",
 			Modal: true,
@@ -126,10 +121,10 @@ func queryCurrenciesTable(app *core.App, w http.ResponseWriter, r *http.Request,
 				ColHeaders: headers,
 				Rows:       tableRows,
 				Page:       page,
+				PageSize:   size,
 				Pages:      pages,
 				PrevHref:   prev,
 				NextHref:   next,
-				PageLinks:  links,
 				EmptyText:  "No currencies match.",
 			}),
 		})
@@ -137,8 +132,7 @@ func queryCurrenciesTable(app *core.App, w http.ResponseWriter, r *http.Request,
 	}
 
 	action := routePath(app, nameCurrenciesList)
-	prev, next := buildPaginationHrefs(action, page, pages, q, "", cols)
-	links := buildPageLinks(action, page, pages, q, "", cols)
+	prev, next := buildPaginationHrefs(action, page, pages, size, q, "", cols)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Currencies",
 		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: routePath(app, nameAccountsList)}, {Label: "Currencies"}},
@@ -157,10 +151,10 @@ func queryCurrenciesTable(app *core.App, w http.ResponseWriter, r *http.Request,
 			ColHeaders:  headers,
 			Rows:        tableRows,
 			Page:        page,
+			PageSize:    size,
 			Pages:       pages,
 			PrevHref:    prev,
 			NextHref:    next,
-			PageLinks:   links,
 			EmptyText:   "No currencies match.",
 		}),
 	})
@@ -189,7 +183,7 @@ func currencyDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, fragments.Page{
 		Title:   c.Name,
 		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: routePath(app, nameAccountsList)}, {Label: "Currencies", Href: listHref}, {Label: c.Name}},
-		Sidebar: accountingSidebar(app, "currencies"),
+		Sidebar: namedRecordSidebar(app, "currencies", recordTitle("Currency: ", c.Name, id), "Currency Detail", routePath(app, nameCurrencyDetail, "id", idStr)),
 		Main: fragments.DetailPage(fragments.DetailView{
 			Title: c.Name,
 			Fields: []fragments.DetailField{
@@ -296,7 +290,7 @@ func currencyEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	idStr := formatID(id)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Edit Currency",
-		Sidebar: accountingSidebar(app, "currencies"),
+		Sidebar: namedRecordSidebar(app, "currencies", recordTitle("Currency: ", c.Name, id), "Currency Detail", routePath(app, nameCurrencyDetail, "id", formatID(id))),
 		Modal:   true,
 		Main: fragments.CurrencyForm(fragments.CurrencyFormView{
 			Title:     "Edit Currency",
@@ -327,7 +321,7 @@ func currencyEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderErr := func(msg string) {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Edit Currency",
-			Sidebar: accountingSidebar(app, "currencies"),
+			Sidebar: namedRecordSidebar(app, "currencies", recordTitle("Currency: ", name, id), "Currency Detail", routePath(app, nameCurrencyDetail, "id", idStr)),
 			Main: fragments.CurrencyForm(fragments.CurrencyFormView{
 				Title:     "Edit Currency",
 				Action:    routePath(app, nameCurrencyEditSubmit, "id", idStr),
@@ -374,7 +368,7 @@ func currencyDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	idStr := formatID(id)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Delete Currency",
-		Sidebar: accountingSidebar(app, "currencies"),
+		Sidebar: namedRecordSidebar(app, "currencies", recordTitle("Currency: ", "", id), "Currency Detail", routePath(app, nameCurrencyDetail, "id", idStr)),
 		Modal:   true,
 		Main: fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
 			Title:   "Delete Currency",
@@ -397,7 +391,7 @@ func currencyDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Delete Currency",
-			Sidebar: accountingSidebar(app, "currencies"),
+			Sidebar: namedRecordSidebar(app, "currencies", recordTitle("Currency: ", "", id), "Currency Detail", routePath(app, nameCurrencyDetail, "id", idStr)),
 			Main: fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
 				Title:   "Delete Currency",
 				Message: "Delete this currency?",

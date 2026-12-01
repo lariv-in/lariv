@@ -70,16 +70,15 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 	query := strings.TrimSpace(values.Get("q"))
 	sort := NormalizeSort(values.Get("sort"))
-	pageNum, _ := strconv.Atoi(values.Get("page"))
-	if pageNum < 1 {
-		pageNum = 1
-	}
+	pageNum := webcomponents.ParsePage(values.Get("page"))
+	pageSize := webcomponents.ParsePageSize(values.Get("page_size"))
 	colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(values.Get("columns"), logColumnSpecs)
 
 	res, err := LoadLogs(r.Context(), app, pool, ListFilter{
 		Query:          query,
 		Sort:           sort,
 		Page:           pageNum,
+		PageSize:       pageSize,
 		EnabledColumns: colEnabled,
 	})
 	if err != nil {
@@ -112,16 +111,17 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Rows:         rows,
 		Page:         res.Page,
 		Pages:        res.Pages,
-		SortWhen:     sortLink(base, query, res.Sort, "CreatedAt", "When", colEncoded),
-		SortSchema:   sortLink(base, query, res.Sort, "SchemaName", "Schema", colEncoded),
-		SortTable:    sortLink(base, query, res.Sort, "TableName", "Table", colEncoded),
-		SortKind:     sortLink(base, query, res.Sort, "LogKind", "Kind", colEncoded),
+		PageSize:     pageSize,
+		SortWhen:     sortLink(base, query, res.Sort, "CreatedAt", "When", colEncoded, pageSize),
+		SortSchema:   sortLink(base, query, res.Sort, "SchemaName", "Schema", colEncoded, pageSize),
+		SortTable:    sortLink(base, query, res.Sort, "TableName", "Table", colEncoded, pageSize),
+		SortKind:     sortLink(base, query, res.Sort, "LogKind", "Kind", colEncoded, pageSize),
 	}
 	if res.Page > 1 {
-		view.PrevHref = listHref(base, query, res.Sort, res.Page-1, colEncoded)
+		view.PrevHref = listHref(base, query, res.Sort, res.Page-1, colEncoded, pageSize)
 	}
 	if res.Page < res.Pages {
-		view.NextHref = listHref(base, query, res.Sort, res.Page+1, colEncoded)
+		view.NextHref = listHref(base, query, res.Sort, res.Page+1, colEncoded, pageSize)
 	}
 
 	renderPage(app, w, r, http.StatusOK, buildPage(base, r.URL.Path, fragments.ListPage(view)))
@@ -138,10 +138,10 @@ func renderListError(app *core.App, w http.ResponseWriter, r *http.Request, base
 		Enabled:      colEnabled,
 		Page:         1,
 		Pages:        1,
-		SortWhen:     sortLink(base, query, sort, "CreatedAt", "When", colEncoded),
-		SortSchema:   sortLink(base, query, sort, "SchemaName", "Schema", colEncoded),
-		SortTable:    sortLink(base, query, sort, "TableName", "Table", colEncoded),
-		SortKind:     sortLink(base, query, sort, "LogKind", "Kind", colEncoded),
+		SortWhen:     sortLink(base, query, sort, "CreatedAt", "When", colEncoded, webcomponents.ParsePageSize("")),
+		SortSchema:   sortLink(base, query, sort, "SchemaName", "Schema", colEncoded, webcomponents.ParsePageSize("")),
+		SortTable:    sortLink(base, query, sort, "TableName", "Table", colEncoded, webcomponents.ParsePageSize("")),
+		SortKind:     sortLink(base, query, sort, "LogKind", "Kind", colEncoded, webcomponents.ParsePageSize("")),
 	}
 	renderPage(app, w, r, status, buildPage(base, r.URL.Path, fragments.ListPage(view)))
 }
@@ -365,7 +365,7 @@ func buildDetailErrorPage(base, currentPath, title, msg string) fragments.Page {
 	return buildPage(base, currentPath, fragments.ErrorPage(title, msg))
 }
 
-func sortLink(base, query, currentSort, column, label, columns string) fragments.SortHeader {
+func sortLink(base, query, currentSort, column, label, columns string, pageSize int) fragments.SortHeader {
 	dir := ""
 	next := column + " ASC"
 	switch currentSort {
@@ -379,11 +379,11 @@ func sortLink(base, query, currentSort, column, label, columns string) fragments
 	return fragments.SortHeader{
 		Label: label,
 		Dir:   dir,
-		Href:  listHref(base, query, next, 1, columns),
+		Href:  listHref(base, query, next, 1, columns, pageSize),
 	}
 }
 
-func listHref(base, query, sort string, page int, columns string) string {
+func listHref(base, query, sort string, page int, columns string, pageSize int) string {
 	values := url.Values{}
 	if query != "" {
 		values.Set("q", query)
@@ -396,6 +396,9 @@ func listHref(base, query, sort string, page int, columns string) string {
 	}
 	if columns != "" {
 		values.Set("columns", columns)
+	}
+	if pageSize != webcomponents.ParsePageSize("") {
+		values.Set("page_size", strconv.Itoa(pageSize))
 	}
 	encoded := values.Encode()
 	if encoded == "" {

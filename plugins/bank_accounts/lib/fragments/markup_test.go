@@ -124,3 +124,45 @@ func TestPickerHasUniqueStorageKeyAndAllColumns(t *testing.T) {
 		t.Fatalf("picker missing enabled columns or search bar")
 	}
 }
+
+func TestBankPickerMarkup(t *testing.T) {
+	app, reg := newMarkupTestApp(t)
+	html := renderHTML(t, app, reg, BankPickerPage(BankPickerView{
+		Action: "/dashboard/bank-accounts/banks/pick",
+		ForID:  "bank_account_ifsc",
+		Rows: []BankRow{{
+			IFSC:    "HDFC0001234",
+			Bank:    "HDFC Bank",
+			Branch:  "Andheri",
+			City:    "MUMBAI",
+			Display: "HDFC0001234 — HDFC Bank / Andheri",
+		}},
+		Page:  1,
+		Pages: 1,
+	}))
+	for _, want := range []string{
+		`storage-key="bank-accounts-banks-picker"`,
+		`value="HDFC0001234"`,
+		`for="bank_account_ifsc"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("expected %q in rendered HTML", want)
+		}
+	}
+}
+
+func TestAccountFormUsesIFSCForeignKey(t *testing.T) {
+	app, reg := newMarkupTestApp(t)
+	html := renderHTML(t, app, reg, AccountForm(FormView{
+		Action:      "/x",
+		IFSC:        "HDFC0001234",
+		IFSCDisplay: "HDFC0001234 — HDFC Bank",
+		IFSCPicker:  "/dashboard/bank-accounts/banks/pick?for=bank_account_ifsc",
+	}))
+	if !strings.Contains(html, `<lariv-input-foreign-key`) || !strings.Contains(html, `name="ifsc_code"`) {
+		t.Fatalf("form should use an IFSC foreign-key input")
+	}
+	if strings.Contains(html, `name="bank"`) {
+		t.Fatalf("free-text bank input must be gone")
+	}
+}

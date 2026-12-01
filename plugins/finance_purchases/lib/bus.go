@@ -42,7 +42,12 @@ func SeedExtensions(app *core.App) {
 
 // LineInput represents one purchase line in create/update payloads.
 type LineInput struct {
-	ProductID      int64           `json:"product_id"`
+	ProductID int64 `json:"product_id"`
+	// ProductDisplay is the product's name, used only to label the line editor's product picker.
+	ProductDisplay string `json:"product_display,omitempty"`
+	// ProductName names a line that has no product (ProductID 0). A line with a product takes
+	// the catalogue name instead.
+	ProductName    string          `json:"product_name,omitempty"`
 	Rate           formula.Decimal `json:"rate"`
 	Quantity       formula.Decimal `json:"quantity"`
 	VariableValues string          `json:"variable_values"`
@@ -84,3 +89,13 @@ type CreateDraftPurchaseFunc = func(ctx context.Context, in DraftPurchaseInput) 
 type UpdateDraftPurchaseFunc = func(ctx context.Context, id int64, in DraftPurchaseInput) error
 type DeleteDraftPurchaseFunc = func(ctx context.Context, id int64) error
 type SearchPurchasesFunc = func(ctx context.Context, tab, query string, limit int) ([]PurchaseSummary, error)
+
+// settleLineProduct keeps the product picker and the typed name apart when a stored line is
+// loaded. A line without a product carries its name as ProductName, and ProductDisplay, which
+// labels the picker, stays empty.
+func settleLineProduct(l *LineInput) {
+	if l.ProductID <= 0 {
+		l.ProductName = l.ProductDisplay
+		l.ProductDisplay = ""
+	}
+}

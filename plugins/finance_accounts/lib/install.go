@@ -48,7 +48,7 @@ func installBaseExtensions(app *core.App) {
 		{Key: "journals", Label: "Journals", Order: 30, Icon: "book", RouteKey: routeKey(app, nameJournalsList), MatchPrefix: []string{"/dashboard/finance/journals", "/dashboard/finance/journal-entries"}},
 		{Key: "custom-source-docs", Label: "Transactions", Order: 35, Icon: "file-text", RouteKey: routeKey(app, nameCustomDocsList), MatchPrefix: []string{"/dashboard/finance/custom-source-docs"}},
 		{Key: "transaction-templates", Label: "Transaction Templates", Order: 36, Icon: "template", RouteKey: routeKey(app, nameTemplatesList), MatchPrefix: []string{"/dashboard/finance/transaction-templates"}},
-		{Key: "preferences", Label: "Accounting preferences", Order: 1000, Icon: "settings", RouteKey: routeKey(app, namePreferences), MatchPrefix: []string{"/dashboard/finance/preferences"}},
+		{Key: "preferences", Label: "Accounting preferences", Order: 1000, Icon: "settings", RouteKey: routeKey(app, namePreferences), MatchPrefix: []string{"/dashboard/finance/preferences"}, Allow: AllowPreferences},
 	}
 	for _, it := range items {
 		app.SetItem(it, busNamespace, "sidebar_items", it.Key)

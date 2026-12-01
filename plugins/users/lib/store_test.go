@@ -87,7 +87,7 @@ func TestListQueryUsesLoadedColumnName(t *testing.T) {
 	if !strings.Contains(sql, "ILIKE") || !strings.Contains(sql, "LIMIT $") || !strings.Contains(sql, "OFFSET $") {
 		t.Fatalf("sql: %s", sql)
 	}
-	if len(args) != 3 || args[0] != "%Ada%" || args[1] != pageSize || args[2] != pageSize {
+	if len(args) != 3 || args[0] != "%Ada%" || args[1] != 12 || args[2] != 12 {
 		t.Fatalf("args = %#v", args)
 	}
 	if strings.Contains(sql, "deleted_at") || strings.Contains(sql, "role_id") {
@@ -129,7 +129,7 @@ func TestListQueryLuceneFilter(t *testing.T) {
 	if !strings.Contains(sql, `"name"`) || !strings.Contains(sql, `"email"`) || !strings.Contains(sql, "AND") {
 		t.Fatalf("lucene sql: %s", sql)
 	}
-	if len(args) < 3 || args[0] != "Ada" {
+	if first, _ := args[0].(string); len(args) < 3 || !strings.EqualFold(first, "Ada") {
 		t.Fatalf("lucene args = %#v", args)
 	}
 
@@ -204,5 +204,23 @@ func TestSortWhitelist(t *testing.T) {
 	}
 	if !strings.Contains(sql, `"name" DESC`) {
 		t.Fatalf("name sort: %s", sql)
+	}
+}
+
+func TestBuildListSQLHonorsPageSize(t *testing.T) {
+	app := newTestApp(t)
+	_, args, err := buildListSQL(app, listFilter{Page: 3, PageSize: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(args) != 2 || args[0] != 50 || args[1] != 100 {
+		t.Fatalf("args = %#v", args)
+	}
+	_, args, err = buildListSQL(app, listFilter{Page: 2, PageSize: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(args) != 2 || args[0] != 12 || args[1] != 12 {
+		t.Fatalf("unsupported size should fall back to 12: %#v", args)
 	}
 }

@@ -6,15 +6,18 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5"
 	"github.com/lariv-in/lariv/core"
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	"github.com/lariv-in/lariv/plugins/finance_invoices/lib/fragments"
+	financeparties "github.com/lariv-in/lariv/plugins/finance_transacting_parties/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 	customer "github.com/lariv-in/lariv/plugins/transacting_party/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
@@ -45,11 +48,49 @@ func cancelledListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderInvoiceListPage(app, w, r, KindCancelled)
 }
 
+func transactingPartyInvoicesPage(app *core.App, w http.ResponseWriter, r *http.Request) {
+	partyID := parsePositiveInt64(r.PathValue("id"))
+	if partyID <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	renderInvoiceListPageFor(app, w, r, KindPosted, partyID)
+}
+
 func renderInvoiceListPage(app *core.App, w http.ResponseWriter, r *http.Request, kind DetailKind) {
+	renderInvoiceListPageFor(app, w, r, kind, 0)
+}
+
+// renderInvoiceListPageFor lists invoices of kind. A positive partyID scopes the list to one
+// transacting party and renders it inside that party's navigation.
+func renderInvoiceListPageFor(app *core.App, w http.ResponseWriter, r *http.Request, kind DetailKind, partyID int64) {
+	view, err := invoiceHubView(r.Context(), app, financecommon.RequestValues(r), kind, partyID, "")
+	if err != nil {
+		internalError(w, "renderInvoiceListPage", err)
+		return
+	}
+	crumbs := []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: view.Title}}
+	sidebar := invoiceSidebar(app, kind, 0)
+	if partyID > 0 {
+		if pc, ps, ok := partyChrome(app, r, partyID, "invoices", "Invoices"); ok {
+			crumbs, sidebar = pc, ps
+		}
+	}
+	renderPage(app, w, r, fragments.Page{
+		Title:   view.Title,
+		Crumbs:  crumbs,
+		Sidebar: sidebar,
+		Main:    fragments.HubPage(view),
+	})
+}
+
+// invoiceHubView builds the invoice table of kind for the query values vals. A positive partyID scopes
+// it to one transacting party, with every control (search, sort, columns, paging) pointing at that
+// party's invoices page. storageKey overrides the table's localStorage key when not empty.
+func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind DetailKind, partyID int64, storageKey string) (fragments.HubView, error) {
 	pool, err := poolFromBus(app)
 	if err != nil {
-		internalError(w, "renderInvoiceListPage pool", err)
-		return
+		return fragments.HubView{}, err
 	}
 	tab := "drafts"
 	title := "Draft Invoices"
@@ -82,7 +123,10 @@ func renderInvoiceListPage(app *core.App, w http.ResponseWriter, r *http.Request
 		createLabel = ""
 		emptyText = "No cancelled invoices found."
 	}
-	vals := financecommon.RequestValues(r)
+	if partyID > 0 {
+		action = routePath(app, nameTransactingPartyInvoices, "id", strconv.FormatInt(partyID, 10))
+		exportHref = ""
+	}
 	q := strings.TrimSpace(vals.Get("q"))
 	sortKey, _, sortDir := financecommon.ParseSort(vals.Get("sort"), map[string]string{
 		"id":                "id",
@@ -109,10 +153,36 @@ func renderInvoiceListPage(app *core.App, w http.ResponseWriter, r *http.Request
 		{Key: "remarks", Label: "Remarks"},
 		{Key: "total", Label: "Total"},
 	})
-	summaries, err := searchInvoicesSorted(r.Context(), pool, tab, q, sortKey, sortDir, 50)
-	if err != nil {
-		internalError(w, "renderInvoiceListPage query", err)
-		return
+	pageSize := financecommon.ParsePageSize(vals.Get("page_size"))
+	var (
+		total     int64
+		summaries []InvoiceSummary
+		searchErr string
+	)
+	filter, err := newInvoiceFilter(ctx, app, pool, tab, q)
+	if se, ok := errors.AsType[financecommon.SearchError](err); ok {
+		searchErr = se.Message
+	} else if err != nil {
+		return fragments.HubView{}, err
+	}
+	if searchErr == "" {
+		if total, err = countInvoices(ctx, pool, tab, filter, partyID); err != nil {
+			return fragments.HubView{}, err
+		}
+	}
+	pages := financecommon.PageCount(total, pageSize)
+	page := min(financecommon.ParsePage(vals.Get("page")), pages)
+	if searchErr == "" {
+		if summaries, err = searchInvoicesPage(ctx, pool, tab, filter, partyID, sortKey, sortDir, pageSize, (page-1)*pageSize); err != nil {
+			return fragments.HubView{}, err
+		}
+	}
+	var prevHref, nextHref string
+	if page > 1 {
+		prevHref = financecommon.PageSizeHref(action, vals, page-1, pageSize)
+	}
+	if page < pages {
+		nextHref = financecommon.PageSizeHref(action, vals, page+1, pageSize)
 	}
 	var rows []fragments.HubRow
 	for _, s := range summaries {
@@ -136,7 +206,7 @@ func renderInvoiceListPage(app *core.App, w http.ResponseWriter, r *http.Request
 			IDText:           idStr,
 			Href:             href,
 			Number:           s.Number,
-			Customer:         transactingPartyLabel(app, r, s.TransactingPartyID),
+			Customer:         transactingPartyLabel(app, ctx, s.TransactingPartyID),
 			Date:             s.Datetime.Format("2006-01-02"),
 			DeliveryDate:     delivDate,
 			Reference:        s.Reference,
@@ -147,34 +217,40 @@ func renderInvoiceListPage(app *core.App, w http.ResponseWriter, r *http.Request
 			Total:            s.Total.FormatFixed(2),
 		})
 	}
-	renderPage(app, w, r, fragments.Page{
-		Title:   title,
-		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: title}},
-		Sidebar: invoiceSidebar(app, kind, 0),
-		Main: fragments.HubPage(fragments.HubView{
-			Title:                title,
-			StorageKey:           "finance-invoices-" + tab,
-			CreateHref:           createHref,
-			CreateLabel:          createLabel,
-			ExportHref:           exportHref,
-			Action:               action,
-			Query:                q,
-			EmptyText:            emptyText,
-			Columns:              cols,
-			Enabled:              enabledCols,
-			Rows:                 rows,
-			SortNumber:           financecommon.BuildSortHeader(action, vals, "Number", "number", sortKey, sortDir),
-			SortTransactingParty: financecommon.BuildSortHeader(action, vals, "Transacting party", "transacting_party", sortKey, sortDir),
-			SortDate:             financecommon.BuildSortHeader(action, vals, "Date", "date", sortKey, sortDir),
-			SortDeliveryDate:     financecommon.BuildSortHeader(action, vals, "Delivery Date", "delivery_date", sortKey, sortDir),
-			SortReference:        financecommon.BuildSortHeader(action, vals, "Reference", "reference", sortKey, sortDir),
-			SortEWayBillNumber:   financecommon.BuildSortHeader(action, vals, "E-Way Bill", "eway_bill_number", sortKey, sortDir),
-			SortPaymentReference: financecommon.BuildSortHeader(action, vals, "Payment Ref", "payment_reference", sortKey, sortDir),
-			SortBankAccount:      financecommon.BuildSortHeader(action, vals, "Bank Account", "bank_account", sortKey, sortDir),
-			SortRemarks:          financecommon.BuildSortHeader(action, vals, "Remarks", "remarks", sortKey, sortDir),
-			SortTotal:            financecommon.BuildSortHeader(action, vals, "Total", "total", sortKey, sortDir),
-		}),
-	})
+	if storageKey == "" {
+		storageKey = "finance-invoices-" + tab
+	}
+	return fragments.HubView{
+		Title:                title,
+		StorageKey:           storageKey,
+		CreateHref:           createHref,
+		CreateLabel:          createLabel,
+		ExportHref:           exportHref,
+		Action:               action,
+		Query:                q,
+		Sort:                 strings.TrimSpace(vals.Get("sort")),
+		Schema:               invoiceSearchSchema(app, tab),
+		Error:                searchErr,
+		EmptyText:            emptyText,
+		Columns:              cols,
+		Enabled:              enabledCols,
+		Rows:                 rows,
+		Page:                 page,
+		Pages:                pages,
+		PageSize:             pageSize,
+		PrevHref:             prevHref,
+		NextHref:             nextHref,
+		SortNumber:           financecommon.BuildSortHeader(action, vals, "Number", "number", sortKey, sortDir),
+		SortTransactingParty: financecommon.BuildSortHeader(action, vals, "Transacting party", "transacting_party", sortKey, sortDir),
+		SortDate:             financecommon.BuildSortHeader(action, vals, "Date", "date", sortKey, sortDir),
+		SortDeliveryDate:     financecommon.BuildSortHeader(action, vals, "Delivery Date", "delivery_date", sortKey, sortDir),
+		SortReference:        financecommon.BuildSortHeader(action, vals, "Reference", "reference", sortKey, sortDir),
+		SortEWayBillNumber:   financecommon.BuildSortHeader(action, vals, "E-Way Bill", "eway_bill_number", sortKey, sortDir),
+		SortPaymentReference: financecommon.BuildSortHeader(action, vals, "Payment Ref", "payment_reference", sortKey, sortDir),
+		SortBankAccount:      financecommon.BuildSortHeader(action, vals, "Bank Account", "bank_account", sortKey, sortDir),
+		SortRemarks:          financecommon.BuildSortHeader(action, vals, "Remarks", "remarks", sortKey, sortDir),
+		SortTotal:            financecommon.BuildSortHeader(action, vals, "Total", "total", sortKey, sortDir),
+	}, nil
 }
 
 func postedExportXLSX(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -194,9 +270,9 @@ func postedExportXLSX(app *core.App, w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
-func transactingPartyLabel(app *core.App, r *http.Request, cid int64) string {
+func transactingPartyLabel(app *core.App, ctx context.Context, cid int64) string {
 	if fn, ok := app.GetItem[customer.TransactingPartyDisplayNameFunc]("transacting_party", "services", "display_name"); ok && fn != nil {
-		if name := fn(r.Context(), cid); name != "" {
+		if name := fn(ctx, cid); name != "" {
 			return name
 		}
 	}
@@ -209,7 +285,11 @@ func defaultInvoiceBankAccount(ctx context.Context, app *core.App) (string, stri
 		return "", ""
 	}
 	var id *int64
-	if err := pool.QueryRow(ctx, `SELECT default_bank_account_id FROM finance_invoices.invoice_preferences WHERE id = 1`).Scan(&id); err != nil || id == nil || *id <= 0 {
+	if err := pool.QueryRow(ctx, `
+		SELECT c.bank_account_id
+		FROM finance_invoices.invoice_preferences p
+		JOIN companies.companies c ON c.id = p.company_id
+		WHERE p.id = 1`).Scan(&id); err != nil || id == nil || *id <= 0 {
 		return "", ""
 	}
 	return strconv.FormatInt(*id, 10), financecommon.BankAccountLabel(ctx, pool, *id)
@@ -230,7 +310,7 @@ func draftCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Modal:   true,
 		Main: fragments.InvoiceForm(fragments.InvoiceFormView{
 			Title:                  "New Draft Invoice",
-			Action:                 routePath(app, nameDraftCreateSub),
+			Action:                 webcomponents.WithFor(routePath(app, nameDraftCreateSub), r),
 			Submit:                 "Create Draft",
 			Cancel:                 routePath(app, nameDraftsList),
 			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
@@ -254,7 +334,7 @@ func quotationCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) 
 		Modal:   true,
 		Main: fragments.InvoiceForm(fragments.InvoiceFormView{
 			Title:                  "New Quotation",
-			Action:                 routePath(app, nameQuotationCreateSub),
+			Action:                 webcomponents.WithFor(routePath(app, nameQuotationCreateSub), r),
 			Submit:                 "Create Quotation",
 			Cancel:                 routePath(app, nameQuotationsList),
 			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
@@ -275,12 +355,12 @@ func handleDocCreate(app *core.App, w http.ResponseWriter, r *http.Request, kind
 	cid := parsePositiveInt64(r.FormValue("transacting_party_id"))
 	dtStr := strings.TrimSpace(r.FormValue("datetime"))
 	linesRaw := strings.TrimSpace(r.FormValue("lines"))
-	action := routePath(app, nameDraftCreateSub)
+	action := webcomponents.WithFor(routePath(app, nameDraftCreateSub), r)
 	cancel := routePath(app, nameDraftsList)
 	title := "New Draft Invoice"
 	submitLabel := "Create Draft"
 	if kind == "quotation" {
-		action = routePath(app, nameQuotationCreateSub)
+		action = webcomponents.WithFor(routePath(app, nameQuotationCreateSub), r)
 		cancel = routePath(app, nameQuotationsList)
 		title = "New Quotation"
 		submitLabel = "Create Quotation"
@@ -340,10 +420,12 @@ func handleDocCreate(app *core.App, w http.ResponseWriter, r *http.Request, kind
 		return
 	}
 	dest := routePath(app, nameDraftDetail, "id", strconv.FormatInt(id, 10))
+	table := "finance_invoices.draft_invoices"
 	if kind == "quotation" {
 		dest = routePath(app, nameQuotationDetail, "id", strconv.FormatInt(id, 10))
+		table = "finance_invoices.quotation_invoices"
 	}
-	http.Redirect(w, r, dest, http.StatusSeeOther)
+	webcomponents.FinishFkeyOrRedirect(w, r, strconv.FormatInt(id, 10), financecommon.DocLabel(r.Context(), pool, table, id), dest, nil)
 }
 
 func buildDetailView(r *http.Request, app *core.App, pool interface {
@@ -484,7 +566,7 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 	v := fragments.DetailView{
 		Title:                num,
 		Number:               num,
-		Customer:             transactingPartyLabel(app, r, cid),
+		Customer:             transactingPartyLabel(app, r.Context(), cid),
 		TransactingPartyHref: fmt.Sprintf("/dashboard/finance/transacting-parties/%d", cid),
 		Date:                 dt.Format("2006-01-02 15:04"),
 		DeliveryDate:         delivStr,
@@ -510,6 +592,7 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 	case KindPosted:
 		v.Title = "Posted invoice " + num
 		v.PDFHref = routePath(app, namePostedPDFModal, "id", idStr)
+		v.NewDraftHref = routePath(app, namePostedNewDraft, "id", idStr)
 		v.ResetDraftHref = routePath(app, namePostedResetDraft, "id", idStr)
 		v.PayHref = routePath(app, namePostedPay, "id", idStr)
 		v.CancelHref = routePath(app, namePostedCancel, "id", idStr)
@@ -518,6 +601,7 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 	case KindCancelled:
 		v.Title = "Cancelled invoice " + num
 		v.PDFHref = routePath(app, nameCancelledPDFModal, "id", idStr)
+		v.NewDraftHref = routePath(app, nameCancelledNewDraft, "id", idStr)
 		v.CreditHref = fmt.Sprintf("/dashboard/finance-credit-notes/c/%d", cnID)
 		v.CreditID = strconv.FormatInt(cnID, 10)
 	default:
@@ -552,8 +636,8 @@ func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	renderPage(app, w, r, fragments.Page{
 		Title:   v.Number,
-		Crumbs:  []fragments.Crumb{{Label: "Invoices", Href: routePath(app, nameDraftsList)}, {Label: v.Number}},
-		Sidebar: invoiceSidebar(app, KindDraft, id),
+		Crumbs:  invoiceSectionCrumbs(app, KindDraft, id, v.Number, ""),
+		Sidebar: invoiceSidebarNumbered(app, KindDraft, id, v.Number),
 		Main:    fragments.DetailPage(v),
 	})
 }
@@ -580,8 +664,8 @@ func quotationDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 	}
 	renderPage(app, w, r, fragments.Page{
 		Title:   v.Number,
-		Crumbs:  []fragments.Crumb{{Label: "Invoices", Href: routePath(app, nameQuotationsList)}, {Label: v.Number}},
-		Sidebar: invoiceSidebar(app, KindQuotation, id),
+		Crumbs:  invoiceSectionCrumbs(app, KindQuotation, id, v.Number, ""),
+		Sidebar: invoiceSidebarNumbered(app, KindQuotation, id, v.Number),
 		Main:    fragments.DetailPage(v),
 	})
 }
@@ -612,11 +696,12 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "draftEditForm query", err)
 		return
 	}
-	rows, _ := pool.Query(r.Context(), `SELECT COALESCE(product_id, 0), rate, quantity, qty_kind, qty_unit, variable_values, COALESCE(remarks, '') FROM finance_invoices.draft_invoice_lines WHERE draft_invoice_id = $1 ORDER BY id`, id)
+	rows, _ := pool.Query(r.Context(), `SELECT COALESCE(product_id, 0), COALESCE(product_name, ''), rate, quantity, qty_kind, qty_unit, variable_values, COALESCE(remarks, '') FROM finance_invoices.draft_invoice_lines WHERE draft_invoice_id = $1 ORDER BY id`, id)
 	var lines []LineInput
 	for rows.Next() {
 		var l LineInput
-		if err := rows.Scan(&l.ProductID, &l.Rate, &l.Quantity, &l.QtyKind, &l.QtyUnit, &l.VariableValues, &l.Remarks); err == nil {
+		if err := rows.Scan(&l.ProductID, &l.ProductDisplay, &l.Rate, &l.Quantity, &l.QtyKind, &l.QtyUnit, &l.VariableValues, &l.Remarks); err == nil {
+			settleLineProduct(&l)
 			lines = append(lines, l)
 		}
 	}
@@ -633,7 +718,7 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	idStr := strconv.FormatInt(id, 10)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Edit Draft Invoice",
-		Sidebar: invoiceSidebar(app, KindDraft, id),
+		Sidebar: invoiceSidebarNumbered(app, KindDraft, id, num),
 		Modal:   true,
 		Main: fragments.InvoiceForm(fragments.InvoiceFormView{
 			Title:                  "Edit Draft Invoice",
@@ -667,7 +752,7 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderErr := func(msg string) {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Edit Draft Invoice",
-			Sidebar: invoiceSidebar(app, KindDraft, id),
+			Sidebar: invoiceSidebarNumbered(app, KindDraft, id, r.FormValue("number")),
 			Main: fragments.InvoiceForm(fragments.InvoiceFormView{
 				Title:                  "Edit Draft Invoice",
 				Action:                 routePath(app, nameDraftEditSub, "id", idStr),
@@ -829,7 +914,7 @@ func draftPostSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		}
 		jDisp, linesJSON, _ := financecommon.BuildJournalLinesJSON(r.Context(), pool, jid, items)
 		if linesJSON == "[]" && rawLines != "" {
-			linesJSON = rawLines
+			linesJSON = financecommon.ResolveJournalLinesJSON(r.Context(), pool, rawLines)
 		}
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Post Invoice",
@@ -889,8 +974,8 @@ func postedDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	renderPage(app, w, r, fragments.Page{
 		Title:   v.Number,
-		Crumbs:  []fragments.Crumb{{Label: "Invoices", Href: routePath(app, namePostedList)}, {Label: v.Number}},
-		Sidebar: invoiceSidebar(app, KindPosted, id),
+		Crumbs:  invoiceSectionCrumbs(app, KindPosted, id, v.Number, ""),
+		Sidebar: invoiceSidebarNumbered(app, KindPosted, id, v.Number),
 		Main:    fragments.DetailPage(v),
 	})
 }
@@ -899,6 +984,7 @@ func postedCancelForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	idStr := r.PathValue("id")
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Cancel Invoice",
+		Crumbs:  invoiceSectionCrumbs(app, KindPosted, parsePositiveInt64(idStr), "", "Cancel"),
 		Sidebar: invoiceSidebar(app, KindPosted, parsePositiveInt64(idStr)),
 		Modal:   true,
 		Main: fragments.ConfirmForm(fragments.ConfirmFormView{
@@ -929,6 +1015,7 @@ func postedCancelSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Cancel Invoice",
+			Crumbs:  invoiceSectionCrumbs(app, KindPosted, id, "", "Cancel"),
 			Sidebar: invoiceSidebar(app, KindPosted, id),
 			Main: fragments.ConfirmForm(fragments.ConfirmFormView{
 				Title:      "Cancel Invoice",
@@ -983,6 +1070,7 @@ func postedPayForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Amount:         amtStr,
 			Datetime:       financecommon.FormatDatetimeLocal(time.Now()),
 			TaxPicker:      "/dashboard/finance-taxes/multi-select?multi=1&for=pay_taxes",
+			TaxSelected:    "/dashboard/finance-taxes/selected",
 			JournalID:      jidStr,
 			JournalDisplay: jDisp,
 			JournalPicker:  "/dashboard/finance/journals/select?for=pay_journal",
@@ -1013,6 +1101,7 @@ func postedPaySubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		linesRaw = "[]"
 	}
 	renderErr := func(msg string) {
+		linesRaw := financecommon.ResolveJournalLinesJSON(r.Context(), pool, linesRaw)
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Record Payment",
 			Sidebar: invoiceSidebar(app, KindPosted, id),
@@ -1025,6 +1114,7 @@ func postedPaySubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				Datetime:      dtStr,
 				TaxIDs:        taxIDsRaw,
 				TaxPicker:     "/dashboard/finance-taxes/multi-select?multi=1&for=pay_taxes",
+				TaxSelected:   "/dashboard/finance-taxes/selected",
 				JournalID:     jidStr,
 				JournalPicker: "/dashboard/finance/journals/select?for=pay_journal",
 				LinesJSON:     linesRaw,
@@ -1084,8 +1174,8 @@ func cancelledDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 	}
 	renderPage(app, w, r, fragments.Page{
 		Title:   v.Number + " (Cancelled)",
-		Crumbs:  []fragments.Crumb{{Label: "Invoices", Href: routePath(app, nameCancelledList)}, {Label: v.Number}},
-		Sidebar: invoiceSidebar(app, KindCancelled, id),
+		Crumbs:  invoiceSectionCrumbs(app, KindCancelled, id, v.Number, ""),
+		Sidebar: invoiceSidebarNumbered(app, KindCancelled, id, v.Number),
 		Main:    fragments.DetailPage(v),
 	})
 }
@@ -1102,7 +1192,7 @@ func bulkPDFs(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	docs := make([]fragments.PDFDoc, 0, len(ids))
 	for _, id := range ids {
-		source, num, err := buildInvoicePDFSource(r, app, tab, id)
+		source, num, assets, err := buildInvoicePDFSource(r, app, tab, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			http.NotFound(w, r)
 			return
@@ -1115,6 +1205,7 @@ func bulkPDFs(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:    num,
 			Filename: fmt.Sprintf("%s_%d.pdf", pdfFilename(num), id),
 			Source:   source,
+			Assets:   assets,
 		})
 	}
 	kind := KindDraft
@@ -1133,189 +1224,25 @@ func bulkPDFs(app *core.App, w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func buildInvoicePDFSource(r *http.Request, app *core.App, tab string, id int64) (string, string, error) {
+func buildInvoicePDFSource(r *http.Request, app *core.App, tab string, id int64) (string, string, string, error) {
+	ctx := r.Context()
 	pool, err := poolFromBus(app)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	var tmplSrc string
-	_ = pool.QueryRow(r.Context(), `SELECT COALESCE(invoice_pdf_template, '') FROM finance_invoices.invoice_preferences WHERE id = 1`).Scan(&tmplSrc)
+	_ = pool.QueryRow(ctx, `SELECT COALESCE(invoice_pdf_template, '') FROM finance_invoices.invoice_preferences WHERE id = 1`).Scan(&tmplSrc)
 
-	var headerSQL, linesSQL, lineTaxTable, headerTaxTable, headerTaxCol, title, docHeading, numLabel string
-	switch tab {
-	case "quotations":
-		title = "Quotation"
-		docHeading = "QUOTATION"
-		numLabel = "Quotation No."
-		headerSQL = `SELECT COALESCE(number, '#' || id::text), datetime, transacting_party_id, COALESCE(reference, ''), COALESCE(eway_bill_number, ''), COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, ''), delivery_date FROM finance_invoices.quotation_invoices WHERE id = $1`
-		linesSQL = `SELECT id, product_name, COALESCE(hsn_code::text, ''), quantity, qty_kind, qty_unit, rate, pre_tax_amount, COALESCE(remarks, '') FROM finance_invoices.quotation_invoice_lines WHERE quotation_invoice_id = $1 ORDER BY id`
-		lineTaxTable = "finance_invoices.quotation_invoice_line_taxes"
-		headerTaxTable = "finance_invoices.quotation_invoice_taxes"
-		headerTaxCol = "quotation_invoice_id"
-	case "posted":
-		title = "Invoice"
-		docHeading = "TAX INVOICE"
-		numLabel = "Invoice No."
-		headerSQL = `SELECT number, datetime, transacting_party_id, COALESCE(reference, ''), COALESCE(eway_bill_number, ''), COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, ''), delivery_date FROM finance_invoices.posted_invoices WHERE id = $1`
-		linesSQL = `SELECT id, product_name, COALESCE(hsn_code::text, ''), quantity, qty_kind, qty_unit, rate, pre_tax_amount, COALESCE(remarks, '') FROM finance_invoices.posted_invoice_lines WHERE posted_invoice_id = $1 ORDER BY id`
-		lineTaxTable = "finance_invoices.posted_invoice_line_taxes"
-		headerTaxTable = "finance_invoices.posted_invoice_taxes"
-		headerTaxCol = "posted_invoice_id"
-	case "cancelled":
-		title = "Cancelled Invoice"
-		docHeading = "CANCELLED INVOICE"
-		numLabel = "Invoice No."
-		headerSQL = `SELECT number, datetime, transacting_party_id, COALESCE(reference, ''), COALESCE(eway_bill_number, ''), COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, ''), delivery_date FROM finance_invoices.cancelled_invoices WHERE id = $1`
-		linesSQL = `SELECT id, product_name, COALESCE(hsn_code::text, ''), quantity, qty_kind, qty_unit, rate, pre_tax_amount, COALESCE(remarks, '') FROM finance_invoices.cancelled_invoice_lines WHERE cancelled_invoice_id = $1 ORDER BY id`
-		lineTaxTable = "finance_invoices.cancelled_invoice_line_taxes"
-		headerTaxTable = "finance_invoices.cancelled_invoice_taxes"
-		headerTaxCol = "cancelled_invoice_id"
-	default:
-		title = "Draft Invoice"
-		docHeading = "DRAFT INVOICE"
-		numLabel = "Invoice No."
-		headerSQL = `SELECT COALESCE(number, '#' || id::text), datetime, transacting_party_id, COALESCE(reference, ''), COALESCE(eway_bill_number, ''), COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, ''), delivery_date FROM finance_invoices.draft_invoices WHERE id = $1`
-		linesSQL = `SELECT id, product_name, COALESCE(hsn_code::text, ''), quantity, qty_kind, qty_unit, rate, pre_tax_amount, COALESCE(remarks, '') FROM finance_invoices.draft_invoice_lines WHERE draft_invoice_id = $1 ORDER BY id`
-		lineTaxTable = "finance_invoices.draft_invoice_line_taxes"
-		headerTaxTable = "finance_invoices.draft_invoice_taxes"
-		headerTaxCol = "draft_invoice_id"
-	}
-
-	var num, ref, eway, payRef, remarks string
-	var bankAcctID *int64
-	var dt time.Time
-	var delivDate *time.Time
-	var cid int64
-	if err := pool.QueryRow(r.Context(), headerSQL, id).Scan(&num, &dt, &cid, &ref, &eway, &payRef, &bankAcctID, &remarks, &delivDate); err != nil {
-		return "", "", err
-	}
-	var bankAcct string
-	if bankAcctID != nil && *bankAcctID > 0 {
-		bankAcct = financecommon.BankAccountLabel(r.Context(), pool, *bankAcctID)
-	}
-	delivStr := ""
-	if delivDate != nil {
-		delivStr = delivDate.Format("2006-01-02")
-	}
-
-	var curSym string
-	_ = pool.QueryRow(r.Context(), `
-		SELECT COALESCE(c.symbol, '')
-		FROM finance_accounts.accounting_preferences p
-		JOIN finance_accounts.currencies c ON c.id = p.default_currency_id
-		WHERE p.id = 1`).Scan(&curSym)
-
-	rows, err := pool.Query(r.Context(), linesSQL, id)
+	doc, err := loadInvoicePDF(ctx, app, pool, tab, id)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	defer rows.Close()
-	var lines []pdfLine
-	var lineIDs []int64
-	sub := formula.Zero
-	for rows.Next() {
-		var lineID int64
-		var name, hsn, lineRem, qtyKind, qtyUnit string
-		var qty, rate, pre formula.Decimal
-		if err := rows.Scan(&lineID, &name, &hsn, &qty, &qtyKind, &qtyUnit, &rate, &pre, &lineRem); err != nil {
-			return "", "", err
-		}
-		sub = sub.Add(pre)
-		lineIDs = append(lineIDs, lineID)
-		lines = append(lines, pdfLine{
-			Name:     name,
-			Remarks:  lineRem,
-			HSN:      hsn,
-			Quantity: qty.String(),
-			QtyKind:  qtyKind,
-			QtyUnit:  qtyUnit,
-			Rate:     rate.String(),
-			PreTax:   pre.FormatFixed(2),
-		})
+	extras, err := pdfExtras(ctx, app, pool, tab, id)
+	if err != nil {
+		return "", "", "", err
 	}
-	if err := rows.Err(); err != nil {
-		return "", "", err
-	}
-	rows.Close()
-
-	lineCol := strings.TrimSuffix(lineTaxTable, "_taxes") + "_id"
-	lineCol = lineCol[strings.Index(lineCol, ".")+1:]
-	if len(lineIDs) > 0 {
-		ltRows, err := pool.Query(r.Context(), fmt.Sprintf(`
-			SELECT lt.%s, t.name, t.percentage::text, t.tax_type::text
-			FROM %s lt
-			JOIN finance_taxes.taxes t ON t.id = lt.tax_id
-			WHERE lt.%s = ANY($1)
-			ORDER BY t.id`, lineCol, lineTaxTable, lineCol), lineIDs)
-		if err == nil {
-			defer ltRows.Close()
-			byLine := map[int64][]pdfTax{}
-			for ltRows.Next() {
-				var lid int64
-				var t pdfTax
-				if ltRows.Scan(&lid, &t.Name, &t.Percentage, &t.TaxType) == nil {
-					byLine[lid] = append(byLine[lid], t)
-				}
-			}
-			for i, lid := range lineIDs {
-				lines[i].Taxes = byLine[lid]
-			}
-		}
-	}
-
-	var headerTaxes []pdfTax
-	if htRows, err := pool.Query(r.Context(), fmt.Sprintf(`
-		SELECT t.name, t.percentage::text, t.tax_type::text
-		FROM %s ht
-		JOIN finance_taxes.taxes t ON t.id = ht.tax_id
-		WHERE ht.%s = $1
-		ORDER BY t.id`, headerTaxTable, headerTaxCol), id); err == nil {
-		defer htRows.Close()
-		for htRows.Next() {
-			var t pdfTax
-			if htRows.Scan(&t.Name, &t.Percentage, &t.TaxType) == nil {
-				headerTaxes = append(headerTaxes, t)
-			}
-		}
-	}
-
-	taxTotal := formula.Zero
-	for _, ln := range lines {
-		preDec, _ := formula.ParseDecimal(ln.PreTax)
-		for _, t := range ln.Taxes {
-			pctDec, _ := formula.ParseDecimal(t.Percentage)
-			taxTotal = taxTotal.Add(financecommon.TaxAmount(preDec, pctDec, t.TaxType))
-		}
-	}
-	for _, t := range headerTaxes {
-		pctDec, _ := formula.ParseDecimal(t.Percentage)
-		taxTotal = taxTotal.Add(financecommon.TaxAmount(sub, pctDec, t.TaxType))
-	}
-	grandTotal := sub.Add(taxTotal)
-
-	pdf, err := renderInvoicePDF(tmplSrc, pdfData{
-		Kind:             tab,
-		Title:            title,
-		DocHeading:       docHeading,
-		NumberLabel:      numLabel,
-		Number:           num,
-		Date:             dt.Format("2006-01-02"),
-		DeliveryDate:     delivStr,
-		Customer:         transactingPartyLabel(app, r, cid),
-		Reference:        ref,
-		EWayBillNumber:   eway,
-		PaymentReference: payRef,
-		BankAccount:      bankAcct,
-		Remarks:          remarks,
-		CurrencySymbol:   curSym,
-		Lines:            lines,
-		Taxes:            headerTaxes,
-		Subtotal:         sub.FormatFixed(2),
-		TaxTotal:         taxTotal.FormatFixed(2),
-		GrandTotal:       grandTotal.FormatFixed(2),
-		GrandTotalWords:  formatGrandTotalWords(grandTotal),
-	})
-	return pdf, num, err
+	source, assets, err := renderInvoicePDF(ctx, app, tmplSrc, doc, extras)
+	return source, doc.Title, assets, err
 }
 
 func quotationEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -1346,14 +1273,15 @@ func quotationEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, _ := pool.Query(r.Context(), `
-		SELECT COALESCE(product_id, 0), quantity, qty_kind, qty_unit, rate, variable_values
+		SELECT COALESCE(product_id, 0), COALESCE(product_name, ''), quantity, qty_kind, qty_unit, rate, variable_values
 		FROM finance_invoices.quotation_invoice_lines WHERE quotation_invoice_id = $1 ORDER BY id`, id)
 	var lines []LineInput
 	if rows != nil {
 		defer rows.Close()
 		for rows.Next() {
 			var li LineInput
-			if err := rows.Scan(&li.ProductID, &li.Quantity, &li.QtyKind, &li.QtyUnit, &li.Rate, &li.VariableValues); err == nil {
+			if err := rows.Scan(&li.ProductID, &li.ProductDisplay, &li.Quantity, &li.QtyKind, &li.QtyUnit, &li.Rate, &li.VariableValues); err == nil {
+				settleLineProduct(&li)
 				lines = append(lines, li)
 			}
 		}
@@ -1367,7 +1295,7 @@ func quotationEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	idStr := strconv.FormatInt(id, 10)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Edit Quotation",
-		Sidebar: invoiceSidebar(app, KindQuotation, id),
+		Sidebar: invoiceSidebarNumbered(app, KindQuotation, id, num),
 		Modal:   true,
 		Main: fragments.InvoiceForm(fragments.InvoiceFormView{
 			Title:                  "Edit Quotation",
@@ -1401,7 +1329,7 @@ func quotationEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 	renderErr := func(msg string) {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Edit Quotation",
-			Sidebar: invoiceSidebar(app, KindQuotation, id),
+			Sidebar: invoiceSidebarNumbered(app, KindQuotation, id, r.FormValue("number")),
 			Main: fragments.InvoiceForm(fragments.InvoiceFormView{
 				Title:                  "Edit Quotation",
 				Action:                 routePath(app, nameQuotationEditSub, "id", idStr),
@@ -1548,6 +1476,76 @@ func quotationToDraftSubmit(app *core.App, w http.ResponseWriter, r *http.Reques
 	http.Redirect(w, r, routePath(app, nameDraftDetail, "id", strconv.FormatInt(draftID, 10)), http.StatusSeeOther)
 }
 
+// newDraftFromIssuedForm renders the confirmation modal for creating a draft invoice from
+// a posted or cancelled invoice.
+func newDraftFromIssuedForm(app *core.App, w http.ResponseWriter, r *http.Request, kind DetailKind, submitName, detailName string) {
+	idStr := r.PathValue("id")
+	renderPage(app, w, r, fragments.Page{
+		Title:   "New Draft Invoice",
+		Sidebar: invoiceSidebar(app, kind, parsePositiveInt64(idStr)),
+		Modal:   true,
+		Main: fragments.ConfirmForm(fragments.ConfirmFormView{
+			Title:   "New Draft Invoice",
+			Message: fmt.Sprintf("Create a new draft invoice from this %s invoice? The %s invoice is left unchanged.", kind, kind),
+			Action:  routePath(app, submitName, "id", idStr),
+			Submit:  "Create Draft",
+			Cancel:  routePath(app, detailName, "id", idStr),
+			Variant: "primary",
+		}),
+	})
+}
+
+func newDraftFromIssuedSubmit(app *core.App, w http.ResponseWriter, r *http.Request, kind DetailKind, submitName, detailName string) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "newDraftFromIssuedSubmit pool", err)
+		return
+	}
+	id := parsePositiveInt64(r.PathValue("id"))
+	if id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	draftID, err := createDraftFromIssued(r.Context(), app, pool, kind, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		renderFormError(app, w, r, fragments.Page{
+			Title:   "New Draft Invoice",
+			Sidebar: invoiceSidebar(app, kind, id),
+			Main: fragments.ConfirmForm(fragments.ConfirmFormView{
+				Title:   "New Draft Invoice",
+				Message: fmt.Sprintf("Create a new draft invoice from this %s invoice?", kind),
+				Action:  routePath(app, submitName, "id", r.PathValue("id")),
+				Submit:  "Create Draft",
+				Cancel:  routePath(app, detailName, "id", r.PathValue("id")),
+				Variant: "primary",
+				Error:   err.Error(),
+			}),
+		})
+		return
+	}
+	http.Redirect(w, r, routePath(app, nameDraftDetail, "id", strconv.FormatInt(draftID, 10)), http.StatusSeeOther)
+}
+
+func postedNewDraftForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	newDraftFromIssuedForm(app, w, r, KindPosted, namePostedNewDraftSub, namePostedDetail)
+}
+
+func postedNewDraftSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	newDraftFromIssuedSubmit(app, w, r, KindPosted, namePostedNewDraftSub, namePostedDetail)
+}
+
+func cancelledNewDraftForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	newDraftFromIssuedForm(app, w, r, KindCancelled, nameCancelledNewDraftSub, nameCancelledDetail)
+}
+
+func cancelledNewDraftSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	newDraftFromIssuedSubmit(app, w, r, KindCancelled, nameCancelledNewDraftSub, nameCancelledDetail)
+}
+
 func postedResetDraftForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	idStr := r.PathValue("id")
 	renderPage(app, w, r, fragments.Page{
@@ -1602,7 +1600,7 @@ func renderInvoicePDFModal(app *core.App, w http.ResponseWriter, r *http.Request
 		http.NotFound(w, r)
 		return
 	}
-	source, num, err := buildInvoicePDFSource(r, app, tab, id)
+	source, num, assets, err := buildInvoicePDFSource(r, app, tab, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -1613,10 +1611,10 @@ func renderInvoicePDFModal(app *core.App, w http.ResponseWriter, r *http.Request
 	}
 	renderPage(app, w, r, fragments.Page{
 		Title:   title,
-		Sidebar: invoiceSidebar(app, kind, id),
+		Sidebar: invoiceSidebarNumbered(app, kind, id, num),
 		Modal:   true,
 		Main: fragments.PDFPreview(fragments.PDFDoc{
-			Title: title, Filename: pdfFilename(num) + ".pdf", Source: source,
+			Title: title, Filename: pdfFilename(num) + ".pdf", Source: source, Assets: assets,
 		}),
 	})
 }
@@ -1650,4 +1648,33 @@ func pdfFilename(number string) string {
 		return "document"
 	}
 	return b.String()
+}
+
+// partyChrome loads the transacting party's own breadcrumbs and sidebar for a party-scoped page.
+// ok is false when the party plugin is not installed or the party does not exist.
+func partyChrome(app *core.App, r *http.Request, partyID int64, activeKey, action string) (crumbs []fragments.Crumb, sidebar templ.Component, ok bool) {
+	fn, found := app.GetItem[financeparties.PartyChromeFunc]("finance_transacting_parties", "services", "party_chrome")
+	if !found || fn == nil {
+		return nil, nil, false
+	}
+	chrome, err := fn(r.Context(), partyID, activeKey, action)
+	if err != nil {
+		return nil, nil, false
+	}
+	for _, c := range chrome.Crumbs {
+		crumbs = append(crumbs, fragments.Crumb{Label: c.Label, Href: c.Href})
+	}
+	var convert func([]financeparties.ChromeItem) []fragments.SidebarItem
+	convert = func(items []financeparties.ChromeItem) []fragments.SidebarItem {
+		out := make([]fragments.SidebarItem, 0, len(items))
+		for _, it := range items {
+			out = append(out, fragments.SidebarItem{Title: it.Title, Href: it.Href, Active: it.Active, Open: it.Open, Children: convert(it.Children)})
+		}
+		return out
+	}
+	sections := make([]fragments.SidebarSection, 0, len(chrome.Sections))
+	for _, s := range chrome.Sections {
+		sections = append(sections, fragments.SidebarSection{Title: s.Title, Items: convert(s.Items)})
+	}
+	return crumbs, fragments.Sidebar(fragments.SidebarView{Sections: sections}), true
 }

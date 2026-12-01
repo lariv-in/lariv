@@ -65,9 +65,14 @@ type ListView struct {
 	Title                string
 	StorageKey           string
 	Action               string
+	Query                string
+	Sort                 string
+	Schema               string
+	Error                string
 	CreateHref           string
 	Rows                 []PaymentRow
 	Page                 int
+	PageSize             int
 	Pages                int
 	PrevHref             string
 	NextHref             string

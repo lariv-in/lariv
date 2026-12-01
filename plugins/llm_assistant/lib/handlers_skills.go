@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/lariv-in/lariv/core"
@@ -12,8 +11,6 @@ import (
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
-
-const skillsPageSize = 25
 
 func buildSkillContentHint(app *core.App) string {
 	var docs []string
@@ -50,11 +47,9 @@ func handleSkillsList(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := strings.TrimSpace(vals.Get("q"))
-	pageNum, _ := strconv.Atoi(vals.Get("page"))
-	if pageNum < 1 {
-		pageNum = 1
-	}
-	colOpts, colEnabled, _ := webcomponents.ParseColumns(vals.Get("columns"), skillsColumnSpecs)
+	pageNum := webcomponents.ParsePage(vals.Get("page"))
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
+	colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(vals.Get("columns"), skillsColumnSpecs)
 
 	m, err := skillModel(app)
 	if err != nil {
@@ -73,6 +68,8 @@ func handleSkillsList(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Columns:    colOpts,
 		Enabled:    colEnabled,
 		Page:       pageNum,
+		PageSize:   pageSize,
+		PageHref:   func(p int) string { return listPageHref(routeHref(app, nameSkills), query, colEncoded, p, pageSize) },
 	}
 
 	pool, err := dbPool(app)
@@ -111,11 +108,11 @@ func handleSkillsList(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	totalPages := max((total+skillsPageSize-1)/skillsPageSize, 1)
+	totalPages := webcomponents.PageCount(int64(total), pageSize)
 	if pageNum > totalPages {
 		pageNum = totalPages
 	}
-	offset := (pageNum - 1) * skillsPageSize
+	offset := (pageNum - 1) * pageSize
 
 	selectCols := []string{"id"}
 	if colEnabled["name"] {
@@ -124,7 +121,7 @@ func handleSkillsList(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if colEnabled["description"] {
 		selectCols = append(selectCols, "description")
 	}
-	listArgs := append(append([]any{}, args...), skillsPageSize, offset)
+	listArgs := append(append([]any{}, args...), pageSize, offset)
 	rows, err := pool.Query(r.Context(), fmt.Sprintf(`
 		SELECT %s
 		FROM %s
@@ -179,7 +176,7 @@ func handleSkillCreateGet(app *core.App, w http.ResponseWriter, r *http.Request)
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:        "New Skill",
 		Modal:        true,
-		Breadcrumbs:  []fragments.Breadcrumb{{Label: "Assistant", Href: routeHref(app, nameChat)}, {Label: "Skills", Href: routeHref(app, nameSkills)}, {Label: "New"}},
+		Breadcrumbs:  skillBreadcrumbs(app, 0, "", "New"),
 		SidebarMenus: buildSidebarMenus(app, actor, "skills"),
 		SkillForm: &fragments.SkillFormView{
 			Heading:     "New Skill",
@@ -220,7 +217,7 @@ func handleSkillCreatePost(app *core.App, w http.ResponseWriter, r *http.Request
 		view.Error = "Name is required."
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title:        "New Skill",
-			Breadcrumbs:  []fragments.Breadcrumb{{Label: "Assistant", Href: routeHref(app, nameChat)}, {Label: "Skills", Href: routeHref(app, nameSkills)}, {Label: "New"}},
+			Breadcrumbs:  skillBreadcrumbs(app, 0, "", "New"),
 			SidebarMenus: buildSidebarMenus(app, actor, "skills"),
 			SkillForm:    view,
 		})
@@ -231,6 +228,7 @@ func handleSkillCreatePost(app *core.App, w http.ResponseWriter, r *http.Request
 		view.Error = err.Error()
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title:        "New Skill",
+			Breadcrumbs:  skillBreadcrumbs(app, 0, "", "New"),
 			SidebarMenus: buildSidebarMenus(app, actor, "skills"),
 			SkillForm:    view,
 		})
@@ -241,6 +239,7 @@ func handleSkillCreatePost(app *core.App, w http.ResponseWriter, r *http.Request
 		view.Error = err.Error()
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title:        "New Skill",
+			Breadcrumbs:  skillBreadcrumbs(app, 0, "", "New"),
 			SidebarMenus: buildSidebarMenus(app, actor, "skills"),
 			SkillForm:    view,
 		})
@@ -283,13 +282,9 @@ func handleSkillDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
-		Title: s.Name,
-		Breadcrumbs: []fragments.Breadcrumb{
-			{Label: "Assistant", Href: routeHref(app, nameChat)},
-			{Label: "Skills", Href: routeHref(app, nameSkills)},
-			{Label: s.Name},
-		},
-		SidebarMenus: buildSidebarMenus(app, actor, "skills"),
+		Title:        s.Name,
+		Breadcrumbs:  skillBreadcrumbs(app, s.ID, s.Name, ""),
+		SidebarMenus: skillRecordMenus(app, actor, s.ID, s.Name),
 		SkillDetail: &fragments.SkillDetailView{
 			ID:          s.ID,
 			Name:        s.Name,
@@ -336,8 +331,8 @@ func handleSkillEditGet(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:        "Edit Skill",
 		Modal:        true,
-		Breadcrumbs:  []fragments.Breadcrumb{{Label: "Assistant", Href: routeHref(app, nameChat)}, {Label: "Skills", Href: routeHref(app, nameSkills)}, {Label: s.Name, Href: routeHref(app, nameSkillDetail, s.ID)}, {Label: "Edit"}},
-		SidebarMenus: buildSidebarMenus(app, actor, "skills"),
+		Breadcrumbs:  skillBreadcrumbs(app, s.ID, s.Name, "Edit"),
+		SidebarMenus: skillRecordMenus(app, actor, s.ID, s.Name),
 		SkillForm: &fragments.SkillFormView{
 			Heading:     "Edit Skill",
 			ActionURL:   routeHref(app, nameSkillEditPost, s.ID),
@@ -385,7 +380,8 @@ func handleSkillEditPost(app *core.App, w http.ResponseWriter, r *http.Request) 
 		view.Error = "Name is required."
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title:        "Edit Skill",
-			SidebarMenus: buildSidebarMenus(app, actor, "skills"),
+			Breadcrumbs:  skillBreadcrumbs(app, id, view.Name, "Edit"),
+			SidebarMenus: skillRecordMenus(app, actor, id, view.Name),
 			SkillForm:    view,
 		})
 		return
@@ -395,7 +391,8 @@ func handleSkillEditPost(app *core.App, w http.ResponseWriter, r *http.Request) 
 		view.Error = err.Error()
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title:        "Edit Skill",
-			SidebarMenus: buildSidebarMenus(app, actor, "skills"),
+			Breadcrumbs:  skillBreadcrumbs(app, id, view.Name, "Edit"),
+			SidebarMenus: skillRecordMenus(app, actor, id, view.Name),
 			SkillForm:    view,
 		})
 		return
@@ -404,7 +401,8 @@ func handleSkillEditPost(app *core.App, w http.ResponseWriter, r *http.Request) 
 		view.Error = err.Error()
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title:        "Edit Skill",
-			SidebarMenus: buildSidebarMenus(app, actor, "skills"),
+			Breadcrumbs:  skillBreadcrumbs(app, id, view.Name, "Edit"),
+			SidebarMenus: skillRecordMenus(app, actor, id, view.Name),
 			SkillForm:    view,
 		})
 		return
@@ -444,8 +442,8 @@ func handleSkillDeleteGet(app *core.App, w http.ResponseWriter, r *http.Request)
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:        "Delete Skill",
 		Modal:        true,
-		Breadcrumbs:  []fragments.Breadcrumb{{Label: "Assistant", Href: routeHref(app, nameChat)}, {Label: "Skills", Href: routeHref(app, nameSkills)}, {Label: s.Name, Href: routeHref(app, nameSkillDetail, s.ID)}, {Label: "Delete"}},
-		SidebarMenus: buildSidebarMenus(app, actor, "skills"),
+		Breadcrumbs:  skillBreadcrumbs(app, s.ID, s.Name, "Delete"),
+		SidebarMenus: skillRecordMenus(app, actor, s.ID, s.Name),
 		SkillDelete: &fragments.SkillDeleteView{
 			ID:        s.ID,
 			Name:      s.Name,
@@ -519,7 +517,7 @@ func handleSkillImportGet(app *core.App, w http.ResponseWriter, r *http.Request)
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:        "Import Skill",
 		Modal:        true,
-		Breadcrumbs:  []fragments.Breadcrumb{{Label: "Assistant", Href: routeHref(app, nameChat)}, {Label: "Skills", Href: routeHref(app, nameSkills)}, {Label: "Import"}},
+		Breadcrumbs:  skillBreadcrumbs(app, 0, "", "Import"),
 		SidebarMenus: buildSidebarMenus(app, actor, "skills"),
 		SkillImport: &fragments.SkillImportView{
 			ActionURL: routeHref(app, nameSkillImportPost),
@@ -542,6 +540,7 @@ func handleSkillImportPost(app *core.App, w http.ResponseWriter, r *http.Request
 		view.Error = err.Error()
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title:        "Import Skill",
+			Breadcrumbs:  skillBreadcrumbs(app, 0, "", "Import"),
 			SidebarMenus: buildSidebarMenus(app, actor, "skills"),
 			SkillImport:  view,
 		})
@@ -552,6 +551,7 @@ func handleSkillImportPost(app *core.App, w http.ResponseWriter, r *http.Request
 		view.Error = "Please select an archive file."
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title:        "Import Skill",
+			Breadcrumbs:  skillBreadcrumbs(app, 0, "", "Import"),
 			SidebarMenus: buildSidebarMenus(app, actor, "skills"),
 			SkillImport:  view,
 		})
@@ -563,6 +563,7 @@ func handleSkillImportPost(app *core.App, w http.ResponseWriter, r *http.Request
 		view.Error = err.Error()
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title:        "Import Skill",
+			Breadcrumbs:  skillBreadcrumbs(app, 0, "", "Import"),
 			SidebarMenus: buildSidebarMenus(app, actor, "skills"),
 			SkillImport:  view,
 		})
@@ -573,6 +574,7 @@ func handleSkillImportPost(app *core.App, w http.ResponseWriter, r *http.Request
 		view.Error = err.Error()
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title:        "Import Skill",
+			Breadcrumbs:  skillBreadcrumbs(app, 0, "", "Import"),
 			SidebarMenus: buildSidebarMenus(app, actor, "skills"),
 			SkillImport:  view,
 		})
@@ -584,6 +586,7 @@ func handleSkillImportPost(app *core.App, w http.ResponseWriter, r *http.Request
 		view.Error = err.Error()
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title:        "Import Skill",
+			Breadcrumbs:  skillBreadcrumbs(app, 0, "", "Import"),
 			SidebarMenus: buildSidebarMenus(app, actor, "skills"),
 			SkillImport:  view,
 		})

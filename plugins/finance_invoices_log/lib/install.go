@@ -225,6 +225,17 @@ func logsPage(app *core.App, w http.ResponseWriter, r *http.Request, kind financ
 		http.NotFound(w, r)
 		return
 	}
+	number, err := loadInvoiceNumber(r.Context(), pool, kind, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		log.Printf("finance_invoices_log: invoice: %v", err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	chrome := financeinvoices.InvoiceLogChrome(app, kind, id, number)
 	tbl := headerTable(kind)
 	lTbl := lineTable(kind)
 	rows, err := pool.Query(r.Context(), `
@@ -261,8 +272,13 @@ func logsPage(app *core.App, w http.ResponseWriter, r *http.Request, kind financ
 		})
 	}
 	page := fragments.Page{
-		Title:  fmt.Sprintf("Logs (%s #%d)", kind, id),
-		Crumbs: []fragments.Crumb{{Label: "Invoices", Href: "/dashboard/finance-invoices"}, {Label: "Logs"}},
+		Title: "Logs (" + chrome.CrumbLabel + ")",
+		Crumbs: []fragments.Crumb{
+			{Label: "Invoices", Href: chrome.ListHref},
+			{Label: chrome.CrumbLabel, Href: chrome.DetailHref},
+			{Label: "Logs"},
+		},
+		Sidebar: chrome.Sidebar,
 		Main: fragments.LogListPage(fragments.LogListView{
 			Title:      fmt.Sprintf("Audit Logs — %s #%d", kind, id),
 			StorageKey: "finance-invoice-logs-" + string(kind),
@@ -277,6 +293,21 @@ func logsPage(app *core.App, w http.ResponseWriter, r *http.Request, kind financ
 	}
 	ctx := fragments.WithPage(httplib.ContextWithApp(r.Context(), app), page)
 	httplib.HTMLFragHandler(fragName).ServeHTTP(w, r.WithContext(ctx))
+}
+
+func loadInvoiceNumber(ctx context.Context, pool *pgxpool.Pool, kind financeinvoices.DetailKind, id int64) (string, error) {
+	q := `SELECT COALESCE(number, '') FROM finance_invoices.draft_invoices WHERE id = $1`
+	switch kind {
+	case financeinvoices.KindQuotation:
+		q = `SELECT COALESCE(number, '') FROM finance_invoices.quotation_invoices WHERE id = $1`
+	case financeinvoices.KindPosted:
+		q = `SELECT COALESCE(number, '') FROM finance_invoices.posted_invoices WHERE id = $1`
+	case financeinvoices.KindCancelled:
+		q = `SELECT COALESCE(number, '') FROM finance_invoices.cancelled_invoices WHERE id = $1`
+	}
+	var number string
+	err := pool.QueryRow(ctx, q, id).Scan(&number)
+	return number, err
 }
 
 func routePath(app *core.App, name string, values ...string) string {

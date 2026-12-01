@@ -37,8 +37,9 @@ const Tag = "lariv-typst"
 
 // asset is one embedded file served under the asset route.
 type asset struct {
-	data        []byte
+	data        []byte // as stored; brotli-compressed when brotli is set
 	contentType string
+	brotli      bool   // data is a brotli stream, served with Content-Encoding: br
 	version     string // hex SHA-256 of data; used as the ?v= query and the ETag
 }
 
@@ -72,10 +73,16 @@ func buildIndex() (assetIndex, error) {
 			if dir == "wasm" {
 				key = strings.TrimPrefix(filePath, "wasm/")
 			}
+			// "x.wasm.br" is served as "x.wasm" with Content-Encoding: br.
+			isBrotli := path.Ext(key) == ".br"
+			if isBrotli {
+				key = strings.TrimSuffix(key, ".br")
+			}
 			sum := sha256.Sum256(data)
 			idx[key] = asset{
 				data:        data,
-				contentType: contentTypeFor(filePath),
+				contentType: contentTypeFor(key),
+				brotli:      isBrotli,
 				version:     hex.EncodeToString(sum[:]),
 			}
 			return nil
@@ -194,6 +201,9 @@ func AssetHandler() (http.Handler, error) {
 		}
 		w.Header().Set("Content-Type", a.contentType)
 		w.Header().Set("ETag", `"`+a.version+`"`)
+		if a.brotli {
+			w.Header().Set("Content-Encoding", "br")
+		}
 		// ServeContent handles If-None-Match, HEAD, and Range requests.
 		http.ServeContent(w, r, path.Base(name), time.Time{}, bytes.NewReader(a.data))
 	}), nil

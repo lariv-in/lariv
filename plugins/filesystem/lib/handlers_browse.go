@@ -95,7 +95,8 @@ func (d deps) folderContents(r *http.Request, folder *Node) (fragments.ListView,
 	sortSpec := normalizeFsSort(values.Get("sort"))
 	d.sortNodes(ctx, visible, sortSpec)
 	colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(values.Get("columns"), fsColumnSpecs)
-	page, pages := pageOf(values, len(visible))
+	pageSize := webcomponents.ParsePageSize(values.Get("page_size"))
+	page, pages := pageOf(values, len(visible), pageSize)
 	slice := visible[(page-1)*pageSize : min(page*pageSize, len(visible))]
 	rows, err := d.rows(ctx, slice, colEnabled)
 	if err != nil {
@@ -105,7 +106,7 @@ func (d deps) folderContents(r *http.Request, folder *Node) (fragments.ListView,
 	if err != nil {
 		return fragments.ListView{}, 0, err
 	}
-	view, err := d.listView(r, folder, base, query, sortSpec, page, pages, rows, colOpts, colEnabled, colEncoded)
+	view, err := d.listView(r, folder, base, query, sortSpec, page, pages, pageSize, rows, colOpts, colEnabled, colEncoded)
 	if err != nil {
 		return fragments.ListView{}, 0, err
 	}
@@ -167,7 +168,7 @@ func (d deps) rootView(r *http.Request) (fragments.DetailView, error) {
 }
 
 // listView assembles the toolbar links, bulk actions, and paging for a listing.
-func (d deps) listView(r *http.Request, folder *Node, base, query, sortSpec string, page, pages int, rows []fragments.Row, colOpts []webcomponents.ColumnOption, colEnabled map[string]bool, colEncoded string) (fragments.ListView, error) {
+func (d deps) listView(r *http.Request, folder *Node, base, query, sortSpec string, page, pages, pageSize int, rows []fragments.Row, colOpts []webcomponents.ColumnOption, colEnabled map[string]bool, colEncoded string) (fragments.ListView, error) {
 	ctx := r.Context()
 	prefs, err := LoadPreferences(ctx, d.pool)
 	if err != nil {
@@ -179,7 +180,7 @@ func (d deps) listView(r *http.Request, folder *Node, base, query, sortSpec stri
 		return fragments.ListView{}, err
 	}
 	sortHref := func(nextSort string) string {
-		return pageHref(base, query, nextSort, colEncoded, 1)
+		return pageHref(base, query, nextSort, colEncoded, 1, pageSize)
 	}
 	view := fragments.ListView{
 		Query:        query,
@@ -196,6 +197,7 @@ func (d deps) listView(r *http.Request, folder *Node, base, query, sortSpec stri
 		Rows:         rows,
 		Page:         page,
 		Pages:        pages,
+		PageSize:     pageSize,
 		CanCreate:    canCreate,
 		CanBulk:      len(rows) > 0,
 	}
@@ -224,10 +226,10 @@ func (d deps) listView(r *http.Request, folder *Node, base, query, sortSpec stri
 		}
 	}
 	if page > 1 {
-		view.PrevHref = pageHref(base, query, sortSpec, colEncoded, page-1)
+		view.PrevHref = pageHref(base, query, sortSpec, colEncoded, page-1, pageSize)
 	}
 	if page < pages {
-		view.NextHref = pageHref(base, query, sortSpec, colEncoded, page+1)
+		view.NextHref = pageHref(base, query, sortSpec, colEncoded, page+1, pageSize)
 	}
 	return view, nil
 }
@@ -241,20 +243,13 @@ func (d deps) childRoute(plain, within string, parentID int64) (string, error) {
 }
 
 // pageOf reads ?page= and returns the clamped page and the page count.
-func pageOf(values url.Values, total int) (int, int) {
-	pages := max((total+pageSize-1)/pageSize, 1)
-	page, err := strconv.Atoi(values.Get("page"))
-	if err != nil || page < 1 {
-		page = 1
-	}
-	if page > pages {
-		page = pages
-	}
-	return page, pages
+func pageOf(values url.Values, total, pageSize int) (int, int) {
+	pages := webcomponents.PageCount(int64(total), pageSize)
+	return min(webcomponents.ParsePage(values.Get("page")), pages), pages
 }
 
 // pageHref is the link to another page of the same listing, keeping the search text, sort, and columns.
-func pageHref(base, query, sortSpec, columns string, page int) string {
+func pageHref(base, query, sortSpec, columns string, page, pageSize int) string {
 	values := url.Values{}
 	if query != "" {
 		values.Set("q", query)
@@ -264,6 +259,9 @@ func pageHref(base, query, sortSpec, columns string, page int) string {
 	}
 	if columns != "" {
 		values.Set("columns", columns)
+	}
+	if pageSize != webcomponents.ParsePageSize("") {
+		values.Set("page_size", strconv.Itoa(pageSize))
 	}
 	if page > 1 {
 		values.Set("page", strconv.Itoa(page))
@@ -391,11 +389,12 @@ func (d deps) detailView(r *http.Request, n Node) (fragments.DetailView, error) 
 		}
 	}
 	if !n.IsDirectory {
-		content, editable, err := d.readText(ctx, n)
+		content, editable, missing, err := d.readFile(ctx, n)
 		if err != nil {
 			return fragments.DetailView{}, err
 		}
-		view.EditableText = editable && canWrite
+		view.Missing = missing
+		view.EditableText = editable && canWrite && !missing
 		view.Content = content
 		view.Language = codeLanguage(n.Name())
 		if view.EditableText {

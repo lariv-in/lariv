@@ -1,72 +1,107 @@
-{
-  const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
-  if (!document.querySelector("link[data-lariv-font='satoshi']")) {
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = href;
-    link.dataset.larivFont = "satoshi";
-    document.head.appendChild(link);
+import { LarivMapBase, frameMap, num, syncZone, validPoint } from "./lariv-map-base.js";
+
+// Read-only map of one location.
+//
+//   <lariv-map-display latitude="12.97" longitude="77.59" range-meters="150"
+//                      label="Office" user-latitude="12.971" user-longitude="77.594"
+//                      user-label="Punch in"></lariv-map-display>
+//
+// Attributes: latitude, longitude, range-meters (draws the allowed circle), label (tooltip),
+// user-latitude, user-longitude, user-label (a second, red marker), zoom (used when only one
+// point is shown), style-url. Changing an attribute updates the map in place.
+export class LarivMapDisplay extends LarivMapBase {
+  static observedAttributes = [
+    "latitude",
+    "longitude",
+    "range-meters",
+    "label",
+    "user-latitude",
+    "user-longitude",
+    "user-label",
+    "zoom",
+  ];
+
+  #centerMarker = null;
+  #userMarker = null;
+
+  #point(latAttr, lngAttr) {
+    const lat = num(this.getAttribute(latAttr));
+    const lng = num(this.getAttribute(lngAttr));
+    return validPoint(lat, lng) ? [lng, lat] : null;
   }
-}
 
-class LarivMapDisplay extends HTMLElement {
-  constructor() {
-    super();
-    this.attachShadow({ mode: "open" });
-    this.#map = null;
+  #range() {
+    const meters = num(this.getAttribute("range-meters"));
+    return meters != null && meters > 0 ? meters : null;
   }
 
-  #map;
+  initialView() {
+    const center = this.#point("latitude", "longitude");
+    return center ? { center, zoom: num(this.getAttribute("zoom")) ?? 15 } : super.initialView();
+  }
 
-  connectedCallback() {
-    if (this.shadowRoot.childElementCount > 0) return;
-    this.shadowRoot.innerHTML = `<style>
-:host { display: block; font-family: Satoshi, sans-serif; }
-[part="map"] { width: 100%; height: 100%; min-height: 16rem; }
-</style>
-<div part="map"></div>`;
+  attributeChangedCallback(_name, previous, next) {
+    if (previous === next) return;
+    this.#sync(true);
+  }
 
-    const jsSrc = this.getAttribute("js-src");
-    const cborSrc = this.getAttribute("cbor-src");
-    const init = () => this.#initMap();
-    if (jsSrc && !window.maplibregl) {
-      const s = document.createElement("script");
-      s.src = jsSrc;
-      s.onload = () => {
-        if (cborSrc) {
-          const s2 = document.createElement("script");
-          s2.src = cborSrc;
-          s2.onload = init;
-          document.head.appendChild(s2);
-        } else {
-          init();
-        }
-      };
-      document.head.appendChild(s);
+  mapCreated() {
+    this.#sync(true);
+  }
+
+  styleReady() {
+    this.#sync(false);
+  }
+
+  mapRemoving() {
+    this.#centerMarker?.remove();
+    this.#userMarker?.remove();
+    this.#centerMarker = null;
+    this.#userMarker = null;
+  }
+
+  #place(marker, at, options, label) {
+    const map = this.map;
+    const lib = this.maplibre;
+    if (!at) {
+      marker?.remove();
+      return null;
+    }
+    const next = marker ?? new lib.Marker(options).setLngLat(at).addTo(map);
+    next.setLngLat(at);
+    const el = next.getElement();
+    if (label) {
+      el.title = label;
+      el.setAttribute("aria-label", label);
     } else {
-      init();
+      el.removeAttribute("title");
+      el.removeAttribute("aria-label");
     }
+    return next;
   }
 
-  disconnectedCallback() {
-    if (this.#map && typeof this.#map.remove === "function") {
-      this.#map.remove();
-      this.#map = null;
-    }
-  }
+  #sync(refit) {
+    const map = this.map;
+    const lib = this.maplibre;
+    if (!map || !lib) return;
+    const center = this.#point("latitude", "longitude");
+    const other = this.#point("user-latitude", "user-longitude");
+    const meters = center ? this.#range() : null;
 
-  #initMap() {
-    const el = this.shadowRoot.querySelector('[part="map"]');
-    const center = (this.getAttribute("center") || "0,0").split(",").map(Number);
-    const zoom = Number(this.getAttribute("zoom") || "2");
-    if (window.maplibregl) {
-      this.#map = new window.maplibregl.Map({
-        container: el,
-        style: this.getAttribute("style-url") || "https://demotiles.maplibre.org/style.json",
-        center: [center[0] || 0, center[1] || 0],
-        zoom,
+    this.#centerMarker = this.#place(this.#centerMarker, center, {}, this.getAttribute("label"));
+    this.#userMarker = this.#place(this.#userMarker, other, { color: "#dc2626" }, this.getAttribute("user-label"));
+
+    if (this.styleLoaded) {
+      syncZone(map, center?.[0] ?? null, center?.[1] ?? null, meters);
+      this.mapStatus(center || other ? "" : "No location recorded.");
+    }
+    if (refit && (center || other)) {
+      frameMap(lib, map, {
+        center: center ?? other,
+        meters,
+        other: center ? other : null,
+        zoom: num(this.getAttribute("zoom")) ?? 15,
       });
-      el.mapDisplayInstance = this.#map;
     }
   }
 }

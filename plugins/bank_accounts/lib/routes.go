@@ -12,18 +12,23 @@ import (
 // routeOwner is the bus namespace under which bank_accounts mounts its routes.
 const routeOwner = "bank_accounts"
 
+// AllowAccess is the bank-account allowlist. Baseline is unassigned and admin.
+const AllowAccess = "bank_accounts.access"
+
 const (
-	nameList         = "list"
-	nameListQuery    = "list_query"
-	nameCreate       = "create"
-	nameCreateSubmit = "create_submit"
-	nameSelect       = "select"
-	nameSelectQuery  = "select_query"
-	nameDetail       = "detail"
-	nameEdit         = "edit"
-	nameEditSubmit   = "edit_submit"
-	nameDelete       = "delete"
-	nameDeleteSubmit = "delete_submit"
+	nameList            = "list"
+	nameListQuery       = "list_query"
+	nameCreate          = "create"
+	nameCreateSubmit    = "create_submit"
+	nameSelect          = "select"
+	nameSelectQuery     = "select_query"
+	nameBankSelect      = "bank_select"
+	nameBankSelectQuery = "bank_select_query"
+	nameDetail          = "detail"
+	nameEdit            = "edit"
+	nameEditSubmit      = "edit_submit"
+	nameDelete          = "delete"
+	nameDeleteSubmit    = "delete_submit"
 )
 
 type handlerFunc func(app *core.App, w http.ResponseWriter, r *http.Request)
@@ -43,6 +48,8 @@ var routeTable = []routeSpec{
 	{nameCreateSubmit, http.MethodPost, "/dashboard/bank-accounts/create", createSubmit},
 	{nameSelect, http.MethodGet, "/dashboard/bank-accounts/pick", selectPage},
 	{nameSelectQuery, httplib.MethodQuery, "/dashboard/bank-accounts/pick", selectPage},
+	{nameBankSelect, http.MethodGet, "/dashboard/bank-accounts/banks/pick", bankSelectPage},
+	{nameBankSelectQuery, httplib.MethodQuery, "/dashboard/bank-accounts/banks/pick", bankSelectPage},
 	{nameDetail, http.MethodGet, "/dashboard/bank-accounts/{id}", detailPage},
 	{nameEdit, http.MethodGet, "/dashboard/bank-accounts/{id}/edit", editForm},
 	{nameEditSubmit, http.MethodPost, "/dashboard/bank-accounts/{id}/edit", editSubmit},
@@ -51,6 +58,9 @@ var routeTable = []routeSpec{
 }
 
 func installRoutes(app *core.App) error {
+	if err := usersLib.SetAllowlist(app, AllowAccess, []string{usersLib.RoleUnassigned, usersLib.RoleAdmin}); err != nil {
+		return err
+	}
 	for _, spec := range routeTable {
 		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guardedHandler(spec.handle)); err != nil {
 			return err
@@ -69,11 +79,11 @@ func installRoutes(app *core.App) error {
 	return nil
 }
 
-func roleAllowed(actor usersLib.Actor) bool {
+func roleAllowed(app *core.App, actor usersLib.Actor) bool {
 	if actor.Superuser {
 		return true
 	}
-	return actor.Role == usersLib.RoleUnassigned || actor.Role == usersLib.RoleAdmin
+	return usersLib.Allowed(app, AllowAccess, actor.Role)
 }
 
 // guardedHandler fetches users.guards.auth from the bus at route resolution time
@@ -90,7 +100,7 @@ func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
 				http.Error(w, "unauthenticated", http.StatusUnauthorized)
 				return
 			}
-			if !roleAllowed(actor) {
+			if !roleAllowed(a, actor) {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}

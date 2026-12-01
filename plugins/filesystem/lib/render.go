@@ -144,6 +144,7 @@ func reportError(action string, err error) string {
 // sidebarFor builds the sidebar for the open item. current is the open item, and nil is the root.
 // currentPath is the request path, which marks the active entry.
 func (d deps) sidebarFor(ctx context.Context, current *Node, currentPath string) templ.Component {
+	currentPath = pagePath(currentPath)
 	sections, err := d.sidebarSections(ctx, current, currentPath)
 	if err != nil {
 		log.Printf("filesystem: sidebar: %v", err)
@@ -190,6 +191,29 @@ func (d deps) sidebarSections(ctx context.Context, current *Node, currentPath st
 		sections = append(sections, root)
 	}
 	return sections, nil
+}
+
+// pagePath is the public path of a request. In-app navigation and partial fetches are served
+// under /nav and /partials, but sidebar links use the public path. Matching the raw request
+// path leaves every entry unselected after a click.
+func pagePath(path string) string {
+	if i := strings.IndexByte(path, '?'); i >= 0 {
+		path = path[:i]
+	}
+	for _, prefix := range []string{httplib.NavPrefix, httplib.PartialPrefix} {
+		rest, ok := strings.CutPrefix(path, prefix)
+		if ok && (rest == "" || strings.HasPrefix(rest, "/")) {
+			path = rest
+			break
+		}
+	}
+	if path == "" {
+		return "/"
+	}
+	if len(path) > 1 {
+		path = strings.TrimRight(path, "/")
+	}
+	return path
 }
 
 // sidebarSection is the menu for one item: its title, its entries, and its addon entries. A nil

@@ -67,7 +67,12 @@ class LarivInputForeignKey extends LarivInputSearchableSelect {
 
     control.addEventListener("focus", () => {
       if (this.hasAttribute("href") && super.choices().length === 0 && !this.#hasSearched) {
-        this.#fetchChoices((control.value || "").trim());
+        // A shown selection is not a search, so it must not narrow the list. That includes
+        // the raw id the control falls back to when no display name is known.
+        const shown = (control.value || "").trim();
+        const selected = (this.value || "").trim();
+        const isSelection = selected !== "" && (shown === selected || shown === (this.getAttribute("display") || ""));
+        this.#fetchChoices(isSelection ? "" : shown);
       }
     });
     control.addEventListener("input", () => {

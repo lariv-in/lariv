@@ -7,7 +7,8 @@ templ RoutesListPage(v RouteListView) {
 		if v.Error != "" {
 			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 		}
-		<lariv-table slot="body" title="Website Routes" views="list" view="list" storage-key="website-routes-list">
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		<lariv-table slot="body" title="Website Routes" views="list" view="list" storage-key="website-routes-list" page-size={ webcomponents.PageSizeText(v.PageSize) }>
 			<lariv-codemirror-singleline
 				slot="search"
 				name="q"
@@ -64,15 +65,7 @@ templ RoutesListPage(v RouteListView) {
 				}
 			</div>
 			if v.Pages > 1 {
-				<lariv-table-pagination slot="pagination">
-					if v.PrevHref != "" {
-						<a href={ v.PrevHref }>Previous</a>
-					}
-					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
-					if v.NextHref != "" {
-						<a href={ v.NextHref }>Next</a>
-					}
-				</lariv-table-pagination>
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
 			}
 		</lariv-table>
 	</lariv-form>

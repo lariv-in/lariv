@@ -129,10 +129,13 @@ type HistoryView struct {
 	Columns    []webcomponents.ColumnOption
 	Enabled    map[string]bool
 	Page       int
+	PageSize   int
 	TotalPages int
 	TotalCount int
-	Rows       []SessionRowView
-	Error      string
+	// PageHref builds the link of one page, keeping the search and columns.
+	PageHref func(page int) string
+	Rows     []SessionRowView
+	Error    string
 }
 
 // SkillRowView is one row in the skills table.
@@ -154,10 +157,13 @@ type SkillsListView struct {
 	Columns    []webcomponents.ColumnOption
 	Enabled    map[string]bool
 	Page       int
+	PageSize   int
 	TotalPages int
 	TotalCount int
-	Rows       []SkillRowView
-	Error      string
+	// PageHref builds the link of one page, keeping the search and columns.
+	PageHref func(page int) string
+	Rows     []SkillRowView
+	Error    string
 }
 
 // SkillFileView is a linked VNode on a skill detail page.

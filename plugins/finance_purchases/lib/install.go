@@ -29,6 +29,7 @@ func Install(app *core.App) error {
 		return errors.New("app is nil")
 	}
 	installModels(app)
+	app.SetItem(&map[string]any{}, busNamespace, "pdf_extensions")
 	if err := installMigration(app); err != nil {
 		return err
 	}
@@ -67,6 +68,9 @@ func Install(app *core.App) error {
 		DetailHref: func(a *core.App, id int64) string {
 			return routePath(a, namePostedDetail, "id", strconv.FormatInt(id, 10))
 		},
+		GenerateJournalEntryItems: func(ctx context.Context, tx pgx.Tx, id int64) (financeaccounts.GeneratedJournalEntry, error) {
+			return generatePostedPurchaseJournalEntryItems(ctx, app, tx, id)
+		},
 	}, "finance_accounts", "source_docs", PostedPurchaseSourceDocType)
 
 	app.SetItem(financeaccounts.SourceDocHandler{
@@ -75,6 +79,7 @@ func Install(app *core.App) error {
 		DetailHref: func(a *core.App, id int64) string {
 			return routePath(a, nameCancelledDetail, "id", strconv.FormatInt(id, 10))
 		},
+		GenerateJournalEntryItems: generatePurchaseReversalJournalEntryItems,
 	}, "finance_accounts", "source_docs", PurchaseReversalSourceDocType)
 
 	app.SetItem(dashboard.AppTile{

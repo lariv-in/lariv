@@ -158,7 +158,7 @@ func TestListDocumentMarkup(t *testing.T) {
 		t.Fatal(err)
 	}
 	cols, enabled, encoded := webcomponents.ParseColumns("", pageColumnSpecs)
-	view := buildListView(app, model, []Page{{ID: 3, Title: "Errands"}}, 1, "", "", 1, 25, "", cols, enabled, encoded)
+	view := buildListView(app, model, []Page{{ID: 3, Title: "Errands"}}, 40, "", "", 1, 25, "", cols, enabled, encoded)
 	page := fragments.Page{
 		Title:   "ToDo",
 		Crumbs:  []fragments.Crumb{{Label: "ToDo"}},

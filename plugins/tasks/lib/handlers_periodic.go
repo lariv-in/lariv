@@ -44,12 +44,17 @@ func periodicListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	action := routePath(app, namePeriodicList)
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
+	viewRows, page, pages := slicePage(viewRows, webcomponents.ParsePage(vals.Get("page")), pageSize)
 	view := fragments.PeriodicTableView{
 		Action: action, Query: vals.Get("q"), Schema: luceneSchema(app, modelPeriodicTask),
 		ColumnsEncoded: encoded, Columns: cols, Enabled: enabled, Rows: viewRows,
 		CreateHref: routePath(app, namePeriodicCreate), ShowCreate: actorAllowed(app, allowMutate, actor),
 		TitleHref: sortHref(action, vals, "title"), AssigneeHref: sortHref(action, vals, "assignee"),
 		FrequencyHref: sortHref(action, vals, "frequency"), DueHref: sortHref(action, vals, "due"),
+		Page: page, Pages: pages, PageSize: pageSize,
+		PrevHref: pageHref(action, vals, page-1, pages, pageSize),
+		NextHref: pageHref(action, vals, page+1, pages, pageSize),
 	}
 	renderPage(app, w, r, http.StatusOK, shell(app, "Periodic", taskCrumbs(app, "Periodic", ""), "periodic", fragments.SidebarSection{}, fragments.PeriodicTable(view), false))
 }

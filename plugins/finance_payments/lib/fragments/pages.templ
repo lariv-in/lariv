@@ -7,7 +7,13 @@ import (
 
 templ ListPage(v ListView) {
 	<lariv-form method="QUERY" action={ v.Action }>
-		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } page-size={ webcomponents.PageSizeText(v.PageSize) }>
+			<lariv-input-text slot="search" name="sort" value={ v.Sort } hidden></lariv-input-text>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search payments, e.g. number:PAY-1 AND amount:[100 TO 500]"></lariv-codemirror-singleline>
 			if v.CreateHref != "" {
 				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New payment" shape="square" size="sm" variant="plain"></lariv-button-modal>
 			}
@@ -50,15 +56,7 @@ templ ListPage(v ListView) {
 				}
 			</div>
 			if v.Pages > 1 {
-				<lariv-table-pagination slot="pagination">
-					if v.PrevHref != "" {
-						<a href={ v.PrevHref }>Previous</a>
-					}
-					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
-					if v.NextHref != "" {
-						<a href={ v.NextHref }>Next</a>
-					}
-				</lariv-table-pagination>
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
 			}
 		</lariv-table>
 	</lariv-form>

@@ -19,8 +19,9 @@ func TestPickerStorageKeyAndNoSVG(t *testing.T) {
 			{IDText: "1", Name: "Acme Corp", Kind: "Company"},
 			{IDText: "2", Name: "Ada Lovelace", Kind: "Contact"},
 		},
-		Page:  1,
-		Pages: 1,
+		Page:     1,
+		PageSize: 12,
+		Pages:    1,
 	}).Render(context.Background(), &pickerBuf)
 	if err != nil {
 		t.Fatalf("PickerPage render: %v", err)
@@ -28,6 +29,8 @@ func TestPickerStorageKeyAndNoSVG(t *testing.T) {
 	html := pickerBuf.String()
 	for _, want := range []string{
 		`storage-key="transacting-party-picker"`,
+		`page-size="12"`,
+		`name="page_size" value="12"`,
 		`Acme Corp`,
 		`Company`,
 		`Ada Lovelace`,
@@ -56,8 +59,11 @@ func TestPickerRendersOnlyEnabledColumns(t *testing.T) {
 		Rows: []TransactingPartyRow{
 			{IDText: "1", Name: "Acme Corp", Kind: "Company"},
 		},
-		Page:  1,
-		Pages: 1,
+		Page:     1,
+		PageSize: 12,
+		Pages:    3,
+		PrevHref: "",
+		NextHref: "/dashboard/transacting-parties/pick?page=2&page_size=12",
 	}).Render(context.Background(), &buf)
 	if err != nil {
 		t.Fatalf("PickerPage render: %v", err)
@@ -67,6 +73,9 @@ func TestPickerRendersOnlyEnabledColumns(t *testing.T) {
 		`data-column="name" checked`,
 		`<input type="checkbox" data-column="kind">`,
 		`<span>Acme Corp</span>`,
+		`<lariv-table-pagination slot="pagination">`,
+		`href="/dashboard/transacting-parties/pick?page=2&amp;page_size=12"`,
+		`page-size="12"`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("expected %q in html:\n%s", want, html)

@@ -97,11 +97,11 @@ func loadPostedInvoicesForExport(ctx context.Context, app *core.App, pool *pgxpo
 		"finance_invoices.posted_invoice_taxes", "posted_invoice_id")
 	q := fmt.Sprintf(`SELECT p.id, p.number, p.transacting_party_id, p.datetime, p.delivery_date,
 		COALESCE(p.reference, ''), COALESCE(p.eway_bill_number, ''), COALESCE(p.payment_reference, ''),
-		MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(ba.bank, '')),
+		MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(bk.bank_name, '')),
 		COALESCE(p.remarks, ''), %s
 		FROM finance_invoices.posted_invoices p
 		LEFT JOIN finance_invoices.posted_invoice_lines l ON l.posted_invoice_id = p.id
-		LEFT JOIN bank_accounts.bank_accounts ba ON ba.id = p.bank_account_id
+		LEFT JOIN bank_accounts.bank_accounts ba ON ba.id = p.bank_account_id LEFT JOIN bank_accounts.banks bk ON bk.ifsc = ba.ifsc_code
 		WHERE NOT EXISTS (SELECT 1 FROM finance_invoices.cancelled_invoices c WHERE c.posted_invoice_id = p.id)
 		GROUP BY p.id ORDER BY p.datetime DESC, p.id DESC`, totalExpr)
 	rows, err := pool.Query(ctx, q)

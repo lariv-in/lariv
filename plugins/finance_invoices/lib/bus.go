@@ -63,6 +63,7 @@ func SeedExtensions(app *core.App) {
 	}
 	app.SetItem(&map[string]any{}, busNamespace, "detail_menu_items")
 	app.SetItem(&map[string]any{}, busNamespace, "transition_hooks")
+	app.SetItem(&map[string]any{}, busNamespace, "pdf_extensions")
 }
 
 func collectDetailMenuItems(app *core.App) []DetailMenuItem {
@@ -98,8 +99,14 @@ func runTransitionHooks(ctx context.Context, app *core.App, tx pgx.Tx, fromKind 
 }
 
 type LineInput struct {
-	ProductID int64           `json:"product_id"`
-	Rate      formula.Decimal `json:"rate"`
+	ProductID int64 `json:"product_id"`
+	// ProductDisplay is the product's name. It only fills the line editor's product picker, so
+	// the picker shows the name instead of the id. It is never stored.
+	ProductDisplay string `json:"product_display,omitempty"`
+	// ProductName names a line that has no product (ProductID 0). A line with a product takes
+	// the catalogue name instead.
+	ProductName string          `json:"product_name,omitempty"`
+	Rate        formula.Decimal `json:"rate"`
 	// Quantity is the magnitude of the line's quantity measure. It multiplies the rate.
 	Quantity formula.Decimal `json:"quantity"`
 	// QtyKind is the measure kind of Quantity (length, weight, quantity, ...). Empty means quantity.
@@ -150,3 +157,13 @@ type CreateQuotationFunc = func(ctx context.Context, in InvoiceInput) (int64, er
 type UpdateQuotationFunc = func(ctx context.Context, id int64, in InvoiceInput) error
 type DeleteQuotationFunc = func(ctx context.Context, id int64) error
 type SearchInvoicesFunc = func(ctx context.Context, tab, query string, limit int) ([]InvoiceSummary, error)
+
+// settleLineProduct keeps the product picker and the typed name apart when a stored line is
+// loaded. A line without a product carries its name as ProductName, and ProductDisplay, which
+// labels the picker, stays empty.
+func settleLineProduct(l *LineInput) {
+	if l.ProductID <= 0 {
+		l.ProductName = l.ProductDisplay
+		l.ProductDisplay = ""
+	}
+}

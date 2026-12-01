@@ -33,11 +33,21 @@ templ PreferencesForm(v PreferencesView) {
 			<lariv-input-text name="employee_id_format" label="Employee ID format" value={ v.EmployeeIDFormat }></lariv-input-text>
 			<p>{ v.Hint }</p>
 		</lariv-label-newline>
-		<lariv-label-newline slot="inputs" title="Attendance zone">
-			<lariv-input-text name="attendance_latitude" label="Latitude" value={ v.Latitude }></lariv-input-text>
-			<lariv-input-text name="attendance_longitude" label="Longitude" value={ v.Longitude }></lariv-input-text>
-			<lariv-input-text name="attendance_range_meters" label="Range (meters)" value={ v.RangeMeters }></lariv-input-text>
-		</lariv-label-newline>
+		<lariv-input-location
+			slot="inputs"
+			label="Attendance location"
+			hint="Office location and the radius, in meters, where punch in and punch out are accepted. When none is saved, the map starts at your current precise location with a 100 m range. Clear the location to allow punches from anywhere. The range is 1 m to 100 km."
+			latitude-name="attendance_latitude"
+			longitude-name="attendance_longitude"
+			range-name="attendance_range_meters"
+			latitude={ v.Latitude }
+			longitude={ v.Longitude }
+			range-meters={ v.RangeMeters }
+			min-range="1"
+			max-range="100000"
+			default-range="100"
+			locate
+		></lariv-input-location>
 		<lariv-label-newline slot="inputs" title="Leave calculation">
 			<lariv-input-text name="leave_timezone" label="Timezone" value={ v.Timezone } placeholder="Asia/Kolkata"></lariv-input-text>
 		</lariv-label-newline>

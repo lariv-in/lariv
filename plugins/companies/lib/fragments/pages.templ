@@ -4,10 +4,11 @@ import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 
 templ ListPage(v ListView) {
 	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
 		if v.Error != "" {
 			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 		}
-		<lariv-table slot="body" title="Companies" views="Grid,list" view="list" storage-key="companies-list">
+		<lariv-table slot="body" title="Companies" views="Grid,list" view="list" storage-key="companies-list" page-size={ webcomponents.PageSizeText(v.PageSize) }>
 			<lariv-codemirror-singleline
 				slot="search"
 				name="q"
@@ -107,13 +108,14 @@ templ ListPage(v ListView) {
 					<lariv-field-subtitle>No companies yet.</lariv-field-subtitle>
 				}
 			</div>
-			@tablePagination(v.PageLinks)
+			@webcomponents.PaginationFor(v.Page, v.Pages, v.PageHref)
 		</lariv-table>
 	</lariv-form>
 }
 
 templ PickerPage(v PickerView) {
 	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
 		if v.ForID != "" {
 			<lariv-input-text slot="inputs" name="for" value={ v.ForID } hidden></lariv-input-text>
 		}
@@ -123,7 +125,7 @@ templ PickerPage(v PickerView) {
 		if v.Error != "" {
 			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 		}
-		<lariv-table slot="body" title="Select company" views="Grid,list" view="list" storage-key="companies-picker">
+		<lariv-table slot="body" title="Select company" views="Grid,list" view="list" storage-key="companies-picker" page-size={ webcomponents.PageSizeText(v.PageSize) }>
 			<lariv-codemirror-singleline
 				slot="search"
 				name="q"
@@ -222,7 +224,7 @@ templ PickerPage(v PickerView) {
 					<lariv-field-subtitle>No companies match.</lariv-field-subtitle>
 				}
 			</div>
-			@tablePagination(v.PageLinks)
+			@webcomponents.PaginationFor(v.Page, v.Pages, v.PageHref)
 		</lariv-table>
 	</lariv-form>
 }
@@ -263,20 +265,6 @@ templ tableColumnPicker(columns []webcomponents.ColumnOption) {
 	</lariv-table-enabled-columns>
 }
 
-templ tablePagination(links []PageLink) {
-	if len(links) > 0 {
-		<lariv-table-pagination slot="pagination">
-			for _, link := range links {
-				if link.Current {
-					<a href={ link.Href } data-current="">{ link.Label }</a>
-				} else {
-					<a href={ link.Href }>{ link.Label }</a>
-				}
-			}
-		</lariv-table-pagination>
-	}
-}
-
 templ DetailPage(v DetailView) {
 	<lariv-detail-header title={ v.Name }>
 		if v.EditHref != "" {
@@ -305,50 +293,8 @@ templ DetailPage(v DetailView) {
 			<lariv-field-text label="CIN">{ v.CIN }</lariv-field-text>
 			<lariv-field-text label="PAN">{ v.PAN }</lariv-field-text>
 			<lariv-field-phone label="Phone">{ v.Phone }</lariv-field-phone>
-		</lariv-container-column>
-	</lariv-detail>
-	<lariv-detail>
-		<lariv-container-column>
-			<lariv-field-title label="Members"></lariv-field-title>
-			if len(v.Members) > 0 {
-				<lariv-container-column>
-					for _, m := range v.Members {
-						<lariv-container-row>
-							if m.UserHref != "" {
-								if m.OwnedBy {
-									<lariv-field-link label="Owner" href={ m.UserHref }>{ m.Label }</lariv-field-link>
-								} else {
-									<lariv-field-link label="Member" href={ m.UserHref }>{ m.Label }</lariv-field-link>
-								}
-							} else {
-								if m.OwnedBy {
-									<lariv-field-text label="Owner">{ m.Label }</lariv-field-text>
-								} else {
-									<lariv-field-text label="Member">{ m.Label }</lariv-field-text>
-								}
-							}
-							if m.RemoveHref != "" {
-								<lariv-button-post action={ m.RemoveHref } label="Remove" variant="ghost" size="sm" fit></lariv-button-post>
-							}
-						</lariv-container-row>
-					}
-				</lariv-container-column>
-			} else {
-				<lariv-field-subtitle>No members yet.</lariv-field-subtitle>
-			}
-			if v.AddMemberHref != "" {
-				<lariv-form method="POST" action={ v.AddMemberHref }>
-					<lariv-container-column slot="inputs">
-						if v.MemberError != "" {
-							<lariv-container-error message={ v.MemberError }></lariv-container-error>
-						}
-						<lariv-input-email name="email" label="Email" value={ v.MemberEmail } required?={ true }></lariv-input-email>
-					</lariv-container-column>
-					<lariv-container-row slot="actions">
-						<lariv-button-submit fit label="Add member"></lariv-button-submit>
-					</lariv-container-row>
-				</lariv-form>
-			}
+			<lariv-field-text label="Logo">{ v.Logo }</lariv-field-text>
+			<lariv-field-text label="Bank account">{ v.BankAccount }</lariv-field-text>
 		</lariv-container-column>
 	</lariv-detail>
 }

@@ -3,6 +3,7 @@ package lib
 import (
 	"bytes"
 	"context"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -115,22 +116,113 @@ func resolveAccountingSidebarItem(app *core.App, it financeaccounts.SidebarItem,
 }
 
 func invoiceSidebar(app *core.App, kind DetailKind, id int64) templ.Component {
-	var sections []fragments.SidebarSection
-	if id > 0 {
-		items := collectDetailMenuItems(app)
-		if len(items) > 0 {
-			sec := fragments.SidebarSection{Title: "Document"}
-			for _, it := range items {
-				if it.Href != nil {
-					sec.Items = append(sec.Items, fragments.SidebarItem{
-						Title: it.Title,
-						Href:  it.Href(app, kind, id),
-					})
-				}
-			}
-			sections = append(sections, sec)
+	return invoiceRecordSidebar(app, kind, id, "", "detail")
+}
+
+func invoiceSidebarNumbered(app *core.App, kind DetailKind, id int64, number string) templ.Component {
+	return invoiceRecordSidebar(app, kind, id, number, "detail")
+}
+
+func invoiceRecordSidebar(app *core.App, kind DetailKind, id int64, number, activeKey string) templ.Component {
+	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		var sections []fragments.SidebarSection
+		if id > 0 {
+			sections = append(sections, invoiceDocumentSection(app, kind, id, number, activeKey))
 		}
+		sections = append(sections, accountingSection(app, ctx, kind))
+		return fragments.Sidebar(fragments.SidebarView{Sections: sections}).Render(ctx, w)
+	})
+}
+
+func invoiceDocumentSection(app *core.App, kind DetailKind, id int64, number, activeKey string) fragments.SidebarSection {
+	_, menuTitle, detailTitle, detailRoute, _ := logChromeMeta(kind, id, number)
+	detailHref := routePath(app, detailRoute, "id", strconv.FormatInt(id, 10))
+	sec := fragments.SidebarSection{Title: menuTitle}
+	if detailHref != "" {
+		sec.Items = append(sec.Items, fragments.SidebarItem{
+			Title:  detailTitle,
+			Href:   detailHref,
+			Active: activeKey == "detail",
+		})
 	}
+	for _, it := range collectDetailMenuItems(app) {
+		if it.Href == nil {
+			continue
+		}
+		sec.Items = append(sec.Items, fragments.SidebarItem{
+			Title:  it.Title,
+			Href:   it.Href(app, kind, id),
+			Active: it.Key == activeKey,
+		})
+	}
+	return sec
+}
+
+// LogChrome is the left sidebar and breadcrumb targets for one invoice's audit log.
+type LogChrome struct {
+	Sidebar    templ.Component
+	ListHref   string
+	DetailHref string
+	CrumbLabel string
+}
+
+// InvoiceLogChrome builds the document menu shown beside an invoice audit log.
+// The menu names the document, links back to its detail page, and marks Logs active.
+func InvoiceLogChrome(app *core.App, kind DetailKind, id int64, number string) LogChrome {
+	label, _, _, detailRoute, listRoute := logChromeMeta(kind, id, number)
+	detailHref := routePath(app, detailRoute, "id", strconv.FormatInt(id, 10))
+	sections := []fragments.SidebarSection{invoiceDocumentSection(app, kind, id, number, "logs")}
+	return LogChrome{
+		Sidebar: templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+			shown := append([]fragments.SidebarSection{}, sections...)
+			if acc := accountingSection(app, ctx, kind); len(acc.Items) > 0 {
+				shown = append(shown, acc)
+			}
+			return fragments.Sidebar(fragments.SidebarView{Sections: shown}).Render(ctx, w)
+		}),
+		ListHref:   routePath(app, listRoute),
+		DetailHref: detailHref,
+		CrumbLabel: label,
+	}
+}
+
+// invoiceSectionCrumbs is the record trail: Invoices, the document label, and an
+// optional sibling such as Logs or Cancel. The list link follows the document kind.
+func invoiceSectionCrumbs(app *core.App, kind DetailKind, id int64, number, action string) []fragments.Crumb {
+	label, _, _, detailRoute, listRoute := logChromeMeta(kind, id, number)
+	idStr := strconv.FormatInt(id, 10)
+	crumbs := []fragments.Crumb{{Label: "Invoices", Href: routePath(app, listRoute)}}
+	if strings.TrimSpace(action) == "" {
+		crumbs = append(crumbs, fragments.Crumb{Label: label})
+		return crumbs
+	}
+	crumbs = append(crumbs,
+		fragments.Crumb{Label: label, Href: routePath(app, detailRoute, "id", idStr)},
+		fragments.Crumb{Label: action},
+	)
+	return crumbs
+}
+
+func logChromeMeta(kind DetailKind, id int64, number string) (label, menuTitle, detailTitle, detailRoute, listRoute string) {
+	short := "#" + strconv.FormatInt(id, 10)
+	if trimmed := strings.TrimSpace(number); trimmed != "" {
+		short = trimmed
+	}
+	switch kind {
+	case KindQuotation:
+		label = "Quotation " + short
+		return label, "Quotation: " + label, "Quotation Detail", nameQuotationDetail, nameQuotationsList
+	case KindPosted:
+		return short, "Posted invoice: " + short, "Posted Invoice Detail", namePostedDetail, namePostedList
+	case KindCancelled:
+		return short, "Cancelled invoice: " + short, "Cancelled Invoice Detail", nameCancelledDetail, nameCancelledList
+	default:
+		label = "Draft invoice " + short
+		return label, "Draft invoice: " + short, "Draft Invoice Detail", nameDraftDetail, nameDraftsList
+	}
+}
+
+func accountingSection(app *core.App, ctx context.Context, kind DetailKind) fragments.SidebarSection {
 	activeKey := ""
 	switch kind {
 	case KindQuotation:
@@ -144,12 +236,14 @@ func invoiceSidebar(app *core.App, kind DetailKind, id int64) templ.Component {
 	}
 	accSec := fragments.SidebarSection{Title: "Accounting"}
 	for _, it := range collectAccountingSidebar(app) {
+		if !financeaccounts.SidebarVisible(app, ctx, it) {
+			continue
+		}
 		if resolved, ok := resolveAccountingSidebarItem(app, it, activeKey); ok {
 			accSec.Items = append(accSec.Items, resolved)
 		}
 	}
-	sections = append(sections, accSec)
-	return fragments.Sidebar(fragments.SidebarView{Sections: sections})
+	return accSec
 }
 
 func parsePositiveInt64(raw string) int64 {

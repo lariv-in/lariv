@@ -1,5 +1,7 @@
 package fragments
 
+import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+
 // PeopleRow is one row in the people hub table.
 type PeopleRow struct {
 	ID           int64
@@ -18,6 +20,8 @@ type PeopleHubView struct {
 	Page       int
 	Pages      int
 	Total      int64
+	PrevHref   string
+	NextHref   string
 	Schema     string
 	Query      string
 	Sort       string
@@ -54,9 +58,7 @@ templ PeopleHub(v PeopleHubView) {
 				}
 			</div>
 			if v.Pages > 1 {
-				<lariv-table-pagination slot="pagination">
-					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
-				</lariv-table-pagination>
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
 			}
 		</lariv-table>
 	</lariv-form>

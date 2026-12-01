@@ -82,6 +82,11 @@ class LarivForm extends HTMLElement {
     const fd = new FormData();
     const walk = (root) => {
       for (const el of root.querySelectorAll("*")) {
+        // A component that owns several fields (a map picking a point and a range) lists them itself.
+        if (el.constructor.formAssociated && typeof el.formEntries === "function") {
+          for (const [name, value] of el.formEntries()) fd.append(name, value);
+          continue;
+        }
         if (el.constructor.formAssociated && typeof el.value !== "undefined") {
           const name = el.getAttribute("name");
           if (!name) continue;

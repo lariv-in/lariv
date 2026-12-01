@@ -295,6 +295,40 @@ func TestSizeIsCachedOnTheRow(t *testing.T) {
 	}
 }
 
+// A file whose key the store cannot resolve, such as a GCS object name on a local store, is a
+// missing file. It does not fail the listing or searches, and its text read reports it as missing.
+func TestUnresolvableBlobKeyIsMissingNotAnError(t *testing.T) {
+	pool := setupDB(t)
+	ctx := context.Background()
+	app, store := newDBApp(t, pool)
+	s := seedTree(t, pool, store)
+	m, err := Model(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE filesystem.filesystem_nodes SET file_path = 'lariv/abc.css', size_bytes = NULL WHERE id = $1`, s.notes.ID); err != nil {
+		t.Fatal(err)
+	}
+	broken, _, err := GetNode(ctx, m, pool, s.notes.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := deps{app: app, model: m, pool: pool, store: store}
+	if got := d.nodeSizeText(ctx, broken); got != "-" {
+		t.Fatalf("size text of a missing file = %q, want -", got)
+	}
+	if _, err := ListChildren(ctx, m, pool, store, nil, false, "size:>0"); err != nil {
+		t.Fatalf("a missing file failed the search: %v", err)
+	}
+	if _, err := d.loadSizes(ctx); err != nil {
+		t.Fatalf("a missing file failed the size index: %v", err)
+	}
+	text, isText, missing, err := d.readFile(ctx, broken)
+	if err != nil || !isText || !missing || text != "" {
+		t.Fatalf("readFile = %q, %v, %v, %v; want empty text reported missing", text, isText, missing, err)
+	}
+}
+
 // Fetching a file's bytes refreshes its cached size to the size of the bytes it reads. A stale cached
 // value is corrected by a direct fetch, a text read, and a zip of the file's folder.
 func TestFetchRefreshesCachedSize(t *testing.T) {

@@ -271,6 +271,9 @@ func TestSelectionComponents(t *testing.T) {
 	if !strings.Contains(table, `a.hasAttribute("data-lariv-reload")`) {
 		t.Fatal("lariv-table should reload in place for data-lariv-reload links")
 	}
+	if !strings.Contains(table, `querySelector('[slot="search"]')`) || !strings.Contains(table, `searchMenu.hidden = true`) {
+		t.Fatal("lariv-table should hide search when the table has no search field")
+	}
 
 	fieldLink := reg["lariv-field-link"].Source
 	if !strings.Contains(fieldLink, `static bodyTag = "a"`) || !strings.Contains(fieldLink, `decorateBody(`) {
@@ -358,6 +361,124 @@ func TestModalAndSelectInteractionGuards(t *testing.T) {
 	} {
 		if !strings.Contains(sel, want) {
 			t.Errorf("lariv-input-select missing %s", want)
+		}
+	}
+}
+
+func TestManyToManySelectedLinesTable(t *testing.T) {
+	t.Parallel()
+	app := newTestApp()
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+	reg, err := FromApp(app)
+	if err != nil {
+		t.Fatalf("FromApp: %v", err)
+	}
+
+	m2m := reg["lariv-input-many-to-many"].Source
+	for _, want := range []string{
+		`"table-href"`,
+		`method: "QUERY"`,
+		`addEventListener("lariv-table-navigate"`,
+		`e.preventDefault();`,
+		`[data-m2m-remove]`,
+		`part="chip"`, // the chip rendering stays as the fallback without table-href
+		`getAttribute("displays")`,
+	} {
+		if !strings.Contains(m2m, want) {
+			t.Errorf("lariv-input-many-to-many missing %s", want)
+		}
+	}
+
+	table := reg["lariv-table"].Source
+	for _, want := range []string{
+		`new CustomEvent("lariv-table-navigate"`,
+		`if (!this.dispatchEvent(navigate)) return;`,
+		`export function tableFromFragment`,
+		`hasAttribute("managed")`,
+	} {
+		if !strings.Contains(table, want) {
+			t.Errorf("lariv-table missing %s", want)
+		}
+	}
+
+	if row := reg["lariv-table-row"].Source; !strings.Contains(row, `this.hasAttribute("static")`) {
+		t.Error("lariv-table-row does not ignore clicks on a static row")
+	}
+}
+
+func TestMapComponentsShareOneBase(t *testing.T) {
+	t.Parallel()
+	app := newTestApp()
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+	reg, err := FromApp(app)
+	if err != nil {
+		t.Fatalf("FromApp: %v", err)
+	}
+	for _, tag := range []string{"lariv-map-display", "lariv-input-location"} {
+		c, ok := reg[tag]
+		if !ok {
+			t.Fatalf("expected %s", tag)
+		}
+		if !strings.Contains(c.Source, `from "./lariv-map-base.js"`) {
+			t.Fatalf("%s must extend the shared map base", tag)
+		}
+		if !strings.Contains(c.Source, `customElements.define("`+tag+`"`) {
+			t.Fatalf("%s must define its element", tag)
+		}
+	}
+	base, ok := reg["lariv-map-base"]
+	if !ok {
+		t.Fatal("expected lariv-map-base")
+	}
+	for _, want := range []string{"disconnectedCallback", "map.remove()", "ResizeObserver", "disconnect()"} {
+		if !strings.Contains(base.Source, want) {
+			t.Fatalf("map base lifecycle missing %q", want)
+		}
+	}
+}
+
+func TestFormsCollectMultiFieldComponents(t *testing.T) {
+	t.Parallel()
+	app := newTestApp()
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+	reg, err := FromApp(app)
+	if err != nil {
+		t.Fatalf("FromApp: %v", err)
+	}
+	for _, tag := range []string{"lariv-form", "lariv-form-listen-boosted-post"} {
+		if !strings.Contains(reg[tag].Source, "formEntries") {
+			t.Fatalf("%s must collect formEntries from multi-field components", tag)
+		}
+	}
+	if !strings.Contains(reg["lariv-input-location"].Source, "formEntries()") {
+		t.Fatal("lariv-input-location must provide formEntries")
+	}
+}
+
+func TestAttendancePunchRestartsAfterLocationPermission(t *testing.T) {
+	t.Parallel()
+	app := newTestApp()
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+	reg, err := FromApp(app)
+	if err != nil {
+		t.Fatalf("FromApp: %v", err)
+	}
+	source := reg["lariv-attendance-punch"].Source
+	for _, want := range []string{
+		`document.addEventListener("lariv:location-permission"`,
+		`event.detail?.permission !== "granted"`,
+		"enableHighAccuracy: true",
+	} {
+		if !strings.Contains(source, want) {
+			t.Fatalf("attendance punch missing %q", want)
 		}
 	}
 }

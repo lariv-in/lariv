@@ -34,6 +34,8 @@ const (
 	nameFileSelectQuery       = "file_select_query"
 	nameFileSelectIn          = "file_select_in"
 	nameFileSelectInQuery     = "file_select_in_query"
+	nameFileSelected          = "file_selected"
+	nameFileSelectedQuery     = "file_selected_query"
 	nameNodeSelect            = "node_select"
 	nameNodeSelectQuery       = "node_select_query"
 	nameNodeSelectIn          = "node_select_in"
@@ -101,6 +103,8 @@ func routeSpecs() []routeSpec {
 		{nameFileSelectQuery, httplib.MethodQuery, root + "/file-select", pickerHandler(pickFiles, pickerRoutes{nameFileSelect, nameFileSelectIn}), false},
 		{nameFileSelectIn, get, root + "/file-select/in/{parent_id}", pickerHandler(pickFiles, pickerRoutes{nameFileSelect, nameFileSelectIn}), false},
 		{nameFileSelectInQuery, httplib.MethodQuery, root + "/file-select/in/{parent_id}", pickerHandler(pickFiles, pickerRoutes{nameFileSelect, nameFileSelectIn}), false},
+		{nameFileSelected, get, root + "/file-selected", fileSelectedPage, false},
+		{nameFileSelectedQuery, httplib.MethodQuery, root + "/file-selected", fileSelectedPage, false},
 		{nameNodeSelect, get, root + "/node-select", pickerHandler(pickAny, pickerRoutes{nameNodeSelect, nameNodeSelectIn}), false},
 		{nameNodeSelectQuery, httplib.MethodQuery, root + "/node-select", pickerHandler(pickAny, pickerRoutes{nameNodeSelect, nameNodeSelectIn}), false},
 		{nameNodeSelectIn, get, root + "/node-select/in/{parent_id}", pickerHandler(pickAny, pickerRoutes{nameNodeSelect, nameNodeSelectIn}), false},

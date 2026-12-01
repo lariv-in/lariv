@@ -1,0 +1,44 @@
+package lib
+
+import (
+	"time"
+
+	"github.com/lariv-in/lariv/core"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+)
+
+func creditNoteModel() *pgdb.Model {
+	return &pgdb.Model{
+		Schema:             "finance_creditnotes",
+		Table:              "credit_notes",
+		DefaultSearchField: "credit_note_number",
+		Fields: []pgdb.ModelField{
+			&pgdb.Field[int64]{Column: "id", Required: true, HasDef: true},
+			&pgdb.Field[*time.Time]{Column: "created_at"},
+			&pgdb.Field[*time.Time]{Column: "updated_at"},
+			&pgdb.Field[time.Time]{Column: "datetime", Required: true},
+			&pgdb.Field[*string]{Column: "reason"},
+			&pgdb.Field[string]{Column: "credit_note_number", Required: true},
+			&pgdb.Field[*string]{Column: "original_note_number"},
+			&pgdb.Field[*time.Time]{Column: "original_note_date", Type: "date"},
+			&pgdb.Field[int64]{Column: "journal_entry_id", Required: true},
+			&pgdb.Field[int64]{Column: "reversed_journal_entry_id", Required: true},
+		},
+	}
+}
+
+func installModels(app *core.App) {
+	app.SetItem(creditNoteModel(), "models", busNamespace, "credit_note")
+}
+
+func luceneSchema(app *core.App) string {
+	m, ok := app.GetItem[*pgdb.Model]("models", busNamespace, "credit_note")
+	if !ok || m == nil {
+		return "{}"
+	}
+	s, err := m.LuceneSchema()
+	if err != nil {
+		return "{}"
+	}
+	return s
+}

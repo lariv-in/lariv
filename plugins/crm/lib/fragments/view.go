@@ -91,6 +91,7 @@ type LeadTableView struct {
 	Rows        []LeadRow
 	Page        int
 	Pages       int
+	PageSize    int
 	PrevHref    string
 	NextHref    string
 }
@@ -165,6 +166,7 @@ type LeadFormView struct {
 	SourceChoices           []SelectOption
 	TagsJSON                string
 	TagsHref                string
+	TagsSelectedHref        string
 	SalespersonID           string
 	SalespersonDisplay      string
 	SalespersonHref         string
@@ -224,6 +226,7 @@ type LeadTagListView struct {
 	Rows       []LeadTagRow
 	Page       int
 	Pages      int
+	PageSize   int
 	PrevHref   string
 	NextHref   string
 }
@@ -243,6 +246,7 @@ type LeadTagPickerView struct {
 	Rows       []LeadTagRow
 	Page       int
 	Pages      int
+	PageSize   int
 	PrevHref   string
 	NextHref   string
 }

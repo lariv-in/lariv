@@ -119,3 +119,28 @@ func TestCreateFormModalAndValidation422(t *testing.T) {
 		t.Errorf("expected preserved party display labels on 422:\n%s", bothHTML)
 	}
 }
+
+func TestParsePageSizeUsesTableChoices(t *testing.T) {
+	if got := ParsePageSize(""); got != defaultPageSize {
+		t.Errorf("empty page_size = %d, want %d", got, defaultPageSize)
+	}
+	if got := ParsePageSize("25"); got != 25 {
+		t.Errorf("page_size 25 = %d", got)
+	}
+	if got := ParsePageSize("13"); got != defaultPageSize {
+		t.Errorf("page_size 13 = %d, want default %d", got, defaultPageSize)
+	}
+}
+
+func TestPickerPageURLKeepsPageSize(t *testing.T) {
+	got := pickerPageURL("/dashboard/transacting-parties/pick", "party", false, "ada", "Name ASC", 2, 25, "name", true)
+	for _, want := range []string{"page=2", "page_size=25", "q=ada", "for=party"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("picker URL %q missing %q", got, want)
+		}
+	}
+	def := pickerPageURL("/dashboard/transacting-parties/pick", "", false, "", "", 2, defaultPageSize, "", true)
+	if strings.Contains(def, "page_size=") {
+		t.Errorf("default page size should stay off the URL, got %q", def)
+	}
+}

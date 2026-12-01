@@ -73,8 +73,8 @@ func exDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   x.Name,
-		Sidebar: hrSidebar(app, "people"),
-		Crumbs:  []fragments.Crumb{{Label: "People", Href: routePath(app, namePeople)}, {Label: x.Name}},
+		Sidebar: exEmployeeRecordSidebar(app, id, x.Name),
+		Crumbs:  exEmployeeCrumbs(app, id, x.Name),
 		Main: fragments.Detail(fragments.DetailView{Title: x.Name, Fields: []fragments.Field{
 			{Label: "Mobile", Value: x.Mobile},
 			{Label: "Email", Value: x.Email},

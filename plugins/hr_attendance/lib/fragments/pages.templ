@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/lariv-in/lariv/core"
+	hr "github.com/lariv-in/lariv/plugins/hr/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -17,6 +18,7 @@ type pageCtxKey struct{}
 
 type Page struct {
 	Title string
+	Menu  string
 	Main  templ.Component
 	Modal bool
 }
@@ -39,18 +41,21 @@ templ Fail(err error) {
 templ Shell(app *core.App, ctx context.Context, page Page) {
 	<!DOCTYPE html>
 	<html>
-		<head><meta charset="utf-8"><title>{ page.Title } - Lariv</title>@webcomponents.Slot()</head>
+		<head><meta charset="utf-8"/><title>{ page.Title } - Lariv</title>@webcomponents.Slot()</head>
 		<body>
 			<lariv-layout-topbar>
 				<div slot="topbar" style="display:flex;align-items:center;gap:0.5rem;">@webcomponents.TopbarButtons(app)</div>
-				@Nav(page)
+				@Nav(app, page)
 			</lariv-layout-topbar>
 		</body>
 	</html>
 }
 
-templ Nav(page Page) {
+templ Nav(app *core.App, page Page) {
 	<lariv-layout-sidebar slot="main" data-lariv-title={ page.Title + " - Lariv" }>
+		<div slot="sidebar">
+			@hr.Menu(app, page.Menu)
+		</div>
 		<div slot="main">
 			if page.Main != nil {
 				@page.Main
@@ -77,23 +82,32 @@ type UserOption struct {
 }
 
 type AttendanceRow struct {
-	ID        int64
-	UserID    string
-	UserName  string
-	StartedAt string
-	EndedAt   string
-	Href      string
+	ID            int64
+	UserID        string
+	UserName      string
+	StartedAt     string
+	EndedAt       string
+	EntryLocation string
+	ExitLocation  string
+	Href          string
 }
 
 type AttendanceListView struct {
 	Rows         []AttendanceRow
 	Query        string
+	Schema       string
+	Error        string
 	Action       string
 	CreateHref   string
 	PunchInHref  string
 	PunchOutHref string
 	HasOpenPunch bool
 	PunchError   string
+	Page         int
+	Pages        int
+	PageSize     int
+	PrevHref     string
+	NextHref     string
 }
 
 templ AttendanceList(v AttendanceListView) {
@@ -104,20 +118,20 @@ templ AttendanceList(v AttendanceListView) {
 		if v.PunchInHref != "" || v.PunchOutHref != "" {
 			<lariv-container-row>
 				if !v.HasOpenPunch && v.PunchInHref != "" {
-					<lariv-form method="POST" action={ v.PunchInHref }>
-						<lariv-button-submit slot="actions">Punch In</lariv-button-submit>
-					</lariv-form>
+					@punchForm(v.PunchInHref, "Punch In")
 				}
 				if v.HasOpenPunch && v.PunchOutHref != "" {
-					<lariv-form method="POST" action={ v.PunchOutHref }>
-						<lariv-button-submit slot="actions">Punch Out</lariv-button-submit>
-					</lariv-form>
+					@punchForm(v.PunchOutHref, "Punch Out")
 				}
 			</lariv-container-row>
 		}
 		<lariv-form method="QUERY" action={ v.Action }>
-			<lariv-table slot="body" title="Attendance" views="Grid,list" view="list" storage-key="hr-attendance">
-				<input slot="search" type="text" name="q" value={ v.Query } placeholder="Search attendance"/>
+			<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+			if v.Error != "" {
+				<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+			}
+			<lariv-table slot="body" title="Attendance" views="Grid,list" view="list" storage-key="hr-attendance" page-size={ webcomponents.PageSizeText(v.PageSize) }>
+				<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search attendance"></lariv-codemirror-singleline>
 				<lariv-table-enabled-columns slot="actions"><button type="button" data-reset>Reset</button></lariv-table-enabled-columns>
 				if v.CreateHref != "" {
 					<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" shape="square" size="sm" variant="plain" aria-label="New attendance"></lariv-button-modal>
@@ -125,11 +139,11 @@ templ AttendanceList(v AttendanceListView) {
 				<div slot="displays" data-view="list">
 					<lariv-table-list-content>
 						<lariv-table-row header>
-							<span>ID</span><span>User</span><span>Started</span><span>Ended</span>
+							<span>ID</span><span>User</span><span>Started</span><span>Ended</span><span>Entry location</span><span>Exit location</span>
 						</lariv-table-row>
 						for _, row := range v.Rows {
 							<lariv-table-row href={ row.Href }>
-								<span>{ row.ID }</span><span>{ row.UserName }</span><span>{ row.StartedAt }</span><span>{ row.EndedAt }</span>
+								<span>{ row.ID }</span><span>{ row.UserName }</span><span>{ row.StartedAt }</span><span>{ row.EndedAt }</span><span>{ row.EntryLocation }</span><span>{ row.ExitLocation }</span>
 							</lariv-table-row>
 						}
 					</lariv-table-list-content>
@@ -137,18 +151,23 @@ templ AttendanceList(v AttendanceListView) {
 						<lariv-field-subtitle>No attendance records yet.</lariv-field-subtitle>
 					}
 				</div>
+				if v.Pages > 1 {
+					@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+				}
 			</lariv-table>
 		</lariv-form>
 	</lariv-container-column>
 }
 
 type AttendanceDetailView struct {
-	Title      string
-	UserName   string
-	StartedAt  string
-	EndedAt    string
-	EditHref   string
-	DeleteHref string
+	Title         string
+	UserName      string
+	StartedAt     string
+	EndedAt       string
+	EntryLocation string
+	ExitLocation  string
+	EditHref      string
+	DeleteHref    string
 }
 
 templ AttendanceDetail(v AttendanceDetailView) {
@@ -165,18 +184,24 @@ templ AttendanceDetail(v AttendanceDetailView) {
 			<lariv-field-text label="User">{ v.UserName }</lariv-field-text>
 			<lariv-field-text label="Started At">{ v.StartedAt }</lariv-field-text>
 			<lariv-field-text label="Ended At">{ v.EndedAt }</lariv-field-text>
+			<lariv-field-text label="Entry location">{ v.EntryLocation }</lariv-field-text>
+			<lariv-field-text label="Exit location">{ v.ExitLocation }</lariv-field-text>
 		</lariv-container-column>
 	</lariv-detail>
 }
 
 type AttendanceFormView struct {
-	Title     string
-	Action    string
-	UserID    string
-	StartedAt string
-	EndedAt   string
-	Users     []UserOption
-	Error     string
+	Title      string
+	Action     string
+	UserID     string
+	StartedAt  string
+	EndedAt    string
+	EntryLat   string
+	EntryLon   string
+	ExitLat    string
+	ExitLon    string
+	Users      []UserOption
+	Error      string
 }
 
 templ AttendanceForm(v AttendanceFormView) {
@@ -193,8 +218,23 @@ templ AttendanceForm(v AttendanceFormView) {
 		</lariv-input-select>
 		<lariv-input-datetime slot="inputs" name="started_at" label="Started At" value={ v.StartedAt } required></lariv-input-datetime>
 		<lariv-input-datetime slot="inputs" name="ended_at" label="Ended At" value={ v.EndedAt }></lariv-input-datetime>
+		<lariv-input-text slot="inputs" name="entry_latitude" label="Entry latitude" value={ v.EntryLat }></lariv-input-text>
+		<lariv-input-text slot="inputs" name="entry_longitude" label="Entry longitude" value={ v.EntryLon }></lariv-input-text>
+		<lariv-input-text slot="inputs" name="exit_latitude" label="Exit latitude" value={ v.ExitLat }></lariv-input-text>
+		<lariv-input-text slot="inputs" name="exit_longitude" label="Exit longitude" value={ v.ExitLon }></lariv-input-text>
 		<lariv-button-submit slot="actions">Save</lariv-button-submit>
 	</lariv-form>
+}
+
+templ punchForm(action string, label string) {
+	<lariv-attendance-punch>
+		<lariv-form method="POST" action={ action }>
+			<lariv-input-text slot="inputs" name="latitude" hidden></lariv-input-text>
+			<lariv-input-text slot="inputs" name="longitude" hidden></lariv-input-text>
+			<p slot="inputs" data-punch-location-status></p>
+			<lariv-button-submit slot="actions">{ label }</lariv-button-submit>
+		</lariv-form>
+	</lariv-attendance-punch>
 }
 
 templ DeleteConfirm(action string, label string) {

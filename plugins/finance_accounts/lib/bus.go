@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/lariv-in/lariv/core"
@@ -61,6 +62,21 @@ func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 	return usersLib.Actor{UserID: id, Role: role, Superuser: superuser}, true
 }
 
+// SidebarVisible reports whether the signed-in user may see it. An empty Allow is visible to everyone.
+func SidebarVisible(app *core.App, ctx context.Context, it SidebarItem) bool {
+	if it.Allow == "" {
+		return true
+	}
+	actor, ok := actorFromBus(app, ctx)
+	if !ok {
+		return false
+	}
+	if actor.Superuser {
+		return true
+	}
+	return usersLib.Allowed(app, it.Allow, actor.Role)
+}
+
 // SidebarItem registers a link or dropdown group in the shared Accounting sidebar.
 type SidebarItem struct {
 	Key         string
@@ -70,7 +86,10 @@ type SidebarItem struct {
 	RouteKey    string
 	MatchPrefix []string
 	External    bool
-	Children    []SidebarItem
+	// Allow is an allowlist name. Empty means the link is not role-gated.
+	// A superuser always sees a gated link.
+	Allow    string
+	Children []SidebarItem
 }
 
 // PreferencesAddon registers a section on /dashboard/finance/preferences.
@@ -90,7 +109,23 @@ type SourceDocHandler struct {
 	DisplayName string
 	DetailHref  func(app *core.App, id int64) string
 	LoadLabel   func(ctx context.Context, id int64) (string, error)
+	// GenerateJournalEntryItems recomputes the journal entry items of the backing
+	// document id from its stored data. It is called when a journal is regenerated.
+	// Leave nil for documents whose items are not derived from other data (manual
+	// transactions); regenerating a journal keeps those entries untouched.
+	GenerateJournalEntryItems GenerateJournalEntryItemsFunc
 }
+
+// GeneratedJournalEntry is the freshly computed posting of one source document.
+type GeneratedJournalEntry struct {
+	Datetime time.Time
+	Lines    []JournalLineSpec
+}
+
+// GenerateJournalEntryItemsFunc computes the journal entry a source document should have.
+// It runs inside the regeneration transaction, so it sees entries already regenerated
+// earlier in the same pass (documents are visited oldest first).
+type GenerateJournalEntryItemsFunc = func(ctx context.Context, tx pgx.Tx, docID int64) (GeneratedJournalEntry, error)
 
 // JournalLineSpec is one posting line (AccountID + signed Decimal amount; debit > 0, credit < 0).
 type JournalLineSpec struct {

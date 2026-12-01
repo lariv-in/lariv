@@ -71,6 +71,7 @@ type ListView struct {
 	Enabled    map[string]bool
 	Rows       []ProductRow
 	Page       int
+	PageSize   int
 	Pages      int
 	PrevHref   string
 	NextHref   string
@@ -90,24 +91,39 @@ type PickerView struct {
 	Enabled    map[string]bool
 	Rows       []ProductRow
 	Page       int
+	PageSize   int
 	Pages      int
 	PrevHref   string
 	NextHref   string
 }
 
+// VariableRow is one product variable, shown as its own table row.
+type VariableRow struct {
+	Name string
+	Type string
+	Unit string
+}
+
+// JournalLineRow is one journal template line.
+type JournalLineRow struct {
+	Account string
+	Formula string
+}
+
 type DetailView struct {
-	Title        string
-	Name         string
-	Kind         string
-	HSNCode      string
-	Remarks      string
-	Variables    string
-	PriceFormula string
-	Taxes        string
-	JournalName  string
-	TemplateText string
-	EditHref     string
-	DeleteHref   string
+	Title         string
+	Name          string
+	Kind          string
+	HSNCode       string
+	Remarks       string
+	Variables     []VariableRow
+	PriceFormula  string
+	Taxes         string
+	JournalName   string
+	JournalHref   string
+	TemplateLines []JournalLineRow
+	EditHref      string
+	DeleteHref    string
 }
 
 type FormView struct {

@@ -21,8 +21,13 @@ type SidebarItem struct {
 	MatchPrefixes []string
 	// Visible hides the link at render time when it returns false.
 	Visible func() bool
+	// VisibleFor hides the link when it returns false. It sees the request, unlike Visible.
+	VisibleFor func(app *core.App, ctx context.Context) bool
 	// Roles restricts visibility to these roles; nil means not role-gated.
 	Roles []string
+	// Allow is a users allowlist checked at render time. Superuser always passes.
+	// An empty Allow falls through to Roles.
+	Allow string
 	// URLResolver overrides URL at render time.
 	URLResolver func(app *core.App, ctx context.Context) string
 }

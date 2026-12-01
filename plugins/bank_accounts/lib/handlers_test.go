@@ -57,6 +57,9 @@ func TestInstallRegistersTileAndRoutes(t *testing.T) {
 	if _, err := BankAccountModel(app); err != nil {
 		t.Fatalf("BankAccountModel: %v", err)
 	}
+	if _, err := BankModel(app); err != nil {
+		t.Fatalf("BankModel: %v", err)
+	}
 
 	for _, name := range []string{
 		nameList, nameList + "_partial", nameList + "_nav",
@@ -65,6 +68,8 @@ func TestInstallRegistersTileAndRoutes(t *testing.T) {
 		nameCreateSubmit,
 		nameSelect, nameSelect + "_partial", nameSelect + "_nav",
 		nameSelectQuery, nameSelectQuery + "_partial",
+		nameBankSelect, nameBankSelect + "_partial", nameBankSelect + "_nav",
+		nameBankSelectQuery, nameBankSelectQuery + "_partial",
 		nameDetail, nameDetail + "_partial", nameDetail + "_nav",
 		nameEdit, nameEdit + "_partial", nameEdit + "_nav",
 		nameEditSubmit,
@@ -153,5 +158,21 @@ func TestRequestValuesMultipartQuery(t *testing.T) {
 	}
 	if vals.Get("for") != "bank_account" {
 		t.Fatalf("expected fallback query param for=bank_account, got %q", vals.Get("for"))
+	}
+}
+
+func TestRequestValuesMultipartPost(t *testing.T) {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	_ = mw.WriteField("name", "KDS AND TAGORE PVT. LTD.")
+	_ = mw.WriteField("account_number", "560005000126")
+	_ = mw.WriteField("ifsc_code", "ICIC0005600")
+	_ = mw.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "/dashboard/bank-accounts/1/edit?for=x", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	write := formToWrite(requestValues(req))
+	if write.Name != "KDS AND TAGORE PVT. LTD." || write.AccountNumber != "560005000126" || write.IfscCode != "ICIC0005600" {
+		t.Fatalf("multipart POST not parsed: %+v", write)
 	}
 }

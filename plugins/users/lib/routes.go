@@ -33,7 +33,7 @@ const (
 	nameLoginPost       = "login_post"
 	nameLogout          = "logout"
 	nameUnauthenticated = "unauthenticated"
-	nameSelect          = "select"
+	nameSelect          = AllowSelect
 	nameSelectQuery     = "select_query"
 	nameEffective       = "effective"
 	nameEffectiveQuery  = "effective_query"

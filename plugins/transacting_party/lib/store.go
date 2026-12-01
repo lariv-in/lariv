@@ -283,7 +283,7 @@ func listTransactingParties(app *core.App, ctx context.Context, pool *pgxpool.Po
 		page = 1
 	}
 	if pageSize < 1 {
-		pageSize = 25
+		pageSize = defaultPageSize
 	}
 
 	var whereParts []string

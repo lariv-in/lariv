@@ -120,7 +120,7 @@ var routeColumnSpecs = []webcomponents.ColumnSpec{
 	{Key: "updated", Label: "Updated"},
 }
 
-func sortHeader(baseHref, query, currentSort, label, ascKey, descKey, columns string) fragments.SortHeader {
+func sortHeader(baseHref, query, currentSort, label, ascKey, descKey, columns string, pageSize int) fragments.SortHeader {
 	nextSort := ascKey
 	dir := ""
 	switch currentSort {
@@ -139,6 +139,9 @@ func sortHeader(baseHref, query, currentSort, label, ascKey, descKey, columns st
 	if columns != "" {
 		v.Set("columns", columns)
 	}
+	if pageSize != webcomponents.ParsePageSize("") {
+		v.Set("page_size", strconv.Itoa(pageSize))
+	}
 	return fragments.SortHeader{
 		Label: label,
 		Href:  baseHref + "?" + v.Encode(),
@@ -146,7 +149,7 @@ func sortHeader(baseHref, query, currentSort, label, ascKey, descKey, columns st
 	}
 }
 
-func pageNavHref(baseHref, query, sort string, page int, columns string) string {
+func pageNavHref(baseHref, query, sort string, page int, columns string, pageSize int) string {
 	v := url.Values{}
 	if query != "" {
 		v.Set("q", query)
@@ -156,6 +159,9 @@ func pageNavHref(baseHref, query, sort string, page int, columns string) string 
 	}
 	if columns != "" {
 		v.Set("columns", columns)
+	}
+	if pageSize != webcomponents.ParsePageSize("") {
+		v.Set("page_size", strconv.Itoa(pageSize))
 	}
 	v.Set("page", strconv.Itoa(page))
 	return baseHref + "?" + v.Encode()
@@ -175,16 +181,15 @@ func handleRoutesList(app *core.App, w http.ResponseWriter, r *http.Request) {
 	vals := routeQueryValues(r)
 	queryText := strings.TrimSpace(vals.Get("q"))
 	sortSpec := NormalizeRouteSort(vals.Get("sort"))
-	pageNum, _ := strconv.Atoi(vals.Get("page"))
-	if pageNum < 1 {
-		pageNum = 1
-	}
+	pageNum := webcomponents.ParsePage(vals.Get("page"))
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
 	colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(vals.Get("columns"), routeColumnSpecs)
 
 	res, err := listRoutes(r.Context(), app, ListRoutesFilter{
 		Query:          queryText,
 		Sort:           sortSpec,
 		Page:           pageNum,
+		PageSize:       pageSize,
 		EnabledColumns: colEnabled,
 	})
 	var errMsg string
@@ -252,10 +257,10 @@ func handleRoutesList(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 	var prevHref, nextHref string
 	if res.Page > 1 {
-		prevHref = pageNavHref(listHref, queryText, res.Sort, res.Page-1, colEncoded)
+		prevHref = pageNavHref(listHref, queryText, res.Sort, res.Page-1, colEncoded, pageSize)
 	}
 	if res.Page < res.Pages {
-		nextHref = pageNavHref(listHref, queryText, res.Sort, res.Page+1, colEncoded)
+		nextHref = pageNavHref(listHref, queryText, res.Sort, res.Page+1, colEncoded, pageSize)
 	}
 
 	view := fragments.RouteListView{
@@ -267,13 +272,14 @@ func handleRoutesList(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Error:        errMsg,
 		Columns:      colOpts,
 		Enabled:      colEnabled,
-		SortPath:     sortHeader(listHref, queryText, res.Sort, "Path", "Path ASC", "Path DESC", colEncoded),
-		SortActive:   sortHeader(listHref, queryText, res.Sort, "Status", "IsActive DESC", "IsActive ASC", colEncoded),
-		SortTheme:    sortHeader(listHref, queryText, res.Sort, "Theme", "Theme ASC", "Theme DESC", colEncoded),
-		SortUpdated:  sortHeader(listHref, queryText, res.Sort, "Updated", "UpdatedAt DESC", "UpdatedAt ASC", colEncoded),
+		SortPath:     sortHeader(listHref, queryText, res.Sort, "Path", "Path ASC", "Path DESC", colEncoded, pageSize),
+		SortActive:   sortHeader(listHref, queryText, res.Sort, "Status", "IsActive DESC", "IsActive ASC", colEncoded, pageSize),
+		SortTheme:    sortHeader(listHref, queryText, res.Sort, "Theme", "Theme ASC", "Theme DESC", colEncoded, pageSize),
+		SortUpdated:  sortHeader(listHref, queryText, res.Sort, "Updated", "UpdatedAt DESC", "UpdatedAt ASC", colEncoded, pageSize),
 		Rows:         rows,
 		Page:         res.Page,
 		Pages:        res.Pages,
+		PageSize:     pageSize,
 		PrevHref:     prevHref,
 		NextHref:     nextHref,
 	}
@@ -416,6 +422,7 @@ func buildRouteFormView(ctx context.Context, app *core.App, route *DBRoute, path
 		pagePicker = pickerBase + "?for=page"
 		refsPicker = pickerBase + "?for=references&multi=1"
 	}
+	refsTable, _ := httplib.Path(app, "filesystem", "file_selected")
 	listHref, _ := httplib.Path(app, routeOwner, nameRoutesList)
 
 	var action, title, cancelHref string
@@ -435,20 +442,21 @@ func buildRouteFormView(ctx context.Context, app *core.App, route *DBRoute, path
 	}
 
 	return fragments.RouteFormView{
-		IsEdit:       isEdit,
-		Title:        title,
-		Action:       action,
-		CancelHref:   cancelHref,
-		Error:        errMsg,
-		Path:         pathVal,
-		PageSource:   pageSource,
-		Page:         resolveNodeFK(ctx, app, pageID, pagePicker),
-		NewPageName:  newPageName,
-		RefsHref:     refsPicker,
-		RefsJSON:     refItemsJSON(ctx, app, refIDs),
-		IsActive:     isActive,
-		Theme:        theme,
-		ThemeOptions: routeThemeOptions(app, theme),
+		IsEdit:        isEdit,
+		Title:         title,
+		Action:        action,
+		CancelHref:    cancelHref,
+		Error:         errMsg,
+		Path:          pathVal,
+		PageSource:    pageSource,
+		Page:          resolveNodeFK(ctx, app, pageID, pagePicker),
+		NewPageName:   newPageName,
+		RefsHref:      refsPicker,
+		RefsTableHref: refsTable,
+		RefsJSON:      refItemsJSON(ctx, app, refIDs),
+		IsActive:      isActive,
+		Theme:         theme,
+		ThemeOptions:  routeThemeOptions(app, theme),
 	}
 }
 

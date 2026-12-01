@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/lariv-in/lariv/core"
+	hr "github.com/lariv-in/lariv/plugins/hr/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -17,6 +18,7 @@ type pageCtxKey struct{}
 
 type Page struct {
 	Title string
+	Menu  string
 	Main  templ.Component
 	Modal bool
 }
@@ -39,18 +41,21 @@ templ Fail(err error) {
 templ Shell(app *core.App, ctx context.Context, page Page) {
 	<!DOCTYPE html>
 	<html>
-		<head><meta charset="utf-8"><title>{ page.Title } - Lariv</title>@webcomponents.Slot()</head>
+		<head><meta charset="utf-8"/><title>{ page.Title } - Lariv</title>@webcomponents.Slot()</head>
 		<body>
 			<lariv-layout-topbar>
 				<div slot="topbar" style="display:flex;gap:.5rem;">@webcomponents.TopbarButtons(app)</div>
-				@Nav(page)
+				@Nav(app, page)
 			</lariv-layout-topbar>
 		</body>
 	</html>
 }
 
-templ Nav(page Page) {
+templ Nav(app *core.App, page Page) {
 	<lariv-layout-sidebar slot="main" data-lariv-title={ page.Title + " - Lariv" }>
+		<div slot="sidebar">
+			@hr.Menu(app, page.Menu)
+		</div>
 		<div slot="main">
 			if page.Main != nil {
 				@page.Main
@@ -71,10 +76,27 @@ templ Body(page Page) {
 	}
 }
 
-templ HolidayList(app *core.App, rows []HolidayRow, createHref string, importHref string, action string, query string) {
-	<lariv-form method="QUERY" action={ action }>
-		<lariv-table slot="body" title="Holidays" views="Grid,list" view="list" storage-key="hr-holidays">
-			<input slot="search" type="text" name="q" value={ query } placeholder="Search holidays"/>
+// HolidayListView is the paging and search state of the holiday table.
+type HolidayListView struct {
+	Action   string
+	Query    string
+	Schema   string
+	Error    string
+	Page     int
+	Pages    int
+	PageSize int
+	PrevHref string
+	NextHref string
+}
+
+templ HolidayList(app *core.App, rows []HolidayRow, createHref string, importHref string, v HolidayListView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title="Holidays" views="Grid,list" view="list" storage-key="hr-holidays" page-size={ webcomponents.PageSizeText(v.PageSize) }>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search holidays"></lariv-codemirror-singleline>
 			<lariv-table-enabled-columns slot="actions"><button type="button" data-reset>Reset</button></lariv-table-enabled-columns>
 			if importHref != "" {
 				<lariv-button-modal slot="actions" href={ importHref } icon="calendar" shape="square" size="sm" variant="plain" aria-label="Import India.gov holidays" title="Import India.gov holidays"></lariv-button-modal>
@@ -93,6 +115,9 @@ templ HolidayList(app *core.App, rows []HolidayRow, createHref string, importHre
 					<lariv-field-subtitle>No holidays yet.</lariv-field-subtitle>
 				}
 			</div>
+			if v.Pages > 1 {
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+			}
 		</lariv-table>
 	</lariv-form>
 }

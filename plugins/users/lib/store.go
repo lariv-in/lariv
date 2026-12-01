@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	sq "github.com/Masterminds/squirrel"
@@ -12,9 +13,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
-
-const pageSize = 12
 
 var (
 	errNotFound      = errors.New("user not found")
@@ -39,12 +39,14 @@ func (e *conflictError) Error() string {
 
 type listFilter struct {
 	// Query is a Lucene expression over the users model's non-excluded columns.
-	Query            string
-	Name             string
-	Email            string
-	Phone            string
-	Sort             string
-	Page             int
+	Query string
+	Name  string
+	Email string
+	Phone string
+	Sort  string
+	Page  int
+	// PageSize is rows per page; zero or an unsupported size means the table default.
+	PageSize         int
 	ShowLastLogin    bool
 	ExcludeSuperuser bool
 	EnabledColumns   map[string]bool
@@ -312,7 +314,8 @@ func buildListSQL(app *core.App, filter listFilter) (string, []any, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	return q.OrderBy(field, dir).Limit(pageSize).Offset((page - 1) * pageSize).SQL()
+	size := webcomponents.ParsePageSize(strconv.Itoa(filter.PageSize))
+	return q.OrderBy(field, dir).Limit(size).Offset((page - 1) * size).SQL()
 }
 
 func countQuery(app *core.App, filter listFilter) (string, []any, error) {
@@ -451,15 +454,6 @@ func listUsers(ctx context.Context, pool *pgxpool.Pool, app *core.App, filter li
 		return nil, 0, err
 	}
 	return users, total, nil
-}
-
-func searchUsers(ctx context.Context, pool *pgxpool.Pool, app *core.App, filter listFilter) ([]User, error) {
-	filter.Page = 1
-	sql, args, err := buildListSQL(app, filter)
-	if err != nil {
-		return nil, err
-	}
-	return queryUsersSelected(ctx, pool, sql, args, listSelectedColumns(filter.EnabledColumns))
 }
 
 func queryUsersSelected(ctx context.Context, pool *pgxpool.Pool, sql string, args []any, selected []string) ([]User, error) {

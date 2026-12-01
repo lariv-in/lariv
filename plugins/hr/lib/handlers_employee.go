@@ -91,8 +91,8 @@ func employeeDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 	fields := employeeDetailFields(emp)
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   displayName(emp),
-		Sidebar: hrSidebar(app, "people"),
-		Crumbs:  []fragments.Crumb{{Label: "HR", Href: routePath(app, nameHrHome)}, {Label: "People", Href: routePath(app, namePeople)}, {Label: displayName(emp)}},
+		Sidebar: employeeRecordSidebar(app, ctx, id, displayName(emp), "detail"),
+		Crumbs:  employeeCrumbs(app, id, displayName(emp)),
 		Main:    fragments.Detail(fragments.DetailView{Title: displayName(emp), Fields: fields, EditHref: editHref}),
 	})
 }
@@ -120,7 +120,7 @@ func employeeEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   "Edit employee",
-		Sidebar: hrSidebar(app, "people"),
+		Sidebar: employeeRecordSidebar(app, ctx, id, displayName(emp), "detail"),
 		Modal:   true,
 		Main:    employeeFormMain(app, "Edit employee", routePath(app, nameEmpEditSub, strconv.FormatInt(id, 10)), employeeValuesFromModel(emp), "", false, actorCanEditAdmin(app, r)),
 	})
@@ -195,7 +195,7 @@ func employeeDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   "Delete employee",
-		Sidebar: hrSidebar(app, "people"),
+		Sidebar: employeeRecordSidebar(app, r.Context(), id, "", "detail"),
 		Modal:   true,
 		Main:    fragments.DeleteConfirm(fragments.ConfirmDelete{Title: "Delete employee", Message: "Delete this employee record?", Action: routePath(app, nameEmpDeleteSub, strconv.FormatInt(id, 10))}),
 	})
@@ -228,7 +228,7 @@ func employeeTerminateForm(app *core.App, w http.ResponseWriter, r *http.Request
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   "Terminate employee",
-		Sidebar: hrSidebar(app, "people"),
+		Sidebar: employeeRecordSidebar(app, r.Context(), id, "", "detail"),
 		Modal:   true,
 		Main:    fragments.Terminate(fragments.TerminateForm{Title: "Terminate employee", Action: routePath(app, nameEmpTermSub, strconv.FormatInt(id, 10))}),
 	})

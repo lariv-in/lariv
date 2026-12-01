@@ -1,5 +1,7 @@
 package fragments
 
+import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+
 // DataTableView renders a generic Lucene-searchable, paginated table.
 type DataTableView struct {
 	Title      string
@@ -14,6 +16,7 @@ type DataTableView struct {
 	// rowsWithLinks pairs a row href
 	Hrefs      []string
 	Page       int
+	PageSize   int
 	Pages      int
 	Total      int64
 	PrevHref   string
@@ -26,7 +29,8 @@ type DataTableView struct {
 
 templ DataTable(v DataTableView) {
 	<lariv-form method="QUERY" action={ v.Action }>
-		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } page-size={ webcomponents.PageSizeText(v.PageSize) }>
 			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Lucene search"></lariv-codemirror-singleline>
 			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
 			<input type="hidden" name="tab" value={ v.Tab } slot="search"/>
@@ -60,15 +64,7 @@ templ DataTable(v DataTableView) {
 					<lariv-field-subtitle>No results.</lariv-field-subtitle>
 				}
 			</div>
-			<lariv-table-pagination slot="pagination">
-				if v.PrevHref != "" {
-					<a href={ v.PrevHref }>Previous</a>
-				}
-				<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) } ({ itoa(int(v.Total)) } total)</lariv-field-subtitle>
-				if v.NextHref != "" {
-					<a href={ v.NextHref }>Next</a>
-				}
-			</lariv-table-pagination>
+			@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
 		</lariv-table>
 	</lariv-form>
 }

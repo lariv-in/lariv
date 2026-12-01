@@ -38,7 +38,7 @@ func TestRoutesAndAppTileRegistered(t *testing.T) {
 		nameLeadConvert, nameLeadFail,
 		nameConvertedLeadDetail, nameConvertedLeadReactivate,
 		nameFailedLeadDetail, nameFailedLeadReactivate,
-		nameLeadTagsList, nameLeadTagsSelect, nameLeadTagCreate, nameLeadTagDetail,
+		nameLeadTagsList, nameLeadTagsSelect, nameLeadTagsSelected, nameLeadTagsSelectedQry, nameLeadTagCreate, nameLeadTagDetail,
 		nameLeadUpdateAdd, nameLeadUpdateDetail, nameLeadUpdateEdit, nameLeadUpdateDelete,
 	} {
 		if _, err := httplib.Key(app, routeOwner, name); err != nil {
@@ -77,6 +77,42 @@ func TestAuthorizationGuards(t *testing.T) {
 	routeHandler(t, app, nameLeadsList).ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("non-superuser status = %d, want 403", rec.Code)
+	}
+}
+
+func TestSelectedTagsEndpointGuards(t *testing.T) {
+	app := newTestApp(t)
+
+	for _, name := range []string{nameLeadTagsSelected, nameLeadTagsSelectedQry} {
+		method := http.MethodGet
+		if name == nameLeadTagsSelectedQry {
+			method = "QUERY"
+		}
+		req := httptest.NewRequest(method, "/dashboard/crm/lead-tags/selected", nil)
+		rec := httptest.NewRecorder()
+		routeHandler(t, app, name).ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s unauthenticated status = %d, want 401", name, rec.Code)
+		}
+
+		req = httptest.NewRequest(method, "/dashboard/crm/lead-tags/selected", nil)
+		req.Header.Set("X-Test-User", "2:admin:0")
+		rec = httptest.NewRecorder()
+		routeHandler(t, app, name).ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("%s non-superuser status = %d, want 403", name, rec.Code)
+		}
+	}
+}
+
+func TestLeadFormTagsInputUsesSelectedTable(t *testing.T) {
+	app := newTestApp(t)
+	href := routePath(app, nameLeadTagsSelected)
+	if href != "/dashboard/crm/lead-tags/selected" {
+		t.Fatalf("selected tags route = %q", href)
+	}
+	if got := (deps{app: app}).tagSelectedHref(); got != href {
+		t.Fatalf("tagSelectedHref = %q, want %q", got, href)
 	}
 }
 

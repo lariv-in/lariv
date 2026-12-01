@@ -15,6 +15,11 @@ import (
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
+const (
+	AllowView   = "hr_leaves.view"
+	AllowMutate = "hr_leaves.mutate"
+)
+
 var routes = []struct {
 	name, method, path string
 	h                  func(*core.App, http.ResponseWriter, *http.Request)
@@ -57,7 +62,19 @@ func Install(app *core.App) error {
 			if !ok || g == nil {
 				g = func(a *core.App, n http.Handler) http.Handler { return n }
 			}
-			inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { spec.h(a, w, r) })
+			allow := spec.allow
+			inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				actor, ok := hr.CurrentActor(a, r.Context())
+				if !ok {
+					http.Error(w, "unauthenticated", http.StatusUnauthorized)
+					return
+				}
+				if !actor.Superuser && !hr.Allowed(a, allow, actor.Role) {
+					http.Error(w, "forbidden", http.StatusForbidden)
+					return
+				}
+				spec.h(a, w, r)
+			})
 			return g(a, inner), nil
 		}
 		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, factory); err != nil {
@@ -74,10 +91,21 @@ func Install(app *core.App) error {
 			}
 		}
 	}
-	_ = usersLib.SetAllowlist(app, "hr_leaves.view", []string{usersLib.RoleUnassigned})
-	_ = usersLib.SetAllowlist(app, "hr_leaves.mutate", []string{})
-	app.SetItem(hr.SidebarItem{Key: "leaves", Section: "leaves", Label: "Leaves", URL: routePath(app, "list"), Order: 60, Icon: "calendar"}, "hr", "sidebar_items", "leaves")
-	app.SetItem(hr.SidebarItem{Key: "leave_approvals", Section: "leaves", Label: "Approve leaves", URL: routePath(app, "approvals"), Order: 61, Icon: "check-square"}, "hr", "sidebar_items", "leave_approvals")
+	_ = usersLib.SetAllowlist(app, AllowView, []string{usersLib.RoleUnassigned})
+	_ = usersLib.SetAllowlist(app, AllowMutate, []string{})
+	app.SetItem(hr.SidebarItem{
+		Key: "leaves", Section: "leaves", Label: "Leaves", URL: routePath(app, "list"), Order: 50, Icon: "calendar", Allow: AllowView,
+		URLResolver: func(a *core.App, ctx context.Context) string {
+			if hr.SelfService(a, ctx) {
+				return routePath(a, "applications")
+			}
+			return routePath(a, "list")
+		},
+	}, "hr", "sidebar_items", "leaves")
+	app.SetItem(hr.SidebarItem{
+		Key: "leave_approvals", Section: "leaves", Label: "Approve leaves", URL: routePath(app, "approvals"), Order: 55, Icon: "check-square",
+		Allow: AllowView, VisibleFor: hr.ManagerQueueVisible,
+	}, "hr", "sidebar_items", "leave_approvals")
 	apps, ok := app.GetItem[*map[string]any]("dashboard", "apps")
 	if ok && apps != nil {
 		k, _ := httplib.Key(app, routeOwner, "list")

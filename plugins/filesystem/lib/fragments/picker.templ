@@ -1,10 +1,13 @@
 package fragments
 
+import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+
 // PickerForm is the nested, Lucene-searchable folder/file picker. A QUERY submits the search and
 // replaces this form in place. Each selectable row reports its value to the foreign-key element
 // named by ForID, while folder links reload the picker in place at that folder.
 templ PickerForm(v PickerView) {
 	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
 		if v.ForID != "" {
 			<lariv-input-text slot="inputs" name="for" value={ v.ForID } hidden></lariv-input-text>
 		}
@@ -31,7 +34,7 @@ templ PickerForm(v PickerView) {
 					@Breadcrumbs(v.Crumbs)
 				</div>
 			}
-			<lariv-table title={ v.Title } views="Grid,list" view="list" storage-key="filesystem-picker">
+			<lariv-table title={ v.Title } views="Grid,list" view="list" storage-key="filesystem-picker" page-size={ webcomponents.PageSizeText(v.PageSize) }>
 				<lariv-codemirror-singleline
 					slot="search"
 					name="q"
@@ -117,15 +120,7 @@ templ PickerForm(v PickerView) {
 					}
 				</div>
 				if v.Pages > 1 {
-					<lariv-table-pagination slot="pagination">
-						if v.PrevHref != "" {
-							<a href={ v.PrevHref }>Previous</a>
-						}
-						<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
-						if v.NextHref != "" {
-							<a href={ v.NextHref }>Next</a>
-						}
-					</lariv-table-pagination>
+					@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
 				}
 			</lariv-table>
 		</lariv-fs-picker>

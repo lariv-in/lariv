@@ -65,7 +65,7 @@ func routeTable() []routeSpec {
 		{nameExCreate, http.MethodGet, "/dashboard/hr/ex-employees/create", exCreateForm, AllowExEmployeeMutate, false, false},
 		{nameExCreateSub, http.MethodPost, "/dashboard/hr/ex-employees/create", exCreateSubmit, AllowExEmployeeMutate, false, false},
 		{nameExDetail, http.MethodGet, "/dashboard/hr/ex-employees/{id}", exDetail, AllowHrPeopleView, false, false},
-		{nameHrHome, http.MethodGet, "/dashboard/hr", hrHome, AllowHrPeopleView, false, false},
+		{nameHrHome, http.MethodGet, "/dashboard/hr", hrHome, AllowHrHome, false, false},
 		{namePrefs, http.MethodGet, "/dashboard/hr/preferences", preferencesForm, AllowHrPrefsAdmin, false, false},
 		{namePrefsSub, http.MethodPost, "/dashboard/hr/preferences", preferencesSubmit, AllowHrPrefsAdmin, false, false},
 	}
@@ -77,11 +77,12 @@ func installRoutes(app *core.App) error {
 			return err
 		}
 	}
-	// Dashboard profile gate overrides. Root routes, not /dashboard-prefixed names.
-	if _, err := httplib.Replace(app, routeOwner, nameDashboard, http.MethodGet, "/dashboard", guarded(dashboardGateGet, "", app)); err != nil {
+	// Dashboard profile gate overrides. Any signed-in user may open the launchpad;
+	// the gate itself sends an incomplete profile to the HR form.
+	if _, err := httplib.Replace(app, routeOwner, nameDashboard, http.MethodGet, "/dashboard", authenticated(dashboardGateGet)); err != nil {
 		return err
 	}
-	if _, err := httplib.Replace(app, routeOwner, nameDashboardSub, http.MethodPost, "/dashboard", guarded(dashboardGatePost, "", app)); err != nil {
+	if _, err := httplib.Replace(app, routeOwner, nameDashboardSub, http.MethodPost, "/dashboard", authenticated(dashboardGatePost)); err != nil {
 		return err
 	}
 	return nil
@@ -108,6 +109,24 @@ func mount(app *core.App, spec routeSpec) error {
 		}
 	}
 	return nil
+}
+
+// authenticated requires a signed-in user and does not consult an allowlist.
+func authenticated(handle handlerFunc) func(*core.App) (http.Handler, error) {
+	return func(a *core.App) (http.Handler, error) {
+		guard, ok := a.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", "auth")
+		if !ok || guard == nil {
+			return nil, fmt.Errorf("users guard \"auth\" not found in the app bus; is lariv.users installed?")
+		}
+		inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if _, ok := currentActor(a, r.Context()); !ok {
+				http.Error(w, "unauthenticated", http.StatusUnauthorized)
+				return
+			}
+			handle(a, w, r)
+		})
+		return guard(a, inner), nil
+	}
 }
 
 func guarded(handle handlerFunc, allow string, app *core.App) func(*core.App) (http.Handler, error) {

@@ -112,16 +112,11 @@ func TestListPageRendersOnlyEnabledColumns(t *testing.T) {
 func TestDetailPageMarkup(t *testing.T) {
 	var buf bytes.Buffer
 	err := DetailPage(DetailView{
-		IDText:        "1",
-		Name:          "Acme",
-		City:          "Bengaluru",
-		State:         "29 — KARNATAKA",
-		IsOwner:       true,
-		EditHref:      "/dashboard/companies/1/edit",
-		AddMemberHref: "/dashboard/companies/1/members",
-		Members: []MemberRow{
-			{IDText: "10", Label: "Ada (you)", OwnedBy: true, IsSelf: true},
-		},
+		IDText:   "1",
+		Name:     "Acme",
+		City:     "Bengaluru",
+		State:    "29 — KARNATAKA",
+		EditHref: "/dashboard/companies/1/edit",
 	}).Render(context.Background(), &buf)
 	if err != nil {
 		t.Fatalf("DetailPage render: %v", err)
@@ -129,6 +124,9 @@ func TestDetailPageMarkup(t *testing.T) {
 	html := buf.String()
 	if !strings.Contains(html, "29 — KARNATAKA") {
 		t.Errorf("expected formatted state in DetailPage")
+	}
+	if strings.Contains(html, "Members") || strings.Contains(html, "/members") {
+		t.Errorf("detail page must not render membership UI")
 	}
 	if strings.Contains(html, "Back to") {
 		t.Errorf("detail header must not contain Back to button")

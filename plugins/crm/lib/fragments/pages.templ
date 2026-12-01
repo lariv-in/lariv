@@ -17,10 +17,11 @@ templ tableColumnPicker(columns []webcomponents.ColumnOption) {
 templ LeadTableSection(v LeadTableView, storageKey string, showCreate bool) {
 	<lariv-container-column>
 		<lariv-form method="QUERY" action={ v.Action }>
+			<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
 			if v.Error != "" {
 				<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 			}
-			<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ storageKey }>
+			<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ storageKey } page-size={ webcomponents.PageSizeText(v.PageSize) }>
 				<lariv-codemirror-singleline
 					slot="search"
 					name="q"
@@ -79,15 +80,7 @@ templ LeadTableSection(v LeadTableView, storageKey string, showCreate bool) {
 					}
 				</div>
 				if v.Pages > 1 {
-					<lariv-table-pagination slot="pagination">
-						if v.PrevHref != "" {
-							<a href={ v.PrevHref }>Previous</a>
-						}
-						<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
-						if v.NextHref != "" {
-							<a href={ v.NextHref }>Next</a>
-						}
-					</lariv-table-pagination>
+					@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
 				}
 			</lariv-table>
 		</lariv-form>
@@ -202,10 +195,11 @@ templ LeadDetailPage(v LeadDetailView) {
 
 templ LeadTagListPage(v LeadTagListView) {
 	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
 		if v.Error != "" {
 			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 		}
-		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key="crm-lead-tags-list">
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key="crm-lead-tags-list" page-size={ webcomponents.PageSizeText(v.PageSize) }>
 			<lariv-codemirror-singleline
 				slot="search"
 				name="q"
@@ -246,15 +240,7 @@ templ LeadTagListPage(v LeadTagListView) {
 				}
 			</div>
 			if v.Pages > 1 {
-				<lariv-table-pagination slot="pagination">
-					if v.PrevHref != "" {
-						<a href={ v.PrevHref }>Previous</a>
-					}
-					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
-					if v.NextHref != "" {
-						<a href={ v.NextHref }>Next</a>
-					}
-				</lariv-table-pagination>
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
 			}
 		</lariv-table>
 	</lariv-form>
@@ -262,6 +248,8 @@ templ LeadTagListPage(v LeadTagListView) {
 
 templ LeadTagPickerPage(v LeadTagPickerView) {
 	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+
 		if v.ForID != "" {
 			<lariv-input-text slot="inputs" name="for" value={ v.ForID } hidden></lariv-input-text>
 		}
@@ -271,7 +259,7 @@ templ LeadTagPickerPage(v LeadTagPickerView) {
 		if v.Error != "" {
 			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 		}
-		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key="crm-lead-tags-picker">
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key="crm-lead-tags-picker" page-size={ webcomponents.PageSizeText(v.PageSize) }>
 			<lariv-codemirror-singleline
 				slot="search"
 				name="q"
@@ -310,15 +298,7 @@ templ LeadTagPickerPage(v LeadTagPickerView) {
 				}
 			</div>
 			if v.Pages > 1 {
-				<lariv-table-pagination slot="pagination">
-					if v.PrevHref != "" {
-						<a href={ v.PrevHref }>Previous</a>
-					}
-					<lariv-field-subtitle>Page { itoa(v.Page) } of { itoa(v.Pages) }</lariv-field-subtitle>
-					if v.NextHref != "" {
-						<a href={ v.NextHref }>Next</a>
-					}
-				</lariv-table-pagination>
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
 			}
 		</lariv-table>
 	</lariv-form>

@@ -10,8 +10,13 @@ import (
 const busNamespace = "inventory"
 
 const (
-	allowView   = "inventory.view"
-	allowMutate = "inventory.mutate"
+	// AllowView is the inventory read allowlist. Baseline is unassigned and admin.
+	AllowView = "inventory.view"
+	// AllowMutate is the inventory write allowlist. Baseline is admin.
+	AllowMutate = "inventory.mutate"
+
+	allowView   = AllowView
+	allowMutate = AllowMutate
 )
 
 // Consumed bus keys:

@@ -7,8 +7,13 @@ import (
 
 templ HubPage(v HubView) {
 	<lariv-form method="QUERY" action={ v.Action }>
-		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
-			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema="{}" value={ v.Query } placeholder="Search invoices"></lariv-codemirror-singleline>
+		<lariv-input-text slot="inputs" name="page_size" value={ pageSizeText(v.PageSize) } hidden></lariv-input-text>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } page-size={ pageSizeText(v.PageSize) }>
+			<lariv-input-text slot="search" name="sort" value={ v.Sort } hidden></lariv-input-text>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search invoices, e.g. number:INV-1 AND reference:PO"></lariv-codemirror-singleline>
 			if v.CreateHref != "" {
 				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label={ v.CreateLabel } shape="square" size="sm" variant="plain"></lariv-button-modal>
 			}
@@ -89,6 +94,9 @@ templ HubPage(v HubView) {
 					<lariv-field-subtitle>{ v.EmptyText }</lariv-field-subtitle>
 				}
 			</div>
+			if v.Pages > 1 {
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+			}
 		</lariv-table>
 	</lariv-form>
 }
@@ -119,6 +127,9 @@ templ DetailPage(v DetailView) {
 			}
 			if v.PostHref != "" {
 				<lariv-button-modal slot="actions" href={ v.PostHref } label="Post" variant="primary" fit></lariv-button-modal>
+			}
+			if v.NewDraftHref != "" {
+				<lariv-button-modal slot="actions" href={ v.NewDraftHref } label="New Draft" variant="primary" fit></lariv-button-modal>
 			}
 			if v.ResetDraftHref != "" {
 				<lariv-button-modal slot="actions" href={ v.ResetDraftHref } label="Reset to Draft" variant="neutral" fit></lariv-button-modal>
@@ -271,7 +282,7 @@ templ ConfirmForm(v ConfirmFormView) {
 templ PostForm(v PostFormView) {
 	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
 		<lariv-container-column slot="inputs">
-			<lariv-field-subtitle>These lines are filled from product and tax templates. Change them before posting. Saved lines are whatever you submit, and debits must equal credits.</lariv-field-subtitle>
+			<lariv-field-subtitle>Lines with a product are filled from its template and taxes. Lines without a product add only their taxes, so enter their accounts here. Saved lines are whatever you submit, and debits must equal credits.</lariv-field-subtitle>
 			<lariv-container-error message={ v.Error }></lariv-container-error>
 			<lariv-input-foreign-key
 				id="post_journal"
@@ -308,6 +319,7 @@ templ PayForm(v PayFormView) {
 				value={ v.TaxIDs }
 				displays={ v.TaxDisplays }
 				href={ v.TaxPicker }
+				table-href={ v.TaxSelected }
 				placeholder="Optional withholding at collection…"
 			></lariv-input-many-to-many>
 			<lariv-input-foreign-key
@@ -353,14 +365,14 @@ templ PDFPreview(doc PDFDoc) {
 		if doc.Title != "" {
 			<lariv-field-title title={ doc.Title }></lariv-field-title>
 		}
-		<lariv-typst filename={ doc.Filename }>{ doc.Source }</lariv-typst>
+		<lariv-typst filename={ doc.Filename } assets={ doc.Assets }>{ doc.Source }</lariv-typst>
 	</lariv-container-column>
 }
 
 templ PDFBulk(docs []PDFDoc) {
 	<lariv-container-column>
 		for _, doc := range docs {
-			<lariv-typst filename={ doc.Filename }>{ doc.Source }</lariv-typst>
+			<lariv-typst filename={ doc.Filename } assets={ doc.Assets }>{ doc.Source }</lariv-typst>
 		}
 	</lariv-container-column>
 }

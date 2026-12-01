@@ -7,9 +7,17 @@ import (
 	"github.com/lariv-in/lariv/core"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 const routeOwner = "finance_accounts"
+
+const (
+	// AllowAccess is the accounting allowlist. Empty until a deployment grants a role.
+	AllowAccess = "finance_accounts.access"
+	// AllowPreferences is the accounting preferences allowlist. It stays superuser only.
+	AllowPreferences = "finance_accounts.preferences"
+)
 
 const (
 	nameAccountsList             = "accounts_list"
@@ -49,6 +57,10 @@ const (
 	nameJournalEditSubmit        = "journal_edit_submit"
 	nameJournalDelete            = "journal_delete"
 	nameJournalDeleteSubmit      = "journal_delete_submit"
+	nameJournalRegenerate        = "journal_regenerate"
+	nameJournalRegenerateSubmit  = "journal_regenerate_submit"
+	nameJournalCopy              = "journal_copy"
+	nameJournalCopySubmit        = "journal_copy_submit"
 	nameJournalEntryCreate       = "journal_entry_create"
 	nameJournalEntryCreateSubmit = "journal_entry_create_submit"
 	nameJournalEntryDetail       = "journal_entry_detail"
@@ -133,6 +145,10 @@ var routeTable = []routeSpec{
 	{nameJournalEditSubmit, http.MethodPost, "/dashboard/finance/journals/{id}/edit", journalEditSubmit},
 	{nameJournalDelete, http.MethodGet, "/dashboard/finance/journals/{id}/delete", journalDeleteForm},
 	{nameJournalDeleteSubmit, http.MethodPost, "/dashboard/finance/journals/{id}/delete", journalDeleteSubmit},
+	{nameJournalRegenerate, http.MethodGet, "/dashboard/finance/journals/{id}/regenerate", journalRegenerateForm},
+	{nameJournalRegenerateSubmit, http.MethodPost, "/dashboard/finance/journals/{id}/regenerate", journalRegenerateSubmit},
+	{nameJournalCopy, http.MethodGet, "/dashboard/finance/journals/{id}/copy", journalCopyForm},
+	{nameJournalCopySubmit, http.MethodPost, "/dashboard/finance/journals/{id}/copy", journalCopySubmit},
 
 	{nameJournalEntryCreate, http.MethodGet, "/dashboard/finance/journals/{journal_id}/entries/create", journalEntryCreateForm},
 	{nameJournalEntryCreateSubmit, http.MethodPost, "/dashboard/finance/journals/{journal_id}/entries/create", journalEntryCreateSubmit},
@@ -174,17 +190,27 @@ var routeTable = []routeSpec{
 }
 
 func installRoutes(app *core.App) error {
+	if err := usersLib.SetAllowlist(app, AllowAccess, nil); err != nil {
+		return err
+	}
+	if err := usersLib.SetAllowlist(app, AllowPreferences, nil); err != nil {
+		return err
+	}
 	for _, spec := range routeTable {
-		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guardedHandler(spec.handle)); err != nil {
+		allow := AllowAccess
+		if spec.name == namePreferences || spec.name == namePreferencesSubmit {
+			allow = AllowPreferences
+		}
+		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guardedHandler(spec.handle, allow)); err != nil {
 			return err
 		}
 		if spec.method == http.MethodGet || spec.method == httplib.MethodQuery {
-			if _, err := httplib.Mount(app, routeOwner, spec.name+"_partial", spec.method, httplib.PartialPath(spec.path), guardedHandler(spec.handle)); err != nil {
+			if _, err := httplib.Mount(app, routeOwner, spec.name+"_partial", spec.method, httplib.PartialPath(spec.path), guardedHandler(spec.handle, allow)); err != nil {
 				return err
 			}
 		}
 		if spec.method == http.MethodGet {
-			if _, err := httplib.Mount(app, routeOwner, spec.name+"_nav", spec.method, httplib.NavPath(spec.path), guardedHandler(spec.handle)); err != nil {
+			if _, err := httplib.Mount(app, routeOwner, spec.name+"_nav", spec.method, httplib.NavPath(spec.path), guardedHandler(spec.handle, allow)); err != nil {
 				return err
 			}
 		}
@@ -192,7 +218,7 @@ func installRoutes(app *core.App) error {
 	return nil
 }
 
-func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
+func guardedHandler(handle handlerFunc, allow string) func(*core.App) (http.Handler, error) {
 	return func(a *core.App) (http.Handler, error) {
 		guard, ok := a.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", "auth")
 		if !ok || guard == nil {
@@ -204,7 +230,7 @@ func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
 				http.Error(w, "unauthenticated", http.StatusUnauthorized)
 				return
 			}
-			if !actor.Superuser {
+			if !actor.Superuser && !usersLib.Allowed(a, allow, actor.Role) {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}

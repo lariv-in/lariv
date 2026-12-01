@@ -36,6 +36,8 @@ import (
 //	transacting_party.services.delete_transacting_party     DeleteTransactingPartyFunc: delete a transacting party by ID.
 //	transacting_party.services.get_transacting_party        GetTransactingPartyFunc: load a transacting party by ID with its party display name.
 //	transacting_party.services.search_transacting_parties   SearchTransactingPartiesFunc: search transacting parties by party display name.
+//	transacting_party.services.list_transacting_parties     ListTransactingPartiesFunc: one page of transacting parties, using the table page size.
+//	transacting_party.services.list_transacting_parties_query ListTransactingPartiesQueryFunc: one sorted page of transacting parties; an invalid search is a ValidationError.
 //	transacting_party.services.require_existing             RequireExistingTransactingPartyFunc: verify a transacting party ID exists.
 //	transacting_party.services.display_name                 TransactingPartyDisplayNameFunc: resolve the display name for a transacting party ID.
 //	transacting_party.services.detail_href                  TransactingPartyDetailHrefFunc: resolve the party detail URL for a transacting party.

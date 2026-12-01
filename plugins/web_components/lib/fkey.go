@@ -64,6 +64,32 @@ func AppendQuery(rawURL, key, value string) string {
 	return u.String()
 }
 
+// pickerStateKeys are the query parameters that tie a picker to its target and mode. A pager link
+// has to carry them or page two stops reporting its selection to the widget that opened the picker.
+var pickerStateKeys = []string{"for", "multi", "exclude", "group", "leaf", "journal_id", "job_id"}
+
+// PickerBase returns base with the picker state found in vals (see pickerStateKeys) set on its
+// query. Hand the result to a pager href builder so every page link keeps the picker state.
+// The for value is sanitized, and an empty value is dropped.
+func PickerBase(base string, vals url.Values) string {
+	u, err := url.Parse(base)
+	if err != nil {
+		return base
+	}
+	q := u.Query()
+	for _, key := range pickerStateKeys {
+		v := strings.TrimSpace(vals.Get(key))
+		if key == "for" {
+			v = SanitizeForID(v)
+		}
+		if v != "" {
+			q.Set(key, v)
+		}
+	}
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
 // WithFor appends the request's picker target onto rawURL.
 func WithFor(rawURL string, r *http.Request) string {
 	return AppendQuery(rawURL, "for", ForID(r))

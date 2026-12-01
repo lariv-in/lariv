@@ -116,7 +116,7 @@ func queryJournalsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 	}
 	if picker {
 		action := routePath(app, nameJournalSelect)
-		prev, next := buildPaginationHrefs(action, page, pages, q, "", cols)
+		prev, next := buildPaginationHrefs(webcomponents.PickerBase(action, vals), page, pages, size, q, "", cols)
 		renderPage(app, w, r, fragments.Page{
 			Title: "Select Journal",
 			Modal: true,
@@ -134,6 +134,7 @@ func queryJournalsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 				ColHeaders: headers,
 				Rows:       tableRows,
 				Page:       page,
+				PageSize:   size,
 				Pages:      pages,
 				PrevHref:   prev,
 				NextHref:   next,
@@ -143,7 +144,7 @@ func queryJournalsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 		return
 	}
 	action := routePath(app, nameJournalsList)
-	prev, next := buildPaginationHrefs(action, page, pages, q, "", cols)
+	prev, next := buildPaginationHrefs(action, page, pages, size, q, "", cols)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Journals",
 		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: routePath(app, nameAccountsList)}, {Label: "Journals"}},
@@ -162,6 +163,7 @@ func queryJournalsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 			ColHeaders:  headers,
 			Rows:        tableRows,
 			Page:        page,
+			PageSize:    size,
 			Pages:       pages,
 			PrevHref:    prev,
 			NextHref:    next,
@@ -240,11 +242,11 @@ func journalDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		{Key: "source_type", Label: "Source Type", Enabled: true},
 		{Key: "source_id", Label: "Source ID", Enabled: true},
 	}
-	prev, next := buildPaginationHrefs(selfHref, page, pages, "", "", cols)
+	prev, next := buildPaginationHrefs(selfHref, page, pages, size, "", "", cols)
 	renderPage(app, w, r, fragments.Page{
 		Title:   j.Name,
 		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: routePath(app, nameAccountsList)}, {Label: "Journals", Href: routePath(app, nameJournalsList)}, {Label: j.Name}},
-		Sidebar: accountingSidebar(app, "journals"),
+		Sidebar: namedRecordSidebar(app, "journals", recordTitle("Journal: ", j.Name, id), "Journal Detail", routePath(app, nameJournalDetail, "id", idStr)),
 		Main: fragments.DetailPage(fragments.DetailView{
 			Title: j.Name,
 			Fields: []fragments.DetailField{
@@ -255,6 +257,8 @@ func journalDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			},
 			Actions: []fragments.DetailAction{
 				{Label: "New Entry", Href: routePath(app, nameJournalEntryCreate, "journal_id", idStr), Modal: true, Variant: "primary"},
+				{Label: "Regenerate", Href: routePath(app, nameJournalRegenerate, "id", idStr), Modal: true, Variant: "neutral"},
+				{Label: "Copy", Href: routePath(app, nameJournalCopy, "id", idStr), Modal: true, Variant: "neutral"},
 				{Label: "Edit", Href: routePath(app, nameJournalEdit, "id", idStr), Modal: true, Variant: "neutral"},
 				{Label: "Delete", Href: routePath(app, nameJournalDelete, "id", idStr), Modal: true, Variant: "danger"},
 			},
@@ -266,6 +270,7 @@ func journalDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 				ColHeaders: []fragments.Column{{Key: "id", Label: "ID"}, {Key: "datetime", Label: "Date"}, {Key: "source_type", Label: "Source Type"}, {Key: "source_id", Label: "Source ID"}},
 				Rows:       entryRows,
 				Page:       page,
+				PageSize:   size,
 				Pages:      pages,
 				PrevHref:   prev,
 				NextHref:   next,
@@ -365,7 +370,7 @@ func journalEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	idStr := formatID(id)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Edit Journal",
-		Sidebar: accountingSidebar(app, "journals"),
+		Sidebar: namedRecordSidebar(app, "journals", recordTitle("Journal: ", j.Name, id), "Journal Detail", routePath(app, nameJournalDetail, "id", formatID(id))),
 		Modal:   true,
 		Main: fragments.JournalForm(fragments.JournalFormView{
 			Title:           "Edit Journal",
@@ -399,7 +404,7 @@ func journalEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderErr := func(msg string) {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Edit Journal",
-			Sidebar: accountingSidebar(app, "journals"),
+			Sidebar: namedRecordSidebar(app, "journals", recordTitle("Journal: ", name, id), "Journal Detail", routePath(app, nameJournalDetail, "id", idStr)),
 			Main: fragments.JournalForm(fragments.JournalFormView{
 				Title:          "Edit Journal",
 				Action:         routePath(app, nameJournalEditSubmit, "id", idStr),
@@ -441,7 +446,7 @@ func journalDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	idStr := formatID(id)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Delete Journal",
-		Sidebar: accountingSidebar(app, "journals"),
+		Sidebar: namedRecordSidebar(app, "journals", recordTitle("Journal: ", "", id), "Journal Detail", routePath(app, nameJournalDetail, "id", idStr)),
 		Modal:   true,
 		Main: fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
 			Title:   "Delete Journal",
@@ -464,7 +469,7 @@ func journalDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Delete Journal",
-			Sidebar: accountingSidebar(app, "journals"),
+			Sidebar: namedRecordSidebar(app, "journals", recordTitle("Journal: ", "", id), "Journal Detail", routePath(app, nameJournalDetail, "id", idStr)),
 			Main: fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
 				Title:   "Delete Journal",
 				Message: "Delete this journal?",
@@ -482,6 +487,79 @@ func journalDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 	http.Redirect(w, r, routePath(app, nameJournalsList), http.StatusSeeOther)
 }
 
+func journalRegenerateConfirm(app *core.App, id int64, errMsg string) fragments.Page {
+	idStr := formatID(id)
+	return fragments.Page{
+		Title:   "Regenerate Journal",
+		Sidebar: namedRecordSidebar(app, "journals", recordTitle("Journal: ", "", id), "Journal Detail", routePath(app, nameJournalDetail, "id", idStr)),
+		Modal:   true,
+		Main: fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
+			Title:   "Regenerate Journal",
+			Message: "Regenerate every entry of this journal from its source documents? Each source document's journal entry items are recomputed and overwrite the current entries, in a single transaction. Manual transactions are left untouched.",
+			Action:  routePath(app, nameJournalRegenerateSubmit, "id", idStr),
+			Cancel:  routePath(app, nameJournalDetail, "id", idStr),
+			Error:   errMsg,
+			Submit:  "Regenerate",
+			Variant: "primary",
+		}),
+	}
+}
+
+func journalRegenerateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	renderPage(app, w, r, journalRegenerateConfirm(app, parsePositiveInt64(r.PathValue("id")), ""))
+}
+
+func journalRegenerateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "journalRegenerateSubmit pool", err)
+		return
+	}
+	id := parsePositiveInt64(r.PathValue("id"))
+	if _, err := regenerateJournal(r.Context(), app, pool, id); err != nil {
+		renderFormError(app, w, r, journalRegenerateConfirm(app, id, err.Error()))
+		return
+	}
+	http.Redirect(w, r, routePath(app, nameJournalDetail, "id", formatID(id)), http.StatusSeeOther)
+}
+
+func journalCopyConfirm(app *core.App, id int64, errMsg string) fragments.Page {
+	idStr := formatID(id)
+	return fragments.Page{
+		Title:   "Copy Journal",
+		Sidebar: namedRecordSidebar(app, "journals", recordTitle("Journal: ", "", id), "Journal Detail", routePath(app, nameJournalDetail, "id", idStr)),
+		Modal:   true,
+		Main: fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
+			Title:   "Copy Journal",
+			Message: "Create a new journal with the same name, currency and settings? Entries are not copied.",
+			Action:  routePath(app, nameJournalCopySubmit, "id", idStr),
+			Cancel:  routePath(app, nameJournalDetail, "id", idStr),
+			Error:   errMsg,
+			Submit:  "Copy",
+			Variant: "primary",
+		}),
+	}
+}
+
+func journalCopyForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	renderPage(app, w, r, journalCopyConfirm(app, parsePositiveInt64(r.PathValue("id")), ""))
+}
+
+func journalCopySubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "journalCopySubmit pool", err)
+		return
+	}
+	id := parsePositiveInt64(r.PathValue("id"))
+	newID, _, err := copyJournal(r.Context(), pool, id)
+	if err != nil {
+		renderFormError(app, w, r, journalCopyConfirm(app, id, err.Error()))
+		return
+	}
+	http.Redirect(w, r, routePath(app, nameJournalDetail, "id", formatID(newID)), http.StatusSeeOther)
+}
+
 func journalEntryCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	jid := parsePositiveInt64(r.PathValue("journal_id"))
 	jidStr := formatID(jid)
@@ -491,7 +569,7 @@ func journalEntryCreateForm(app *core.App, w http.ResponseWriter, r *http.Reques
 		Modal:   true,
 		Main: fragments.JournalEntryForm(fragments.JournalEntryFormView{
 			Title:         "New Journal Entry",
-			Action:        routePath(app, nameJournalEntryCreateSubmit, "journal_id", jidStr),
+			Action:        webcomponents.WithFor(routePath(app, nameJournalEntryCreateSubmit, "journal_id", jidStr), r),
 			Submit:        "Create",
 			Cancel:        routePath(app, nameJournalDetail, "id", jidStr),
 			Datetime:      financecommon.FormatDatetimeLocal(time.Now()),
@@ -519,7 +597,7 @@ func journalEntryCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Requ
 			Sidebar: accountingSidebar(app, "journals"),
 			Main: fragments.JournalEntryForm(fragments.JournalEntryFormView{
 				Title:         "New Journal Entry",
-				Action:        routePath(app, nameJournalEntryCreateSubmit, "journal_id", jidStr),
+				Action:        webcomponents.WithFor(routePath(app, nameJournalEntryCreateSubmit, "journal_id", jidStr), r),
 				Submit:        "Create",
 				Cancel:        routePath(app, nameJournalDetail, "id", jidStr),
 				Error:         msg,
@@ -573,7 +651,8 @@ func journalEntryCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Requ
 		renderErr(err.Error())
 		return
 	}
-	http.Redirect(w, r, routePath(app, nameJournalEntryDetail, "id", formatID(entryID)), http.StatusSeeOther)
+	entryIDStr := formatID(entryID)
+	webcomponents.FinishFkeyOrRedirect(w, r, entryIDStr, fmt.Sprintf("#%s", entryIDStr), routePath(app, nameJournalEntryDetail, "id", entryIDStr), nil)
 }
 
 func journalEntryDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -664,13 +743,9 @@ func journalEntryDetailPage(app *core.App, w http.ResponseWriter, r *http.Reques
 		{Key: "amount", Label: "Amount", Enabled: true},
 	}
 	renderPage(app, w, r, fragments.Page{
-		Title: fmt.Sprintf("Journal Entry #%d", id),
-		Crumbs: []fragments.Crumb{
-			{Label: "Accounting", Href: routePath(app, nameAccountsList)},
-			{Label: jName, Href: routePath(app, nameJournalDetail, "id", formatID(je.JournalID))},
-			{Label: fmt.Sprintf("Entry #%d", id)},
-		},
-		Sidebar: accountingSidebar(app, "journals"),
+		Title:   fmt.Sprintf("Journal Entry #%d", id),
+		Crumbs:  journalEntryCrumbs(app, je.JournalID, jName, id),
+		Sidebar: namedRecordSidebar(app, "journals", fmt.Sprintf("Journal entry #%d", id), "Entry Detail", routePath(app, nameJournalEntryDetail, "id", formatID(id))),
 		Main: fragments.DetailPage(fragments.DetailView{
 			Title:   fmt.Sprintf("Journal Entry #%d", id),
 			Fields:  fields,
@@ -735,7 +810,7 @@ func journalEntryEditForm(app *core.App, w http.ResponseWriter, r *http.Request)
 	idStr := formatID(id)
 	renderPage(app, w, r, fragments.Page{
 		Title:   fmt.Sprintf("Edit Journal Entry #%d", id),
-		Sidebar: accountingSidebar(app, "journals"),
+		Sidebar: namedRecordSidebar(app, "journals", fmt.Sprintf("Journal entry #%d", id), "Entry Detail", routePath(app, nameJournalEntryDetail, "id", formatID(id))),
 		Modal:   true,
 		Main: fragments.JournalEntryEditForm(fragments.JournalEntryEditFormView{
 			Title:     fmt.Sprintf("Edit Journal Entry #%d", id),
@@ -771,7 +846,7 @@ func journalEntryEditSubmit(app *core.App, w http.ResponseWriter, r *http.Reques
 	renderErr := func(msg string) {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   fmt.Sprintf("Edit Journal Entry #%d", id),
-			Sidebar: accountingSidebar(app, "journals"),
+			Sidebar: namedRecordSidebar(app, "journals", fmt.Sprintf("Journal entry #%d", id), "Entry Detail", routePath(app, nameJournalEntryDetail, "id", formatID(id))),
 			Main: fragments.JournalEntryEditForm(fragments.JournalEntryEditFormView{
 				Title:     fmt.Sprintf("Edit Journal Entry #%d", id),
 				Subtitle:  fmt.Sprintf("%s (#%d)", jName, jid),
@@ -803,7 +878,7 @@ func journalEntryDeleteForm(app *core.App, w http.ResponseWriter, r *http.Reques
 	idStr := formatID(id)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Delete Journal Entry",
-		Sidebar: accountingSidebar(app, "journals"),
+		Sidebar: namedRecordSidebar(app, "journals", fmt.Sprintf("Journal entry #%d", id), "Entry Detail", routePath(app, nameJournalEntryDetail, "id", idStr)),
 		Modal:   true,
 		Main: fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
 			Title:   "Delete Journal Entry",
@@ -821,7 +896,7 @@ func journalEntryDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Requ
 	if err := delFn(r.Context(), id); err != nil {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Delete Journal Entry",
-			Sidebar: accountingSidebar(app, "journals"),
+			Sidebar: namedRecordSidebar(app, "journals", fmt.Sprintf("Journal entry #%d", id), "Entry Detail", routePath(app, nameJournalEntryDetail, "id", idStr)),
 			Main: fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
 				Title:   "Delete Journal Entry",
 				Message: "Delete this mutable journal entry?",
@@ -835,27 +910,67 @@ func journalEntryDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Requ
 	http.Redirect(w, r, routePath(app, nameJournalsList), http.StatusSeeOther)
 }
 
+var journalEntryColSpecs = []webcomponents.ColumnSpec{
+	{Key: "id", Label: "ID"},
+	{Key: "datetime", Label: "Date"},
+	{Key: "journal", Label: "Journal"},
+}
+
+var sourceDocColSpecs = []webcomponents.ColumnSpec{
+	{Key: "id", Label: "ID"},
+	{Key: "type", Label: "Type"},
+	{Key: "doc_id", Label: "Doc ID"},
+}
+
 func journalEntrySelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, err := poolFromBus(app)
 	if err != nil {
 		internalError(w, "journalEntrySelectPage pool", err)
 		return
 	}
+	m, err := modelByName(app, "journal_entry")
+	if err != nil {
+		internalError(w, "journalEntrySelectPage model", err)
+		return
+	}
 	vals := requestValues(r)
+	q := strings.TrimSpace(vals.Get("q"))
 	forID := strings.TrimSpace(vals.Get("for"))
+	journalID := parsePositiveInt64(vals.Get("journal_id"))
 	page, size := parsePage(vals)
-	offset := (page - 1) * size
+	cols, enabled, _ := webcomponents.ParseColumns(vals.Get("columns"), journalEntryColSpecs)
+
+	whereSQL := "TRUE"
+	var args []any
+	var filterErr string
+	if q != "" {
+		clause, qArgs, err := luceneIDClause(r.Context(), pool, m, q, "je.id", 0)
+		if err != nil {
+			filterErr = err.Error()
+		} else {
+			whereSQL = clause
+			args = qArgs
+		}
+	}
+	if journalID > 0 {
+		args = append(args, journalID)
+		whereSQL = fmt.Sprintf("(%s) AND je.journal_id = $%d", whereSQL, len(args))
+	}
+
 	var total int
-	if err := pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM finance_accounts.journal_entries`).Scan(&total); err != nil {
+	if err := pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM finance_accounts.journal_entries je WHERE `+whereSQL, args...).Scan(&total); err != nil {
 		internalError(w, "journalEntrySelectPage count", err)
 		return
 	}
 	pages := max((total+size-1)/size, 1)
-	rows, err := pool.Query(r.Context(), `
+	page = min(page, pages)
+	offset := (page - 1) * size
+	rows, err := pool.Query(r.Context(), fmt.Sprintf(`
 		SELECT je.id, je.datetime, j.name
 		FROM finance_accounts.journal_entries je
 		JOIN finance_accounts.journals j ON j.id = je.journal_id
-		ORDER BY je.id DESC LIMIT $1 OFFSET $2`, size, offset)
+		WHERE %s
+		ORDER BY je.id DESC LIMIT $%d OFFSET $%d`, whereSQL, len(args)+1, len(args)+2), append(args, size, offset)...)
 	if err != nil {
 		internalError(w, "journalEntrySelectPage query", err)
 		return
@@ -876,24 +991,39 @@ func journalEntrySelectPage(app *core.App, w http.ResponseWriter, r *http.Reques
 			Cells:  []string{formatID(id), dt.Format(time.RFC3339), jName},
 		})
 	}
-	cols := []webcomponents.ColumnOption{{Key: "id", Label: "ID", Enabled: true}, {Key: "datetime", Label: "Date", Enabled: true}, {Key: "journal", Label: "Journal", Enabled: true}}
+	if err := rows.Err(); err != nil {
+		internalError(w, "journalEntrySelectPage rows", err)
+		return
+	}
 	action := routePath(app, nameJournalEntrySelect)
-	prev, next := buildPaginationHrefs(action, page, pages, "", "", cols)
+	prev, next := buildPaginationHrefs(webcomponents.PickerBase(action, vals), page, pages, size, q, "", cols)
+	// An entry is created inside a journal, so the create button only exists once the picker is scoped to one.
+	createHref := ""
+	if journalID > 0 {
+		createHref = webcomponents.AppendQuery(routePath(app, nameJournalEntryCreate, "journal_id", formatID(journalID)), "for", webcomponents.SanitizeForID(forID))
+	}
 	renderPage(app, w, r, fragments.Page{
 		Title: "Select Journal Entry",
+		Modal: true,
 		Main: fragments.PickerPage(fragments.PickerView{
 			Title:      "Select Journal Entry",
 			StorageKey: "finance-journal-entries-picker",
 			Action:     action,
 			ForID:      forID,
+			Query:      q,
+			Schema:     luceneSchema(app, "journal_entry"),
+			CreateHref: createHref,
+			Error:      filterErr,
 			Columns:    cols,
+			Enabled:    enabled,
 			ColHeaders: []fragments.Column{{Key: "id", Label: "ID"}, {Key: "datetime", Label: "Date"}, {Key: "journal", Label: "Journal"}},
 			Rows:       tableRows,
 			Page:       page,
+			PageSize:   size,
 			Pages:      pages,
 			PrevHref:   prev,
 			NextHref:   next,
-			EmptyText:  "No journal entries found.",
+			EmptyText:  "No journal entries match.",
 		}),
 	})
 }
@@ -904,17 +1034,41 @@ func sourceDocSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 		internalError(w, "sourceDocSelectPage pool", err)
 		return
 	}
+	m, err := modelByName(app, "source_doc")
+	if err != nil {
+		internalError(w, "sourceDocSelectPage model", err)
+		return
+	}
 	vals := requestValues(r)
+	q := strings.TrimSpace(vals.Get("q"))
 	forID := strings.TrimSpace(vals.Get("for"))
 	page, size := parsePage(vals)
-	offset := (page - 1) * size
+	cols, enabled, _ := webcomponents.ParseColumns(vals.Get("columns"), sourceDocColSpecs)
+
+	whereSQL := "TRUE"
+	var args []any
+	var filterErr string
+	if q != "" {
+		clause, qArgs, err := luceneIDClause(r.Context(), pool, m, q, "id", 0)
+		if err != nil {
+			filterErr = err.Error()
+		} else {
+			whereSQL = clause
+			args = qArgs
+		}
+	}
+
 	var total int
-	if err := pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM finance_accounts.source_docs`).Scan(&total); err != nil {
+	if err := pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM finance_accounts.source_docs WHERE `+whereSQL, args...).Scan(&total); err != nil {
 		internalError(w, "sourceDocSelectPage count", err)
 		return
 	}
 	pages := max((total+size-1)/size, 1)
-	rows, err := pool.Query(r.Context(), `SELECT id, source_doc_type, source_doc_id FROM finance_accounts.source_docs ORDER BY id DESC LIMIT $1 OFFSET $2`, size, offset)
+	page = min(page, pages)
+	offset := (page - 1) * size
+	rows, err := pool.Query(r.Context(), fmt.Sprintf(
+		`SELECT id, source_doc_type, source_doc_id FROM finance_accounts.source_docs WHERE %s ORDER BY id DESC LIMIT $%d OFFSET $%d`,
+		whereSQL, len(args)+1, len(args)+2), append(args, size, offset)...)
 	if err != nil {
 		internalError(w, "sourceDocSelectPage query", err)
 		return
@@ -934,24 +1088,35 @@ func sourceDocSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 			Cells:  []string{formatID(id), docType, formatID(docID)},
 		})
 	}
-	cols := []webcomponents.ColumnOption{{Key: "id", Label: "ID", Enabled: true}, {Key: "type", Label: "Type", Enabled: true}, {Key: "doc_id", Label: "Doc ID", Enabled: true}}
+	if err := rows.Err(); err != nil {
+		internalError(w, "sourceDocSelectPage rows", err)
+		return
+	}
 	action := routePath(app, nameSourceDocSelect)
-	prev, next := buildPaginationHrefs(action, page, pages, "", "", cols)
+	prev, next := buildPaginationHrefs(webcomponents.PickerBase(action, vals), page, pages, size, q, "", cols)
+	// Source documents are written by the module that owns each document type, never by hand,
+	// so this picker has no create button.
 	renderPage(app, w, r, fragments.Page{
 		Title: "Select Source Document",
+		Modal: true,
 		Main: fragments.PickerPage(fragments.PickerView{
 			Title:      "Select Source Document",
 			StorageKey: "finance-source-docs-picker",
 			Action:     action,
 			ForID:      forID,
+			Query:      q,
+			Schema:     luceneSchema(app, "source_doc"),
+			Error:      filterErr,
 			Columns:    cols,
+			Enabled:    enabled,
 			ColHeaders: []fragments.Column{{Key: "id", Label: "ID"}, {Key: "type", Label: "Type"}, {Key: "doc_id", Label: "Doc ID"}},
 			Rows:       tableRows,
 			Page:       page,
+			PageSize:   size,
 			Pages:      pages,
 			PrevHref:   prev,
 			NextHref:   next,
-			EmptyText:  "No source documents found.",
+			EmptyText:  "No source documents match.",
 		}),
 	})
 }

@@ -7,9 +7,13 @@ import (
 	"github.com/lariv-in/lariv/core"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 const routeOwner = "finance_taxes"
+
+// AllowAccess is the taxes allowlist. Empty until a deployment grants a role.
+const AllowAccess = "finance_taxes.access"
 
 const (
 	nameList         = "list"
@@ -23,6 +27,8 @@ const (
 	nameDeleteSubmit = "delete_submit"
 	nameSelect       = "multi_select"
 	nameSelectQuery  = "multi_select_query"
+	nameSelected     = "selected"
+	nameSelectedQry  = "selected_query"
 )
 
 type handlerFunc func(app *core.App, w http.ResponseWriter, r *http.Request)
@@ -46,9 +52,14 @@ var routeTable = []routeSpec{
 	{nameDeleteSubmit, http.MethodPost, "/dashboard/finance-taxes/t/{id}/delete", deleteSubmit},
 	{nameSelect, http.MethodGet, "/dashboard/finance-taxes/multi-select", multiSelectPage},
 	{nameSelectQuery, httplib.MethodQuery, "/dashboard/finance-taxes/multi-select", multiSelectPage},
+	{nameSelected, http.MethodGet, "/dashboard/finance-taxes/selected", selectedPage},
+	{nameSelectedQry, httplib.MethodQuery, "/dashboard/finance-taxes/selected", selectedPage},
 }
 
 func installRoutes(app *core.App) error {
+	if err := usersLib.SetAllowlist(app, AllowAccess, nil); err != nil {
+		return err
+	}
 	for _, spec := range routeTable {
 		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guardedHandler(spec.handle)); err != nil {
 			return err
@@ -79,7 +90,7 @@ func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
 				http.Error(w, "unauthenticated", http.StatusUnauthorized)
 				return
 			}
-			if !actor.Superuser {
+			if !actor.Superuser && !usersLib.Allowed(a, AllowAccess, actor.Role) {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}

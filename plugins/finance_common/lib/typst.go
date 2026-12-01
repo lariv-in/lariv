@@ -1,6 +1,9 @@
 package lib
 
 import (
+	"bytes"
+	"encoding/json"
+	"slices"
 	"strings"
 
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
@@ -25,6 +28,83 @@ func TypstEscape(s string) string {
 		"\n", `\n`,
 	)
 	return r.Replace(s)
+}
+
+// FormatVariableLines turns a line's variable_values JSON into "Name: value" rows.
+// Length and weight objects ({"value","unit"}) keep their unit. Keys stay in order.
+func FormatVariableLines(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "{}" {
+		return nil
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &obj); err != nil || len(obj) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(obj))
+	for key := range obj {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	out := make([]string, 0, len(keys))
+	for _, key := range keys {
+		text := variableValueText(obj[key])
+		if text == "" {
+			continue
+		}
+		out = append(out, displayVariableName(key)+": "+text)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func variableValueText(raw json.RawMessage) string {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || string(raw) == "null" {
+		return ""
+	}
+	switch raw[0] {
+	case '"':
+		var s string
+		if json.Unmarshal(raw, &s) != nil {
+			return ""
+		}
+		return strings.TrimSpace(s)
+	case '{':
+		var obj struct {
+			Value json.RawMessage `json:"value"`
+			Unit  string          `json:"unit"`
+		}
+		if json.Unmarshal(raw, &obj) != nil {
+			return ""
+		}
+		mag := variableValueText(obj.Value)
+		unit := strings.TrimSpace(obj.Unit)
+		if mag == "" || unit == "" {
+			return mag
+		}
+		return mag + " " + unit
+	default:
+		return strings.TrimSpace(string(raw))
+	}
+}
+
+func displayVariableName(name string) string {
+	parts := strings.Split(name, "_")
+	titled := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part == "" {
+			continue
+		}
+		runes := []rune(part)
+		titled = append(titled, strings.ToUpper(string(runes[0]))+strings.ToLower(string(runes[1:])))
+	}
+	if len(titled) == 0 {
+		return name
+	}
+	return strings.Join(titled, " ")
 }
 
 var onesWords = []string{

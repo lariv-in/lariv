@@ -149,6 +149,42 @@ func TestHandlerRootSidebarHasContents(t *testing.T) {
 	}
 }
 
+// In-app navigation is served under /nav. The sidebar still has to mark the public path's entry.
+func TestHandlerNavRequestSelectsSidebarEntry(t *testing.T) {
+	pool := setupDB(t)
+	app, store := newDBApp(t, pool)
+	s := seedTree(t, pool, store)
+	mux := mountRoutes(t, app)
+
+	root := doPage(mux, "1:unassigned:1", httplib.NavPath("/dashboard/filesystem"))
+	if root.Code != http.StatusOK {
+		t.Fatalf("nav root: status %d: %s", root.Code, root.Body.String())
+	}
+	if !strings.Contains(root.Body.String(), `href="/dashboard/filesystem" active>Contents</lariv-sidebar-menu-item>`) {
+		t.Fatalf("nav root should select Contents: %s", root.Body.String())
+	}
+	if strings.Contains(root.Body.String(), `href="/dashboard/filesystem/permissions" active`) {
+		t.Fatalf("nav root should not select Permissions: %s", root.Body.String())
+	}
+
+	perms := doPage(mux, "1:unassigned:1", httplib.NavPath("/dashboard/filesystem/permissions"))
+	if perms.Code != http.StatusOK {
+		t.Fatalf("nav permissions: status %d: %s", perms.Code, perms.Body.String())
+	}
+	if !strings.Contains(perms.Body.String(), `href="/dashboard/filesystem/permissions" active>Permissions</lariv-sidebar-menu-item>`) {
+		t.Fatalf("nav permissions should select Permissions: %s", perms.Body.String())
+	}
+
+	detail := doPage(mux, "1:unassigned:0", httplib.NavPath("/dashboard/filesystem/"+itoa64(s.notes.ID)))
+	if detail.Code != http.StatusOK {
+		t.Fatalf("nav detail: status %d: %s", detail.Code, detail.Body.String())
+	}
+	want := `href="/dashboard/filesystem/` + itoa64(s.notes.ID) + `" active>Contents</lariv-sidebar-menu-item>`
+	if !strings.Contains(detail.Body.String(), want) {
+		t.Fatalf("nav detail should select that item's Contents: %s", detail.Body.String())
+	}
+}
+
 // The root's detail page lists the top-level folders.
 func TestHandlerRootPageListsTopFolders(t *testing.T) {
 	pool := setupDB(t)

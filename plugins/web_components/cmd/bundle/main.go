@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/andybalholm/brotli"
 	"github.com/evanw/esbuild/pkg/api"
 )
 
@@ -42,6 +44,7 @@ func run() error {
 	flag.Var(&entries, "entry", "esbuild entry as web/src/<name>.js=lib/js/<out>.js (repeatable)")
 	flag.Var(&copies, "copy", "vendored file as <path under web/vendor/node_modules>=<plugin path> (repeatable)")
 	shared := flag.Bool("shared", false, "bundle every -entry against the editor module "+sharedModule+" instead of inlining CodeMirror")
+	brotliCopies := flag.Bool("brotli", false, "write every -copy output brotli-compressed at maximum quality")
 	flag.Parse()
 
 	if *rootFlag == "" {
@@ -78,7 +81,7 @@ func run() error {
 		return err
 	}
 	for _, c := range copies {
-		if err := copyVendored(root, c); err != nil {
+		if err := copyVendored(root, c, *brotliCopies); err != nil {
 			return err
 		}
 	}
@@ -192,8 +195,9 @@ func bundleEntry(root, spec string, shared bool) error {
 }
 
 // copyVendored copies one file from web/vendor/node_modules into the plugin.
-// It is used for binaries such as WASM that esbuild does not bundle.
-func copyVendored(root, spec string) error {
+// It is used for binaries such as WASM that esbuild does not bundle. With compress set,
+// the output is brotli-compressed at maximum quality with the largest window.
+func copyVendored(root, spec string, compress bool) error {
 	src, dst, err := splitPair("copy", spec)
 	if err != nil {
 		return err
@@ -210,6 +214,17 @@ func copyVendored(root, spec string) error {
 	data, err := os.ReadFile(srcPath)
 	if err != nil {
 		return fmt.Errorf("copy %s: %w", src, err)
+	}
+	if compress {
+		var buf bytes.Buffer
+		w := brotli.NewWriterOptions(&buf, brotli.WriterOptions{Quality: brotli.BestCompression, LGWin: 24})
+		if _, err := w.Write(data); err != nil {
+			return fmt.Errorf("brotli %s: %w", src, err)
+		}
+		if err := w.Close(); err != nil {
+			return fmt.Errorf("brotli %s: %w", src, err)
+		}
+		data = buf.Bytes()
 	}
 	if err := os.MkdirAll(filepath.Dir(dstPath), 0o755); err != nil {
 		return err

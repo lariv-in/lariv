@@ -21,8 +21,6 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
-const pageSize = 25
-
 var taskColumnSpecs = []webcomponents.ColumnSpec{
 	{Key: "title", Label: "Title"},
 	{Key: "status", Label: "Status"},
@@ -47,20 +45,22 @@ func renderTaskTable(app *core.App, w http.ResponseWriter, r *http.Request, titl
 		return
 	}
 	vals := requestValues(r)
-	page := pageNum(vals.Get("page"))
+	page := webcomponents.ParsePage(vals.Get("page"))
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
 	assignee := int64(0)
 	if seesEveryTask(actor) {
 		assignee, _ = strconv.ParseInt(vals.Get("assigned_to"), 10, 64)
 	}
-	exclude := ""
+	exclude, excludeID := "", ""
 	if id, err := strconv.ParseInt(vals.Get("exclude"), 10, 64); err == nil && id > 0 {
+		excludeID = itoa64(id)
 		if row, err := findTask(r.Context(), pool, id); err == nil {
 			exclude = row.Path
 		}
 	}
 	ancestors := parentPath == "" && vals.Get("sort") == ""
 	result, err := listTasks(r.Context(), pool, pool, actor, assignee, vals.Get("q"), parentPath, exclude, vals.Get("sort"), ancestors, pageSize, (page-1)*pageSize, luceneSearch(app, modelTask))
-	view := taskTableView(app, r, title, storage, vals, result, seesEveryTask(actor) && parentPath == "", actorAllowed(app, allowMutate, actor) && !picker)
+	view := taskTableView(app, r, title, storage, vals, result, pageSize, seesEveryTask(actor) && parentPath == "", actorAllowed(app, allowMutate, actor) && !picker)
 	if parentPath != "" {
 		view.ShowAssigneeFilter = false
 		view.ShowCreate = actorAllowed(app, allowMutate, actor)
@@ -68,13 +68,25 @@ func renderTaskTable(app *core.App, w http.ResponseWriter, r *http.Request, titl
 		view.StorageKey = "tasks-children"
 	}
 	if picker {
-		view.ShowCreate = false
-		view.Action = routePath(app, nameTaskSelect)
+		forID := webcomponents.SanitizeForID(vals.Get("for"))
+		action := routePath(app, nameTaskSelect)
+		view.Picker = true
+		view.ForID = forID
+		view.Multi = vals.Get("multi") == "1"
+		view.ExcludeID = excludeID
+		view.Action = action
+		view.PrevHref = pageHref(action, vals, view.Page-1, view.Pages, pageSize)
+		view.NextHref = pageHref(action, vals, view.Page+1, view.Pages, pageSize)
+		view.TitleHref = sortHref(action, vals, "title")
+		view.StatusHref = sortHref(action, vals, "status")
+		view.AssigneeHref = sortHref(action, vals, "assignee")
+		view.PriorityHref = sortHref(action, vals, "priority")
+		view.DueHref = sortHref(action, vals, "due")
+		// Creating a task from the picker hands the new task back to the widget through for.
+		view.ShowCreate = actorAllowed(app, allowMutate, actor)
+		view.CreateHref = webcomponents.AppendQuery(routePath(app, nameTaskCreate), "for", forID)
 	}
 	active := "tasks"
-	if picker {
-		active = "tasks"
-	}
 	if err != nil {
 		view.Error = err.Error()
 		renderPage(app, w, r, statusFor(err), shell(app, title, taskCrumbs(app, title, ""), active, fragments.SidebarSection{}, fragments.TaskTable(view), false))
@@ -83,10 +95,10 @@ func renderTaskTable(app *core.App, w http.ResponseWriter, r *http.Request, titl
 	renderPage(app, w, r, http.StatusOK, shell(app, title, taskCrumbs(app, title, ""), active, fragments.SidebarSection{}, fragments.TaskTable(view), picker))
 }
 
-func taskTableView(app *core.App, r *http.Request, title, storage string, vals url.Values, result listPage, showAssignee, showCreate bool) fragments.TaskTableView {
+func taskTableView(app *core.App, r *http.Request, title, storage string, vals url.Values, result listPage, pageSize int, showAssignee, showCreate bool) fragments.TaskTableView {
 	cols, enabled, encoded := webcomponents.ParseColumns(vals.Get("columns"), taskColumnSpecs)
-	pages := pageCount(result.Total)
-	page := pageNum(vals.Get("page"))
+	pages := webcomponents.PageCount(int64(result.Total), pageSize)
+	page := webcomponents.ParsePage(vals.Get("page"))
 	if page > pages {
 		page = pages
 	}
@@ -94,7 +106,7 @@ func taskTableView(app *core.App, r *http.Request, title, storage string, vals u
 	rows := make([]fragments.TaskTableRow, 0, len(result.Rows))
 	for _, row := range result.Rows {
 		rows = append(rows, fragments.TaskTableRow{
-			Title: row.Title, Status: row.Status, Assignee: row.Assignee,
+			IDText: itoa64(row.ID), Title: row.Title, Status: row.Status, Assignee: row.Assignee,
 			Priority: strconv.FormatInt(int64(row.Priority), 10), Due: formatInZone(row.Due, ""),
 			Href: routePath(app, nameTaskDetail, itoa64(row.ID)), Depth: pathDepth(row.Path),
 		})
@@ -109,8 +121,8 @@ func taskTableView(app *core.App, r *http.Request, title, storage string, vals u
 	return fragments.TaskTableView{
 		Title: title, Action: action, Query: vals.Get("q"), Schema: luceneSchema(app, modelTask),
 		StorageKey: storage, ColumnsEncoded: encoded, Columns: cols, Enabled: enabled, Rows: rows,
-		Page: page, Pages: pages,
-		PrevHref: pageHref(action, vals, page-1, pages), NextHref: pageHref(action, vals, page+1, pages),
+		Page: page, Pages: pages, PageSize: pageSize,
+		PrevHref: pageHref(action, vals, page-1, pages, pageSize), NextHref: pageHref(action, vals, page+1, pages, pageSize),
 		TitleHref: sortHref(action, vals, "title"), StatusHref: sortHref(action, vals, "status"),
 		AssigneeHref: sortHref(action, vals, "assignee"), PriorityHref: sortHref(action, vals, "priority"),
 		DueHref: sortHref(action, vals, "due"), CreateHref: routePath(app, nameTaskCreate),
@@ -138,14 +150,24 @@ func taskDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	canEdit := actorAllowed(app, allowMutate, actor) && mayEditTask(actor, row.AssignedToID)
-	children, err := listTasks(r.Context(), pool, pool, actor, 0, "", row.Path, "", "", false, pageSize, 0, nil)
+	detailVals := url.Values{}
+	for _, key := range []string{"page", "page_size"} {
+		if v := r.URL.Query().Get(key); v != "" {
+			detailVals.Set(key, v)
+		}
+	}
+	childSize := webcomponents.ParsePageSize(detailVals.Get("page_size"))
+	childPage := webcomponents.ParsePage(detailVals.Get("page"))
+	children, err := listTasks(r.Context(), pool, pool, actor, 0, "", row.Path, "", "", false, childSize, (childPage-1)*childSize, nil)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	table := taskTableView(app, r, "Subtasks", "tasks-children", url.Values{}, children, false, canEdit)
+	table := taskTableView(app, r, "Subtasks", "tasks-children", detailVals, children, childSize, false, canEdit)
 	table.CreateHref = routePath(app, nameTaskCreate) + "?parent=" + itoa64(row.ID)
 	table.Action = routePath(app, nameTaskDetail, itoa64(row.ID))
+	table.PrevHref = pageHref(table.Action, detailVals, table.Page-1, table.Pages, childSize)
+	table.NextHref = pageHref(table.Action, detailVals, table.Page+1, table.Pages, childSize)
 	parentTitle, parentHref := "(none)", ""
 	if row.parentID() > 0 {
 		if parent, err := findTask(r.Context(), pool, row.parentID()); err == nil {
@@ -212,6 +234,9 @@ func taskCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	notifyTask(r.Context(), app, pool, row)
+	if webcomponents.RespondFkeyCreated(w, webcomponents.ForID(r), itoa64(row.ID), row.Title, nil) {
+		return
+	}
 	seeOther(w, r, routePath(app, nameTaskDetail, itoa64(row.ID)))
 }
 
@@ -381,7 +406,7 @@ func writeFrom(row taskRow) taskWrite {
 
 func blankTaskForm(app *core.App, r *http.Request, parentID int64) fragments.TaskFormView {
 	view := fragments.TaskFormView{
-		Title: "New task", Action: routePath(app, nameTaskCreate), Submit: "Create",
+		Title: "New task", Action: webcomponents.WithFor(routePath(app, nameTaskCreate), r), Submit: "Create",
 		Cancel: routePath(app, nameTaskList), AssigneeHref: userSelectPath(app), ParentHref: routePath(app, nameTaskSelect),
 		Priority: "0", Due: time.Now().UTC().Format("2006-01-02T15:04"),
 	}
@@ -419,7 +444,7 @@ func taskFormFrom(app *core.App, r *http.Request, row taskRow) fragments.TaskFor
 func readTaskForm(app *core.App, r *http.Request, id int64) (taskWrite, fragments.TaskFormView, error) {
 	vals := requestValues(r)
 	view := fragments.TaskFormView{
-		Title: "New task", Action: routePath(app, nameTaskCreate), Submit: "Create", Cancel: routePath(app, nameTaskList),
+		Title: "New task", Action: webcomponents.WithFor(routePath(app, nameTaskCreate), r), Submit: "Create", Cancel: routePath(app, nameTaskList),
 		TitleValue: vals.Get("title"), Description: vals.Get("description"),
 		AssigneeID: vals.Get("assigned_to_id"), ParentID: vals.Get("parent_id"),
 		Priority: vals.Get("priority"), Due: vals.Get("due_datetime"),
@@ -550,32 +575,30 @@ func parseDue(raw string) (time.Time, error) {
 	return time.Time{}, ValidationError{Message: "due date is invalid"}
 }
 
-func pageNum(raw string) int {
-	n, err := strconv.Atoi(raw)
-	if err != nil || n < 1 {
-		return 1
+func slicePage[T any](rows []T, page, pageSize int) ([]T, int, int) {
+	pages := webcomponents.PageCount(int64(len(rows)), pageSize)
+	if page > pages {
+		page = pages
 	}
-	return n
+	if page < 1 {
+		page = 1
+	}
+	start := (page - 1) * pageSize
+	if start > len(rows) {
+		start = len(rows)
+	}
+	end := start + pageSize
+	if end > len(rows) {
+		end = len(rows)
+	}
+	return rows[start:end], page, pages
 }
 
-func pageCount(total int) int {
-	if total <= 0 {
-		return 1
-	}
-	pages := (total + pageSize - 1) / pageSize
-	if pages < 1 {
-		return 1
-	}
-	return pages
-}
-
-func pageHref(action string, vals url.Values, page, pages int) string {
+func pageHref(action string, vals url.Values, page, pages, pageSize int) string {
 	if page < 1 || page > pages {
 		return ""
 	}
-	q := cloneValues(vals)
-	q.Set("page", strconv.Itoa(page))
-	return action + "?" + q.Encode()
+	return webcomponents.PageSizeHref(action, vals, page, pageSize)
 }
 
 func sortHref(action string, vals url.Values, col string) string {

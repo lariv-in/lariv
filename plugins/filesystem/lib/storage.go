@@ -106,7 +106,9 @@ func NewLocalFilestore(dir string) (*LocalFilestore, error) {
 
 func (s *LocalFilestore) path(key string) (string, error) {
 	if key == "" || key != filepath.Base(key) || key == "." || key == ".." {
-		return "", fmt.Errorf("invalid blob key %q", key)
+		// A key this store cannot hold, such as an object name left by another backend, has no
+		// bytes here, so callers treat it as a missing blob.
+		return "", fmt.Errorf("%w: invalid blob key %q", ErrMissingBlob, key)
 	}
 	return filepath.Join(s.dir, key), nil
 }

@@ -42,6 +42,10 @@ class LarivFormListenBoostedPost extends HTMLElement {
           // Prefer form-associated custom elements under the form host.
           const host = form.getRootNode()?.host || form;
           for (const el of (host.querySelectorAll?.("*") || [])) {
+            if (el.constructor?.formAssociated && typeof el.formEntries === "function") {
+              for (const [name, value] of el.formEntries()) body.append(name, value);
+              continue;
+            }
             if (el.constructor?.formAssociated && el.getAttribute("name")) {
               const name = el.getAttribute("name");
               if (el.files?.length) for (const f of el.files) body.append(name, f);

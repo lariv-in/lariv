@@ -43,15 +43,7 @@ func installScriptBindings(app *core.App) {
 			if !ok || createFn == nil {
 				return nil, errors.New("companies.services.create_company not available")
 			}
-			currentUserFn, ok := c.App.GetItem[func(context.Context) (int64, string, bool, bool)]("users", "current_user")
-			if !ok || currentUserFn == nil {
-				return nil, errors.New("create_company requires a signed-in user")
-			}
-			userID, _, _, ok := currentUserFn(c.Context)
-			if !ok || userID <= 0 {
-				return nil, errors.New("create_company requires a signed-in user")
-			}
-			saved, err := createFn(c.Context, input, userID)
+			saved, err := createFn(c.Context, input)
 			if err != nil {
 				return nil, err
 			}

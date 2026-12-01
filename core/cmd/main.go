@@ -30,7 +30,7 @@ func main() {
 		if err != nil {
 			log.Panic(err)
 		}
-		GetPluginSymbol, err := pluginLibrary.Lookup("GetPlugin")
+		GetPluginSymbol, err := pluginLibrary.Lookup(PLUGIN_ENTRYPOINT)
 		if err != nil {
 			log.Panic(err)
 		}

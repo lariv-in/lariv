@@ -29,9 +29,6 @@ import (
 // MaxTextBytes is the largest file the text editor reads or writes.
 const MaxTextBytes = 1024 * 1024
 
-// pageSize is the number of rows on one listing page.
-const pageSize = 50
-
 var errNotFound = errors.New("item not found")
 
 // deps is what every handler needs from the bus and the request.
@@ -393,31 +390,38 @@ func (d deps) fileSizeText(ctx context.Context, n Node) string {
 // A file with no blob, or a blob that is missing, is empty text. A file over MaxTextBytes, or one
 // that is not UTF-8, is not text.
 func (d deps) readText(ctx context.Context, n Node) (string, bool, error) {
+	text, isText, _, err := d.readFile(ctx, n)
+	return text, isText, err
+}
+
+// readFile is readText that also reports whether the file's blob is missing. A missing blob reads
+// as empty text, so callers that only need text can ignore it.
+func (d deps) readFile(ctx context.Context, n Node) (text string, isText, missing bool, err error) {
 	if n.IsDirectory {
-		return "", false, nil
+		return "", false, false, nil
 	}
 	if n.FilePath == "" {
-		return "", true, nil
+		return "", true, false, nil
 	}
 	body, size, err := fetchFile(ctx, d.model, d.pool, d.store, n)
 	if err != nil {
 		if errors.Is(err, ErrMissingBlob) {
-			return "", true, nil
+			return "", true, true, nil
 		}
-		return "", false, err
+		return "", false, false, err
 	}
 	defer body.Close()
 	if size > MaxTextBytes {
-		return "", false, nil
+		return "", false, false, nil
 	}
 	data, err := io.ReadAll(io.LimitReader(body, MaxTextBytes+1))
 	if err != nil {
-		return "", false, err
+		return "", false, false, err
 	}
 	if len(data) > MaxTextBytes || !utf8.Valid(data) {
-		return "", false, nil
+		return "", false, false, nil
 	}
-	return string(data), true, nil
+	return string(data), true, false, nil
 }
 
 // parseIDs reads node IDs from repeated "id" values. It drops duplicates and non-positive values.

@@ -105,3 +105,15 @@ func TestChangeSummaryAndPayload(t *testing.T) {
 		t.Fatalf("payload %s", raw)
 	}
 }
+
+func TestPageHrefKeepsNonDefaultPageSize(t *testing.T) {
+	if got := pageHref("/t", nil, 2, 3, 50); got != "/t?page=2&page_size=50" {
+		t.Fatalf("got %q", got)
+	}
+	if got := pageHref("/t", nil, 2, 3, 12); got != "/t?page=2" {
+		t.Fatalf("got %q", got)
+	}
+	if pageHref("/t", nil, 4, 3, 12) != "" {
+		t.Fatal("out of range page should have no link")
+	}
+}

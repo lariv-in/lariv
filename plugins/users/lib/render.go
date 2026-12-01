@@ -116,7 +116,6 @@ func installFragments(app *core.App) error {
 		{fragments.FragLoginForm, httplib.HTMLFragFunc(renderLoginForm)},
 		{fragments.FragPasswordForm, httplib.HTMLFragFunc(renderPasswordForm)},
 		{fragments.FragListForm, httplib.HTMLFragFunc(renderListForm)},
-		{fragments.FragPickerForm, httplib.HTMLFragFunc(renderPickerForm)},
 		{fragments.FragListTable, httplib.HTMLFragFunc(renderListTable)},
 		{fragments.FragColumnPicker, httplib.HTMLFragFunc(renderColumnPicker)},
 		{fragments.FragFilterInput, httplib.HTMLFragFunc(renderFilterInput)},
@@ -434,12 +433,11 @@ func renderPasswordForm(app *core.App, ctx context.Context) templ.Component {
 
 func renderListForm(app *core.App, ctx context.Context) templ.Component {
 	list := pageFrom(ctx).List
-	return fragments.ListForm(app, ctx, list.Picker, list.Path)
-}
-
-func renderPickerForm(app *core.App, ctx context.Context) templ.Component {
-	list := pageFrom(ctx).List
-	return fragments.PickerForm(app, ctx, list.Path, list.Query.For, list.Query.Name, list.Query.Email)
+	forValue := ""
+	if list.Picker {
+		forValue = webcomponents.SanitizeForID(list.Query.For)
+	}
+	return fragments.ListForm(app, ctx, forValue, list.Path, list.Query.PageSize)
 }
 
 func renderListTable(app *core.App, ctx context.Context) templ.Component {
@@ -460,9 +458,10 @@ func renderListTable(app *core.App, ctx context.Context) templ.Component {
 	return fragments.ListTable(app, ctx, fragments.ListTableView{
 		Picker:        view.Picker,
 		Slot:          fragments.SlotFrom(ctx),
-		NewPath:       links.New,
+		NewPath:       newUserHref(links.New, view),
 		ViewName:      viewName,
 		ShowLastLogin: view.ShowLastLogin,
+		PageSize:      view.Query.PageSize,
 		ShowMyself:    view.ShowMyself,
 		Myself:        myselfRow(view),
 		Rows:          rows,
@@ -520,20 +519,10 @@ func renderUserRow(_ *core.App, ctx context.Context) templ.Component {
 
 func renderPagination(_ *core.App, ctx context.Context) templ.Component {
 	view := pageFrom(ctx).List
-	pages := int((view.Total + pageSize - 1) / pageSize)
-	if pages < 2 {
-		return fragments.Pagination(nil)
-	}
-	page := max(view.Query.Page, 1)
-	links := make([]fragments.PageLink, 0, pages)
-	for i := 1; i <= pages; i++ {
-		links = append(links, fragments.PageLink{
-			Href:    listHref(view.Path, view.Query, view.Query.Sort, i),
-			Label:   strconv.Itoa(i),
-			Current: i == page,
-		})
-	}
-	return fragments.Pagination(links)
+	pages := webcomponents.PageCount(view.Total, view.Query.PageSize)
+	return webcomponents.PaginationFor(max(view.Query.Page, 1), pages, func(p int) string {
+		return listHref(view.Path, view.Query, view.Query.Sort, p)
+	})
 }
 
 func renderPickerShell(app *core.App, ctx context.Context) templ.Component {
@@ -618,4 +607,13 @@ func myselfRow(view listView) fragments.Row {
 		For:    view.Query.For,
 		Myself: true,
 	}
+}
+
+// newUserHref is the create link. In a picker it carries the for query, so the created user
+// is handed back to the widget that opened the picker.
+func newUserHref(base string, view listView) string {
+	if !view.Picker {
+		return base
+	}
+	return webcomponents.AppendQuery(base, "for", webcomponents.SanitizeForID(view.Query.For))
 }

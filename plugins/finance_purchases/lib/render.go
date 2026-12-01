@@ -3,6 +3,7 @@ package lib
 import (
 	"bytes"
 	"context"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -115,18 +116,114 @@ func resolveAccountingSidebarItem(app *core.App, it financeaccounts.SidebarItem,
 }
 
 func accountingSidebar(app *core.App, activeKeys ...string) templ.Component {
-	activeKey := "purchases"
-	if len(activeKeys) > 0 && activeKeys[0] != "" {
-		activeKey = activeKeys[0]
+	activeKey := purchaseActiveKey(activeKeys...)
+	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		view := fragments.SidebarView{Sections: []fragments.SidebarSection{accountingSection(app, ctx, activeKey)}}
+		return fragments.Sidebar(view).Render(ctx, w)
+	})
+}
+
+func purchaseSectionCrumbs(app *core.App, kind string, id int64, number, action string) []fragments.Crumb {
+	short := "#" + strconv.FormatInt(id, 10)
+	if trimmed := strings.TrimSpace(number); trimmed != "" {
+		short = trimmed
 	}
-	items := collectAccountingSidebar(app)
+	label := short
+	listRoute := namePostedList
+	detailRoute := namePostedDetail
+	switch kind {
+	case "cancelled":
+		listRoute = nameCancelledList
+		detailRoute = nameCancelledDetail
+	case "posted":
+	default:
+		label = "Draft " + short
+		listRoute = nameDraftsList
+		detailRoute = nameDraftDetail
+	}
+	idStr := strconv.FormatInt(id, 10)
+	crumbs := []fragments.Crumb{{Label: "Purchases", Href: routePath(app, listRoute)}}
+	if strings.TrimSpace(action) == "" {
+		crumbs = append(crumbs, fragments.Crumb{Label: label})
+		return crumbs
+	}
+	crumbs = append(crumbs,
+		fragments.Crumb{Label: label, Href: routePath(app, detailRoute, "id", idStr)},
+		fragments.Crumb{Label: action},
+	)
+	return crumbs
+}
+
+func purchaseRecordSidebar(app *core.App, kind string, id int64, number string) templ.Component {
+	short := "#" + strconv.FormatInt(id, 10)
+	if trimmed := strings.TrimSpace(number); trimmed != "" {
+		short = trimmed
+	}
+	menuTitle := "Purchase: Draft " + short
+	itemTitle := "Draft Purchase Detail"
+	routeName := nameDraftDetail
+	activeKey := "purchases-drafts"
+	switch kind {
+	case "posted":
+		menuTitle = "Posted purchase: " + short
+		itemTitle = "Posted Purchase Detail"
+		routeName = namePostedDetail
+		activeKey = "purchases-posted"
+	case "cancelled":
+		menuTitle = "Cancelled purchase: " + short
+		itemTitle = "Cancelled Purchase Detail"
+		routeName = nameCancelledDetail
+		activeKey = "purchases-cancelled"
+	default:
+		if strings.TrimSpace(number) == "" {
+			menuTitle = "Purchase: Draft #" + strconv.FormatInt(id, 10)
+		}
+	}
+	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		view := fragments.SidebarView{Sections: []fragments.SidebarSection{
+			{
+				Title: menuTitle,
+				Items: []fragments.SidebarItem{{
+					Title:  itemTitle,
+					Href:   routePath(app, routeName, "id", strconv.FormatInt(id, 10)),
+					Active: true,
+				}},
+			},
+			accountingSection(app, ctx, activeKey),
+		}}
+		return fragments.Sidebar(view).Render(ctx, w)
+	})
+}
+
+func purchasePDFSidebar(app *core.App, tab string, id int64, number string) templ.Component {
+	kind := "draft"
+	switch tab {
+	case "posted":
+		kind = "posted"
+	case "cancelled":
+		kind = "cancelled"
+	}
+	return purchaseRecordSidebar(app, kind, id, number)
+}
+
+func purchaseActiveKey(activeKeys ...string) string {
+	if len(activeKeys) > 0 && activeKeys[0] != "" {
+		return activeKeys[0]
+	}
+	return "purchases"
+}
+
+func accountingSection(app *core.App, ctx context.Context, activeKey string) fragments.SidebarSection {
 	sec := fragments.SidebarSection{Title: "Accounting"}
-	for _, it := range items {
+	for _, it := range collectAccountingSidebar(app) {
+		if !financeaccounts.SidebarVisible(app, ctx, it) {
+			continue
+		}
 		if resolved, ok := resolveAccountingSidebarItem(app, it, activeKey); ok {
 			sec.Items = append(sec.Items, resolved)
 		}
 	}
-	return fragments.Sidebar(fragments.SidebarView{Sections: []fragments.SidebarSection{sec}})
+	return sec
 }
 
 func parsePositiveInt64(raw string) int64 {

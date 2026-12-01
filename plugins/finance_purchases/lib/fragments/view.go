@@ -74,10 +74,18 @@ type HubView struct {
 	CreateLabel          string
 	Action               string
 	Query                string
+	Sort                 string
+	Schema               string
+	Error                string
 	EmptyText            string
 	Columns              []webcomponents.ColumnOption
 	Enabled              map[string]bool
 	Rows                 []HubRow
+	Page                 int
+	Pages                int
+	PageSize             int
+	PrevHref             string
+	NextHref             string
 	SortNumber           financecommon.SortHeader
 	SortTransactingParty financecommon.SortHeader
 	SortDate             financecommon.SortHeader
@@ -151,6 +159,16 @@ type PDFDoc struct {
 	Title    string
 	Filename string
 	Source   string
+	// Assets is the filename -> base64 JSON the template's images need ("" when none).
+	Assets string
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// pageSizeText is the page-size attribute value for the table, defaulting to the first choice.
+func pageSizeText(n int) string {
+	if n < 1 {
+		n = financecommon.PageSizeChoices[0]
+	}
+	return strconv.Itoa(n)
+}

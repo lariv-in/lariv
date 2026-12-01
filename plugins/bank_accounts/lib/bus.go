@@ -15,6 +15,7 @@ import (
 //	db.pg                                   *pgxpool.Pool, set by lariv.pgdb.
 //	routes                                  map of route name to getter, set by lariv.http_server.
 //	html_frags                              fragment registry, set by lariv.http_server.
+//	http_server serve startup hooks         start the daily IFSC directory sync.
 //	migrations                              *migration.Registry, set by lariv.migration.
 //	dashboard.apps                          the launchpad tile collection.
 //	users.guards.auth                       RequireAuth. Unauthenticated requests are redirected.
@@ -28,6 +29,9 @@ import (
 //	dashboard.apps["lariv.bank_accounts"]       the app tile.
 //	migrations["bank_accounts"]                 schema migration (via the migration registry).
 //	models.lariv.bank_account                   *pgdb.Model for bank_accounts.bank_accounts.
+//	models.lariv.bank                           *pgdb.Model for bank_accounts.banks, the per-branch IFSC
+//	                                            directory synced daily from the Razorpay IFSC release.
+//	                                            bank_accounts.ifsc_code references banks.ifsc.
 //	bank_accounts.services.create_bank_account  CreateBankAccountFunc
 //	bank_accounts.services.update_bank_account  UpdateBankAccountFunc
 //	bank_accounts.services.delete_bank_account  DeleteBankAccountFunc

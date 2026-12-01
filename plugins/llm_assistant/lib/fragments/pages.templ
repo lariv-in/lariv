@@ -1,6 +1,10 @@
 package fragments
 
-import "fmt"
+import (
+	"fmt"
+
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
 
 templ AssistantTopbarButton(panelURL string) {
 	<lariv-llm-chat-toggle panel-url={ panelURL }></lariv-llm-chat-toggle>
@@ -143,7 +147,8 @@ templ historyView(v *HistoryView) {
 		<lariv-container-error>{ v.Error }</lariv-container-error>
 	}
 	<lariv-form method="QUERY" action={ v.ActionURL }>
-		<lariv-table slot="body" title="Chat History" views="list" view="list" storage-key="llm-assistant-history">
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		<lariv-table slot="body" title="Chat History" views="list" view="list" storage-key="llm-assistant-history" page-size={ webcomponents.PageSizeText(v.PageSize) }>
 			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.SchemaJSON } value={ v.Query }></lariv-codemirror-singleline>
 			<lariv-table-enabled-columns slot="actions">
 				if len(v.Columns) == 0 {
@@ -178,7 +183,7 @@ templ historyView(v *HistoryView) {
 					}
 				</lariv-table-list-content>
 			</div>
-			<lariv-table-pagination slot="pagination" page={ fmt.Sprintf("%d", v.Page) } total-pages={ fmt.Sprintf("%d", v.TotalPages) } total-count={ fmt.Sprintf("%d", v.TotalCount) }></lariv-table-pagination>
+			@webcomponents.PaginationFor(v.Page, v.TotalPages, v.PageHref)
 		</lariv-table>
 	</lariv-form>
 }
@@ -188,7 +193,8 @@ templ skillsListView(v *SkillsListView) {
 		<lariv-container-error>{ v.Error }</lariv-container-error>
 	}
 	<lariv-form method="QUERY" action={ v.ActionURL }>
-		<lariv-table slot="body" title="Skills" views="list" view="list" storage-key="llm-assistant-skills">
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		<lariv-table slot="body" title="Skills" views="list" view="list" storage-key="llm-assistant-skills" page-size={ webcomponents.PageSizeText(v.PageSize) }>
 			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.SchemaJSON } value={ v.Query }></lariv-codemirror-singleline>
 			<lariv-table-enabled-columns slot="actions">
 				if len(v.Columns) == 0 {
@@ -227,7 +233,7 @@ templ skillsListView(v *SkillsListView) {
 					}
 				</lariv-table-list-content>
 			</div>
-			<lariv-table-pagination slot="pagination" page={ fmt.Sprintf("%d", v.Page) } total-pages={ fmt.Sprintf("%d", v.TotalPages) } total-count={ fmt.Sprintf("%d", v.TotalCount) }></lariv-table-pagination>
+			@webcomponents.PaginationFor(v.Page, v.TotalPages, v.PageHref)
 		</lariv-table>
 	</lariv-form>
 }

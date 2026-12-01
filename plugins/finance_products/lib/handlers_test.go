@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
+	"github.com/lariv-in/lariv/plugins/finance_products/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	codemirror "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
@@ -113,5 +115,72 @@ func TestProductRoutesAndValidation422(t *testing.T) {
 	routeHandler(t, app, nameCreateSubmit).ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnprocessableEntity || strings.Contains(rec.Body.String(), "<lariv-modal>") {
 		t.Fatalf("POST invalid status=%d, body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestProductVariableRowsKeepSchemaOrder(t *testing.T) {
+	raw := `{"weight": {"type": "weight", "accepted_unit": "kg"}, "pierces": {"type": "quantity", "accepted_unit": "Number"}, "width": "length"}`
+	rows := productVariableRows(raw)
+	if len(rows) != 3 {
+		t.Fatalf("rows = %#v", rows)
+	}
+	if rows[0] != (fragments.VariableRow{Name: "weight", Type: "Weight", Unit: "kg"}) {
+		t.Fatalf("weight row = %#v", rows[0])
+	}
+	if rows[1] != (fragments.VariableRow{Name: "pierces", Type: "Quantity", Unit: "Number"}) {
+		t.Fatalf("pierces row = %#v", rows[1])
+	}
+	if rows[2].Name != "width" || rows[2].Type != "Length" || rows[2].Unit == "" {
+		t.Fatalf("width row = %#v", rows[2])
+	}
+	if productVariableRows("{}") != nil || productVariableRows("") != nil {
+		t.Fatal("empty schema should render no rows")
+	}
+}
+
+func TestDetailPageRendersVariableAndJournalTables(t *testing.T) {
+	var buf bytes.Buffer
+	err := fragments.DetailPage(fragments.DetailView{
+		Title:        "Plate",
+		Name:         "Plate",
+		Kind:         "Goods",
+		PriceFormula: `weight * decimal("4")`,
+		Variables: []fragments.VariableRow{
+			{Name: "weight", Type: "Weight", Unit: "kg"},
+			{Name: "pierces", Type: "Quantity", Unit: "Number"},
+		},
+		JournalName: "General",
+		JournalHref: "/dashboard/finance/journals/4",
+		TemplateLines: []fragments.JournalLineRow{
+			{Account: "10201 — Accounts, Notes And Loans Receivable", Formula: "unit_rate"},
+			{Account: "40101 — Goods", Formula: "-unit_rate"},
+		},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	if strings.Contains(html, "accepted_unit") || strings.Contains(html, `{"weight"`) {
+		t.Fatalf("raw variable json leaked: %s", html)
+	}
+	for _, want := range []string{
+		`title="Variables"`,
+		`title="Journal Template"`,
+		`<lariv-field-link label="Journal" href="/dashboard/finance/journals/4">`,
+		`>General</lariv-field-link>`,
+		">Name<",
+		">Type<",
+		">Unit<",
+		">Account<",
+		">Formula<",
+		">weight<",
+		">kg<",
+		"10201 — Accounts, Notes And Loans Receivable",
+		">unit_rate<",
+		">-unit_rate<",
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("detail html missing %q", want)
+		}
 	}
 }

@@ -21,6 +21,8 @@ templ CompanyForm(v FormView) {
 			<lariv-input-text name="pan" label="PAN" value={ v.PAN }></lariv-input-text>
 			<lariv-input-phone name="phone" label="Phone" value={ v.Phone }></lariv-input-phone>
 			<lariv-input-email name="email" label="Email" value={ v.Email }></lariv-input-email>
+			<lariv-input-foreign-key id="logo" name="logo_vnode_id" label="Logo" value={ v.LogoID } display={ v.LogoDisplay } href={ v.LogoHref } placeholder="Select a logo…"></lariv-input-foreign-key>
+			<lariv-input-foreign-key id="bank_account" name="bank_account_id" label="Bank account" value={ v.BankAccountID } display={ v.BankAccountDisplay } href={ v.BankAccountHref } placeholder="Select a bank account…"></lariv-input-foreign-key>
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>

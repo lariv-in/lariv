@@ -509,6 +509,18 @@ func textExpr(field ModelField, t term) (Expr, error) {
 	if err != nil {
 		return nil, err
 	}
+	if usesSubstringSearch(field) {
+		switch t.kind {
+		case expr.Wild:
+			return ilikeText(field, likePattern(s)), nil
+		case expr.Literal:
+			return ilikeText(field, "%"+escapeLike(s)+"%"), nil
+		case expr.Fuzzy:
+			if t.distance > 1 {
+				return ilikeText(field, "%"+escapeLike(s)+"%"), nil
+			}
+		}
+	}
 	switch t.kind {
 	case expr.Wild:
 		return binaryExpr{left: Func("LOWER", Col(field)), op: "LIKE", right: Arg(likePattern(s), "text")}, nil
@@ -524,6 +536,17 @@ func textExpr(field ModelField, t term) (Expr, error) {
 	default:
 		return nil, fmt.Errorf("pgdb: unsupported text term %s", t.kind)
 	}
+}
+
+// usesSubstringSearch reports whether field opted out of trigram matching.
+func usesSubstringSearch(field ModelField) bool {
+	f, ok := field.(interface{ usesSubstringSearch() bool })
+	return ok && f.usesSubstringSearch()
+}
+
+// ilikeText is a case-insensitive LIKE on the column, with pattern already escaped.
+func ilikeText(field ModelField, pattern string) Expr {
+	return binaryExpr{left: Col(field), op: "ILIKE", right: Arg(pattern, "text")}
 }
 
 // exactText is case-insensitive equality.

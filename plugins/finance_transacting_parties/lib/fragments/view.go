@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/a-h/templ"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 type pageContextKey struct{}
@@ -52,12 +53,35 @@ type TransactingPartyRow struct {
 	Kind string
 }
 
+// SortHeader describes one sortable column header.
+type SortHeader struct {
+	Label string
+	Href  string
+	Dir   string
+}
+
+func colEnabled(enabled map[string]bool, key string) bool {
+	return enabled == nil || enabled[key]
+}
+
 type ListView struct {
 	Title      string
 	StorageKey string
 	Action     string
+	CreateHref string
 	Query      string
+	Schema     string
+	Sort       string
+	SortName   SortHeader
+	Error      string
+	Columns    []webcomponents.ColumnOption
+	Enabled    map[string]bool
 	Rows       []TransactingPartyRow
+	Page       int
+	PageSize   int
+	Pages      int
+	PrevHref   string
+	NextHref   string
 }
 
 type DetailView struct {
@@ -65,6 +89,7 @@ type DetailView struct {
 	Name       string
 	Kind       string
 	PartyHref  string
+	PartyLabel string
 	ExportHref string
 }
 

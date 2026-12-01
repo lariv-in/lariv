@@ -80,6 +80,7 @@ type ListView struct {
 	Rows        []ContactRow
 	Page        int
 	Pages       int
+	PageSize    int
 	PrevHref    string
 	NextHref    string
 }
@@ -99,6 +100,7 @@ type PickerView struct {
 	Rows       []ContactRow
 	Page       int
 	Pages      int
+	PageSize   int
 	PrevHref   string
 	NextHref   string
 }

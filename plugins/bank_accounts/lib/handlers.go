@@ -21,7 +21,7 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
-const defaultPageSize = 25
+const defaultPageSize = 12
 
 type deps struct {
 	app   *core.App
@@ -109,6 +109,7 @@ func (d deps) detailSidebar(a BankAccount) templ.Component {
 var bankAccountColumnSpecs = []webcomponents.ColumnSpec{
 	{Key: "name", Label: "Name"},
 	{Key: "account_number", Label: "Account Number"},
+	{Key: "ifsc_code", Label: "IFSC"},
 	{Key: "bank", Label: "Bank"},
 }
 
@@ -121,7 +122,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(vals.Get("q"))
 	sort := strings.TrimSpace(vals.Get("sort"))
 	page := parsePositiveInt(vals.Get("page"), 1)
-	pageSize := parsePositiveInt(vals.Get("page_size"), defaultPageSize)
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
 	colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(vals.Get("columns"), bankAccountColumnSpecs)
 
 	rows, total, err := listBankAccounts(r.Context(), d.pool, d.model, q, sort, page, pageSize, colEnabled)
@@ -150,7 +151,8 @@ func (d deps) buildListView(rows []BankAccount, total int64, q, sort string, pag
 			IDText:        itoa64(a.ID),
 			Name:          a.Name,
 			AccountNumber: a.AccountNumber,
-			Bank:          derefStr(a.Bank),
+			IFSC:          a.IfscCode,
+			Bank:          a.BankName,
 			Href:          routePath(d.app, nameDetail, itoa64(a.ID)),
 		})
 	}
@@ -164,21 +166,23 @@ func (d deps) buildListView(rows []BankAccount, total int64, q, sort string, pag
 		Query:      q,
 		Schema:     schema,
 		Sort:       sort,
-		NameHref:   buildListHref(basePath, q, nextSort(sort, "Name"), page, colEncoded, "", false),
-		AcctHref:   buildListHref(basePath, q, nextSort(sort, "Account Number"), page, colEncoded, "", false),
-		BankHref:   buildListHref(basePath, q, nextSort(sort, "Bank"), page, colEncoded, "", false),
+		NameHref:   buildListHref(basePath, q, nextSort(sort, "Name"), page, colEncoded, "", false, pageSize),
+		AcctHref:   buildListHref(basePath, q, nextSort(sort, "Account Number"), page, colEncoded, "", false, pageSize),
+		IFSCHref:   buildListHref(basePath, q, nextSort(sort, "IFSC"), page, colEncoded, "", false, pageSize),
+		BankHref:   buildListHref(basePath, q, nextSort(sort, "Bank"), page, colEncoded, "", false, pageSize),
 		Error:      searchErr,
 		Columns:    colOpts,
 		Enabled:    colEnabled,
 		Rows:       rowViews,
 		Page:       page,
 		Pages:      pages,
+		PageSize:   pageSize,
 	}
 	if page > 1 {
-		view.PrevHref = buildListHref(basePath, q, sort, page-1, colEncoded, "", false)
+		view.PrevHref = buildListHref(basePath, q, sort, page-1, colEncoded, "", false, pageSize)
 	}
 	if page < pages {
-		view.NextHref = buildListHref(basePath, q, sort, page+1, colEncoded, "", false)
+		view.NextHref = buildListHref(basePath, q, sort, page+1, colEncoded, "", false, pageSize)
 	}
 	return view
 }
@@ -192,7 +196,7 @@ func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(vals.Get("q"))
 	sort := strings.TrimSpace(vals.Get("sort"))
 	page := parsePositiveInt(vals.Get("page"), 1)
-	pageSize := parsePositiveInt(vals.Get("page_size"), defaultPageSize)
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
 	forID := strings.TrimSpace(vals.Get("for"))
 	multi := vals.Get("multi") == "1"
 	colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(vals.Get("columns"), bankAccountColumnSpecs)
@@ -216,7 +220,8 @@ func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			IDText:        itoa64(a.ID),
 			Name:          a.Name,
 			AccountNumber: a.AccountNumber,
-			Bank:          derefStr(a.Bank),
+			IFSC:          a.IfscCode,
+			Bank:          a.BankName,
 		})
 	}
 	schema := ""
@@ -231,21 +236,23 @@ func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Query:      q,
 		Schema:     schema,
 		Sort:       sort,
-		NameHref:   buildListHref(basePath, q, nextSort(sort, "Name"), page, colEncoded, forID, multi),
-		AcctHref:   buildListHref(basePath, q, nextSort(sort, "Account Number"), page, colEncoded, forID, multi),
-		BankHref:   buildListHref(basePath, q, nextSort(sort, "Bank"), page, colEncoded, forID, multi),
+		NameHref:   buildListHref(basePath, q, nextSort(sort, "Name"), page, colEncoded, forID, multi, pageSize),
+		AcctHref:   buildListHref(basePath, q, nextSort(sort, "Account Number"), page, colEncoded, forID, multi, pageSize),
+		IFSCHref:   buildListHref(basePath, q, nextSort(sort, "IFSC"), page, colEncoded, forID, multi, pageSize),
+		BankHref:   buildListHref(basePath, q, nextSort(sort, "Bank"), page, colEncoded, forID, multi, pageSize),
 		Error:      searchErr,
 		Columns:    colOpts,
 		Enabled:    colEnabled,
 		Rows:       rowViews,
 		Page:       page,
 		Pages:      pages,
+		PageSize:   pageSize,
 	}
 	if page > 1 {
-		view.PrevHref = buildListHref(basePath, q, sort, page-1, colEncoded, forID, multi)
+		view.PrevHref = buildListHref(basePath, q, sort, page-1, colEncoded, forID, multi, pageSize)
 	}
 	if page < pages {
-		view.NextHref = buildListHref(basePath, q, sort, page+1, colEncoded, forID, multi)
+		view.NextHref = buildListHref(basePath, q, sort, page+1, colEncoded, forID, multi, pageSize)
 	}
 	crumbs := []fragments.Crumb{
 		{Label: "Bank Accounts", Href: routePath(app, nameList)},
@@ -278,7 +285,9 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		IDText:        itoa64(account.ID),
 		Name:          account.Name,
 		AccountNumber: account.AccountNumber,
-		Bank:          derefStr(account.Bank),
+		IFSC:          account.IfscCode,
+		Bank:          account.BankName,
+		Branch:        account.BranchName,
 		EditHref:      routePath(app, nameEdit, itoa64(account.ID)),
 	}
 	crumbs := []fragments.Crumb{
@@ -297,11 +306,12 @@ func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	d := deps{app: app, actor: actor}
 	view := fragments.FormView{
-		Title:  "New bank account",
-		Action: webcomponents.WithFor(routePath(app, nameCreateSubmit), r),
-		Cancel: routePath(app, nameList),
-		Submit: "Create bank account",
-		Name:   webcomponents.PrefilledName("", r),
+		Title:      "New bank account",
+		Action:     webcomponents.WithFor(routePath(app, nameCreateSubmit), r),
+		Cancel:     routePath(app, nameList),
+		Submit:     "Create bank account",
+		Name:       webcomponents.PrefilledName("", r),
+		IFSCPicker: ifscPickerHref(app),
 	}
 	crumbs := []fragments.Crumb{
 		{Label: "Bank Accounts", Href: routePath(app, nameList)},
@@ -333,7 +343,9 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Error:         err.Error(),
 			Name:          write.Name,
 			AccountNumber: write.AccountNumber,
-			Bank:          derefStr(write.Bank),
+			IFSC:          normalizeIFSC(write.IfscCode),
+			IFSCDisplay:   bankLabelByIFSC(r.Context(), d.pool, write.IfscCode),
+			IFSCPicker:    ifscPickerHref(app),
 		}
 		crumbs := []fragments.Crumb{
 			{Label: "Bank Accounts", Href: routePath(app, nameList)},
@@ -374,7 +386,9 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Submit:        "Save",
 		Name:          account.Name,
 		AccountNumber: account.AccountNumber,
-		Bank:          derefStr(account.Bank),
+		IFSC:          account.IfscCode,
+		IFSCDisplay:   bankLabel(account.IfscCode, account.BankName, account.BranchName),
+		IFSCPicker:    ifscPickerHref(app),
 	}
 	crumbs := []fragments.Crumb{
 		{Label: "Bank Accounts", Href: routePath(app, nameList)},
@@ -423,7 +437,9 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Error:         err.Error(),
 			Name:          write.Name,
 			AccountNumber: write.AccountNumber,
-			Bank:          derefStr(write.Bank),
+			IFSC:          normalizeIFSC(write.IfscCode),
+			IFSCDisplay:   bankLabelByIFSC(r.Context(), d.pool, write.IfscCode),
+			IFSCPicker:    ifscPickerHref(app),
 		}
 		crumbs := []fragments.Crumb{
 			{Label: "Bank Accounts", Href: routePath(app, nameList)},
@@ -508,15 +524,16 @@ func deleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 }
 
 func formToWrite(vals url.Values) BankAccountWrite {
-	var bankPtr *string
-	if raw := strings.TrimSpace(vals.Get("bank")); raw != "" {
-		bankPtr = &raw
-	}
 	return BankAccountWrite{
 		Name:          vals.Get("name"),
 		AccountNumber: vals.Get("account_number"),
-		Bank:          bankPtr,
+		IfscCode:      vals.Get("ifsc_code"),
 	}
+}
+
+// ifscPickerHref is the IFSC picker URL wired to the form's foreign-key input.
+func ifscPickerHref(app *core.App) string {
+	return webcomponents.AppendQuery(routePath(app, nameBankSelect), "for", "bank_account_ifsc")
 }
 
 func requestValues(r *http.Request) url.Values {
@@ -549,13 +566,19 @@ func requestValues(r *http.Request) url.Values {
 		return vals
 	}
 	if r.Method == http.MethodPost || r.Method == http.MethodPut {
-		_ = r.ParseForm()
+		// lariv-form submits FormData, which is multipart/form-data. ParseForm alone does not
+		// read that body.
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+			_ = r.ParseMultipartForm(1 << 20)
+		} else {
+			_ = r.ParseForm()
+		}
 		return r.Form
 	}
 	return r.URL.Query()
 }
 
-func buildListHref(base, q, sort string, page int, columns, forID string, multi bool) string {
+func buildListHref(base, q, sort string, page int, columns, forID string, multi bool, pageSize int) string {
 	v := url.Values{}
 	if q != "" {
 		v.Set("q", q)
@@ -574,6 +597,9 @@ func buildListHref(base, q, sort string, page int, columns, forID string, multi 
 	}
 	if multi {
 		v.Set("multi", "1")
+	}
+	if pageSize != defaultPageSize {
+		v.Set("page_size", strconv.Itoa(pageSize))
 	}
 	if len(v) == 0 {
 		return base

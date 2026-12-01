@@ -78,13 +78,6 @@ type SortHeader struct {
 	Dir   string
 }
 
-// PageLink is one numbered pagination link.
-type PageLink struct {
-	Label   string
-	Href    string
-	Current bool
-}
-
 // ListView drives ListPage.
 type ListView struct {
 	Action      string
@@ -99,7 +92,8 @@ type ListView struct {
 	Rows        []CompanyRow
 	Page        int
 	Pages       int
-	PageLinks   []PageLink
+	PageSize    int
+	PageHref    func(page int) string
 }
 
 // PickerView drives PickerPage.
@@ -117,41 +111,29 @@ type PickerView struct {
 	Rows       []CompanyRow
 	Page       int
 	Pages      int
-	PageLinks  []PageLink
-}
-
-// MemberRow is one member entry on DetailPage.
-type MemberRow struct {
-	IDText     string
-	Label      string
-	UserHref   string
-	OwnedBy    bool
-	IsSelf     bool
-	RemoveHref string
+	PageSize   int
+	PageHref   func(page int) string
 }
 
 // DetailView drives DetailPage.
 type DetailView struct {
-	IDText        string
-	Name          string
-	AddressLine1  string
-	AddressLine2  string
-	City          string
-	Pincode       string
-	State         string
-	Website       string
-	GSTIN         string
-	CIN           string
-	PAN           string
-	Phone         string
-	Email         string
-	IsOwner       bool
-	EditHref      string
-	DeleteHref    string
-	AddMemberHref string
-	Members       []MemberRow
-	MemberError   string
-	MemberEmail   string
+	IDText       string
+	Name         string
+	AddressLine1 string
+	AddressLine2 string
+	City         string
+	Pincode      string
+	State        string
+	Website      string
+	GSTIN        string
+	CIN          string
+	PAN          string
+	Phone        string
+	Email        string
+	Logo         string
+	BankAccount  string
+	EditHref     string
+	DeleteHref   string
 }
 
 // SelectOption is one <option> in a select input.
@@ -163,25 +145,31 @@ type SelectOption struct {
 
 // FormView drives CompanyForm.
 type FormView struct {
-	Title        string
-	Action       string
-	Cancel       string
-	DeleteHref   string
-	Submit       string
-	Error        string
-	Name         string
-	AddressLine1 string
-	AddressLine2 string
-	City         string
-	Pincode      string
-	State        string
-	StateOptions []SelectOption
-	Website      string
-	GSTIN        string
-	CIN          string
-	PAN          string
-	Phone        string
-	Email        string
+	Title              string
+	Action             string
+	Cancel             string
+	DeleteHref         string
+	Submit             string
+	Error              string
+	Name               string
+	AddressLine1       string
+	AddressLine2       string
+	City               string
+	Pincode            string
+	State              string
+	StateOptions       []SelectOption
+	Website            string
+	GSTIN              string
+	CIN                string
+	PAN                string
+	Phone              string
+	Email              string
+	LogoID             string
+	LogoDisplay        string
+	LogoHref           string
+	BankAccountID      string
+	BankAccountDisplay string
+	BankAccountHref    string
 }
 
 // DeleteView drives DeleteConfirm.

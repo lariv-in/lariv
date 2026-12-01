@@ -87,3 +87,44 @@ func TestShellAndListMarkup(t *testing.T) {
 		t.Fatalf("expected selectable group row with Open drill link in picker HTML: %s", phtml)
 	}
 }
+
+func TestListPageCarriesPageSize(t *testing.T) {
+	var buf bytes.Buffer
+	if err := fragments.ListPage(fragments.ListView{Title: "T", Action: "/x", Schema: "{}", PageSize: 25}).Render(context.Background(), &buf); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	html := buf.String()
+	if !strings.Contains(html, `page-size="25"`) || !strings.Contains(html, `name="page_size" value="25"`) {
+		t.Fatalf("expected page-size attr and hidden page_size input: %s", html)
+	}
+}
+
+// Every picker built on PickerPage has the minimum: search, column enabler, create and a pager that keeps for.
+func TestPickerPageMinimumMarkup(t *testing.T) {
+	cols, enabled, _ := webcomponents.ParseColumns("", []webcomponents.ColumnSpec{{Key: "id", Label: "ID"}, {Key: "type", Label: "Type"}})
+	var buf bytes.Buffer
+	err := fragments.PickerPage(fragments.PickerView{
+		Title: "Select Source Document", StorageKey: "finance-source-docs-picker", Action: "/dashboard/finance/source-docs/select",
+		ForID: "source_doc", Schema: "{}", CreateHref: "/dashboard/create?for=source_doc",
+		Columns: cols, Enabled: enabled,
+		ColHeaders: []fragments.Column{{Key: "id", Label: "ID"}, {Key: "type", Label: "Type"}},
+		Rows:       []fragments.TableRow{{IDText: "1", Title: "A #1", Cells: []string{"1", "A"}}},
+		Page:       1, Pages: 3, PageSize: 12,
+		NextHref: "/dashboard/finance/source-docs/select?for=source_doc&page=2",
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		"<lariv-table-enabled-columns",
+		`language="lucene"`,
+		`aria-label="Create"`,
+		"<lariv-table-pagination",
+		`for=source_doc&amp;page=2`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing %s in %s", want, html)
+		}
+	}
+}

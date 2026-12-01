@@ -20,6 +20,45 @@ func installMigration(app *core.App) error {
 		Up:      createFinancePurchasesUp,
 		Down:    createFinancePurchasesDown,
 	})
+	registry.Add(busNamespace, migration.Migration{
+		Name:    "optional_draft_purchase_line_product",
+		Version: 2,
+		Up:      optionalDraftPurchaseLineProductUp,
+		Down:    optionalDraftPurchaseLineProductDown,
+	})
+	return nil
+}
+
+// optionalDraftPurchaseLineProductUp lets a draft purchase line have no product. The line
+// stores its own name, so the name is backfilled from the product for existing lines.
+// search_path during Up is only finance_purchases, so the products table is schema-qualified.
+func optionalDraftPurchaseLineProductUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE draft_purchase_lines ALTER COLUMN product_id DROP NOT NULL`,
+		`ALTER TABLE draft_purchase_lines ADD COLUMN IF NOT EXISTS product_name text NOT NULL DEFAULT ''`,
+		`UPDATE draft_purchase_lines l SET product_name = p.name FROM finance_products.products p WHERE p.id = l.product_id AND l.product_name = ''`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// optionalDraftPurchaseLineProductDown restores the NOT NULL product link. Draft lines
+// without a product cannot satisfy it, so they are deleted first.
+func optionalDraftPurchaseLineProductDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`DELETE FROM draft_purchase_lines WHERE product_id IS NULL`,
+		`ALTER TABLE draft_purchase_lines ALTER COLUMN product_id SET NOT NULL`,
+		`ALTER TABLE draft_purchase_lines DROP COLUMN IF EXISTS product_name`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

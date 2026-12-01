@@ -19,7 +19,7 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
-const defaultPageSize = 25
+const defaultPageSize = 12
 
 var pageColumnSpecs = []webcomponents.ColumnSpec{
 	{Key: "id", Label: "ID"},
@@ -48,7 +48,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(vals.Get("q"))
 	sort := strings.TrimSpace(vals.Get("sort"))
 	pageNum := parsePositiveInt(vals.Get("page"), 1)
-	pageSize := parsePositiveInt(vals.Get("page_size"), defaultPageSize)
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
 	colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(vals.Get("columns"), pageColumnSpecs)
 	rows, total, err := listPages(r.Context(), pool, model, actor.UserID, q, sort, pageNum, pageSize, colEnabled)
 	var searchErr string
@@ -97,18 +97,19 @@ func buildListView(app *core.App, model interface{ LuceneSchema() (string, error
 		Query:       q,
 		Schema:      schema,
 		Sort:        sort,
-		IDHref:      pageURL(basePath, q, toggleSort(sort, "ID"), 1, colEncoded),
-		TitleHref:   pageURL(basePath, q, toggleSort(sort, "Title"), 1, colEncoded),
-		CreatedHref: pageURL(basePath, q, toggleSort(sort, "Created"), 1, colEncoded),
-		UpdatedHref: pageURL(basePath, q, toggleSort(sort, "Updated"), 1, colEncoded),
+		IDHref:      pageURL(basePath, q, toggleSort(sort, "ID"), 1, colEncoded, pageSize),
+		TitleHref:   pageURL(basePath, q, toggleSort(sort, "Title"), 1, colEncoded, pageSize),
+		CreatedHref: pageURL(basePath, q, toggleSort(sort, "Created"), 1, colEncoded, pageSize),
+		UpdatedHref: pageURL(basePath, q, toggleSort(sort, "Updated"), 1, colEncoded, pageSize),
 		Error:       searchErr,
 		Columns:     colOpts,
 		Enabled:     colEnabled,
 		Rows:        rowViews,
 		Page:        page,
 		Pages:       pages,
-		PrevHref:    prevPageURL(basePath, q, sort, page, colEncoded),
-		NextHref:    nextPageURL(basePath, q, sort, page, pages, colEncoded),
+		PageSize:    pageSize,
+		PrevHref:    prevPageURL(basePath, q, sort, page, colEncoded, pageSize),
+		NextHref:    nextPageURL(basePath, q, sort, page, pages, colEncoded, pageSize),
 	}
 }
 
@@ -530,7 +531,7 @@ func toggleSort(current, col string) string {
 	return col
 }
 
-func pageURL(basePath, q, sort string, page int, columns string) string {
+func pageURL(basePath, q, sort string, page int, columns string, pageSize int) string {
 	v := url.Values{}
 	if q != "" {
 		v.Set("q", q)
@@ -544,6 +545,9 @@ func pageURL(basePath, q, sort string, page int, columns string) string {
 	if columns != "" {
 		v.Set("columns", columns)
 	}
+	if pageSize != defaultPageSize {
+		v.Set("page_size", strconv.Itoa(pageSize))
+	}
 	enc := v.Encode()
 	if enc == "" {
 		return basePath
@@ -551,16 +555,16 @@ func pageURL(basePath, q, sort string, page int, columns string) string {
 	return basePath + "?" + enc
 }
 
-func prevPageURL(basePath, q, sort string, page int, columns string) string {
+func prevPageURL(basePath, q, sort string, page int, columns string, pageSize int) string {
 	if page <= 1 {
 		return ""
 	}
-	return pageURL(basePath, q, sort, page-1, columns)
+	return pageURL(basePath, q, sort, page-1, columns, pageSize)
 }
 
-func nextPageURL(basePath, q, sort string, page, pages int, columns string) string {
+func nextPageURL(basePath, q, sort string, page, pages int, columns string, pageSize int) string {
 	if page >= pages {
 		return ""
 	}
-	return pageURL(basePath, q, sort, page+1, columns)
+	return pageURL(basePath, q, sort, page+1, columns, pageSize)
 }

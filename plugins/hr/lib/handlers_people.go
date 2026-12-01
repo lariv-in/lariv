@@ -11,13 +11,17 @@ import (
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/hr/lib/fragments"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 func hrHome(app *core.App, w http.ResponseWriter, r *http.Request) {
-	// redirect to first visible sidebar link, else dashboard
+	// redirect to the first sidebar link this role can see, else the launchpad
 	for _, it := range SidebarItems(app) {
-		if it.URL != "" {
-			seeOther(w, r, it.URL)
+		if !itemShown(app, r.Context(), it) {
+			continue
+		}
+		if href := itemHref(app, r.Context(), it); href != "" {
+			seeOther(w, r, href)
 			return
 		}
 	}
@@ -34,14 +38,8 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	query := first(vals, "q")
 	sort := first(vals, "sort")
-	page, _ := strconv.Atoi(first(vals, "page"))
-	if page < 1 {
-		page = 1
-	}
-	pageSize := 25
-	if ps, err := strconv.Atoi(first(vals, "page_size")); err == nil && ps > 0 {
-		pageSize = ps
-	}
+	page := webcomponents.ParsePage(first(vals, "page"))
+	pageSize := webcomponents.ParsePageSize(first(vals, "page_size"))
 
 	pool, err := poolOf(app)
 	if err != nil {
@@ -147,7 +145,7 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Main: fragments.DataTable(fragments.DataTableView{
 			Title: "People", StorageKey: "hr-people-" + tab, Schema: schema, Query: query, Action: action, Sort: sort,
 			Columns: columns, Enabled: enabled, Rows: rowsOut, Hrefs: hrefs,
-			Page: page, Pages: pages, Total: total, PrevHref: prev, NextHref: next, CreateHref: create, Tab: tab,
+			Page: page, PageSize: pageSize, Pages: pages, Total: total, PrevHref: prev, NextHref: next, CreateHref: create, Tab: tab,
 		}),
 	})
 }
@@ -232,7 +230,11 @@ func rowHrefFor(tab string, app *core.App, vals []any) string {
 }
 
 func pageURL(action, tab, q, sort string, page, pageSize int) string {
-	return action + "?tab=" + url.QueryEscape(tab) + "&q=" + url.QueryEscape(q) + "&sort=" + url.QueryEscape(sort) + "&page=" + itoa(page) + "&page_size=" + itoa(pageSize)
+	sizeParam := ""
+	if pageSize != webcomponents.ParsePageSize("") {
+		sizeParam = "&page_size=" + itoa(pageSize)
+	}
+	return action + "?tab=" + url.QueryEscape(tab) + "&q=" + url.QueryEscape(q) + "&sort=" + url.QueryEscape(sort) + "&page=" + itoa(page) + sizeParam
 }
 
 func itoa(n int) string                { return strconv.Itoa(n) }

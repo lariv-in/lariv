@@ -31,6 +31,87 @@ func multiSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	queryTaxesTable(app, w, r, true)
 }
 
+var taxSelectedColumns = []webcomponents.SelectedColumn{
+	{Key: "name", Label: "Name", Sortable: true},
+	{Key: "percentage", Label: "Percentage", Sortable: true},
+	{Key: "tax_type", Label: "Type", Sortable: true},
+}
+
+// selectedPage renders one page of the taxes selected in a many-to-many tax input, as a table.
+// The input sends the selected ids with every sort, page or page-size change.
+func selectedPage(app *core.App, w http.ResponseWriter, r *http.Request) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "selectedPage pool", err)
+		return
+	}
+	q := webcomponents.ParseSelectedLines(r, taxSelectedColumns)
+	ids := q.Int64IDs()
+
+	dir := "ASC"
+	if strings.HasPrefix(q.Sort, "-") {
+		dir = "DESC"
+	}
+	order := "name ASC, id ASC"
+	switch strings.TrimPrefix(q.Sort, "-") {
+	case "name":
+		order = "name " + dir + ", id " + dir
+	case "percentage":
+		order = "percentage " + dir + ", id " + dir
+	case "tax_type":
+		order = "tax_type::text " + dir + ", name ASC, id ASC"
+	}
+
+	var total int64
+	if len(ids) > 0 {
+		if err := pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM finance_taxes.taxes WHERE id = ANY($1)`, ids).Scan(&total); err != nil {
+			internalError(w, "selectedPage count", err)
+			return
+		}
+	}
+	// Past the last page, show the last one, so a removed row never leaves an empty page behind.
+	page := min(q.Page, webcomponents.PageCount(total, q.PageSize))
+	var rows []webcomponents.SelectedRow
+	if total > 0 {
+		found, err := pool.Query(r.Context(),
+			`SELECT id, name, percentage, tax_type::text FROM finance_taxes.taxes WHERE id = ANY($1) ORDER BY `+order+` LIMIT $2 OFFSET $3`,
+			ids, q.PageSize, (page-1)*q.PageSize)
+		if err != nil {
+			internalError(w, "selectedPage query", err)
+			return
+		}
+		defer found.Close()
+		for found.Next() {
+			var id int64
+			var name, kind string
+			var pct formula.Decimal
+			if err := found.Scan(&id, &name, &pct, &kind); err != nil {
+				internalError(w, "selectedPage scan", err)
+				return
+			}
+			if kind != "" {
+				kind = strings.ToUpper(kind[:1]) + kind[1:]
+			}
+			rows = append(rows, webcomponents.SelectedRow{Key: formatID(id), Cells: []string{name, pct.String(), kind}})
+		}
+		if err := found.Err(); err != nil {
+			internalError(w, "selectedPage rows", err)
+			return
+		}
+	}
+	webcomponents.WriteSelectedLines(app, w, r, webcomponents.SelectedLinesView{
+		ID:       q.For,
+		Action:   routePath(app, nameSelected),
+		Columns:  taxSelectedColumns,
+		Rows:     rows,
+		Sort:     q.Sort,
+		Page:     page,
+		PageSize: q.PageSize,
+		Total:    total,
+		Empty:    "No taxes selected.",
+	})
+}
+
 func queryTaxesTable(app *core.App, w http.ResponseWriter, r *http.Request, picker bool) {
 	pool, err := poolFromBus(app)
 	if err != nil {
@@ -116,9 +197,10 @@ func queryTaxesTable(app *core.App, w http.ResponseWriter, r *http.Request, pick
 
 	if picker {
 		action := routePath(app, nameSelect)
-		prev, next := buildPaginationHrefs(action, page, pages, q, "", cols)
+		prev, next := buildPaginationHrefs(webcomponents.PickerBase(action, vals), page, pages, size, q, "", cols)
 		renderPage(app, w, r, fragments.Page{
 			Title: "Select Taxes",
+			Modal: true,
 			Main: fragments.PickerPage(fragments.PickerView{
 				Title:      "Select Taxes",
 				StorageKey: "finance-taxes-picker",
@@ -133,6 +215,7 @@ func queryTaxesTable(app *core.App, w http.ResponseWriter, r *http.Request, pick
 				Enabled:    enabled,
 				Rows:       tableRows,
 				Page:       page,
+				PageSize:   size,
 				Pages:      pages,
 				PrevHref:   prev,
 				NextHref:   next,
@@ -142,7 +225,7 @@ func queryTaxesTable(app *core.App, w http.ResponseWriter, r *http.Request, pick
 	}
 
 	action := routePath(app, nameList)
-	prev, next := buildPaginationHrefs(action, page, pages, q, sortParam, cols)
+	prev, next := buildPaginationHrefs(action, page, pages, size, q, sortParam, cols)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Taxes",
 		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: "Taxes"}},
@@ -160,6 +243,7 @@ func queryTaxesTable(app *core.App, w http.ResponseWriter, r *http.Request, pick
 			Enabled:    enabled,
 			Rows:       tableRows,
 			Page:       page,
+			PageSize:   size,
 			Pages:      pages,
 			PrevHref:   prev,
 			NextHref:   next,
@@ -242,7 +326,7 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, fragments.Page{
 		Title:   t.Name,
 		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: "Taxes", Href: routePath(app, nameList)}, {Label: t.Name}},
-		Sidebar: accountingSidebar(app),
+		Sidebar: taxRecordSidebar(app, id, t.Name),
 		Main: fragments.DetailPage(fragments.DetailView{
 			Title:        t.Name,
 			Warning:      warning,
@@ -471,7 +555,7 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	idStr := formatID(id)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Edit Tax",
-		Sidebar: accountingSidebar(app),
+		Sidebar: taxRecordSidebar(app, id, t.Name),
 		Modal:   true,
 		Main: fragments.TaxForm(fragments.FormView{
 			Title:         "Edit Tax",
@@ -501,7 +585,7 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderErr := func(msg string) {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Edit Tax",
-			Sidebar: accountingSidebar(app),
+			Sidebar: taxRecordSidebar(app, id, name),
 			Main: fragments.TaxForm(fragments.FormView{
 				Title:         "Edit Tax",
 				Action:        routePath(app, nameEditSubmit, "id", idStr),
@@ -612,7 +696,7 @@ func deleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	idStr := formatID(id)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Delete Tax",
-		Sidebar: accountingSidebar(app),
+		Sidebar: taxRecordSidebar(app, id, ""),
 		Modal:   true,
 		Main: fragments.DeleteForm(fragments.DeleteView{
 			Title:   "Delete Tax",
@@ -635,7 +719,7 @@ func deleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Delete Tax",
-			Sidebar: accountingSidebar(app),
+			Sidebar: taxRecordSidebar(app, id, ""),
 			Main: fragments.DeleteForm(fragments.DeleteView{
 				Title:   "Delete Tax",
 				Message: "Delete this tax?",

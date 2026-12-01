@@ -171,6 +171,19 @@ func installModels(app *core.App) {
 
 	app.SetItem(&pgdb.Model{
 		Schema:             "finance_accounts",
+		Table:              "source_docs",
+		DefaultSearchField: "source_doc_type",
+		Fields: []pgdb.ModelField{
+			&pgdb.Field[int64]{Column: "id", Required: true, HasDef: true},
+			&pgdb.Field[*time.Time]{Column: "created_at"},
+			&pgdb.Field[*time.Time]{Column: "updated_at"},
+			&pgdb.Field[string]{Column: "source_doc_type", Required: true},
+			&pgdb.Field[int64]{Column: "source_doc_id", Required: true},
+		},
+	}, "models", busNamespace, "source_doc")
+
+	app.SetItem(&pgdb.Model{
+		Schema:             "finance_accounts",
 		Table:              "custom_source_docs",
 		DefaultSearchField: "title",
 		Fields: []pgdb.ModelField{

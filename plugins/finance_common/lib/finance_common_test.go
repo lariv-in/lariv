@@ -11,6 +11,22 @@ import (
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 )
 
+func TestFormatVariableLines(t *testing.T) {
+	lines := FormatVariableLines(`{"mass":{"value":"1.5","unit":"kg"},"length":{"value":"2","unit":"cm"},"quantity":"3"}`)
+	want := []string{"Length: 2 cm", "Mass: 1.5 kg", "Quantity: 3"}
+	if len(lines) != len(want) {
+		t.Fatalf("got %#v", lines)
+	}
+	for i := range want {
+		if lines[i] != want[i] {
+			t.Fatalf("line %d: got %q want %q", i, lines[i], want[i])
+		}
+	}
+	if FormatVariableLines("") != nil || FormatVariableLines("{}") != nil {
+		t.Fatal("empty variable values should produce no lines")
+	}
+}
+
 func TestFiscalYearBoundsAndRange(t *testing.T) {
 	if ValidStartYear(9999999) {
 		t.Fatal("expected out-of-range year to be invalid")

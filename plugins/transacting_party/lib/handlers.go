@@ -21,7 +21,10 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
-const defaultPageSize = 25
+const defaultPageSize = 12
+
+// pageSizeChoices are the sizes lariv-table offers in its page-size control.
+var pageSizeChoices = []int{12, 25, 50, 100}
 
 type deps struct {
 	app   *core.App
@@ -101,7 +104,7 @@ func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(vals.Get("q"))
 	sort := strings.TrimSpace(vals.Get("sort"))
 	page := parsePositiveInt(vals.Get("page"), 1)
-	pageSize := parsePositiveInt(vals.Get("page_size"), defaultPageSize)
+	pageSize := ParsePageSize(vals.Get("page_size"))
 	colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(vals.Get("columns"), transactingPartyColumnSpecs)
 
 	rows, total, err := listTransactingParties(app, r.Context(), d.pool, d.model, q, sort, page, pageSize)
@@ -147,9 +150,10 @@ func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Enabled:    colEnabled,
 		Rows:       rowViews,
 		Page:       page,
+		PageSize:   pageSize,
 		Pages:      pages,
-		PrevHref:   pickerPageURL(basePath, forID, multi, q, sort, page-1, colEncoded, page > 1),
-		NextHref:   pickerPageURL(basePath, forID, multi, q, sort, page+1, colEncoded, page < pages),
+		PrevHref:   pickerPageURL(basePath, forID, multi, q, sort, page-1, pageSize, colEncoded, page > 1),
+		NextHref:   pickerPageURL(basePath, forID, multi, q, sort, page+1, pageSize, colEncoded, page < pages),
 	}
 	crumbs := []fragments.Crumb{{Label: "Select transacting party"}}
 	p := d.page("Select transacting party", crumbs, d.pickerSidebar(), fragments.PickerPage(view), true)
@@ -303,6 +307,18 @@ func parsePositiveInt(raw string, fallback int) int {
 	return n
 }
 
+// ParsePageSize keeps the requested size only when the table control can show it.
+// Anything else uses the table's default, so the rows match the control.
+func ParsePageSize(raw string) int {
+	n := parsePositiveInt(raw, defaultPageSize)
+	for _, allowed := range pageSizeChoices {
+		if n == allowed {
+			return n
+		}
+	}
+	return defaultPageSize
+}
+
 func itoa64(n int64) string {
 	return strconv.FormatInt(n, 10)
 }
@@ -363,7 +379,7 @@ func queryBodyValues(r *http.Request) url.Values {
 	return parsed
 }
 
-func pickerPageURL(basePath, forID string, multi bool, q, sort string, page int, columns string, enabled bool) string {
+func pickerPageURL(basePath, forID string, multi bool, q, sort string, page, pageSize int, columns string, enabled bool) string {
 	if !enabled {
 		return ""
 	}
@@ -382,6 +398,9 @@ func pickerPageURL(basePath, forID string, multi bool, q, sort string, page int,
 	}
 	if page > 1 {
 		v.Set("page", strconv.Itoa(page))
+	}
+	if pageSize > 0 && pageSize != defaultPageSize {
+		v.Set("page_size", strconv.Itoa(pageSize))
 	}
 	if columns != "" {
 		v.Set("columns", columns)

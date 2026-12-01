@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	financetaxes "github.com/lariv-in/lariv/plugins/finance_taxes/lib"
 	financeparties "github.com/lariv-in/lariv/plugins/finance_transacting_parties/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
 func installServices(app *core.App) {
@@ -105,13 +107,17 @@ func installServices(app *core.App) {
 		if err != nil {
 			return nil, err
 		}
-		rows, err := pool.Query(ctx, `
-			SELECT p.datetime, p.number, COALESCE(SUM(l.pre_tax_amount), 0)
+		totalExpr := financecommon.GrandTotalSQLExpr("p",
+			"finance_invoices.posted_invoice_lines", "posted_invoice_id",
+			"finance_invoices.posted_invoice_line_taxes", "posted_invoice_line_id",
+			"finance_invoices.posted_invoice_taxes", "posted_invoice_id")
+		rows, err := pool.Query(ctx, fmt.Sprintf(`
+			SELECT p.datetime, p.number, COALESCE(p.remarks, ''), %s
 			FROM finance_invoices.posted_invoices p
 			LEFT JOIN finance_invoices.posted_invoice_lines l ON l.posted_invoice_id = p.id
 			WHERE p.transacting_party_id = $1
 			  AND NOT EXISTS (SELECT 1 FROM finance_invoices.cancelled_invoices c WHERE c.posted_invoice_id = p.id)
-			GROUP BY p.id ORDER BY p.datetime ASC, p.id ASC`, customerID)
+			GROUP BY p.id ORDER BY p.datetime ASC, p.id ASC`, totalExpr), customerID)
 		if err != nil {
 			return nil, err
 		}
@@ -119,10 +125,10 @@ func installServices(app *core.App) {
 		var out []financeparties.StatementEntry
 		for rows.Next() {
 			var e financeparties.StatementEntry
-			if err := rows.Scan(&e.Date, &e.Number, &e.Debit); err != nil {
+			if err := rows.Scan(&e.Date, &e.Number, &e.Remarks, &e.Amount); err != nil {
 				return nil, err
 			}
-			e.Description = "Invoice"
+			e.Kind = financeparties.StatementInvoice
 			out = append(out, e)
 		}
 		return out, rows.Err()
@@ -249,8 +255,15 @@ func insertInvoiceDocLines(ctx context.Context, tx pgx.Tx, kind string, docID in
 		}
 	}
 	for _, l := range in.Lines {
-		if l.ProductID <= 0 {
-			return errors.New("line product is required")
+		// A line either references a product, or stands alone with a name typed by the user.
+		var productID *int64
+		prodName := strings.TrimSpace(l.ProductName)
+		if l.ProductID > 0 {
+			id := l.ProductID
+			productID = &id
+		}
+		if productID == nil && prodName == "" {
+			return errors.New("line needs a product or a product name")
 		}
 		if l.Quantity.Sign() <= 0 {
 			return errors.New("line quantity must be positive")
@@ -262,20 +275,24 @@ func insertInvoiceDocLines(ctx context.Context, tx pgx.Tx, kind string, docID in
 		if err != nil {
 			return err
 		}
-		prodName := fmt.Sprintf("Product #%d", l.ProductID)
 		var prodRem *string
 		var hsn *int64
 		var varTypes, spFormula = "{}", ""
-		if getProd != nil {
-			p, err := getProd(ctx, l.ProductID)
-			if err != nil {
-				return err
+		if productID != nil {
+			if prodName == "" {
+				prodName = fmt.Sprintf("Product #%d", *productID)
 			}
-			prodName = p.Name
-			prodRem = p.Remarks
-			hsn = p.HSNCode
-			varTypes = p.Variables
-			spFormula = p.SalesPriceFormula
+			if getProd != nil {
+				p, err := getProd(ctx, *productID)
+				if err != nil {
+					return err
+				}
+				prodName = p.Name
+				prodRem = p.Remarks
+				hsn = p.HSNCode
+				varTypes = p.Variables
+				spFormula = p.SalesPriceFormula
+			}
 		}
 		vars := strings.TrimSpace(l.VariableValues)
 		if vars == "" {
@@ -283,8 +300,8 @@ func insertInvoiceDocLines(ctx context.Context, tx pgx.Tx, kind string, docID in
 		}
 		unitRate := l.Rate
 		preTax := l.Quantity.Mul(l.Rate)
-		if priceFn != nil {
-			u, p, err := priceFn(ctx, l.ProductID, l.Quantity, l.Rate, vars)
+		if productID != nil && priceFn != nil {
+			u, p, err := priceFn(ctx, *productID, l.Quantity, l.Rate, vars)
 			if err != nil {
 				return err
 			}
@@ -297,7 +314,7 @@ func insertInvoiceDocLines(ctx context.Context, tx pgx.Tx, kind string, docID in
 				created_at, updated_at, %s, product_id, product_name, product_remarks, hsn_code,
 				variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks
 			) VALUES (now(), now(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULLIF($14, '')) RETURNING id`, lineTable, fkCol),
-			docID, l.ProductID, prodName, prodRem, hsn, varTypes, spFormula,
+			docID, productID, prodName, prodRem, hsn, varTypes, spFormula,
 			unitRate.NumericValue(), l.Quantity.NumericValue(), qtyKind, qtyUnit, vars, preTax.NumericValue(), strings.TrimSpace(l.Remarks),
 		).Scan(&lineID); err != nil {
 			return err
@@ -375,6 +392,101 @@ func createDraftFromQuotation(ctx context.Context, app *core.App, pool *pgxpool.
 		return 0, err
 	}
 	if err := runTransitionHooks(ctx, app, tx, KindQuotation, quotationID, KindDraft, draftID); err != nil {
+		return 0, err
+	}
+	return draftID, tx.Commit(ctx)
+}
+
+// createDraftFromIssued copies a posted or cancelled invoice into a new draft invoice,
+// including its header taxes and per-line taxes. The source invoice is left unchanged.
+func createDraftFromIssued(ctx context.Context, app *core.App, pool *pgxpool.Pool, kind DetailKind, srcID int64) (int64, error) {
+	var header, lines, headerTaxes, lineTaxes, headerCol, lineCol string
+	switch kind {
+	case KindPosted:
+		header, lines = "posted_invoices", "posted_invoice_lines"
+		headerTaxes, lineTaxes = "posted_invoice_taxes", "posted_invoice_line_taxes"
+		headerCol, lineCol = "posted_invoice_id", "posted_invoice_line_id"
+	case KindCancelled:
+		header, lines = "cancelled_invoices", "cancelled_invoice_lines"
+		headerTaxes, lineTaxes = "cancelled_invoice_taxes", "cancelled_invoice_line_taxes"
+		headerCol, lineCol = "cancelled_invoice_id", "cancelled_invoice_line_id"
+	default:
+		return 0, fmt.Errorf("cannot create a draft invoice from a %s invoice", kind)
+	}
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var dt time.Time
+	var delDate *time.Time
+	var custID int64
+	var num, ref, eway, payRef, remarks string
+	var bankAcctID *int64
+	err = tx.QueryRow(ctx, fmt.Sprintf(`
+		SELECT COALESCE(number, ''), COALESCE(reference, ''), COALESCE(eway_bill_number, ''), COALESCE(payment_reference, ''),
+		       bank_account_id, COALESCE(remarks, ''), datetime, delivery_date, transacting_party_id
+		FROM finance_invoices.%s WHERE id = $1`, header), srcID).
+		Scan(&num, &ref, &eway, &payRef, &bankAcctID, &remarks, &dt, &delDate, &custID)
+	if err != nil {
+		return 0, err
+	}
+	if ref == "" {
+		ref = num
+	}
+	var draftID int64
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO finance_invoices.draft_invoices (
+			created_at, updated_at, number, reference, eway_bill_number, payment_reference, bank_account_id, remarks, datetime, delivery_date, transacting_party_id
+		) VALUES (now(), now(), NULL, NULLIF($1, ''), NULLIF($2, ''), NULLIF($3, ''), $4, NULLIF($5, ''), $6, $7, $8)
+		RETURNING id`, ref, eway, payRef, bankAcctID, remarks, dt, delDate, custID).Scan(&draftID); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`
+		INSERT INTO finance_invoices.draft_invoice_taxes (draft_invoice_id, tax_id)
+		SELECT $1, tax_id FROM finance_invoices.%s WHERE %s = $2`, headerTaxes, headerCol), draftID, srcID); err != nil {
+		return 0, err
+	}
+
+	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT id FROM finance_invoices.%s WHERE %s = $1 ORDER BY id`, lines, headerCol), srcID)
+	if err != nil {
+		return 0, err
+	}
+	var srcLineIDs []int64
+	for rows.Next() {
+		var lid int64
+		if err := rows.Scan(&lid); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		srcLineIDs = append(srcLineIDs, lid)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	for _, srcLineID := range srcLineIDs {
+		var draftLineID int64
+		if err := tx.QueryRow(ctx, fmt.Sprintf(`
+			INSERT INTO finance_invoices.draft_invoice_lines (
+				created_at, updated_at, draft_invoice_id, product_id, product_name, product_remarks, hsn_code,
+				variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks
+			)
+			SELECT now(), now(), $1, product_id, product_name, product_remarks, hsn_code,
+			       variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks
+			FROM finance_invoices.%s WHERE id = $2
+			RETURNING id`, lines), draftID, srcLineID).Scan(&draftLineID); err != nil {
+			return 0, err
+		}
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`
+			INSERT INTO finance_invoices.draft_invoice_line_taxes (draft_invoice_line_id, tax_id)
+			SELECT $1, tax_id FROM finance_invoices.%s WHERE %s = $2`, lineTaxes, lineCol), draftLineID, srcLineID); err != nil {
+			return 0, err
+		}
+	}
+	if err := runTransitionHooks(ctx, app, tx, kind, srcID, KindDraft, draftID); err != nil {
 		return 0, err
 	}
 	return draftID, tx.Commit(ctx)
@@ -588,6 +700,9 @@ func postDraftInvoiceWithJE(ctx context.Context, app *core.App, pool *pgxpool.Po
 		dt = override.Datetime
 		jeLines = override.Lines
 	}
+	if journalID <= 0 {
+		return 0, errors.New("choose a journal for the entry; no product supplies one")
+	}
 
 	sdID, err := createSD(ctx, tx, PostedInvoiceSourceDocType, 0)
 	if err != nil {
@@ -745,10 +860,20 @@ func resetPostedToDraft(ctx context.Context, app *core.App, pool *pgxpool.Pool, 
 	if _, err := tx.Exec(ctx, `DELETE FROM finance_invoices.posted_invoices WHERE id = $1`, postedID); err != nil {
 		return 0, err
 	}
-	if delJE, ok := app.GetItem[financeaccounts.DeleteMutableJournalEntryFunc]("finance_accounts", "services", "delete_mutable_journal_entry"); ok && delJE != nil {
-		_ = delJE(ctx, jeID)
+	// The journal entry can only be deleted once the posted invoice's delete is
+	// committed. delete_mutable_journal_entry runs in its own transaction, and its
+	// DELETE blocks on the foreign keys from the posted invoice rows that this
+	// transaction has deleted but not committed, so calling it before the commit
+	// hangs the request forever.
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
 	}
-	return draftID, tx.Commit(ctx)
+	if delJE, ok := app.GetItem[financeaccounts.DeleteMutableJournalEntryFunc]("finance_accounts", "services", "delete_mutable_journal_entry"); ok && delJE != nil {
+		if err := delJE(ctx, jeID); err != nil {
+			log.Printf("finance_invoices: reset posted invoice %d to draft %d: journal entry %d not deleted: %v", postedID, draftID, jeID, err)
+		}
+	}
+	return draftID, nil
 }
 
 func previewInvoicePayment(ctx context.Context, app *core.App, pool *pgxpool.Pool, postedID int64) (remaining formula.Decimal, journalID int64, journalDisplay, linesJSON string, err error) {
@@ -867,6 +992,118 @@ func searchInvoicesSorted(ctx context.Context, pool *pgxpool.Pool, tab, query, s
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
+	return searchInvoicesPage(ctx, pool, tab, invoiceFilter{Needle: pgdb.LikePattern(query)}, 0, sortKey, sortDir, limit, 0)
+}
+
+// invoiceFilter narrows an invoice list by its search box. Plain text is a substring match on the
+// number (Needle); field syntax such as reference:ABC is evaluated by the tab's model into SubSQL.
+type invoiceFilter struct {
+	Needle  string
+	SubSQL  string
+	SubArgs []any
+}
+
+func invoiceModelKey(tab string) string {
+	switch tab {
+	case "quotations":
+		return "quotation"
+	case "posted":
+		return "posted"
+	case "cancelled":
+		return "cancelled"
+	default:
+		return "draft"
+	}
+}
+
+func invoiceTabModel(tab string) *pgdb.Model {
+	return invoiceModel(invoiceModelKey(tab))
+}
+
+// invoicePlainSQL is the plain-text match over every text column of tab's table, qualified by alias.
+// It uses the LIKE pattern in $1.
+func invoicePlainSQL(tab, alias string) string {
+	return invoiceTabModel(tab).PlainTextMatch(alias, 1)
+}
+
+// invoiceSearchSchema is the autocomplete schema for tab's search box.
+func invoiceSearchSchema(app *core.App, tab string) string {
+	return financecommon.LuceneSchemaJSON(invoiceSearchModel(app, invoiceModelKey(tab)))
+}
+
+// newInvoiceFilter builds the filter for query. A query the user must fix returns a
+// financecommon.SearchError.
+func newInvoiceFilter(ctx context.Context, app *core.App, pool *pgxpool.Pool, tab, query string) (invoiceFilter, error) {
+	query = strings.TrimSpace(query)
+	if query == "" || !financecommon.IsLuceneQuery(query) {
+		return invoiceFilter{Needle: pgdb.LikePattern(query)}, nil
+	}
+	sub, args, err := financecommon.LuceneIDSubquery(ctx, pool, invoiceSearchModel(app, invoiceModelKey(tab)), query)
+	if err != nil {
+		return invoiceFilter{}, err
+	}
+	return invoiceFilter{SubSQL: sub, SubArgs: args}, nil
+}
+
+// apply adds the Lucene id restriction after the party clause of sqlStr, whose first paramBase
+// placeholders are taken, and returns the extra arguments.
+func (f invoiceFilter) apply(sqlStr, tab string, paramBase int) (string, []any) {
+	if f.SubSQL == "" {
+		return sqlStr, nil
+	}
+	alias := map[string]string{"quotations": "q", "posted": "p", "cancelled": "c"}[tab]
+	if alias == "" {
+		alias = "d"
+	}
+	partyParam := "$2"
+	if paramBase == 4 {
+		partyParam = "$4"
+	}
+	clause := fmt.Sprintf("AND (%s::bigint = 0 OR %s.transacting_party_id = %s)", partyParam, alias, partyParam)
+	extra := fmt.Sprintf("\n\t\t\t  AND %s.id IN (%s)", alias, financecommon.ShiftPlaceholders(f.SubSQL, paramBase))
+	return strings.Replace(sqlStr, clause, clause+extra, 1), f.SubArgs
+}
+
+// countInvoices returns how many invoices of tab match query, ignoring paging. A positive partyID
+// keeps only that transacting party's invoices.
+func countInvoices(ctx context.Context, pool *pgxpool.Pool, tab string, f invoiceFilter, partyID int64) (int64, error) {
+	var sqlStr string
+	switch tab {
+	case "quotations":
+		sqlStr = `SELECT COUNT(*) FROM finance_invoices.quotation_invoices q
+			WHERE ($1 = '' OR ` + invoicePlainSQL(tab, "q") + `)
+			  AND ($2::bigint = 0 OR q.transacting_party_id = $2)`
+	case "posted":
+		sqlStr = `SELECT COUNT(*) FROM finance_invoices.posted_invoices p
+			WHERE NOT EXISTS (SELECT 1 FROM finance_invoices.cancelled_invoices c WHERE c.posted_invoice_id = p.id)
+			  AND ($1 = '' OR ` + invoicePlainSQL(tab, "p") + `)
+			  AND ($2::bigint = 0 OR p.transacting_party_id = $2)`
+	case "cancelled":
+		sqlStr = `SELECT COUNT(*) FROM finance_invoices.cancelled_invoices c
+			WHERE ($1 = '' OR ` + invoicePlainSQL(tab, "c") + `)
+			  AND ($2::bigint = 0 OR c.transacting_party_id = $2)`
+	default:
+		sqlStr = `SELECT COUNT(*) FROM finance_invoices.draft_invoices d
+			WHERE ($1 = '' OR ` + invoicePlainSQL(tab, "d") + `)
+			  AND ($2::bigint = 0 OR d.transacting_party_id = $2)`
+	}
+	sqlStr, extra := f.apply(sqlStr, tab, 2)
+	args := append([]any{f.Needle, partyID}, extra...)
+	var n int64
+	if err := pool.QueryRow(ctx, sqlStr, args...).Scan(&n); err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+// searchInvoicesPage returns one page of invoices of tab: limit rows after skipping offset.
+func searchInvoicesPage(ctx context.Context, pool *pgxpool.Pool, tab string, f invoiceFilter, partyID int64, sortKey, sortDir string, limit, offset int) ([]InvoiceSummary, error) {
+	if limit < 1 {
+		limit = 1
+	}
+	if offset < 0 {
+		offset = 0
+	}
 	dir := "DESC"
 	if strings.EqualFold(sortDir, "asc") {
 		dir = "ASC"
@@ -904,7 +1141,7 @@ func searchInvoicesSorted(ctx context.Context, pool *pgxpool.Pool, tab, query, s
 		}
 	}
 	extraJoins := func(alias string) string {
-		j := fmt.Sprintf(` LEFT JOIN bank_accounts.bank_accounts ba ON ba.id = %s.bank_account_id`, alias)
+		j := fmt.Sprintf(` LEFT JOIN bank_accounts.bank_accounts ba ON ba.id = %s.bank_account_id LEFT JOIN bank_accounts.banks bk ON bk.ifsc = ba.ifsc_code`, alias)
 		if sortKey == "transacting_party" {
 			j += fmt.Sprintf(`
 			LEFT JOIN transacting_party.transacting_parties cust ON cust.id = %s.transacting_party_id
@@ -918,42 +1155,47 @@ func searchInvoicesSorted(ctx context.Context, pool *pgxpool.Pool, tab, query, s
 	case "quotations":
 		tot := totalExprFor("q", "finance_invoices.quotation_invoice_lines", "quotation_invoice_id", "finance_invoices.quotation_invoice_line_taxes", "quotation_invoice_line_id", "finance_invoices.quotation_invoice_taxes", "quotation_invoice_id")
 		sqlStr = fmt.Sprintf(`SELECT q.id, 'quotations', COALESCE(q.number, '#' || q.id::text), q.transacting_party_id, q.datetime, q.delivery_date,
-			       COALESCE(q.reference, ''), COALESCE(q.eway_bill_number, ''), COALESCE(q.payment_reference, ''), q.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(ba.bank, '')), COALESCE(q.remarks, ''),
+			       COALESCE(q.reference, ''), COALESCE(q.eway_bill_number, ''), COALESCE(q.payment_reference, ''), q.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(bk.bank_name, '')), COALESCE(q.remarks, ''),
 			       %s
 			FROM finance_invoices.quotation_invoices q
 			LEFT JOIN finance_invoices.quotation_invoice_lines l ON l.quotation_invoice_id = q.id%s
-			WHERE ($1 = '' OR lower(COALESCE(q.number, '')) LIKE '%%' || lower($1) || '%%')
-			GROUP BY q.id ORDER BY %s LIMIT $2`, tot, extraJoins("q"), orderExpr("q", true, tot))
+			WHERE ($1 = '' OR `+invoicePlainSQL(tab, "q")+`)
+			  AND ($4::bigint = 0 OR q.transacting_party_id = $4)
+			GROUP BY q.id ORDER BY %s LIMIT $2 OFFSET $3`, tot, extraJoins("q"), orderExpr("q", true, tot))
 	case "posted":
 		tot := totalExprFor("p", "finance_invoices.posted_invoice_lines", "posted_invoice_id", "finance_invoices.posted_invoice_line_taxes", "posted_invoice_line_id", "finance_invoices.posted_invoice_taxes", "posted_invoice_id")
 		sqlStr = fmt.Sprintf(`SELECT p.id, 'posted', p.number, p.transacting_party_id, p.datetime, p.delivery_date,
-			       COALESCE(p.reference, ''), COALESCE(p.eway_bill_number, ''), COALESCE(p.payment_reference, ''), p.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(ba.bank, '')), COALESCE(p.remarks, ''),
+			       COALESCE(p.reference, ''), COALESCE(p.eway_bill_number, ''), COALESCE(p.payment_reference, ''), p.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(bk.bank_name, '')), COALESCE(p.remarks, ''),
 			       %s
 			FROM finance_invoices.posted_invoices p
 			LEFT JOIN finance_invoices.posted_invoice_lines l ON l.posted_invoice_id = p.id%s
 			WHERE NOT EXISTS (SELECT 1 FROM finance_invoices.cancelled_invoices c WHERE c.posted_invoice_id = p.id)
-			  AND ($1 = '' OR lower(p.number) LIKE '%%' || lower($1) || '%%')
-			GROUP BY p.id ORDER BY %s LIMIT $2`, tot, extraJoins("p"), orderExpr("p", false, tot))
+			  AND ($1 = '' OR `+invoicePlainSQL(tab, "p")+`)
+			  AND ($4::bigint = 0 OR p.transacting_party_id = $4)
+			GROUP BY p.id ORDER BY %s LIMIT $2 OFFSET $3`, tot, extraJoins("p"), orderExpr("p", false, tot))
 	case "cancelled":
 		tot := totalExprFor("c", "finance_invoices.cancelled_invoice_lines", "cancelled_invoice_id", "finance_invoices.cancelled_invoice_line_taxes", "cancelled_invoice_line_id", "finance_invoices.cancelled_invoice_taxes", "cancelled_invoice_id")
 		sqlStr = fmt.Sprintf(`SELECT c.id, 'cancelled', c.number, c.transacting_party_id, c.datetime, c.delivery_date,
-			       COALESCE(c.reference, ''), COALESCE(c.eway_bill_number, ''), COALESCE(c.payment_reference, ''), c.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(ba.bank, '')), COALESCE(c.remarks, ''),
+			       COALESCE(c.reference, ''), COALESCE(c.eway_bill_number, ''), COALESCE(c.payment_reference, ''), c.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(bk.bank_name, '')), COALESCE(c.remarks, ''),
 			       %s
 			FROM finance_invoices.cancelled_invoices c
 			LEFT JOIN finance_invoices.cancelled_invoice_lines l ON l.cancelled_invoice_id = c.id%s
-			WHERE ($1 = '' OR lower(c.number) LIKE '%%' || lower($1) || '%%')
-			GROUP BY c.id ORDER BY %s LIMIT $2`, tot, extraJoins("c"), orderExpr("c", false, tot))
+			WHERE ($1 = '' OR `+invoicePlainSQL(tab, "c")+`)
+			  AND ($4::bigint = 0 OR c.transacting_party_id = $4)
+			GROUP BY c.id ORDER BY %s LIMIT $2 OFFSET $3`, tot, extraJoins("c"), orderExpr("c", false, tot))
 	default:
 		tot := totalExprFor("d", "finance_invoices.draft_invoice_lines", "draft_invoice_id", "finance_invoices.draft_invoice_line_taxes", "draft_invoice_line_id", "finance_invoices.draft_invoice_taxes", "draft_invoice_id")
 		sqlStr = fmt.Sprintf(`SELECT d.id, 'drafts', COALESCE(d.number, '#' || d.id::text), d.transacting_party_id, d.datetime, d.delivery_date,
-			       COALESCE(d.reference, ''), COALESCE(d.eway_bill_number, ''), COALESCE(d.payment_reference, ''), d.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(ba.bank, '')), COALESCE(d.remarks, ''),
+			       COALESCE(d.reference, ''), COALESCE(d.eway_bill_number, ''), COALESCE(d.payment_reference, ''), d.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(bk.bank_name, '')), COALESCE(d.remarks, ''),
 			       %s
 			FROM finance_invoices.draft_invoices d
 			LEFT JOIN finance_invoices.draft_invoice_lines l ON l.draft_invoice_id = d.id%s
-			WHERE ($1 = '' OR lower(COALESCE(d.number, '')) LIKE '%%' || lower($1) || '%%')
-			GROUP BY d.id ORDER BY %s LIMIT $2`, tot, extraJoins("d"), orderExpr("d", true, tot))
+			WHERE ($1 = '' OR `+invoicePlainSQL(tab, "d")+`)
+			  AND ($4::bigint = 0 OR d.transacting_party_id = $4)
+			GROUP BY d.id ORDER BY %s LIMIT $2 OFFSET $3`, tot, extraJoins("d"), orderExpr("d", true, tot))
 	}
-	rows, err := pool.Query(ctx, sqlStr, strings.TrimSpace(query), limit)
+	sqlStr, extra := f.apply(sqlStr, tab, 4)
+	rows, err := pool.Query(ctx, sqlStr, append([]any{f.Needle, limit, offset, partyID}, extra...)...)
 	if err != nil {
 		return nil, err
 	}

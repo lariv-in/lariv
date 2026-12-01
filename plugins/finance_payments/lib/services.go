@@ -87,10 +87,10 @@ func installServices(app *core.App) {
 		var out []financeparties.StatementEntry
 		for rows.Next() {
 			var e financeparties.StatementEntry
-			if err := rows.Scan(&e.Date, &e.Number, &e.Credit); err != nil {
+			if err := rows.Scan(&e.Date, &e.Number, &e.Amount); err != nil {
 				return nil, err
 			}
-			e.Description = "Payment"
+			e.Kind = financeparties.StatementPayment
 			out = append(out, e)
 		}
 		return out, rows.Err()

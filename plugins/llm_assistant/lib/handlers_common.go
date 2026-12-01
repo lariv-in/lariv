@@ -215,6 +215,49 @@ func routeHref(app *core.App, name string, values ...any) string {
 	return p
 }
 
+func skillBreadcrumbs(app *core.App, id int64, name, action string) []fragments.Breadcrumb {
+	crumbs := []fragments.Breadcrumb{
+		{Label: "Assistant", Href: routeHref(app, nameChat)},
+		{Label: "Skills", Href: routeHref(app, nameSkills)},
+	}
+	action = strings.TrimSpace(action)
+	label := strings.TrimSpace(name)
+	if id > 0 && label == "" {
+		label = "#" + strconv.FormatInt(id, 10)
+	}
+	if action == "" {
+		if label != "" {
+			crumbs = append(crumbs, fragments.Breadcrumb{Label: label})
+		}
+		return crumbs
+	}
+	if label != "" {
+		crumb := fragments.Breadcrumb{Label: label}
+		if id > 0 {
+			crumb.Href = routeHref(app, nameSkillDetail, id)
+		}
+		crumbs = append(crumbs, crumb)
+	}
+	crumbs = append(crumbs, fragments.Breadcrumb{Label: action})
+	return crumbs
+}
+
+func skillRecordMenus(app *core.App, actor usersLib.Actor, id int64, name string) []fragments.SidebarMenu {
+	label := strings.TrimSpace(name)
+	if label == "" {
+		label = "#" + strconv.FormatInt(id, 10)
+	}
+	record := fragments.SidebarMenu{
+		Title: "Skill: " + label,
+		Items: []fragments.SidebarItem{{
+			Label:  "Skill Details",
+			Href:   routeHref(app, nameSkillDetail, id),
+			Active: true,
+		}},
+	}
+	return append([]fragments.SidebarMenu{record}, buildSidebarMenus(app, actor, "skills")...)
+}
+
 func buildSidebarMenus(app *core.App, actor usersLib.Actor, active string) []fragments.SidebarMenu {
 	items := []fragments.SidebarItem{
 		{Label: "History", Href: routeHref(app, nameHistory), Icon: "history", Active: active == "history"},

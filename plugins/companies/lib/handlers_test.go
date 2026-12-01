@@ -22,7 +22,7 @@ func TestRoutesAndServicesInstalled(t *testing.T) {
 	for _, name := range []string{
 		nameList, nameListQuery, nameCreate, nameCreateSubmit,
 		nameSelect, nameSelectQuery, nameDetail, nameEdit, nameEditSubmit,
-		nameDelete, nameDeleteSubmit, nameMemberAdd, nameMemberRemove,
+		nameDelete, nameDeleteSubmit,
 	} {
 		if _, err := httplib.Key(app, routeOwner, name); err != nil {
 			t.Errorf("missing route %q: %v", name, err)
@@ -165,16 +165,16 @@ func TestCreateModalWrappingAnd422(t *testing.T) {
 func TestAfterCreateHookOrdering(t *testing.T) {
 	app := newTestApp(t)
 	var order []string
-	app.SetItem(AfterCreateFunc(func(_ context.Context, companyID, ownerID int64) error {
+	app.SetItem(AfterCreateFunc(func(_ context.Context, companyID int64) error {
 		order = append(order, "b")
 		return nil
 	}), busNamespace, busAfterCreate, "b")
-	app.SetItem(AfterCreateFunc(func(_ context.Context, companyID, ownerID int64) error {
+	app.SetItem(AfterCreateFunc(func(_ context.Context, companyID int64) error {
 		order = append(order, "a")
 		return nil
 	}), busNamespace, busAfterCreate, "a")
 
-	if err := runAfterCreate(app, context.Background(), 42, 7); err != nil {
+	if err := runAfterCreate(app, context.Background(), 42); err != nil {
 		t.Fatalf("runAfterCreate: %v", err)
 	}
 	if strings.Join(order, ",") != "a,b" {

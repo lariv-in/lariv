@@ -10,6 +10,12 @@ import (
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
+const (
+	AllowView   = "hr_holidays.view"
+	AllowMutate = "hr_holidays.mutate"
+	AllowImport = "hr_holidays.import"
+)
+
 // route table for hr_holidays (raw paths appear only here).
 var routes = []struct {
 	name, method, path string
@@ -47,7 +53,19 @@ func Install(app *core.App) error {
 			if !ok || g == nil {
 				g = func(a *core.App, n http.Handler) http.Handler { return n }
 			}
-			inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h(a, w, r) })
+			allow := spec.allow
+			inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				actor, ok := hr.CurrentActor(a, r.Context())
+				if !ok {
+					http.Error(w, "unauthenticated", http.StatusUnauthorized)
+					return
+				}
+				if !actor.Superuser && !hr.Allowed(a, allow, actor.Role) {
+					http.Error(w, "forbidden", http.StatusForbidden)
+					return
+				}
+				h(a, w, r)
+			})
 			return g(a, inner), nil
 		}
 		if _, err := httplib.Mount(app, routeOwner, name, spec.method, spec.path, factory); err != nil {
@@ -64,10 +82,11 @@ func Install(app *core.App) error {
 			}
 		}
 	}
-	_ = usersLib.SetAllowlist(app, "hr_holidays.view", []string{})
-	_ = usersLib.SetAllowlist(app, "hr_holidays.mutate", []string{})
-	_ = usersLib.SetAllowlist(app, "hr_holidays.import", []string{})
-	app.SetItem(hr.SidebarItem{Key: "holidays", Section: "holidays", Label: "Holidays", URL: routePath(app, "list"), Order: 30, Icon: "calendar-days"}, "hr", "sidebar_items", "holidays")
+	_ = usersLib.SetAllowlist(app, AllowView, []string{})
+	_ = usersLib.SetAllowlist(app, AllowMutate, []string{})
+	_ = usersLib.SetAllowlist(app, AllowImport, []string{})
+	listURL := routePath(app, "list")
+	app.SetItem(hr.SidebarItem{Key: "holidays", Section: "holidays", Label: "Holidays", URL: listURL, Order: 30, Icon: "calendar-days", Allow: AllowView}, "hr", "sidebar_items", "holidays")
 	addTile(app, "p_hr_holidays", "Holidays", "list", "calendar-days", dashboard.PluginTypeAddon)
 	return nil
 }

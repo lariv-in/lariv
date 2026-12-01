@@ -67,10 +67,15 @@ type ListView struct {
 	Title                  string
 	StorageKey             string
 	Action                 string
+	Query                  string
+	Schema                 string
+	Sort                   string
+	Error                  string
 	Columns                []webcomponents.ColumnOption
 	Enabled                map[string]bool
 	Rows                   []CreditNoteRow
 	Page                   int
+	PageSize               int
 	Pages                  int
 	PrevHref               string
 	NextHref               string

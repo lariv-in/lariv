@@ -25,6 +25,7 @@ func Install(app *core.App) error {
 	if err := installRoutes(app); err != nil {
 		return err
 	}
+	installSync(app)
 	return installAppTile(app)
 }
 

@@ -80,6 +80,7 @@ type RouteListView struct {
 	Rows         []RouteRow
 	Page         int
 	Pages        int
+	PageSize     int
 	PrevHref     string
 	NextHref     string
 }
@@ -134,20 +135,22 @@ type ThemeOption struct {
 
 // RouteFormView holds state for RouteCreateForm and RouteEditForm.
 type RouteFormView struct {
-	IsEdit       bool
-	Title        string
-	Action       string
-	CancelHref   string
-	Error        string
-	Path         string
-	PageSource   string
-	Page         FKValue
-	NewPageName  string
-	RefsHref     string
-	RefsJSON     string
-	IsActive     bool
-	Theme        string
-	ThemeOptions []ThemeOption
+	IsEdit      bool
+	Title       string
+	Action      string
+	CancelHref  string
+	Error       string
+	Path        string
+	PageSource  string
+	Page        FKValue
+	NewPageName string
+	RefsHref    string
+	// RefsTableHref renders the selected reference files as a table.
+	RefsTableHref string
+	RefsJSON      string
+	IsActive      bool
+	Theme         string
+	ThemeOptions  []ThemeOption
 }
 
 // DeleteView holds state for RouteDeleteForm.

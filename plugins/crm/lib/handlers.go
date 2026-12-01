@@ -24,7 +24,7 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
-const defaultPageSize = 25
+const defaultPageSize = 12
 
 type deps struct {
 	app   *core.App
@@ -147,7 +147,7 @@ func (d deps) buildLeadTableView(ctx context.Context, title string, baseHref str
 	q := strings.TrimSpace(vals.Get("q"))
 	sortCol := strings.TrimSpace(vals.Get("sort"))
 	pageNum := parsePositiveInt(vals.Get("page"), 1)
-	pageSize := parsePositiveInt(vals.Get("page_size"), defaultPageSize)
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
 	colParam := strings.TrimSpace(vals.Get("columns"))
 	cols, enabled, _ := webcomponents.ParseColumns(colParam, leadColumnSpecs)
 
@@ -222,6 +222,7 @@ func (d deps) buildLeadTableView(ctx context.Context, title string, baseHref str
 		Rows:        viewRows,
 		Page:        pageNum,
 		Pages:       pages,
+		PageSize:    pageSize,
 		PrevHref:    prevHref,
 		NextHref:    nextHref,
 	}, nil
@@ -283,6 +284,11 @@ func (d deps) tagPickerHref() string {
 	return p + "?multi=1"
 }
 
+// tagSelectedHref is the endpoint that renders the tags selected on the lead form as a table.
+func (d deps) tagSelectedHref() string {
+	return routePath(d.app, nameLeadTagsSelected)
+}
+
 func encodeManyToManyItems(tags []LeadTag) string {
 	type m2mItem struct {
 		Key   string `json:"Key"`
@@ -314,6 +320,7 @@ func leadCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Cancel:               routePath(app, nameLeadsList),
 		TransactingPartyHref: d.customerPickerHref(),
 		TagsHref:             d.tagPickerHref(),
+		TagsSelectedHref:     d.tagSelectedHref(),
 		TagsJSON:             "[]",
 		SalespersonHref:      d.userPickerHref(),
 		SourceChoices:        leadSourceOptions(""),
@@ -400,6 +407,7 @@ func (d deps) parseLeadForm(ctx context.Context, vals url.Values, leadID int64, 
 		SourceChoices:           leadSourceOptions(sourceRaw),
 		TagsJSON:                encodeManyToManyItems(tags),
 		TagsHref:                d.tagPickerHref(),
+		TagsSelectedHref:        d.tagSelectedHref(),
 		SalespersonID:           itoa64IfPos(assignedToID),
 		SalespersonDisplay:      assignedDisplay,
 		SalespersonHref:         d.userPickerHref(),
@@ -720,6 +728,7 @@ func leadEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		SourceChoices:           leadSourceOptions(src),
 		TagsJSON:                encodeManyToManyItems(rec.Tags),
 		TagsHref:                d.tagPickerHref(),
+		TagsSelectedHref:        d.tagSelectedHref(),
 		SalespersonID:           assignedID,
 		SalespersonDisplay:      rec.AssignedToName,
 		SalespersonHref:         d.userPickerHref(),
@@ -1010,7 +1019,7 @@ func leadTagsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(vals.Get("q"))
 	sortCol := strings.TrimSpace(vals.Get("sort"))
 	pageNum := parsePositiveInt(vals.Get("page"), 1)
-	pageSize := parsePositiveInt(vals.Get("page_size"), defaultPageSize)
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
 	colParam := strings.TrimSpace(vals.Get("columns"))
 	cols, enabled, _ := webcomponents.ParseColumns(colParam, leadTagColumnSpecs)
 
@@ -1072,6 +1081,7 @@ func leadTagsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Rows:       rows,
 		Page:       pageNum,
 		Pages:      pages,
+		PageSize:   pageSize,
 		PrevHref:   prevHref,
 		NextHref:   nextHref,
 	}
@@ -1094,7 +1104,7 @@ func leadTagsSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	forID := strings.TrimSpace(vals.Get("for"))
 	multi := vals.Get("multi") != "0" // lead tags picker is multi-select by default
 	pageNum := parsePositiveInt(vals.Get("page"), 1)
-	pageSize := parsePositiveInt(vals.Get("page_size"), defaultPageSize)
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
 	colParam := strings.TrimSpace(vals.Get("columns"))
 	cols, enabled, _ := webcomponents.ParseColumns(colParam, leadTagColumnSpecs)
 
@@ -1133,6 +1143,9 @@ func leadTagsSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if colParam != "" {
 		extra.Set("columns", colParam)
 	}
+	if pageSize != defaultPageSize {
+		extra.Set("page_size", strconv.Itoa(pageSize))
+	}
 	var prevHref, nextHref string
 	if pageNum > 1 {
 		prevHref = buildPageURL(baseHref, extra, pageNum-1)
@@ -1156,11 +1169,48 @@ func leadTagsSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Rows:       rows,
 		Page:       pageNum,
 		Pages:      pages,
+		PageSize:   pageSize,
 		PrevHref:   prevHref,
 		NextHref:   nextHref,
 	}
 	crumbs := []fragments.Crumb{{Label: "Select tags"}}
 	renderPage(app, w, r, http.StatusOK, d.page("Select tags", crumbs, d.crmSidebar("tags"), fragments.LeadTagPickerPage(v), false))
+}
+
+// leadTagSelectedColumns are the columns of the selected-tags table on the lead form.
+var leadTagSelectedColumns = []webcomponents.SelectedColumn{
+	{Key: "name", Label: "Name", Sortable: true},
+	{Key: "color", Label: "Color", Sortable: true},
+}
+
+// leadTagsSelectedPage renders one page of the tags currently selected on the lead form.
+// The form's tags input sends the selected ids with every sort, page or page-size change.
+func leadTagsSelectedPage(app *core.App, w http.ResponseWriter, r *http.Request) {
+	d, ok := loadDeps(app, w, r)
+	if !ok {
+		return
+	}
+	q := webcomponents.ParseSelectedLines(r, leadTagSelectedColumns)
+	tags, total, err := listLeadTagsByIDs(r.Context(), d.pool, q.Int64IDs(), q.Sort, q.Page, q.PageSize)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	rows := make([]webcomponents.SelectedRow, 0, len(tags))
+	for _, t := range tags {
+		rows = append(rows, webcomponents.SelectedRow{Key: itoa64(t.ID), Cells: []string{t.Name, t.Color}})
+	}
+	webcomponents.WriteSelectedLines(app, w, r, webcomponents.SelectedLinesView{
+		ID:       "tags",
+		Action:   routePath(app, nameLeadTagsSelected),
+		Columns:  leadTagSelectedColumns,
+		Rows:     rows,
+		Sort:     q.Sort,
+		Page:     min(q.Page, totalPages(total, q.PageSize)),
+		PageSize: q.PageSize,
+		Total:    total,
+		Empty:    "No tags selected.",
+	})
 }
 
 func leadTagCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {

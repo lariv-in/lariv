@@ -42,8 +42,13 @@ import (
 const busNamespace = "tasks"
 
 const (
-	allowView   = "tasks.view"
-	allowMutate = "tasks.mutate"
+	// AllowView is the tasks read allowlist. Baseline is unassigned and admin.
+	AllowView = "tasks.view"
+	// AllowMutate is the tasks write allowlist. Baseline is superuser only.
+	AllowMutate = "tasks.mutate"
+
+	allowView   = AllowView
+	allowMutate = AllowMutate
 )
 
 // currentUserFunc is the unnamed type users publishes as users.current_user.

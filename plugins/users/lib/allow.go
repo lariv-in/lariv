@@ -30,20 +30,48 @@ func allowlistsFrom(app *core.App) (*allowlists, error) {
 	return lists, nil
 }
 
+// AllowSelect is the user-picker allowlist (GET /users/select). An empty list is superuser only.
+const AllowSelect = "select"
+
 // SetAllowlist replaces the role names allowed to call the route named name.
 // An empty list means only a superuser is allowed. Superuser always passes.
 func SetAllowlist(app *core.App, name string, roles []string) error {
 	if name == "" {
 		return errors.New("allowlist name is empty")
 	}
-	lists, err := allowlistsFrom(app)
-	if err != nil {
-		return err
-	}
+	lists := ensureAllowlists(app)
 	lists.mu.Lock()
 	lists.byName[name] = slices.Clone(roles)
 	lists.mu.Unlock()
 	return nil
+}
+
+// GrantAllowlist appends role to the allowlist named name. A role already on the list is left as it is.
+func GrantAllowlist(app *core.App, name, role string) error {
+	if name == "" {
+		return errors.New("allowlist name is empty")
+	}
+	if role == "" {
+		return errors.New("role name is empty")
+	}
+	lists := ensureAllowlists(app)
+	lists.mu.Lock()
+	defer lists.mu.Unlock()
+	roles := lists.byName[name]
+	if slices.Contains(roles, role) {
+		return nil
+	}
+	lists.byName[name] = append(slices.Clone(roles), role)
+	return nil
+}
+
+func ensureAllowlists(app *core.App) *allowlists {
+	if lists, err := allowlistsFrom(app); err == nil {
+		return lists
+	}
+	lists := &allowlists{byName: map[string][]string{}}
+	app.SetItem(lists, "users", "allowlists")
+	return lists
 }
 
 // Allowed reports whether role may call the route named name. A superuser always may.

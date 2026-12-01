@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/lariv-in/lariv/core"
+	hr "github.com/lariv-in/lariv/plugins/hr/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -17,6 +18,7 @@ type pageCtxKey struct{}
 
 type Page struct {
 	Title string
+	Menu  string
 	Main  templ.Component
 	Modal bool
 }
@@ -39,18 +41,21 @@ templ Fail(err error) {
 templ Shell(app *core.App, ctx context.Context, page Page) {
 	<!DOCTYPE html>
 	<html>
-		<head><meta charset="utf-8"><title>{ page.Title } - Lariv</title>@webcomponents.Slot()</head>
+		<head><meta charset="utf-8"/><title>{ page.Title } - Lariv</title>@webcomponents.Slot()</head>
 		<body>
 			<lariv-layout-topbar>
 				<div slot="topbar" style="display:flex;align-items:center;gap:0.5rem;">@webcomponents.TopbarButtons(app)</div>
-				@Nav(page)
+				@Nav(app, page)
 			</lariv-layout-topbar>
 		</body>
 	</html>
 }
 
-templ Nav(page Page) {
+templ Nav(app *core.App, page Page) {
 	<lariv-layout-sidebar slot="main" data-lariv-title={ page.Title + " - Lariv" }>
+		<div slot="sidebar">
+			@hr.Menu(app, page.Menu)
+		</div>
 		<div slot="main">
 			if page.Main != nil {
 				@page.Main
@@ -97,9 +102,16 @@ type OvertimeListView struct {
 	Tabs       []TabLink
 	Rows       []OvertimeRow
 	Query      string
+	Schema     string
+	Error      string
 	Action     string
 	CreateHref string
 	ShowStatus bool
+	Page       int
+	Pages      int
+	PageSize   int
+	PrevHref   string
+	NextHref   string
 }
 
 templ OvertimeList(v OvertimeListView) {
@@ -116,8 +128,12 @@ templ OvertimeList(v OvertimeListView) {
 			</lariv-container-row>
 		}
 		<lariv-form method="QUERY" action={ v.Action }>
-			<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
-				<input slot="search" type="text" name="q" value={ v.Query } placeholder="Search overtime"/>
+			<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+			if v.Error != "" {
+				<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+			}
+			<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } page-size={ webcomponents.PageSizeText(v.PageSize) }>
+				<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search overtime"></lariv-codemirror-singleline>
 				<lariv-table-enabled-columns slot="actions"><button type="button" data-reset>Reset</button></lariv-table-enabled-columns>
 				if v.CreateHref != "" {
 					<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" shape="square" size="sm" variant="plain" aria-label="New overtime"></lariv-button-modal>
@@ -143,23 +159,26 @@ templ OvertimeList(v OvertimeListView) {
 						<lariv-field-subtitle>No overtime records yet.</lariv-field-subtitle>
 					}
 				</div>
+				if v.Pages > 1 {
+					@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+				}
 			</lariv-table>
 		</lariv-form>
 	</lariv-container-column>
 }
 
 type OvertimeDetailView struct {
-	Title              string
-	UserName           string
-	StartTime          string
-	EndTime            string
-	Reason             string
-	Status             string
-	EditHref           string
-	DeleteHref         string
-	ApproveHref        string
-	RejectHref         string
-	RevokeApprovalHref string
+	Title               string
+	UserName            string
+	StartTime           string
+	EndTime             string
+	Reason              string
+	Status              string
+	EditHref            string
+	DeleteHref          string
+	ApproveHref         string
+	RejectHref          string
+	RevokeApprovalHref  string
 	RevokeRejectionHref string
 }
 

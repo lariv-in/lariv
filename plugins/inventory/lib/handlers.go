@@ -131,16 +131,20 @@ func renderStocks(app *core.App, w http.ResponseWriter, r *http.Request, picker 
 		title = "Select stock"
 	}
 	prev, next := "", ""
+	extra := url.Values{}
+	if id := webcomponents.SanitizeForID(vals.Get("for")); id != "" {
+		extra.Set("for", id)
+	}
 	if page > 1 {
-		prev = pageHref(action, page-1, q, vals.Get("sort"), cols, nil)
+		prev = pageHref(action, page-1, size, q, vals.Get("sort"), cols, extra)
 	}
 	if page < pages {
-		next = pageHref(action, page+1, q, vals.Get("sort"), cols, nil)
+		next = pageHref(action, page+1, size, q, vals.Get("sort"), cols, extra)
 	}
 	view := fragments.TableView{
 		Title: title, StorageKey: storage, Action: action, Query: q, Schema: schemaOf(model), Sort: vals.Get("sort"),
 		CreateHref: webcomponents.AppendQuery(routePath(app, nameStockCreate), "for", webcomponents.SanitizeForID(vals.Get("for"))), Error: filterErr, Columns: cols, Enabled: enabled,
-		Stocks: tableRows, Page: page, Pages: pages, PrevHref: prev, NextHref: next, Picker: picker, ForID: vals.Get("for"),
+		Stocks: tableRows, Page: page, PageSize: size, Pages: pages, PrevHref: prev, NextHref: next, Picker: picker, ForID: vals.Get("for"),
 	}
 	pageView := fragments.Page{Title: title, Main: fragments.StockTable(view)}
 	if !picker {
@@ -307,6 +311,103 @@ func movementPickPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderMovements(app, w, r, kind)
 }
 
+var movementSelectedColumns = []webcomponents.SelectedColumn{
+	{Key: "number", Label: "Number", Sortable: true},
+	{Key: "datetime", Label: "Date", Sortable: true},
+	{Key: "customer", Label: "Customer"},
+	{Key: "vehicle", Label: "Vehicle", Sortable: true},
+}
+
+// movementSelectedPage renders one page of the in or process movements selected on the out-movement
+// form. Which of the two is told by the path, as for the pickers.
+func movementSelectedPage(app *core.App, w http.ResponseWriter, r *http.Request) {
+	kind, action, id := kindIn, nameInSelected, "in_sources"
+	if strings.Contains(r.URL.Path, "/process/selected") {
+		kind, action, id = kindProcess, nameProcessSelected, "process_sources"
+	}
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "selected movements pool", err)
+		return
+	}
+	q := webcomponents.ParseSelectedLines(r, movementSelectedColumns)
+	ids := q.Int64IDs()
+
+	vehicle := "coalesce(vehicle_number, '')"
+	if kind == kindProcess {
+		vehicle = "''"
+	}
+	dir := "ASC"
+	if strings.HasPrefix(q.Sort, "-") {
+		dir = "DESC"
+	}
+	order := "datetime DESC, id DESC"
+	switch strings.TrimPrefix(q.Sort, "-") {
+	case "number":
+		order = "number " + dir + ", id " + dir
+	case "datetime":
+		order = "datetime " + dir + ", id " + dir
+	case "vehicle":
+		order = "vehicle " + dir + ", id " + dir
+	}
+	table := movementTable(kind)
+
+	var total int64
+	if len(ids) > 0 {
+		if err := pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM `+table+` WHERE id = ANY($1)`, ids).Scan(&total); err != nil {
+			internalError(w, "selected movements count", err)
+			return
+		}
+	}
+	// Past the last page, show the last one, so a removed row never leaves an empty page behind.
+	page := min(q.Page, webcomponents.PageCount(total, q.PageSize))
+	var rows []webcomponents.SelectedRow
+	if total > 0 {
+		found, err := pool.Query(r.Context(), fmt.Sprintf(
+			`SELECT id, number, datetime, transacting_party_id, %s AS vehicle FROM %s WHERE id = ANY($1) ORDER BY %s LIMIT $2 OFFSET $3`,
+			vehicle, table, order), ids, q.PageSize, (page-1)*q.PageSize)
+		if err != nil {
+			internalError(w, "selected movements query", err)
+			return
+		}
+		defer found.Close()
+		for found.Next() {
+			var (
+				mid, customerID int64
+				number, veh     string
+				datetime        time.Time
+			)
+			if err := found.Scan(&mid, &number, &datetime, &customerID, &veh); err != nil {
+				internalError(w, "selected movements scan", err)
+				return
+			}
+			rows = append(rows, webcomponents.SelectedRow{
+				Key:   strconv.FormatInt(mid, 10),
+				Cells: []string{number, formatPDFTime(datetime), customerName(r.Context(), app, customerID), veh},
+			})
+		}
+		if err := found.Err(); err != nil {
+			internalError(w, "selected movements rows", err)
+			return
+		}
+	}
+	webcomponents.WriteSelectedLines(app, w, r, webcomponents.SelectedLinesView{
+		ID:       id,
+		Action:   routePath(app, action),
+		Columns:  movementSelectedColumns,
+		Rows:     rows,
+		Sort:     q.Sort,
+		Page:     page,
+		PageSize: q.PageSize,
+		Total:    total,
+		Empty:    "No " + kindLabelLower(kind) + " movements selected.",
+	})
+}
+
+func kindLabelLower(kind string) string {
+	return strings.ToLower(kindLabel(kind))
+}
+
 func renderMovements(app *core.App, w http.ResponseWriter, r *http.Request, onlyKind string) {
 	pool, err := poolFromBus(app)
 	if err != nil {
@@ -407,13 +508,13 @@ func renderMovements(app *core.App, w http.ResponseWriter, r *http.Request, only
 		action = routePath(app, nameInPick)
 		storage = "inventory-movement-in-picker"
 		title = "Select in movements"
-		create = ""
+		create = webcomponents.AppendQuery(routePath(app, nameMovementCreate, "kind", kindIn), "for", webcomponents.SanitizeForID(vals.Get("for")))
 	}
 	if onlyKind == kindProcess {
 		action = routePath(app, nameProcessPick)
 		storage = "inventory-movement-process-picker"
 		title = "Select process movements"
-		create = ""
+		create = webcomponents.AppendQuery(routePath(app, nameMovementCreate, "kind", kindProcess), "for", webcomponents.SanitizeForID(vals.Get("for")))
 	}
 	tableRows := make([]fragments.MovementRow, 0, len(found))
 	for _, item := range found {
@@ -433,15 +534,15 @@ func renderMovements(app *core.App, w http.ResponseWriter, r *http.Request, only
 		extra.Set("multi", "1")
 	}
 	if page > 1 {
-		prev = pageHref(action, page-1, q, "", cols, extra)
+		prev = pageHref(action, page-1, size, q, "", cols, extra)
 	}
 	if page < pages {
-		next = pageHref(action, page+1, q, "", cols, extra)
+		next = pageHref(action, page+1, size, q, "", cols, extra)
 	}
 	view := fragments.TableView{
 		Title: title, StorageKey: storage, Action: action, Query: q, Schema: movementSchema(app),
 		CreateHref: create, Error: filterErr, Columns: cols, Enabled: enabled, Movements: tableRows,
-		Page: page, Pages: pages, PrevHref: prev, NextHref: next, Picker: onlyKind != "", Multi: vals.Get("multi") == "1" || onlyKind != "", ForID: vals.Get("for"),
+		Page: page, PageSize: size, Pages: pages, PrevHref: prev, NextHref: next, Picker: onlyKind != "", Multi: vals.Get("multi") == "1" || onlyKind != "", ForID: vals.Get("for"),
 	}
 	pageView := fragments.Page{Title: title, Main: fragments.MovementTable(view)}
 	if onlyKind == "" {
@@ -499,7 +600,7 @@ func movementCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "New " + kindLabel(kind) + " movement", Modal: true,
-		Main: fragments.MovementForm(movementFormView(app, fragments.FormView{Title: "New " + kindLabel(kind) + " movement", Kind: kind, Action: createAction(app, kind), Datetime: formatDatetimeLocal(time.Now().UTC()), LinesJSON: defaultMovementLinesJSON(), InputsJSON: defaultMovementLinesJSON(), OutputsJSON: defaultMovementLinesJSON()})),
+		Main: fragments.MovementForm(movementFormView(app, fragments.FormView{Title: "New " + kindLabel(kind) + " movement", Kind: kind, Action: webcomponents.WithFor(createAction(app, kind), r), Datetime: formatDatetimeLocal(time.Now().UTC()), LinesJSON: defaultMovementLinesJSON(), InputsJSON: defaultMovementLinesJSON(), OutputsJSON: defaultMovementLinesJSON()})),
 	})
 }
 
@@ -692,16 +793,14 @@ func preferencesPreview(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	prefs := preferencesFromValues(vals)
 	doc := sampleDoc(kind, prefs)
-	logo, _ := vnodeImage(r.Context(), app, prefs.LogoVNodeID)
-	signature, _ := vnodeImage(r.Context(), app, prefs.SignatureVNodeID)
-	applyPrefs(&doc, prefs, logo, signature)
-	source, err := renderTypst(templateFor(prefs, kind, ""), doc)
+	applyPrefs(&doc, prefs)
+	source, assets, err := renderTypst(r.Context(), app, templateFor(prefs, kind, ""), doc)
 	if err != nil {
 		renderFormError(app, w, r, fragments.Page{Title: "Preview", Main: fragments.PreferencesForm(preferencesForm(app, prefs, err.Error()))})
 		return
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{Title: "Preview", Main: fragments.PDFPage(fragments.PDFView{
-		Title: "Preview", Filename: "stock-movement-preview.pdf", Source: source, Assets: assetsJSON(logo, signature),
+		Title: "Preview", Filename: "stock-movement-preview.pdf", Source: source, Assets: assets,
 	})})
 }
 
@@ -732,7 +831,7 @@ func submitParty(app *core.App, w http.ResponseWriter, r *http.Request, kind str
 		showMovementError(app, w, r, kind, id, form, err)
 		return
 	}
-	http.Redirect(w, r, routePath(app, nameMovement, "kind", kind, "id", strconv.FormatInt(saved, 10)), http.StatusSeeOther)
+	finishMovement(app, w, r, pool, kind, saved)
 }
 
 func submitProcess(app *core.App, w http.ResponseWriter, r *http.Request, id int64) {
@@ -756,7 +855,18 @@ func submitProcess(app *core.App, w http.ResponseWriter, r *http.Request, id int
 		showMovementError(app, w, r, kindProcess, id, form, err)
 		return
 	}
-	http.Redirect(w, r, routePath(app, nameMovement, "kind", kindProcess, "id", strconv.FormatInt(saved, 10)), http.StatusSeeOther)
+	finishMovement(app, w, r, pool, kindProcess, saved)
+}
+
+// finishMovement ends a save. A form opened from a picker hands the movement back to the picker's
+// widget, and any other form lands on the movement's page.
+func finishMovement(app *core.App, w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, kind string, id int64) {
+	idText := strconv.FormatInt(id, 10)
+	display := "#" + idText
+	if header, found, err := loadMovement(r.Context(), pool, kind, id); err == nil && found && header.Number != "" {
+		display = header.Number
+	}
+	webcomponents.FinishFkeyOrRedirect(w, r, idText, display, routePath(app, nameMovement, "kind", kind, "id", idText), nil)
 }
 
 func showMovementError(app *core.App, w http.ResponseWriter, r *http.Request, kind string, id int64, form fragments.FormView, err error) {
@@ -764,7 +874,7 @@ func showMovementError(app *core.App, w http.ResponseWriter, r *http.Request, ki
 	form.Kind = kind
 	if id == 0 {
 		form.Title = "New " + kindLabel(kind) + " movement"
-		form.Action = createAction(app, kind)
+		form.Action = webcomponents.WithFor(createAction(app, kind), r)
 	} else {
 		form.Title = "Edit " + kindLabel(kind) + " movement"
 		form.Action = editAction(app, kind, id)
@@ -1064,19 +1174,17 @@ func buildMovementPDF(ctx context.Context, app *core.App, pool *pgxpool.Pool, he
 		return pdfView{}, err
 	}
 	doc := pdfDoc{
-		Number: typstEscape(header.Number), Datetime: typstEscape(formatPDFTime(header.Datetime)), MovementType: kindLabel(header.Kind),
+		Number: header.Number, Datetime: formatPDFTime(header.Datetime), MovementType: kindLabel(header.Kind),
 		Customer: customerParty(ctx, app, header.TransactingPartyID), Driver: driverParty(ctx, app, header.DriverID),
-		VehicleType: typstEscape(deref(header.VehicleType)), VehicleNumber: typstEscape(deref(header.VehicleNumber)),
-		EwayBill: typstEscape(deref(header.EwayBill)), Lines: lines,
+		VehicleType: deref(header.VehicleType), VehicleNumber: deref(header.VehicleNumber),
+		EwayBill: deref(header.EwayBill), Lines: lines,
 	}
-	logo, _ := vnodeImage(ctx, app, prefs.LogoVNodeID)
-	signature, _ := vnodeImage(ctx, app, prefs.SignatureVNodeID)
-	applyPrefs(&doc, prefs, logo, signature)
-	source, err := renderTypst(templateFor(prefs, header.Kind, tmplOverride), doc)
+	applyPrefs(&doc, prefs)
+	source, assets, err := renderTypst(ctx, app, templateFor(prefs, header.Kind, tmplOverride), doc)
 	if err != nil {
 		return pdfView{}, err
 	}
-	return pdfView{Title: header.Number + " PDF", Filename: pdfFilename(header.Number), Source: source, Assets: assetsJSON(logo, signature)}, nil
+	return pdfView{Title: header.Number + " PDF", Filename: pdfFilename(header.Number), Source: source, Assets: assets}, nil
 }
 
 func movementFormFromHeader(ctx context.Context, app *core.App, pool *pgxpool.Pool, header movementHeader) fragments.FormView {
@@ -1232,6 +1340,8 @@ func movementFormView(app *core.App, form fragments.FormView) fragments.FormView
 	form.StockHref = routePath(app, nameStockPick)
 	form.InHref = routePath(app, nameInPick) + "?multi=1"
 	form.ProcessHref = routePath(app, nameProcessPick) + "?multi=1"
+	form.InSelectedHref = routePath(app, nameInSelected)
+	form.ProcessSelectedHref = routePath(app, nameProcessSelected)
 	if form.LinesJSON == "" {
 		form.LinesJSON = defaultMovementLinesJSON()
 	}

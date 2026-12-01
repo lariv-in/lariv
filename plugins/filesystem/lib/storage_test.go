@@ -67,6 +67,22 @@ func TestLocalFilestoreRejectsTraversalKeys(t *testing.T) {
 	}
 }
 
+func TestLocalFilestoreTreatsForeignKeysAsMissing(t *testing.T) {
+	store, err := NewLocalFilestore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, key := range []string{"lariv/abc.css", "a/b"} {
+		if _, _, err := store.Open(ctx, key); !errors.Is(err, ErrMissingBlob) {
+			t.Errorf("Open(%q) = %v, want ErrMissingBlob", key, err)
+		}
+		if _, err := store.Size(ctx, key); !errors.Is(err, ErrMissingBlob) {
+			t.Errorf("Size(%q) = %v, want ErrMissingBlob", key, err)
+		}
+	}
+}
+
 func TestSafeExtDropsSeparators(t *testing.T) {
 	if safeExt("/etc") != "" || safeExt(`\x`) != "" || safeExt(".pdf") != ".pdf" {
 		t.Fatal("safeExt should drop separators and keep plain extensions")

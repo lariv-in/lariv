@@ -15,6 +15,26 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
+func TestPagePathStripsNavAndPartialPrefixes(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"/dashboard/filesystem":                   "/dashboard/filesystem",
+		"/dashboard/filesystem/":                  "/dashboard/filesystem",
+		"/dashboard/filesystem/7":                 "/dashboard/filesystem/7",
+		"/nav/dashboard/filesystem":               "/dashboard/filesystem",
+		"/nav/dashboard/filesystem/7":             "/dashboard/filesystem/7",
+		"/nav/dashboard/filesystem/7/permissions": "/dashboard/filesystem/7/permissions",
+		"/partials/dashboard/filesystem":          "/dashboard/filesystem",
+		"/dashboard/filesystem?page=2":            "/dashboard/filesystem",
+		"/navigation":                             "/navigation",
+	}
+	for path, want := range cases {
+		if got := pagePath(path); got != want {
+			t.Errorf("pagePath(%q) = %q, want %q", path, got, want)
+		}
+	}
+}
+
 func TestCodeLanguage(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{

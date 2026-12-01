@@ -599,7 +599,7 @@ func listLeads(
 		page = 1
 	}
 	if pageSize < 1 {
-		pageSize = 25
+		pageSize = 12
 	}
 
 	var whereParts []string
@@ -817,6 +817,51 @@ func loadLeadTagsByIDs(ctx context.Context, pool *pgxpool.Pool, ids []int64) ([]
 	return out, rows.Err()
 }
 
+// listLeadTagsByIDs returns one page of the tags with the given ids, and how many of them exist.
+// sortCol is "name" or "color", with a leading "-" for descending; anything else sorts by name.
+func listLeadTagsByIDs(ctx context.Context, pool *pgxpool.Pool, ids []int64, sortCol string, page, pageSize int) ([]LeadTag, int64, error) {
+	if len(ids) == 0 {
+		return nil, 0, nil
+	}
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = defaultPageSize
+	}
+	var total int64
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM crm.lead_tags WHERE id = ANY($1)`, ids).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	// Past the last page, show the last one, so a removed row never leaves an empty page behind.
+	page = min(page, totalPages(total, pageSize))
+
+	col, dir := "name", "ASC"
+	if strings.HasPrefix(sortCol, "-") {
+		dir = "DESC"
+	}
+	if strings.TrimPrefix(sortCol, "-") == "color" {
+		col = "color"
+	}
+	rows, err := pool.Query(ctx,
+		fmt.Sprintf(`SELECT id, created_at, updated_at, name, color FROM crm.lead_tags WHERE id = ANY($1) ORDER BY %s %s, id %s LIMIT $2 OFFSET $3`, col, dir, dir),
+		ids, pageSize, (page-1)*pageSize,
+	)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	var out []LeadTag
+	for rows.Next() {
+		var t LeadTag
+		if err := rows.Scan(&t.ID, &t.CreatedAt, &t.UpdatedAt, &t.Name, &t.Color); err != nil {
+			return nil, 0, err
+		}
+		out = append(out, t)
+	}
+	return out, total, rows.Err()
+}
+
 func listLeadTags(
 	ctx context.Context,
 	pool *pgxpool.Pool,
@@ -829,7 +874,7 @@ func listLeadTags(
 		page = 1
 	}
 	if pageSize < 1 {
-		pageSize = 25
+		pageSize = 12
 	}
 	var whereParts []string
 	var args []any

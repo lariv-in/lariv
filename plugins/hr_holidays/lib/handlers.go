@@ -14,6 +14,7 @@ import (
 	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
+	hr "github.com/lariv-in/lariv/plugins/hr/lib"
 	"github.com/lariv-in/lariv/plugins/hr_holidays/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
@@ -61,7 +62,7 @@ func renderNav(app *core.App, ctx context.Context) templ.Component {
 	if err != nil {
 		return fragments.Fail(err)
 	}
-	return webcomponents.Document(app, reg, fragments.Nav(fragments.PageFrom(ctx)))
+	return webcomponents.Document(app, reg, fragments.Nav(app, fragments.PageFrom(ctx)))
 }
 
 func renderBody(app *core.App, ctx context.Context) templ.Component {
@@ -81,6 +82,9 @@ func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status in
 		name = fragments.FragBody
 	}
 	page.Modal = page.Modal && r.Method == http.MethodGet && isPartial
+	if page.Menu == "" {
+		page.Menu = "holidays"
+	}
 	req := r.WithContext(httplib.ContextWithApp(fragments.WithPage(r.Context(), page), app))
 	if status == http.StatusOK {
 		httplib.HTMLFragHandler(name).ServeHTTP(w, req)
@@ -117,29 +121,56 @@ func list(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	sql := `SELECT id, title, COALESCE(description,''), to_char(date,'YYYY-MM-DD') FROM hr.hr_holidays`
-	var args []any
-	if q != "" {
-		sql += ` WHERE title ILIKE $1 OR description ILIKE $1`
-		args = append(args, "%"+q+"%")
+	vals := requestValues(r)
+	q := trimQ(vals)
+	from := ` FROM hr.hr_holidays`
+	search, err := hr.NewListSearch(r.Context(), pool, hr.HolidaySearchModel(), q)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
 	}
-	sql += ` ORDER BY date`
+	cond, args := search.Condition("", nil, nil)
+	if cond != "" {
+		from += " WHERE " + cond
+	}
+	action := path(app, "list", 0)
+
+	var total int64
+	if err := pool.QueryRow(r.Context(), `SELECT COUNT(*)`+from, args...).Scan(&total); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	pg := newPaging(action, vals, total)
+	sql := `SELECT id, title, COALESCE(description,''), to_char(date,'YYYY-MM-DD')` + from +
+		fmt.Sprintf(` ORDER BY date, id LIMIT $%d OFFSET $%d`, len(args)+1, len(args)+2)
+	args = append(args, pg.PageSize, pg.Offset())
 
 	rs, err := pool.Query(r.Context(), sql, args...)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	defer rs.Close()
 	var out []fragments.HolidayRow
-	if err == nil {
-		defer rs.Close()
-		for rs.Next() {
-			var id int64
-			var t, d, ds string
-			_ = rs.Scan(&id, &t, &d, &ds)
-			out = append(out, fragments.HolidayRow{Title: t, Description: d, Date: ds, Href: path(app, "detail", id)})
+	for rs.Next() {
+		var id int64
+		var t, d, ds string
+		if err := rs.Scan(&id, &t, &d, &ds); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
 		}
+		out = append(out, fragments.HolidayRow{Title: t, Description: d, Date: ds, Href: path(app, "detail", id)})
+	}
+	if err := rs.Err(); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "Holidays",
-		Main:  fragments.HolidayList(app, out, path(app, "create", 0), path(app, "import", 0), path(app, "list", 0), q),
+		Main: fragments.HolidayList(app, out, path(app, "create", 0), path(app, "import", 0), fragments.HolidayListView{
+			Action: action, Query: q, Schema: search.Schema, Error: search.Error,
+			Page: pg.Page, Pages: pg.Pages, PageSize: pg.PageSize, PrevHref: pg.PrevHref, NextHref: pg.NextHref,
+		}),
 	})
 }
 

@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +19,7 @@ import (
 	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
+	"github.com/lariv-in/lariv/plugins/finance_payments/lib/fragments"
 	financeparties "github.com/lariv-in/lariv/plugins/finance_transacting_parties/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
@@ -33,6 +36,7 @@ func Install(app *core.App) error {
 	if err := installMigration(app); err != nil {
 		return err
 	}
+	installModels(app)
 	installServices(app)
 	if err := installFragments(app); err != nil {
 		return err
@@ -65,6 +69,9 @@ func Install(app *core.App) error {
 		DetailHref: func(a *core.App, id int64) string {
 			return routePath(a, nameDetail, "id", strconv.FormatInt(id, 10))
 		},
+		GenerateJournalEntryItems: func(ctx context.Context, tx pgx.Tx, id int64) (financeaccounts.GeneratedJournalEntry, error) {
+			return generatePaymentJournalEntryItems(ctx, app, tx, id)
+		},
 	}, "finance_accounts", "source_docs", PaymentSourceDocType)
 
 	app.SetItem(financeparties.TransactingPartySidebarLink{
@@ -81,34 +88,17 @@ func Install(app *core.App) error {
 		Title: "Payments",
 		Order: 80,
 		Render: func(ctx context.Context, a *core.App, customerID int64) (string, error) {
-			pool, err := poolFromBus(a)
+			// The same table as the party's payments page, so search, sorting, column choice and
+			// paging all work in place. Its controls reload from that page's routes.
+			view, err := paymentsListView(ctx, a, url.Values{}, customerID, "finance-payments-journal")
 			if err != nil {
 				return "", err
 			}
-			rows, err := pool.Query(ctx, `
-				SELECT id, number, amount, datetime
-				FROM finance_payments.payments WHERE transacting_party_id = $1
-				ORDER BY datetime DESC, id DESC LIMIT 20`, customerID)
-			if err != nil {
+			var buf bytes.Buffer
+			if err := fragments.ListPage(view).Render(ctx, &buf); err != nil {
 				return "", err
 			}
-			defer rows.Close()
-			var b strings.Builder
-			b.WriteString(`<lariv-table title="Payments" views="list" view="list" storage-key="customer-payments-section"><div slot="displays" data-view="list"><lariv-table-list-content><lariv-table-row header><span>Number</span><span>Amount</span><span>Date</span></lariv-table-row>`)
-			for rows.Next() {
-				var id int64
-				var num string
-				var amt any
-				var dt any
-				if err := rows.Scan(&id, &num, &amt, &dt); err != nil {
-					return "", err
-				}
-				href := routePath(a, nameDetail, "id", strconv.FormatInt(id, 10))
-				fmt.Fprintf(&b, `<lariv-table-row href="%s"><span>%s</span><span>%v</span><span>%v</span></lariv-table-row>`,
-					html.EscapeString(href), html.EscapeString(num), amt, dt)
-			}
-			b.WriteString(`</lariv-table-list-content></div></lariv-table>`)
-			return b.String(), rows.Err()
+			return buf.String(), nil
 		},
 	}, "finance_transacting_parties", "journal_sections", "payments")
 

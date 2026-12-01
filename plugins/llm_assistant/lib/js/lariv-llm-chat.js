@@ -13,6 +13,8 @@ lariv-llm-chat .llm-md h1, lariv-llm-chat .llm-md h2, lariv-llm-chat .llm-md h3,
 lariv-llm-chat .llm-md pre { white-space: pre-wrap; word-break: break-word; overflow-x: auto; max-width: 100%; margin: 0.375rem 0; padding: 0.5rem; border-radius: 0.375rem; border: 1px solid var(--lariv-base-300, #e5e7eb); font-size: 0.8125rem; box-sizing: border-box; }
 lariv-llm-chat .llm-md pre code { white-space: inherit; word-break: inherit; }
 lariv-llm-chat .llm-md code { overflow-wrap: anywhere; }
+lariv-llm-chat .llm-md table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 0.375rem 0; box-sizing: border-box; }
+lariv-llm-chat .llm-md th, lariv-llm-chat .llm-md td { white-space: nowrap; }
 `;
   document.head.appendChild(style);
 }

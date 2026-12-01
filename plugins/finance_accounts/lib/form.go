@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 func requestValues(r *http.Request) url.Values {
@@ -71,15 +72,7 @@ func parsePositiveInt64(raw string) int64 {
 }
 
 func parsePage(vals url.Values) (int, int) {
-	page := 1
-	if p, err := strconv.Atoi(strings.TrimSpace(vals.Get("page"))); err == nil && p > 0 {
-		page = p
-	}
-	size := 12
-	if s, err := strconv.Atoi(strings.TrimSpace(vals.Get("page_size"))); err == nil && s > 0 && s <= 200 {
-		size = s
-	}
-	return page, size
+	return webcomponents.ParsePage(vals.Get("page")), webcomponents.ParsePageSize(vals.Get("page_size"))
 }
 
 func checkboxChecked(vals url.Values, key string) bool {

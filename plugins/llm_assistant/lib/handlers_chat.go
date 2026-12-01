@@ -21,7 +21,6 @@ import (
 )
 
 const (
-	historyPageSize           = 25
 	fragAssistantTopbarButton = "lariv.llm_assistant.topbar_button"
 	assistantTopbarButtonKey  = "llm_assistant.chat"
 )
@@ -338,11 +337,9 @@ func handleHistoryList(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := strings.TrimSpace(vals.Get("q"))
-	pageNum, _ := strconv.Atoi(vals.Get("page"))
-	if pageNum < 1 {
-		pageNum = 1
-	}
-	colOpts, colEnabled, _ := webcomponents.ParseColumns(vals.Get("columns"), historyColumnSpecs)
+	pageNum := webcomponents.ParsePage(vals.Get("page"))
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
+	colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(vals.Get("columns"), historyColumnSpecs)
 
 	m, err := sessionModel(app)
 	if err != nil {
@@ -359,6 +356,8 @@ func handleHistoryList(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Columns:    colOpts,
 		Enabled:    colEnabled,
 		Page:       pageNum,
+		PageSize:   pageSize,
+		PageHref:   func(p int) string { return listPageHref(routeHref(app, nameHistory), query, colEncoded, p, pageSize) },
 	}
 
 	pool, err := dbPool(app)
@@ -399,11 +398,11 @@ func handleHistoryList(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	totalPages := max((total+historyPageSize-1)/historyPageSize, 1)
+	totalPages := webcomponents.PageCount(int64(total), pageSize)
 	if pageNum > totalPages {
 		pageNum = totalPages
 	}
-	offset := (pageNum - 1) * historyPageSize
+	offset := (pageNum - 1) * pageSize
 
 	selectCols := []string{"id"}
 	if colEnabled["title"] {
@@ -412,7 +411,7 @@ func handleHistoryList(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if colEnabled["updated"] {
 		selectCols = append(selectCols, "updated_at")
 	}
-	listArgs := append(append([]any{}, args...), historyPageSize, offset)
+	listArgs := append(append([]any{}, args...), pageSize, offset)
 	rows, err := pool.Query(r.Context(), fmt.Sprintf(`
 		SELECT %s
 		FROM %s

@@ -22,13 +22,10 @@ func TestCompaniesScriptEnvAndHITLRegistration(t *testing.T) {
 	}), "llm_assistant", "services", "register_hitl")
 
 	var called bool
-	app.SetItem(companies.CreateCompanyFunc(func(_ context.Context, input companies.CompanyWrite, ownerID int64) (companies.Company, error) {
+	app.SetItem(companies.CreateCompanyFunc(func(_ context.Context, input companies.CompanyWrite) (companies.Company, error) {
 		called = true
 		return companies.Company{ID: 7, Name: input.Name}, nil
 	}), "companies", "services", "create_company")
-	app.SetItem(func(context.Context) (int64, string, bool, bool) {
-		return 1, "admin", false, true
-	}, "users", "current_user")
 
 	if err := Install(app); err != nil {
 		t.Fatalf("Install: %v", err)

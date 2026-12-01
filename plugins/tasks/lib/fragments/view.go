@@ -69,6 +69,7 @@ type PostAction struct {
 
 // TaskTableRow is one task in a listing, picker, or child table.
 type TaskTableRow struct {
+	IDText   string
 	Title    string
 	Status   string
 	Assignee string
@@ -92,6 +93,7 @@ type TaskTableView struct {
 	Rows               []TaskTableRow
 	Page               int
 	Pages              int
+	PageSize           int
 	PrevHref           string
 	NextHref           string
 	TitleHref          string
@@ -102,6 +104,11 @@ type TaskTableView struct {
 	CreateHref         string
 	ShowCreate         bool
 	ShowAssigneeFilter bool
+	// Picker turns each row into a selectable value for the foreign-key widget ForID.
+	Picker             bool
+	Multi              bool
+	ForID              string
+	ExcludeID          string
 	AssigneeID         string
 	AssigneeDisplay    string
 	AssigneePickerHref string
@@ -170,6 +177,11 @@ type StatusTableView struct {
 	ShowCreate     bool
 	NameHref       string
 	ColorHref      string
+	Page           int
+	Pages          int
+	PageSize       int
+	PrevHref       string
+	NextHref       string
 }
 
 // StatusFormView creates or edits a status.
@@ -220,6 +232,11 @@ type PeriodicTableView struct {
 	AssigneeHref   string
 	FrequencyHref  string
 	DueHref        string
+	Page           int
+	Pages          int
+	PageSize       int
+	PrevHref       string
+	NextHref       string
 }
 
 // PeriodicFormView creates or edits a periodic template.
@@ -284,6 +301,11 @@ type LogTableView struct {
 	DescriptionHref string
 	Add             LogFormView
 	ShowAdd         bool
+	Page            int
+	Pages           int
+	PageSize        int
+	PrevHref        string
+	NextHref        string
 }
 
 // LogFormView adds or edits a log.

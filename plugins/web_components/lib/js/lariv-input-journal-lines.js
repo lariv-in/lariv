@@ -81,10 +81,15 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
       if (!rawId && debit === 0 && credit === 0) continue;
       const accountId = Number.parseInt(rawId, 10);
       const amount = debit > 0 ? String(debit) : (credit > 0 ? String(-credit) : "0");
-      out.push({
+      const line = {
         account_id: Number.isFinite(accountId) && accountId > 0 ? accountId : 0,
         amount,
-      });
+      };
+      // Echo the account label so a form re-rendered with this value shows the
+      // account's code and name, not the bare id the picker falls back to.
+      const display = (fkey?.getAttribute("display") || "").trim();
+      if (display) line.account_display = display;
+      out.push(line);
     }
     return JSON.stringify(out);
   }

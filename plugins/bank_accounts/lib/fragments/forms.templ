@@ -6,7 +6,7 @@ templ AccountForm(v FormView) {
 			<lariv-container-error message={ v.Error }></lariv-container-error>
 			<lariv-input-text name="name" label="Bank Account Name" value={ v.Name } required?={ true }></lariv-input-text>
 			<lariv-input-text name="account_number" label="Bank Account Number" value={ v.AccountNumber } required?={ true }></lariv-input-text>
-			<lariv-input-text name="bank" label="Bank" value={ v.Bank }></lariv-input-text>
+			<lariv-input-foreign-key id="bank_account_ifsc" name="ifsc_code" label="Bank IFSC Code" value={ v.IFSC } display={ v.IFSCDisplay } href={ v.IFSCPicker } placeholder="Select IFSC…" required></lariv-input-foreign-key>
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>

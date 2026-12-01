@@ -4,6 +4,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 // SortHeader describes a sortable column header link.
@@ -86,4 +88,21 @@ func PageHref(basePath string, query url.Values, page int) string {
 	}
 	q.Set("page", strconv.Itoa(page))
 	return basePath + "?" + q.Encode()
+}
+
+// PageSizeChoices are the page sizes the shared table control offers; the first is the default.
+var PageSizeChoices = webcomponents.PageSizeChoices
+
+// ParsePageSize keeps a requested page size only when the table control offers it.
+func ParsePageSize(raw string) int { return webcomponents.ParsePageSize(raw) }
+
+// ParsePage reads a 1-based page number, defaulting to 1.
+func ParsePage(raw string) int { return webcomponents.ParsePage(raw) }
+
+// PageCount is how many pages hold total rows at pageSize per page; there is always at least one.
+func PageCount(total int64, pageSize int) int { return webcomponents.PageCount(total, pageSize) }
+
+// PageSizeHref is PageHref that also carries a non-default page_size so the size survives paging.
+func PageSizeHref(basePath string, query url.Values, page, pageSize int) string {
+	return webcomponents.PageSizeHref(basePath, query, page, pageSize)
 }

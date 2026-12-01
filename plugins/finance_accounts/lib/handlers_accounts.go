@@ -55,7 +55,7 @@ func loadAccountAncestors(ctx context.Context, pool *pgxpool.Pool, startID *int6
 	return out, rows.Err()
 }
 
-func accountBreadcrumbs(app *core.App, listHref string, ancestors []Account, current *Account) []fragments.Crumb {
+func accountBreadcrumbs(app *core.App, listHref string, ancestors []Account, current *Account, action string) []fragments.Crumb {
 	crumbs := []fragments.Crumb{
 		{Label: "Accounting", Href: listHref},
 		{Label: "Accounts", Href: listHref},
@@ -67,11 +67,30 @@ func accountBreadcrumbs(app *core.App, listHref string, ancestors []Account, cur
 		})
 	}
 	if current != nil {
-		crumbs = append(crumbs, fragments.Crumb{
-			Label: fmt.Sprintf("%d — %s", current.Code, current.Name),
-		})
+		crumb := fragments.Crumb{Label: fmt.Sprintf("%d — %s", current.Code, current.Name)}
+		if strings.TrimSpace(action) != "" {
+			crumb.Href = routePath(app, nameAccountDetail, "id", formatID(current.ID))
+		}
+		crumbs = append(crumbs, crumb)
+	}
+	if action = strings.TrimSpace(action); action != "" {
+		crumbs = append(crumbs, fragments.Crumb{Label: action})
 	}
 	return crumbs
+}
+
+func loadAccountTrail(ctx context.Context, pool *pgxpool.Pool, id int64) (Account, []Account, error) {
+	var acct Account
+	err := pool.QueryRow(ctx, `SELECT id, code, name, parent_id FROM finance_accounts.accounts WHERE id = $1`, id).
+		Scan(&acct.ID, &acct.Code, &acct.Name, &acct.ParentID)
+	if err != nil {
+		return Account{}, nil, err
+	}
+	ancestors, err := loadAccountAncestors(ctx, pool, acct.ParentID)
+	if err != nil {
+		return acct, nil, err
+	}
+	return acct, ancestors, nil
 }
 
 func accountSelectURL(base string, forID string, excludeID int64, onlyGroup, onlyLeaf bool, parentID int64) string {
@@ -208,13 +227,13 @@ func accountsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if q == "" && parentID > 0 {
 		actionHref = listHref + "?parent_id=" + formatID(parentID)
 		createHref += "?parent_id=" + formatID(parentID)
-		crumbs = accountBreadcrumbs(app, listHref, ancestors, nil)
+		crumbs = accountBreadcrumbs(app, listHref, ancestors, nil, "")
 		if len(ancestors) > 0 {
 			last := ancestors[len(ancestors)-1]
 			title = fmt.Sprintf("%d — %s", last.Code, last.Name)
 		}
 	}
-	prev, next := buildPaginationHrefs(actionHref, page, pages, q, sortParam, cols)
+	prev, next := buildPaginationHrefs(actionHref, page, pages, size, q, sortParam, cols)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Accounts",
 		Crumbs:  crumbs,
@@ -239,6 +258,7 @@ func accountsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			},
 			Rows:      tableRows,
 			Page:      page,
+			PageSize:  size,
 			Pages:     pages,
 			PrevHref:  prev,
 			NextHref:  next,
@@ -376,7 +396,7 @@ func accountSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 
 	basePageURL := accountSelectURL(action, forID, excludeID, onlyGroup, onlyLeaf, parentID)
-	prev, next := buildPaginationHrefs(basePageURL, page, pages, q, "", cols)
+	prev, next := buildPaginationHrefs(basePageURL, page, pages, size, q, "", cols)
 	createHref := routePath(app, nameAccountCreate)
 	if parentID > 0 {
 		createHref = webcomponents.AppendQuery(createHref, "parent_id", formatID(parentID))
@@ -411,6 +431,7 @@ func accountSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			},
 			Rows:      tableRows,
 			Page:      page,
+			PageSize:  size,
 			Pages:     pages,
 			PrevHref:  prev,
 			NextHref:  next,
@@ -544,7 +565,7 @@ func accountDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		selfHref := routePath(app, nameAccountDetail, "id", idStr)
-		cPrev, cNext := buildPaginationHrefs(selfHref, cPage, cPages, "", "", cols)
+		cPrev, cNext := buildPaginationHrefs(selfHref, cPage, cPages, cSize, "", "", cols)
 		extra = fragments.ListPage(fragments.ListView{
 			Title:       "Sub-accounts",
 			StorageKey:  "finance-accounts-children",
@@ -562,6 +583,7 @@ func accountDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			},
 			Rows:      childRows,
 			Page:      cPage,
+			PageSize:  cSize,
 			Pages:     cPages,
 			PrevHref:  cPrev,
 			NextHref:  cNext,
@@ -571,15 +593,13 @@ func accountDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 	renderPage(app, w, r, fragments.Page{
 		Title:   fmt.Sprintf("%d — %s", acct.Code, acct.Name),
-		Crumbs:  accountBreadcrumbs(app, listHref, ancestors, &acct),
-		Sidebar: accountingSidebar(app, "accounts"),
+		Crumbs:  accountBreadcrumbs(app, listHref, ancestors, &acct, ""),
+		Sidebar: accountRecordSidebar(app, id, acct.Name, "detail"),
 		Main: fragments.DetailPage(fragments.DetailView{
 			Title:  fmt.Sprintf("%d — %s", acct.Code, acct.Name),
 			Fields: fields,
 			Extra:  extra,
 			Actions: []fragments.DetailAction{
-				{Label: "Journal Entries", Href: routePath(app, nameAccountJournalEntries, "id", idStr), Variant: "neutral"},
-				{Label: "Journal Items", Href: routePath(app, nameAccountJournalItems, "id", idStr), Variant: "neutral"},
 				{Label: "Edit", Href: routePath(app, nameAccountEdit, "id", idStr), Modal: true, Variant: "primary"},
 				{Label: "Delete", Href: routePath(app, nameAccountDelete, "id", idStr), Modal: true, Variant: "danger"},
 			},
@@ -653,6 +673,15 @@ func accountJournalEntriesPage(app *core.App, w http.ResponseWriter, r *http.Req
 			Cells:  []string{formatID(jeID), fmt.Sprintf("%v", dt), jName, sdType},
 		})
 	}
+	acct, ancestors, err := loadAccountTrail(r.Context(), pool, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		internalError(w, "accountJournalEntriesPage account", err)
+		return
+	}
 	idStr := formatID(id)
 	selfHref := routePath(app, nameAccountJournalEntries, "id", idStr)
 	cols := []webcomponents.ColumnOption{
@@ -661,15 +690,11 @@ func accountJournalEntriesPage(app *core.App, w http.ResponseWriter, r *http.Req
 		{Key: "journal", Label: "Journal", Enabled: true},
 		{Key: "source", Label: "Source", Enabled: true},
 	}
-	prev, next := buildPaginationHrefs(selfHref, page, pages, "", "", cols)
+	prev, next := buildPaginationHrefs(selfHref, page, pages, size, "", "", cols)
 	renderPage(app, w, r, fragments.Page{
-		Title: "Account Journal Entries",
-		Crumbs: []fragments.Crumb{
-			{Label: "Accounting", Href: routePath(app, nameAccountsList)},
-			{Label: "Account", Href: routePath(app, nameAccountDetail, "id", idStr)},
-			{Label: "Journal Entries"},
-		},
-		Sidebar: accountingSidebar(app, "accounts"),
+		Title:   "Account Journal Entries",
+		Crumbs:  accountBreadcrumbs(app, routePath(app, nameAccountsList), ancestors, &acct, "Journal entries"),
+		Sidebar: accountRecordSidebar(app, id, acct.Name, "journal-entries"),
 		Main: fragments.ListPage(fragments.ListView{
 			Title:      "Journal Entries",
 			StorageKey: "finance-account-journal-entries",
@@ -678,6 +703,7 @@ func accountJournalEntriesPage(app *core.App, w http.ResponseWriter, r *http.Req
 			ColHeaders: []fragments.Column{{Key: "id", Label: "ID"}, {Key: "datetime", Label: "Date"}, {Key: "journal", Label: "Journal"}, {Key: "source", Label: "Source"}},
 			Rows:       tableRows,
 			Page:       page,
+			PageSize:   size,
 			Pages:      pages,
 			PrevHref:   prev,
 			NextHref:   next,
@@ -749,6 +775,15 @@ func accountJournalItemsPage(app *core.App, w http.ResponseWriter, r *http.Reque
 			Cells:  []string{formatID(jeID), fmt.Sprintf("%v", dt), acctName, amt.String()},
 		})
 	}
+	acct, ancestors, err := loadAccountTrail(r.Context(), pool, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		internalError(w, "accountJournalItemsPage account", err)
+		return
+	}
 	idStr := formatID(id)
 	selfHref := routePath(app, nameAccountJournalItems, "id", idStr)
 	cols := []webcomponents.ColumnOption{
@@ -757,15 +792,11 @@ func accountJournalItemsPage(app *core.App, w http.ResponseWriter, r *http.Reque
 		{Key: "account", Label: "Account", Enabled: true},
 		{Key: "amount", Label: "Amount", Enabled: true},
 	}
-	prev, next := buildPaginationHrefs(selfHref, page, pages, "", "", cols)
+	prev, next := buildPaginationHrefs(selfHref, page, pages, size, "", "", cols)
 	renderPage(app, w, r, fragments.Page{
-		Title: "Account Journal Items",
-		Crumbs: []fragments.Crumb{
-			{Label: "Accounting", Href: routePath(app, nameAccountsList)},
-			{Label: "Account", Href: routePath(app, nameAccountDetail, "id", idStr)},
-			{Label: "Journal Items"},
-		},
-		Sidebar: accountingSidebar(app, "accounts"),
+		Title:   "Account Journal Items",
+		Crumbs:  accountBreadcrumbs(app, routePath(app, nameAccountsList), ancestors, &acct, "Journal entry items"),
+		Sidebar: accountRecordSidebar(app, id, acct.Name, "journal-entry-items"),
 		Main: fragments.ListPage(fragments.ListView{
 			Title:      "Journal Entry Items",
 			StorageKey: "finance-account-journal-items",
@@ -774,6 +805,7 @@ func accountJournalItemsPage(app *core.App, w http.ResponseWriter, r *http.Reque
 			ColHeaders: []fragments.Column{{Key: "entry", Label: "Entry"}, {Key: "datetime", Label: "Date"}, {Key: "account", Label: "Account"}, {Key: "amount", Label: "Amount"}},
 			Rows:       tableRows,
 			Page:       page,
+			PageSize:   size,
 			Pages:      pages,
 			PrevHref:   prev,
 			NextHref:   next,
@@ -917,7 +949,7 @@ func accountEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	idStr := formatID(id)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Edit Account",
-		Sidebar: accountingSidebar(app, "accounts"),
+		Sidebar: accountRecordSidebar(app, id, acct.Name, "detail"),
 		Modal:   true,
 		Main: fragments.AccountForm(fragments.AccountFormView{
 			Title:         "Edit Account",
@@ -953,7 +985,7 @@ func accountEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderErr := func(msg string) {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Edit Account",
-			Sidebar: accountingSidebar(app, "accounts"),
+			Sidebar: accountRecordSidebar(app, id, name, "detail"),
 			Main: fragments.AccountForm(fragments.AccountFormView{
 				Title:        "Edit Account",
 				Action:       routePath(app, nameAccountEditSubmit, "id", idStr),
@@ -1045,7 +1077,7 @@ func accountDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	idStr := formatID(id)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Delete Account",
-		Sidebar: accountingSidebar(app, "accounts"),
+		Sidebar: accountRecordSidebar(app, id, "", "detail"),
 		Modal:   true,
 		Main: fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
 			Title:   "Delete Account",
@@ -1071,7 +1103,7 @@ func accountDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 	renderDeleteErr := func(msg string) {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Delete Account",
-			Sidebar: accountingSidebar(app, "accounts"),
+			Sidebar: accountRecordSidebar(app, id, "", "detail"),
 			Main: fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
 				Title:   "Delete Account",
 				Message: "Delete this account?",

@@ -8,7 +8,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
-	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 func setupTestDB(t *testing.T) (*core.App, *pgxpool.Pool) {
@@ -27,6 +26,12 @@ func setupTestDB(t *testing.T) (*core.App, *pgxpool.Pool) {
 	for _, stmt := range []string{
 		`DROP SCHEMA IF EXISTS companies CASCADE`,
 		`DROP SCHEMA IF EXISTS users CASCADE`,
+		`DROP SCHEMA IF EXISTS filesystem CASCADE`,
+		`DROP SCHEMA IF EXISTS bank_accounts CASCADE`,
+		`CREATE SCHEMA filesystem`,
+		`CREATE TABLE filesystem.filesystem_nodes (id bigserial PRIMARY KEY)`,
+		`CREATE SCHEMA bank_accounts`,
+		`CREATE TABLE bank_accounts.bank_accounts (id bigserial PRIMARY KEY)`,
 		`CREATE SCHEMA users`,
 		`CREATE TABLE users.users (id bigserial PRIMARY KEY, name text NOT NULL, email text UNIQUE)`,
 		`INSERT INTO users.users (name, email) VALUES ('Ada', 'ada@example.com'), ('Grace', 'grace@example.com')`,
@@ -67,7 +72,7 @@ func setupTestDB(t *testing.T) (*core.App, *pgxpool.Pool) {
 	return app, pool
 }
 
-func TestCompanyDBLifecycleAndScoping(t *testing.T) {
+func TestCompanyDBLifecycleAndVisibility(t *testing.T) {
 	app, pool := setupTestDB(t)
 	ctx := context.Background()
 	model, err := Model(app)
@@ -77,32 +82,20 @@ func TestCompanyDBLifecycleAndScoping(t *testing.T) {
 
 	city := "Bengaluru"
 	state := "29"
-	c, err := createCompany(ctx, pool, CompanyWrite{Name: "Acme Corp", City: &city, State: &state}, 1)
+	c, err := createCompany(ctx, pool, CompanyWrite{Name: "Acme Corp", City: &city, State: &state})
 	if err != nil {
 		t.Fatalf("createCompany: %v", err)
 	}
 
-	// Owner sees company, non-member does not, superuser sees all.
-	ada := usersLib.Actor{UserID: 1, Role: "admin", Superuser: false}
-	grace := usersLib.Actor{UserID: 2, Role: "admin", Superuser: false}
-	root := usersLib.Actor{UserID: 99, Role: "superuser", Superuser: true}
-
-	if _, total, err := listCompanies(ctx, pool, model, ada, "name:Acme", "", 1, 25, nil); err != nil || total != 1 {
-		t.Fatalf("ada list = (%d, %v), want 1", total, err)
+	// Companies are not scoped per user: every list sees every company.
+	if _, total, err := listCompanies(ctx, pool, model, "name:Acme", "", 1, 25, nil); err != nil || total != 1 {
+		t.Fatalf("list = (%d, %v), want 1", total, err)
 	}
-	if _, total, err := listCompanies(ctx, pool, model, grace, "", "", 1, 25, nil); err != nil || total != 0 {
-		t.Fatalf("grace list = (%d, %v), want 0", total, err)
+	if _, total, err := listCompanies(ctx, pool, model, "", "", 1, 25, nil); err != nil || total != 1 {
+		t.Fatalf("list all = (%d, %v), want 1", total, err)
 	}
-	if _, total, err := listCompanies(ctx, pool, model, root, "", "", 1, 25, nil); err != nil || total != 1 {
-		t.Fatalf("root list = (%d, %v), want 1", total, err)
-	}
-
-	if err := setActiveCompany(ctx, pool, 1, &c.ID); err != nil {
-		t.Fatalf("setActiveCompany: %v", err)
-	}
-	active, err := activeCompanyForUser(ctx, pool, 1)
-	if err != nil || active == nil || *active != c.ID {
-		t.Fatalf("activeCompanyForUser = (%v, %v), want %d", active, err, c.ID)
+	if _, found, err := findCompany(ctx, pool, c.ID); err != nil || !found {
+		t.Fatalf("findCompany = (%v, %v), want found", found, err)
 	}
 
 	if err := deleteCompany(ctx, pool, c.ID); err != nil {

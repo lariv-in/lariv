@@ -15,6 +15,7 @@ const routeOwner = "web_components"
 const (
 	nameComponent = "component"
 	nameIcon      = "icon"
+	nameMaplibre  = "maplibre"
 )
 
 // RegisterRoutes mounts the component script route and the icon route. The raw paths appear only
@@ -30,16 +31,23 @@ func RegisterRoutes(app *core.App) error {
 	}); err != nil {
 		return err
 	}
-	_, err := httplib.Mount(app, routeOwner, nameIcon, http.MethodGet, "/web-components/icons/{name}", func(*core.App) (http.Handler, error) {
+	if _, err := httplib.Mount(app, routeOwner, nameIcon, http.MethodGet, "/web-components/icons/{name}", func(*core.App) (http.Handler, error) {
 		return IconHandler(), nil
+	}); err != nil {
+		return err
+	}
+	_, err := httplib.Mount(app, routeOwner, nameMaplibre, http.MethodGet, "/web-components/maplibre/{name}", func(*core.App) (http.Handler, error) {
+		return MaplibreHandler(), nil
 	})
 	return err
 }
 
 // clientRoutes holds the route templates the browser fills in, such as the icon URL for a name.
 type clientRoutes struct {
-	Component string `json:"component"`
-	Icon      string `json:"icon"`
+	Component       string `json:"component"`
+	Icon            string `json:"icon"`
+	Maplibre        string `json:"maplibre"`
+	MaplibreVersion string `json:"maplibreVersion"`
 }
 
 // routesScript writes the route templates into the page as a data block. The browser reads it
@@ -53,7 +61,11 @@ func routesScript(app *core.App) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	data, err := json.Marshal(clientRoutes{Component: component, Icon: icon})
+	maplibre, err := httplib.Template(app, routeOwner, nameMaplibre)
+	if err != nil {
+		return "", err
+	}
+	data, err := json.Marshal(clientRoutes{Component: component, Icon: icon, Maplibre: maplibre, MaplibreVersion: MaplibreVersion()})
 	if err != nil {
 		return "", err
 	}

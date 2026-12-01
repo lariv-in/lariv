@@ -88,7 +88,7 @@ func customDocsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	action := routePath(app, nameCustomDocsList)
-	prev, next := buildPaginationHrefs(action, page, pages, q, "", cols)
+	prev, next := buildPaginationHrefs(action, page, pages, size, q, "", cols)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Transactions",
 		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: routePath(app, nameAccountsList)}, {Label: "Transactions"}},
@@ -107,6 +107,7 @@ func customDocsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			ColHeaders:  []fragments.Column{{Key: "title", Label: "Title"}, {Key: "datetime", Label: "Date"}},
 			Rows:        tableRows,
 			Page:        page,
+			PageSize:    size,
 			Pages:       pages,
 			PrevHref:    prev,
 			NextHref:    next,
@@ -514,7 +515,7 @@ func queryTemplatesTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 	headers := []fragments.Column{{Key: "name", Label: "Name"}, {Key: "remarks", Label: "Remarks"}}
 	if picker {
 		action := routePath(app, nameTemplateSelect)
-		prev, next := buildPaginationHrefs(action, page, pages, q, "", cols)
+		prev, next := buildPaginationHrefs(webcomponents.PickerBase(action, vals), page, pages, size, q, "", cols)
 		renderPage(app, w, r, fragments.Page{
 			Title: "Select Transaction Template",
 			Main: fragments.PickerPage(fragments.PickerView{
@@ -524,13 +525,14 @@ func queryTemplatesTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 				ForID:      forID,
 				Query:      q,
 				Schema:     luceneSchema(app, "custom_source_doc_template"),
-				CreateHref: routePath(app, nameTemplateCreate),
+				CreateHref: webcomponents.AppendQuery(routePath(app, nameTemplateCreate), "for", webcomponents.SanitizeForID(forID)),
 				Error:      filterErr,
 				Columns:    cols,
 				Enabled:    enabled,
 				ColHeaders: headers,
 				Rows:       tableRows,
 				Page:       page,
+				PageSize:   size,
 				Pages:      pages,
 				PrevHref:   prev,
 				NextHref:   next,
@@ -540,7 +542,7 @@ func queryTemplatesTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	action := routePath(app, nameTemplatesList)
-	prev, next := buildPaginationHrefs(action, page, pages, q, "", cols)
+	prev, next := buildPaginationHrefs(action, page, pages, size, q, "", cols)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Transaction Templates",
 		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: routePath(app, nameAccountsList)}, {Label: "Transaction Templates"}},
@@ -559,6 +561,7 @@ func queryTemplatesTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 			ColHeaders:  headers,
 			Rows:        tableRows,
 			Page:        page,
+			PageSize:    size,
 			Pages:       pages,
 			PrevHref:    prev,
 			NextHref:    next,
@@ -589,7 +592,7 @@ func templateDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, fragments.Page{
 		Title:   name,
 		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: routePath(app, nameAccountsList)}, {Label: "Transaction Templates", Href: routePath(app, nameTemplatesList)}, {Label: name}},
-		Sidebar: accountingSidebar(app, "transaction-templates"),
+		Sidebar: namedRecordSidebar(app, "transaction-templates", recordTitle("Template: ", name, id), "Template Detail", routePath(app, nameTemplateDetail, "id", idStr)),
 		Main: fragments.DetailPage(fragments.DetailView{
 			Title: name,
 			Fields: []fragments.DetailField{
@@ -612,7 +615,7 @@ func templateCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Modal:   true,
 		Main: fragments.TemplateForm(fragments.TemplateFormView{
 			Title:         "New Transaction Template",
-			Action:        routePath(app, nameTemplateCreateSubmit),
+			Action:        webcomponents.WithFor(routePath(app, nameTemplateCreateSubmit), r),
 			Submit:        "Create",
 			Cancel:        routePath(app, nameTemplatesList),
 			VariablesJSON: "{}",
@@ -642,7 +645,7 @@ func templateCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 			Sidebar: accountingSidebar(app, "transaction-templates"),
 			Main: fragments.TemplateForm(fragments.TemplateFormView{
 				Title:         "New Transaction Template",
-				Action:        routePath(app, nameTemplateCreateSubmit),
+				Action:        webcomponents.WithFor(routePath(app, nameTemplateCreateSubmit), r),
 				Submit:        "Create",
 				Cancel:        routePath(app, nameTemplatesList),
 				Error:         msg,
@@ -711,7 +714,7 @@ func templateCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 		renderErr(err.Error())
 		return
 	}
-	http.Redirect(w, r, routePath(app, nameTemplateDetail, "id", formatID(id)), http.StatusSeeOther)
+	webcomponents.FinishFkeyOrRedirect(w, r, formatID(id), name, routePath(app, nameTemplateDetail, "id", formatID(id)), nil)
 }
 
 func templateEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -762,7 +765,7 @@ func templateEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	idStr := formatID(id)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Edit Transaction Template",
-		Sidebar: accountingSidebar(app, "transaction-templates"),
+		Sidebar: namedRecordSidebar(app, "transaction-templates", recordTitle("Template: ", name, id), "Template Detail", routePath(app, nameTemplateDetail, "id", idStr)),
 		Modal:   true,
 		Main: fragments.TemplateForm(fragments.TemplateFormView{
 			Title:         "Edit Transaction Template",
@@ -798,7 +801,7 @@ func templateEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderErr := func(msg string) {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Edit Transaction Template",
-			Sidebar: accountingSidebar(app, "transaction-templates"),
+			Sidebar: namedRecordSidebar(app, "transaction-templates", recordTitle("Template: ", name, id), "Template Detail", routePath(app, nameTemplateDetail, "id", idStr)),
 			Main: fragments.TemplateForm(fragments.TemplateFormView{
 				Title:         "Edit Transaction Template",
 				Action:        routePath(app, nameTemplateEditSubmit, "id", idStr),
@@ -885,7 +888,7 @@ func templateDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	idStr := formatID(id)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Delete Transaction Template",
-		Sidebar: accountingSidebar(app, "transaction-templates"),
+		Sidebar: namedRecordSidebar(app, "transaction-templates", recordTitle("Template: ", "", id), "Template Detail", routePath(app, nameTemplateDetail, "id", idStr)),
 		Modal:   true,
 		Main: fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
 			Title:   "Delete Transaction Template",
@@ -908,7 +911,7 @@ func templateDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Delete Transaction Template",
-			Sidebar: accountingSidebar(app, "transaction-templates"),
+			Sidebar: namedRecordSidebar(app, "transaction-templates", recordTitle("Template: ", "", id), "Template Detail", routePath(app, nameTemplateDetail, "id", idStr)),
 			Main: fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
 				Title:   "Delete Transaction Template",
 				Message: "Delete this transaction template?",

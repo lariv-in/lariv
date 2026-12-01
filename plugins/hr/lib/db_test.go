@@ -197,6 +197,10 @@ func TestHRPostgresPostGISAndAuditLifecycle(t *testing.T) {
 		t.Fatalf("insert employee: %v", err)
 	}
 
+	// A configured allowance requires a location.
+	if _, err := punchIn(ctx, pool, 2, nil); err == nil {
+		t.Fatal("expected punchIn without a location to fail")
+	}
 	// Outside geofence should fail.
 	if _, err := punchIn(ctx, pool, 2, &LocationPoint{Latitude: 28.6139, Longitude: 77.2090}); err == nil {
 		t.Fatal("expected punchIn outside geofence to fail")
@@ -209,6 +213,16 @@ func TestHRPostgresPostGISAndAuditLifecycle(t *testing.T) {
 	attOut, err := punchOut(ctx, pool, 2, &LocationPoint{Latitude: 12.9717, Longitude: 77.5947})
 	if err != nil || attOut.ID != att.ID || attOut.EndedAt == nil {
 		t.Fatalf("punchOut = (%+v, %v)", attOut, err)
+	}
+	var startedLat, startedLon, endedLat, endedLon float64
+	if err := pool.QueryRow(ctx, `
+		SELECT public.ST_Y(started_position::public.geometry), public.ST_X(started_position::public.geometry),
+			public.ST_Y(ended_position::public.geometry), public.ST_X(ended_position::public.geometry)
+		FROM hr.hr_attendances WHERE id = $1`, att.ID).Scan(&startedLat, &startedLon, &endedLat, &endedLon); err != nil {
+		t.Fatalf("read attendance locations: %v", err)
+	}
+	if !near(startedLat, 12.9717) || !near(startedLon, 77.5947) || !near(endedLat, 12.9717) || !near(endedLon, 77.5947) {
+		t.Fatalf("locations = entry (%v, %v) exit (%v, %v)", startedLat, startedLon, endedLat, endedLon)
 	}
 
 	// 5. Leave application approve / revoke / reject / revoke + journal balances.
@@ -258,4 +272,12 @@ func TestHRPostgresPostGISAndAuditLifecycle(t *testing.T) {
 	if logCount == 0 {
 		t.Fatal("expected logging.logs audit entries for hr schema mutations")
 	}
+}
+
+func near(got, want float64) bool {
+	d := got - want
+	if d < 0 {
+		d = -d
+	}
+	return d < 0.0001
 }

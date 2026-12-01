@@ -58,17 +58,6 @@ func requireNonEmpty(label, value string) (string, error) {
 	return trimmed, nil
 }
 
-func optionalTrimmedPtr(v *string) *string {
-	if v == nil {
-		return nil
-	}
-	trimmed := strings.TrimSpace(*v)
-	if trimmed == "" {
-		return nil
-	}
-	return &trimmed
-}
-
 func derefStr(v *string) string {
 	if v == nil {
 		return ""
@@ -76,7 +65,11 @@ func derefStr(v *string) string {
 	return *v
 }
 
-const bankAccountColumns = `id, created_at, updated_at, name, account_number, bank`
+const bankAccountSelect = `
+	SELECT ba.id, ba.created_at, ba.updated_at, ba.name, ba.account_number,
+		COALESCE(ba.ifsc_code, ''), COALESCE(b.bank_name, ''), COALESCE(b.branch_name, '')
+	FROM bank_accounts.bank_accounts ba
+	LEFT JOIN bank_accounts.banks b ON b.ifsc = ba.ifsc_code`
 
 func scanBankAccount(row pgx.Row) (BankAccount, error) {
 	var a BankAccount
@@ -86,13 +79,15 @@ func scanBankAccount(row pgx.Row) (BankAccount, error) {
 		&a.UpdatedAt,
 		&a.Name,
 		&a.AccountNumber,
-		&a.Bank,
+		&a.IfscCode,
+		&a.BankName,
+		&a.BranchName,
 	)
 	return a, err
 }
 
 func findBankAccount(ctx context.Context, pool *pgxpool.Pool, id int64) (BankAccount, bool, error) {
-	row := pool.QueryRow(ctx, `SELECT `+bankAccountColumns+` FROM bank_accounts.bank_accounts WHERE id = $1`, id)
+	row := pool.QueryRow(ctx, bankAccountSelect+` WHERE ba.id = $1`, id)
 	a, err := scanBankAccount(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return BankAccount{}, false, nil
@@ -101,6 +96,30 @@ func findBankAccount(ctx context.Context, pool *pgxpool.Pool, id int64) (BankAcc
 		return BankAccount{}, false, err
 	}
 	return a, true, nil
+}
+
+// normalizeIFSC trims and upper-cases an IFSC code.
+func normalizeIFSC(raw string) string {
+	return strings.ToUpper(strings.TrimSpace(raw))
+}
+
+// ensureBankIFSC requires a non-empty IFSC that exists in bank_accounts.banks and returns it
+// normalized.
+func ensureBankIFSC(ctx context.Context, db interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, raw string) (string, error) {
+	if _, err := requireNonEmpty("IFSC code", raw); err != nil {
+		return "", err
+	}
+	ifsc := normalizeIFSC(raw)
+	var exists bool
+	if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM bank_accounts.banks WHERE ifsc = $1)`, ifsc).Scan(&exists); err != nil {
+		return "", err
+	}
+	if !exists {
+		return "", ValidationError{Message: fmt.Sprintf("bank IFSC %s not found", ifsc)}
+	}
+	return ifsc, nil
 }
 
 func createBankAccount(ctx context.Context, pool *pgxpool.Pool, input BankAccountWrite) (BankAccount, error) {
@@ -112,15 +131,29 @@ func createBankAccount(ctx context.Context, pool *pgxpool.Pool, input BankAccoun
 	if err != nil {
 		return BankAccount{}, err
 	}
-	bank := optionalTrimmedPtr(input.Bank)
+	ifsc, err := ensureBankIFSC(ctx, pool, input.IfscCode)
+	if err != nil {
+		return BankAccount{}, err
+	}
 	now := time.Now().UTC()
-	row := pool.QueryRow(ctx, `
-		INSERT INTO bank_accounts.bank_accounts (created_at, updated_at, name, account_number, bank)
+	var id int64
+	err = pool.QueryRow(ctx, `
+		INSERT INTO bank_accounts.bank_accounts (created_at, updated_at, name, account_number, ifsc_code)
 		VALUES ($1, $2, $3, $4, $5)
-		RETURNING `+bankAccountColumns,
-		now, now, name, acctNum, bank,
-	)
-	return scanBankAccount(row)
+		RETURNING id`,
+		now, now, name, acctNum, ifsc,
+	).Scan(&id)
+	if err != nil {
+		return BankAccount{}, err
+	}
+	a, found, err := findBankAccount(ctx, pool, id)
+	if err != nil {
+		return BankAccount{}, err
+	}
+	if !found {
+		return BankAccount{}, NotFoundError{Message: fmt.Sprintf("bank account %d not found", id)}
+	}
+	return a, nil
 }
 
 func updateBankAccount(ctx context.Context, pool *pgxpool.Pool, id int64, input BankAccountWrite) (BankAccount, error) {
@@ -132,20 +165,31 @@ func updateBankAccount(ctx context.Context, pool *pgxpool.Pool, id int64, input 
 	if err != nil {
 		return BankAccount{}, err
 	}
-	bank := optionalTrimmedPtr(input.Bank)
+	ifsc, err := ensureBankIFSC(ctx, pool, input.IfscCode)
+	if err != nil {
+		return BankAccount{}, err
+	}
 	now := time.Now().UTC()
-	row := pool.QueryRow(ctx, `
+	tag, err := pool.Exec(ctx, `
 		UPDATE bank_accounts.bank_accounts
-		SET updated_at = $1, name = $2, account_number = $3, bank = $4
-		WHERE id = $5
-		RETURNING `+bankAccountColumns,
-		now, name, acctNum, bank, id,
+		SET updated_at = $1, name = $2, account_number = $3, ifsc_code = $4
+		WHERE id = $5`,
+		now, name, acctNum, ifsc, id,
 	)
-	a, err := scanBankAccount(row)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if err != nil {
+		return BankAccount{}, err
+	}
+	if tag.RowsAffected() == 0 {
 		return BankAccount{}, NotFoundError{Message: fmt.Sprintf("bank account %d not found", id)}
 	}
-	return a, err
+	a, found, err := findBankAccount(ctx, pool, id)
+	if err != nil {
+		return BankAccount{}, err
+	}
+	if !found {
+		return BankAccount{}, NotFoundError{Message: fmt.Sprintf("bank account %d not found", id)}
+	}
+	return a, nil
 }
 
 func deleteBankAccount(ctx context.Context, pool *pgxpool.Pool, id int64) error {
@@ -176,9 +220,14 @@ func accountOrderByClause(sort string) string {
 		return "ba.account_number ASC, ba.id ASC"
 	case strings.EqualFold(key, "Bank"):
 		if desc {
-			return "ba.bank DESC NULLS LAST, ba.id DESC"
+			return "b.bank_name DESC NULLS LAST, ba.id DESC"
 		}
-		return "ba.bank ASC NULLS LAST, ba.id ASC"
+		return "b.bank_name ASC NULLS LAST, ba.id ASC"
+	case strings.EqualFold(key, "IFSC"):
+		if desc {
+			return "ba.ifsc_code DESC NULLS LAST, ba.id DESC"
+		}
+		return "ba.ifsc_code ASC NULLS LAST, ba.id ASC"
 	default:
 		return "ba.id DESC"
 	}
@@ -210,7 +259,7 @@ func listBankAccounts(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model
 		page = 1
 	}
 	if pageSize < 1 {
-		pageSize = 25
+		pageSize = 12
 	}
 
 	var args []any
@@ -236,7 +285,8 @@ func listBankAccounts(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model
 	entries := []colEntry{
 		{"name", "ba.name", func(a *BankAccount) any { return &a.Name }},
 		{"account_number", "ba.account_number", func(a *BankAccount) any { return &a.AccountNumber }},
-		{"bank", "ba.bank", func(a *BankAccount) any { return &a.Bank }},
+		{"bank", "COALESCE(b.bank_name, '')", func(a *BankAccount) any { return &a.BankName }},
+		{"ifsc_code", "COALESCE(ba.ifsc_code, '')", func(a *BankAccount) any { return &a.IfscCode }},
 	}
 
 	var active []colEntry
@@ -249,7 +299,7 @@ func listBankAccounts(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model
 
 	offset := (page - 1) * pageSize
 	listSQL := fmt.Sprintf(
-		`SELECT %s FROM bank_accounts.bank_accounts ba%s ORDER BY %s LIMIT $%d OFFSET $%d`,
+		`SELECT %s FROM bank_accounts.bank_accounts ba LEFT JOIN bank_accounts.banks b ON b.ifsc = ba.ifsc_code%s ORDER BY %s LIMIT $%d OFFSET $%d`,
 		strings.Join(selectCols, ", "),
 		whereClause,
 		accountOrderByClause(sort),

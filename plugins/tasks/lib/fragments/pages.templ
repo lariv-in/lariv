@@ -15,15 +15,7 @@ templ tableColumnPicker(columns []webcomponents.ColumnOption) {
 }
 
 templ pagination(page int, pages int, prev string, next string) {
-	<lariv-table-pagination slot="pagination">
-		if prev != "" {
-			<a href={ prev }>Previous</a>
-		}
-		<lariv-field-subtitle>Page { itoa(page) } of { itoa(pages) }</lariv-field-subtitle>
-		if next != "" {
-			<a href={ next }>Next</a>
-		}
-	</lariv-table-pagination>
+	@webcomponents.Pagination(page, pages, prev, next)
 }
 
 templ TaskTable(v TaskTableView) {
@@ -45,7 +37,17 @@ templ TaskTable(v TaskTableView) {
 				></lariv-input-foreign-key>
 			}
 			<input type="hidden" name="columns" value={ v.ColumnsEncoded }/>
-			<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
+			if v.ForID != "" {
+				<lariv-input-text slot="inputs" name="for" value={ v.ForID } hidden></lariv-input-text>
+			}
+			if v.ExcludeID != "" {
+				<lariv-input-text slot="inputs" name="exclude" value={ v.ExcludeID } hidden></lariv-input-text>
+			}
+			if v.Multi {
+				<lariv-input-text slot="inputs" name="multi" value="1" hidden></lariv-input-text>
+			}
+			<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+			<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } page-size={ webcomponents.PageSizeText(v.PageSize) }>
 				<lariv-codemirror-singleline
 					slot="search"
 					name="q"
@@ -79,23 +81,15 @@ templ TaskTable(v TaskTableView) {
 							}
 						</lariv-table-row>
 						for _, row := range v.Rows {
-							<lariv-table-row href={ row.Href }>
-								if colEnabled(v.Enabled, "title") {
-									<span>{ indent(row.Depth) }{ row.Title }</span>
-								}
-								if colEnabled(v.Enabled, "status") {
-									<span>{ row.Status }</span>
-								}
-								if colEnabled(v.Enabled, "assignee") {
-									<span>{ row.Assignee }</span>
-								}
-								if colEnabled(v.Enabled, "priority") {
-									<span>{ row.Priority }</span>
-								}
-								if colEnabled(v.Enabled, "due") {
-									<span>{ row.Due }</span>
-								}
-							</lariv-table-row>
+							if v.Picker {
+								<lariv-table-row multi?={ v.Multi } for={ v.ForID } value={ row.IDText } display={ row.Title }>
+									@taskCells(v, row)
+								</lariv-table-row>
+							} else {
+								<lariv-table-row href={ row.Href }>
+									@taskCells(v, row)
+								</lariv-table-row>
+							}
 						}
 					</lariv-table-list-content>
 					if len(v.Rows) == 0 {
@@ -106,6 +100,24 @@ templ TaskTable(v TaskTableView) {
 			</lariv-table>
 		</lariv-form>
 	</lariv-container-column>
+}
+
+templ taskCells(v TaskTableView, row TaskTableRow) {
+	if colEnabled(v.Enabled, "title") {
+		<span>{ indent(row.Depth) }{ row.Title }</span>
+	}
+	if colEnabled(v.Enabled, "status") {
+		<span>{ row.Status }</span>
+	}
+	if colEnabled(v.Enabled, "assignee") {
+		<span>{ row.Assignee }</span>
+	}
+	if colEnabled(v.Enabled, "priority") {
+		<span>{ row.Priority }</span>
+	}
+	if colEnabled(v.Enabled, "due") {
+		<span>{ row.Due }</span>
+	}
 }
 
 templ TaskDetail(v TaskDetailView) {
@@ -156,7 +168,8 @@ templ StatusTable(v StatusTableView) {
 				<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 			}
 			<input type="hidden" name="columns" value={ v.ColumnsEncoded }/>
-			<lariv-table slot="body" title="Statuses" views="Grid,list" view="list" storage-key="tasks-statuses">
+			<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+			<lariv-table slot="body" title="Statuses" views="Grid,list" view="list" storage-key="tasks-statuses" page-size={ webcomponents.PageSizeText(v.PageSize) }>
 				<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search statuses" style="width: min(24rem, 100%)"></lariv-codemirror-singleline>
 				@tableColumnPicker(v.Columns)
 				if v.ShowCreate && v.CreateHref != "" {
@@ -187,7 +200,7 @@ templ StatusTable(v StatusTableView) {
 						<lariv-field-subtitle>No statuses yet.</lariv-field-subtitle>
 					}
 				</div>
-				@pagination(1, 1, "", "")
+				@pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
 			</lariv-table>
 		</lariv-form>
 	</lariv-container-column>
@@ -215,7 +228,8 @@ templ PeriodicTable(v PeriodicTableView) {
 				<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 			}
 			<input type="hidden" name="columns" value={ v.ColumnsEncoded }/>
-			<lariv-table slot="body" title="Periodic tasks" views="Grid,list" view="list" storage-key="tasks-periodic">
+			<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+			<lariv-table slot="body" title="Periodic tasks" views="Grid,list" view="list" storage-key="tasks-periodic" page-size={ webcomponents.PageSizeText(v.PageSize) }>
 				<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search periodic tasks" style="width: min(24rem, 100%)"></lariv-codemirror-singleline>
 				@tableColumnPicker(v.Columns)
 				if v.ShowCreate && v.CreateHref != "" {
@@ -258,7 +272,7 @@ templ PeriodicTable(v PeriodicTableView) {
 						<lariv-field-subtitle>No periodic tasks yet.</lariv-field-subtitle>
 					}
 				</div>
-				@pagination(1, 1, "", "")
+				@pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
 			</lariv-table>
 		</lariv-form>
 	</lariv-container-column>
@@ -303,7 +317,8 @@ templ LogTable(v LogTableView) {
 				<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 			}
 			<input type="hidden" name="columns" value={ v.ColumnsEncoded }/>
-			<lariv-table slot="body" title="Activity" views="Grid,list" view="list" storage-key="tasks-logs">
+			<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+			<lariv-table slot="body" title="Activity" views="Grid,list" view="list" storage-key="tasks-logs" page-size={ webcomponents.PageSizeText(v.PageSize) }>
 				<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search activity" style="width: min(24rem, 100%)"></lariv-codemirror-singleline>
 				@tableColumnPicker(v.Columns)
 				<div slot="displays" data-view="list">
@@ -331,7 +346,7 @@ templ LogTable(v LogTableView) {
 						<lariv-field-subtitle>No activity yet.</lariv-field-subtitle>
 					}
 				</div>
-				@pagination(1, 1, "", "")
+				@pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
 			</lariv-table>
 		</lariv-form>
 	</lariv-container-column>

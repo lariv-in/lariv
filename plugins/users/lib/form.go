@@ -28,6 +28,8 @@ type listQuery struct {
 	For     string
 	Columns string
 	Page    int
+	// PageSize is the rows per page, always one of the table control's choices.
+	PageSize int
 }
 
 func (q listQuery) filter(showLastLogin bool) listFilter {
@@ -39,6 +41,7 @@ func (q listQuery) filter(showLastLogin bool) listFilter {
 		Phone:          q.Phone,
 		Sort:           q.Sort,
 		Page:           q.Page,
+		PageSize:       q.PageSize,
 		ShowLastLogin:  showLastLogin,
 		EnabledColumns: enabled,
 	}
@@ -66,6 +69,9 @@ func (q listQuery) values(sort string, page int) url.Values {
 	}
 	if q.Columns != "" {
 		values.Set("columns", q.Columns)
+	}
+	if q.PageSize > 0 && q.PageSize != webcomponents.ParsePageSize("") {
+		values.Set("page_size", strconv.Itoa(q.PageSize))
 	}
 	if page > 1 {
 		values.Set("page", strconv.Itoa(page))
@@ -100,21 +106,17 @@ func readListQuery(r *http.Request) (listQuery, error) {
 	if err != nil {
 		return listQuery{}, err
 	}
-	page := 1
-	if raw := strings.TrimSpace(values.Get("page")); raw != "" {
-		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
-			page = n
-		}
-	}
+	page := webcomponents.ParsePage(values.Get("page"))
 	return listQuery{
-		Q:       strings.TrimSpace(values.Get("q")),
-		Name:    strings.TrimSpace(values.Get("name")),
-		Email:   strings.TrimSpace(values.Get("email")),
-		Phone:   strings.TrimSpace(values.Get("phone")),
-		Sort:    strings.TrimSpace(values.Get("sort")),
-		For:     strings.TrimSpace(values.Get("for")),
-		Columns: strings.TrimSpace(values.Get("columns")),
-		Page:    page,
+		Q:        strings.TrimSpace(values.Get("q")),
+		Name:     strings.TrimSpace(values.Get("name")),
+		Email:    strings.TrimSpace(values.Get("email")),
+		Phone:    strings.TrimSpace(values.Get("phone")),
+		Sort:     strings.TrimSpace(values.Get("sort")),
+		For:      strings.TrimSpace(values.Get("for")),
+		Columns:  strings.TrimSpace(values.Get("columns")),
+		Page:     page,
+		PageSize: webcomponents.ParsePageSize(values.Get("page_size")),
 	}, nil
 }
 

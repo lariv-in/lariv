@@ -3,7 +3,6 @@ package lib
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"mime"
@@ -19,22 +18,19 @@ import (
 	"github.com/lariv-in/lariv/plugins/companies/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
-	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
-const defaultPageSize = 25
+const defaultPageSize = 12
 
 type deps struct {
 	app   *core.App
 	pool  *pgxpool.Pool
 	model *pgdb.Model
-	actor usersLib.Actor
 }
 
 func loadDeps(app *core.App, w http.ResponseWriter, r *http.Request) (deps, bool) {
-	actor, ok := actorFromBus(app, r.Context())
-	if !ok {
+	if _, ok := actorFromBus(app, r.Context()); !ok {
 		http.Error(w, "unauthenticated", http.StatusUnauthorized)
 		return deps{}, false
 	}
@@ -48,7 +44,7 @@ func loadDeps(app *core.App, w http.ResponseWriter, r *http.Request) (deps, bool
 		serverError(w, err)
 		return deps{}, false
 	}
-	return deps{app: app, pool: pool, model: model, actor: actor}, true
+	return deps{app: app, pool: pool, model: model}, true
 }
 
 func (d deps) page(title string, crumbs []fragments.Crumb, sidebar templ.Component, main templ.Component, modal bool) fragments.Page {
@@ -127,10 +123,10 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(vals.Get("q"))
 	sort := strings.TrimSpace(vals.Get("sort"))
 	page := parsePositiveInt(vals.Get("page"), 1)
-	pageSize := parsePositiveInt(vals.Get("page_size"), defaultPageSize)
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
 	colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(vals.Get("columns"), companyColumnSpecs)
 
-	rows, total, err := listCompanies(r.Context(), d.pool, d.model, d.actor, q, sort, page, pageSize, colEnabled)
+	rows, total, err := listCompanies(r.Context(), d.pool, d.model, q, sort, page, pageSize, colEnabled)
 	var searchErr string
 	status := http.StatusOK
 	if err != nil {
@@ -163,7 +159,7 @@ func (d deps) buildListView(rows []Company, total int64, q, sort string, page, p
 	sortHeaders := make(map[string]fragments.SortHeader, len(companyColumnSpecs))
 	for _, spec := range companyColumnSpecs {
 		sortHeaders[spec.Key] = buildSortHeader(spec.Key, spec.Label, sort, func(nextSort string) string {
-			return pageURL(basePath, q, nextSort, 1, colEncoded)
+			return pageURL(basePath, q, nextSort, 1, colEncoded, pageSize)
 		})
 	}
 	return fragments.ListView{
@@ -179,9 +175,10 @@ func (d deps) buildListView(rows []Company, total int64, q, sort string, page, p
 		Rows:        rowViews,
 		Page:        page,
 		Pages:       pages,
-		PageLinks: buildPageLinks(page, pages, func(p int) string {
-			return pageURL(basePath, q, sort, p, colEncoded)
-		}),
+		PageSize:    pageSize,
+		PageHref: func(p int) string {
+			return pageURL(basePath, q, sort, p, colEncoded, pageSize)
+		},
 	}
 }
 
@@ -199,10 +196,10 @@ func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(vals.Get("q"))
 	sort := strings.TrimSpace(vals.Get("sort"))
 	page := parsePositiveInt(vals.Get("page"), 1)
-	pageSize := parsePositiveInt(vals.Get("page_size"), defaultPageSize)
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
 	colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(vals.Get("columns"), companyColumnSpecs)
 
-	rows, total, err := listCompanies(r.Context(), d.pool, d.model, d.actor, q, sort, page, pageSize, colEnabled)
+	rows, total, err := listCompanies(r.Context(), d.pool, d.model, q, sort, page, pageSize, colEnabled)
 	var searchErr string
 	status := http.StatusOK
 	if err != nil {
@@ -243,9 +240,10 @@ func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Rows:       rowViews,
 		Page:       page,
 		Pages:      pages,
-		PageLinks: buildPageLinks(page, pages, func(p int) string {
-			return pickerPageURL(basePath, forID, multi, q, sort, p, colEncoded)
-		}),
+		PageSize:   pageSize,
+		PageHref: func(p int) string {
+			return pickerPageURL(basePath, forID, multi, q, sort, p, colEncoded, pageSize)
+		},
 	}
 	crumbs := []fragments.Crumb{{Label: "Companies", Href: routePath(d.app, nameList)}, {Label: "Select"}}
 	p := d.page("Select company", crumbs, d.listSidebar(), fragments.PickerPage(view), true)
@@ -262,7 +260,7 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
 		return
 	}
-	c, found, err := findCompanyScoped(r.Context(), d.pool, d.actor, id)
+	c, found, err := findCompany(r.Context(), d.pool, id)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -271,7 +269,7 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
 		return
 	}
-	view, err := d.buildDetailView(r.Context(), c, "", "")
+	view, err := d.buildDetailView(r.Context(), c)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -284,113 +282,45 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, http.StatusOK, p)
 }
 
-func (d deps) buildDetailView(ctx context.Context, c Company, memberErr, memberEmail string) (fragments.DetailView, error) {
-	isOwner, err := userOwnsCompany(ctx, d.pool, c.ID, d.actor.UserID)
-	if err != nil {
-		return fragments.DetailView{}, err
-	}
-	memberships, err := listMembershipsForCompany(ctx, d.pool, c.ID)
-	if err != nil {
-		return fragments.DetailView{}, err
-	}
-	userIDs := make([]int64, 0, len(memberships))
-	for _, m := range memberships {
-		if m.UserID != d.actor.UserID {
-			userIDs = append(userIDs, m.UserID)
-		}
-	}
-	names, err := userDisplayNames(ctx, d.pool, userIDs)
-	if err != nil {
-		names = map[int64]string{}
-	}
-	memberRows := make([]fragments.MemberRow, 0, len(memberships))
-	for _, m := range memberships {
-		isSelf := m.UserID == d.actor.UserID
-		label := names[m.UserID]
-		if isSelf {
-			if selfName, err := userDisplayNames(ctx, d.pool, []int64{d.actor.UserID}); err == nil && selfName[d.actor.UserID] != "" {
-				label = selfName[d.actor.UserID] + " (you)"
-			} else {
-				label = "You"
-			}
-		} else if label == "" {
-			label = fmt.Sprintf("User #%d", m.UserID)
-		}
-		removeHref := ""
-		if isOwner && !isSelf {
-			removeHref = routePath(d.app, nameMemberRemove, itoa64(c.ID), itoa64(m.ID))
-		}
-		userHref, _ := httplib.Path(d.app, "users", "user", itoa64(m.UserID))
-		memberRows = append(memberRows, fragments.MemberRow{
-			IDText:     itoa64(m.ID),
-			Label:      label,
-			UserHref:   userHref,
-			OwnedBy:    m.OwnedBy,
-			IsSelf:     isSelf,
-			RemoveHref: removeHref,
-		})
-	}
-
-	editHref := ""
-	deleteHref := ""
-	addMemberHref := ""
-	if isOwner {
-		editHref = routePath(d.app, nameEdit, itoa64(c.ID))
-		deleteHref = routePath(d.app, nameDelete, itoa64(c.ID))
-		addMemberHref = routePath(d.app, nameMemberAdd, itoa64(c.ID))
-	}
-
+func (d deps) buildDetailView(ctx context.Context, c Company) (fragments.DetailView, error) {
 	return fragments.DetailView{
-		IDText:        itoa64(c.ID),
-		Name:          c.Name,
-		AddressLine1:  derefTrim(c.AddressLine1),
-		AddressLine2:  derefTrim(c.AddressLine2),
-		City:          derefTrim(c.City),
-		Pincode:       derefTrim(c.Pincode),
-		State:         StateWithCode(derefTrim(c.State), derefTrim(c.GSTIN)),
-		Website:       derefTrim(c.Website),
-		GSTIN:         derefTrim(c.GSTIN),
-		CIN:           derefTrim(c.CIN),
-		PAN:           derefTrim(c.PAN),
-		Phone:         derefTrim(c.Phone),
-		Email:         derefTrim(c.Email),
-		IsOwner:       isOwner,
-		EditHref:      editHref,
-		DeleteHref:    deleteHref,
-		AddMemberHref: addMemberHref,
-		Members:       memberRows,
-		MemberError:   memberErr,
-		MemberEmail:   memberEmail,
+		IDText:       itoa64(c.ID),
+		Name:         c.Name,
+		AddressLine1: derefTrim(c.AddressLine1),
+		AddressLine2: derefTrim(c.AddressLine2),
+		City:         derefTrim(c.City),
+		Pincode:      derefTrim(c.Pincode),
+		State:        StateWithCode(derefTrim(c.State), derefTrim(c.GSTIN)),
+		Website:      derefTrim(c.Website),
+		GSTIN:        derefTrim(c.GSTIN),
+		CIN:          derefTrim(c.CIN),
+		PAN:          derefTrim(c.PAN),
+		Phone:        derefTrim(c.Phone),
+		Email:        derefTrim(c.Email),
+		Logo:         vnodeLabel(ctx, d.pool, c.LogoVNodeID),
+		BankAccount:  bankAccountLabel(ctx, d.pool, c.BankAccountID),
+		EditHref:     routePath(d.app, nameEdit, itoa64(c.ID)),
+		DeleteHref:   routePath(d.app, nameDelete, itoa64(c.ID)),
 	}, nil
 }
 
 func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
-	actor, ok := actorFromBus(app, r.Context())
-	if !ok {
-		http.Error(w, "unauthenticated", http.StatusUnauthorized)
-		return
-	}
-	d := deps{app: app, actor: actor}
-	v := fragments.FormView{
+	d := deps{app: app}
+	v := withCompanyPickers(app, fragments.FormView{
 		Title:        "New company",
 		Action:       webcomponents.WithFor(routePath(app, nameCreate), r),
 		Cancel:       routePath(app, nameList),
 		Submit:       "Create company",
 		Name:         webcomponents.PrefilledName("", r),
 		StateOptions: stateSelectOptions(""),
-	}
+	})
 	crumbs := []fragments.Crumb{{Label: "Companies", Href: routePath(app, nameList)}, {Label: "New"}}
 	p := d.page("New company", crumbs, d.listSidebar(), fragments.CompanyForm(v), true)
 	renderPage(app, w, r, http.StatusOK, p)
 }
 
 func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
-	actor, ok := actorFromBus(app, r.Context())
-	if !ok {
-		http.Error(w, "unauthenticated", http.StatusUnauthorized)
-		return
-	}
-	d := deps{app: app, actor: actor}
+	d := deps{app: app}
 	vals := requestValues(r)
 	writeIn, formErr := parseCompanyForm(vals)
 	var created Company
@@ -401,7 +331,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.pool = pool
-		created, err = createCompany(r.Context(), d.pool, writeIn, d.actor.UserID)
+		created, err = createCompany(r.Context(), d.pool, writeIn)
 		if err != nil {
 			formErr = err
 		}
@@ -413,17 +343,15 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		} else {
 			status = http.StatusUnprocessableEntity
 		}
-		v := formViewFromValues("New company", webcomponents.WithFor(routePath(app, nameCreate), r), routePath(app, nameList), "Create company", "", vals, formErr.Error())
+		v := withCompanyPickers(app, formViewFromValues("New company", webcomponents.WithFor(routePath(app, nameCreate), r), routePath(app, nameList), "Create company", "", vals, formErr.Error()))
+		fillCompanyFKDisplays(r.Context(), d.pool, &v)
 		crumbs := []fragments.Crumb{{Label: "Companies", Href: routePath(app, nameList)}, {Label: "New"}}
 		p := d.page("New company", crumbs, d.listSidebar(), fragments.CompanyForm(v), false)
 		renderPage(app, w, r, status, p)
 		return
 	}
 
-	if err := setActiveCompany(r.Context(), d.pool, d.actor.UserID, &created.ID); err != nil {
-		log.Printf("companies: set active company %d for user %d: %v", created.ID, d.actor.UserID, err)
-	}
-	if err := runAfterCreate(app, r.Context(), created.ID, d.actor.UserID); err != nil {
+	if err := runAfterCreate(app, r.Context(), created.ID); err != nil {
 		log.Printf("companies: after_create hook for company %d: %v", created.ID, err)
 	}
 	webcomponents.FinishFkeyOrRedirect(w, r, itoa64(created.ID), created.Name, routePath(app, nameDetail, itoa64(created.ID)), nil)
@@ -439,7 +367,7 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
 		return
 	}
-	c, found, err := findCompanyScoped(r.Context(), d.pool, d.actor, id)
+	c, found, err := findCompany(r.Context(), d.pool, id)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -448,37 +376,31 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
 		return
 	}
-	isOwner, err := userOwnsCompany(r.Context(), d.pool, id, d.actor.UserID)
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	if !isOwner {
-		http.Redirect(w, r, routePath(app, nameDetail, itoa64(id)), http.StatusSeeOther)
-		return
-	}
-
 	stateVal := DropdownValue(derefTrim(c.State))
-	v := fragments.FormView{
-		Title:        "Edit company",
-		Action:       routePath(app, nameEdit, itoa64(id)),
-		Cancel:       routePath(app, nameDetail, itoa64(id)),
-		DeleteHref:   routePath(app, nameDelete, itoa64(id)),
-		Submit:       "Save",
-		Name:         c.Name,
-		AddressLine1: derefTrim(c.AddressLine1),
-		AddressLine2: derefTrim(c.AddressLine2),
-		City:         derefTrim(c.City),
-		Pincode:      derefTrim(c.Pincode),
-		State:        stateVal,
-		StateOptions: stateSelectOptions(stateVal),
-		Website:      derefTrim(c.Website),
-		GSTIN:        derefTrim(c.GSTIN),
-		CIN:          derefTrim(c.CIN),
-		PAN:          derefTrim(c.PAN),
-		Phone:        derefTrim(c.Phone),
-		Email:        derefTrim(c.Email),
-	}
+	v := withCompanyPickers(app, fragments.FormView{
+		Title:              "Edit company",
+		Action:             routePath(app, nameEdit, itoa64(id)),
+		Cancel:             routePath(app, nameDetail, itoa64(id)),
+		DeleteHref:         routePath(app, nameDelete, itoa64(id)),
+		Submit:             "Save",
+		Name:               c.Name,
+		AddressLine1:       derefTrim(c.AddressLine1),
+		AddressLine2:       derefTrim(c.AddressLine2),
+		City:               derefTrim(c.City),
+		Pincode:            derefTrim(c.Pincode),
+		State:              stateVal,
+		StateOptions:       stateSelectOptions(stateVal),
+		Website:            derefTrim(c.Website),
+		GSTIN:              derefTrim(c.GSTIN),
+		CIN:                derefTrim(c.CIN),
+		PAN:                derefTrim(c.PAN),
+		Phone:              derefTrim(c.Phone),
+		Email:              derefTrim(c.Email),
+		LogoID:             idText(c.LogoVNodeID),
+		LogoDisplay:        vnodeLabel(r.Context(), d.pool, c.LogoVNodeID),
+		BankAccountID:      idText(c.BankAccountID),
+		BankAccountDisplay: bankAccountLabel(r.Context(), d.pool, c.BankAccountID),
+	})
 	crumbs := []fragments.Crumb{
 		{Label: "Companies", Href: routePath(app, nameList)},
 		{Label: c.Name, Href: routePath(app, nameDetail, itoa64(id))},
@@ -498,7 +420,7 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
 		return
 	}
-	c, found, err := findCompanyScoped(r.Context(), d.pool, d.actor, id)
+	c, found, err := findCompany(r.Context(), d.pool, id)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -507,16 +429,6 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
 		return
 	}
-	isOwner, err := userOwnsCompany(r.Context(), d.pool, id, d.actor.UserID)
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	if !isOwner {
-		http.Redirect(w, r, routePath(app, nameDetail, itoa64(id)), http.StatusSeeOther)
-		return
-	}
-
 	vals := requestValues(r)
 	writeIn, formErr := parseCompanyForm(vals)
 	if formErr == nil {
@@ -529,7 +441,7 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		} else {
 			status = http.StatusUnprocessableEntity
 		}
-		v := formViewFromValues(
+		v := withCompanyPickers(app, formViewFromValues(
 			"Edit company",
 			routePath(app, nameEdit, itoa64(id)),
 			routePath(app, nameDetail, itoa64(id)),
@@ -537,7 +449,8 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			routePath(app, nameDelete, itoa64(id)),
 			vals,
 			formErr.Error(),
-		)
+		))
+		fillCompanyFKDisplays(r.Context(), d.pool, &v)
 		crumbs := []fragments.Crumb{
 			{Label: "Companies", Href: routePath(app, nameList)},
 			{Label: c.Name, Href: routePath(app, nameDetail, itoa64(id))},
@@ -560,7 +473,7 @@ func deleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
 		return
 	}
-	c, found, err := findCompanyScoped(r.Context(), d.pool, d.actor, id)
+	c, found, err := findCompany(r.Context(), d.pool, id)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -569,16 +482,6 @@ func deleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
 		return
 	}
-	isOwner, err := userOwnsCompany(r.Context(), d.pool, id, d.actor.UserID)
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	if !isOwner {
-		http.Redirect(w, r, routePath(app, nameDetail, itoa64(id)), http.StatusSeeOther)
-		return
-	}
-
 	v := fragments.DeleteView{
 		Title:   "Delete company",
 		Action:  routePath(app, nameDelete, itoa64(id)),
@@ -604,7 +507,7 @@ func deleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
 		return
 	}
-	c, found, err := findCompanyScoped(r.Context(), d.pool, d.actor, id)
+	c, found, err := findCompany(r.Context(), d.pool, id)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -613,16 +516,6 @@ func deleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
 		return
 	}
-	isOwner, err := userOwnsCompany(r.Context(), d.pool, id, d.actor.UserID)
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	if !isOwner {
-		http.Redirect(w, r, routePath(app, nameDetail, itoa64(id)), http.StatusSeeOther)
-		return
-	}
-
 	if err := deleteCompany(r.Context(), d.pool, id); err != nil {
 		log.Printf("companies: deleteSubmit %d: %v", id, err)
 		v := fragments.DeleteView{
@@ -644,117 +537,6 @@ func deleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
 }
 
-func memberAddSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
-	d, ok := loadDeps(app, w, r)
-	if !ok {
-		return
-	}
-	id, err := pathID(r, "id")
-	if err != nil {
-		http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
-		return
-	}
-	c, found, err := findCompanyScoped(r.Context(), d.pool, d.actor, id)
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	if !found {
-		http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
-		return
-	}
-	isOwner, err := userOwnsCompany(r.Context(), d.pool, id, d.actor.UserID)
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	if !isOwner {
-		http.Redirect(w, r, routePath(app, nameDetail, itoa64(id)), http.StatusSeeOther)
-		return
-	}
-
-	vals := requestValues(r)
-	email := strings.TrimSpace(vals.Get("email"))
-	addErr := func() error {
-		if email == "" || !strings.Contains(email, "@") {
-			return ValidationError{Message: "enter a valid email address"}
-		}
-		findUser, ok := d.app.GetItem[usersLib.FindByIdentifierFunc]("users", "services", "find_by_identifier")
-		if !ok || findUser == nil {
-			return errors.New("users.services.find_by_identifier not available")
-		}
-		user, exists, err := findUser(r.Context(), email)
-		if err != nil {
-			return err
-		}
-		if !exists {
-			return ValidationError{Message: fmt.Sprintf("no user with email %s", email)}
-		}
-		_, already, err := membershipForUser(r.Context(), d.pool, id, user.ID)
-		if err != nil {
-			return err
-		}
-		if already {
-			return ValidationError{Message: "that user is already a member"}
-		}
-		_, err = addMembershipTx(r.Context(), d.pool, id, user.ID, false)
-		return err
-	}()
-
-	if addErr != nil {
-		status := statusFor(addErr)
-		if status == http.StatusInternalServerError {
-			log.Printf("companies: memberAddSubmit %d: %v", id, addErr)
-		} else {
-			status = http.StatusUnprocessableEntity
-		}
-		view, err := d.buildDetailView(r.Context(), c, addErr.Error(), email)
-		if err != nil {
-			d.fail(w, r, err)
-			return
-		}
-		crumbs := []fragments.Crumb{
-			{Label: "Companies", Href: routePath(d.app, nameList)},
-			{Label: c.Name},
-		}
-		p := d.page(c.Name, crumbs, d.detailSidebar(c), fragments.DetailPage(view), false)
-		renderPage(app, w, r, status, p)
-		return
-	}
-
-	http.Redirect(w, r, routePath(app, nameDetail, itoa64(id)), http.StatusSeeOther)
-}
-
-func memberRemoveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
-	d, ok := loadDeps(app, w, r)
-	if !ok {
-		return
-	}
-	id, err := pathID(r, "id")
-	if err != nil {
-		http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
-		return
-	}
-	membershipID, err := pathID(r, "membership_id")
-	if err != nil {
-		http.Redirect(w, r, routePath(app, nameDetail, itoa64(id)), http.StatusSeeOther)
-		return
-	}
-	isOwner, err := userOwnsCompany(r.Context(), d.pool, id, d.actor.UserID)
-	if err != nil {
-		d.fail(w, r, err)
-		return
-	}
-	if !isOwner {
-		http.Redirect(w, r, routePath(app, nameDetail, itoa64(id)), http.StatusSeeOther)
-		return
-	}
-	if err := removeMembership(r.Context(), d.pool, id, membershipID); err != nil {
-		log.Printf("companies: remove membership %d: %v", membershipID, err)
-	}
-	http.Redirect(w, r, routePath(app, nameDetail, itoa64(id)), http.StatusSeeOther)
-}
-
 func parseCompanyForm(vals url.Values) (CompanyWrite, error) {
 	name, err := requireCompanyName(vals.Get("name"))
 	if err != nil {
@@ -765,43 +547,126 @@ func parseCompanyForm(vals url.Values) (CompanyWrite, error) {
 		return CompanyWrite{}, ValidationError{Message: err.Error()}
 	}
 	return CompanyWrite{
-		Name:         name,
-		AddressLine1: optString(vals.Get("address_line_1")),
-		AddressLine2: optString(vals.Get("address_line_2")),
-		City:         optString(vals.Get("city")),
-		Pincode:      optString(vals.Get("pincode")),
-		State:        state,
-		Website:      optString(vals.Get("website")),
-		GSTIN:        optString(vals.Get("gstin")),
-		CIN:          optString(vals.Get("cin")),
-		PAN:          optString(vals.Get("pan")),
-		Phone:        optString(vals.Get("phone")),
-		Email:        optString(vals.Get("email")),
+		Name:          name,
+		AddressLine1:  optString(vals.Get("address_line_1")),
+		AddressLine2:  optString(vals.Get("address_line_2")),
+		City:          optString(vals.Get("city")),
+		Pincode:       optString(vals.Get("pincode")),
+		State:         state,
+		Website:       optString(vals.Get("website")),
+		GSTIN:         optString(vals.Get("gstin")),
+		CIN:           optString(vals.Get("cin")),
+		PAN:           optString(vals.Get("pan")),
+		Phone:         optString(vals.Get("phone")),
+		Email:         optString(vals.Get("email")),
+		LogoVNodeID:   optID(vals.Get("logo_vnode_id")),
+		BankAccountID: optID(vals.Get("bank_account_id")),
 	}, nil
 }
 
 func formViewFromValues(title, action, cancel, submit, deleteHref string, vals url.Values, errMsg string) fragments.FormView {
 	stateVal := DropdownValue(vals.Get("state"))
 	return fragments.FormView{
-		Title:        title,
-		Action:       action,
-		Cancel:       cancel,
-		DeleteHref:   deleteHref,
-		Submit:       submit,
-		Error:        errMsg,
-		Name:         vals.Get("name"),
-		AddressLine1: vals.Get("address_line_1"),
-		AddressLine2: vals.Get("address_line_2"),
-		City:         vals.Get("city"),
-		Pincode:      vals.Get("pincode"),
-		State:        stateVal,
-		StateOptions: stateSelectOptions(stateVal),
-		Website:      vals.Get("website"),
-		GSTIN:        vals.Get("gstin"),
-		CIN:          vals.Get("cin"),
-		PAN:          vals.Get("pan"),
-		Phone:        vals.Get("phone"),
-		Email:        vals.Get("email"),
+		Title:         title,
+		Action:        action,
+		Cancel:        cancel,
+		DeleteHref:    deleteHref,
+		Submit:        submit,
+		Error:         errMsg,
+		Name:          vals.Get("name"),
+		AddressLine1:  vals.Get("address_line_1"),
+		AddressLine2:  vals.Get("address_line_2"),
+		City:          vals.Get("city"),
+		Pincode:       vals.Get("pincode"),
+		State:         stateVal,
+		StateOptions:  stateSelectOptions(stateVal),
+		Website:       vals.Get("website"),
+		GSTIN:         vals.Get("gstin"),
+		CIN:           vals.Get("cin"),
+		PAN:           vals.Get("pan"),
+		Phone:         vals.Get("phone"),
+		Email:         vals.Get("email"),
+		LogoID:        vals.Get("logo_vnode_id"),
+		BankAccountID: vals.Get("bank_account_id"),
+	}
+}
+
+func fillCompanyFKDisplays(ctx context.Context, pool *pgxpool.Pool, v *fragments.FormView) {
+	if v == nil || pool == nil {
+		return
+	}
+	if id := optID(v.LogoID); id != nil {
+		v.LogoDisplay = vnodeLabel(ctx, pool, id)
+	}
+	if id := optID(v.BankAccountID); id != nil {
+		v.BankAccountDisplay = bankAccountLabel(ctx, pool, id)
+	}
+}
+
+func withCompanyPickers(app *core.App, v fragments.FormView) fragments.FormView {
+	v.LogoHref = pluginPath(app, "filesystem", "file_select")
+	v.BankAccountHref = pluginPath(app, "bank_accounts", "select")
+	return v
+}
+
+func pluginPath(app *core.App, owner, name string) string {
+	p, err := httplib.Path(app, owner, name)
+	if err != nil {
+		return ""
+	}
+	return p
+}
+
+func optID(raw string) *int64 {
+	id, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil || id <= 0 {
+		return nil
+	}
+	return &id
+}
+
+func idText(id *int64) string {
+	if id == nil || *id <= 0 {
+		return ""
+	}
+	return strconv.FormatInt(*id, 10)
+}
+
+func vnodeLabel(ctx context.Context, pool *pgxpool.Pool, id *int64) string {
+	if pool == nil || id == nil || *id <= 0 {
+		return ""
+	}
+	var name string
+	if err := pool.QueryRow(ctx, `SELECT filesystem.decode_label(path) FROM filesystem.filesystem_nodes WHERE id = $1`, *id).Scan(&name); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(name)
+}
+
+func bankAccountLabel(ctx context.Context, pool *pgxpool.Pool, id *int64) string {
+	if pool == nil || id == nil || *id <= 0 {
+		return ""
+	}
+	var name, number, bank string
+	if err := pool.QueryRow(ctx, `
+		SELECT COALESCE(ba.name, ''), COALESCE(ba.account_number, ''), COALESCE(bk.bank_name, '')
+		FROM bank_accounts.bank_accounts ba
+		LEFT JOIN bank_accounts.banks bk ON bk.ifsc = ba.ifsc_code
+		WHERE ba.id = $1`, *id).Scan(&name, &number, &bank); err != nil {
+		return ""
+	}
+	name = strings.TrimSpace(name)
+	number = strings.TrimSpace(number)
+	bank = strings.TrimSpace(bank)
+	switch {
+	case name == "" && number == "":
+		return bank
+	case bank != "" && number != "":
+		return name + " — " + bank + " (" + number + ")"
+	case number != "":
+		return name + " (" + number + ")"
+	default:
+		return name
 	}
 }
 
@@ -943,22 +808,7 @@ func buildSortHeader(key, label, currentSort string, hrefFor func(string) string
 	}
 }
 
-func buildPageLinks(current, total int, hrefFor func(int) string) []fragments.PageLink {
-	if total <= 1 {
-		return nil
-	}
-	links := make([]fragments.PageLink, 0, total)
-	for p := 1; p <= total; p++ {
-		links = append(links, fragments.PageLink{
-			Label:   strconv.Itoa(p),
-			Href:    hrefFor(p),
-			Current: p == current,
-		})
-	}
-	return links
-}
-
-func pageURL(basePath, q, sort string, page int, columns string) string {
+func pageURL(basePath, q, sort string, page int, columns string, pageSize int) string {
 	v := url.Values{}
 	if q != "" {
 		v.Set("q", q)
@@ -972,6 +822,9 @@ func pageURL(basePath, q, sort string, page int, columns string) string {
 	if columns != "" {
 		v.Set("columns", columns)
 	}
+	if pageSize != defaultPageSize {
+		v.Set("page_size", strconv.Itoa(pageSize))
+	}
 	enc := v.Encode()
 	if enc == "" {
 		return basePath
@@ -979,7 +832,7 @@ func pageURL(basePath, q, sort string, page int, columns string) string {
 	return basePath + "?" + enc
 }
 
-func pickerPageURL(basePath, forID string, multi bool, q, sort string, page int, columns string) string {
+func pickerPageURL(basePath, forID string, multi bool, q, sort string, page int, columns string, pageSize int) string {
 	v := url.Values{}
 	if forID != "" {
 		v.Set("for", forID)
@@ -998,6 +851,9 @@ func pickerPageURL(basePath, forID string, multi bool, q, sort string, page int,
 	}
 	if columns != "" {
 		v.Set("columns", columns)
+	}
+	if pageSize != defaultPageSize {
+		v.Set("page_size", strconv.Itoa(pageSize))
 	}
 	enc := v.Encode()
 	if enc == "" {

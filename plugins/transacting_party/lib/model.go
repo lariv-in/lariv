@@ -51,6 +51,10 @@ func installModel(app *core.App) {
 	companyID := &pgdb.Field[*int64]{Column: "company_id"}
 	individualID := &pgdb.Field[*int64]{Column: "individual_id"}
 
+	// Lucene queries traverse these relations: company.name:acme, individual.email:x.
+	attachRelation(app, companyID, "company", "company")
+	attachRelation(app, individualID, "individual", "contact")
+
 	app.SetItem(&pgdb.Model{
 		Schema:             "transacting_party",
 		Table:              "transacting_parties",
@@ -64,4 +68,22 @@ func installModel(app *core.App) {
 			individualID,
 		},
 	}, "models", "lariv", "transacting_party")
+}
+
+// attachRelation declares field as a many-to-one relation named name to the id of the model
+// registered under remoteKey, when that model is on the bus.
+func attachRelation(app *core.App, field *pgdb.Field[*int64], name, remoteKey string) {
+	remote, ok := app.GetItem[*pgdb.Model]("models", "lariv", remoteKey)
+	if !ok || remote == nil {
+		return
+	}
+	remoteID, ok := remote.Field("id")
+	if !ok || remoteID == nil {
+		return
+	}
+	field.WithConstraints(pgdb.ManyToOne{
+		ConstraintName: name,
+		Remote:         remote,
+		RemoteField:    remoteID,
+	})
 }

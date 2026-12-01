@@ -88,18 +88,25 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
       const rateEl = row.querySelector('[data-field="rate"]');
       const taxEl = row.querySelector('[data-field="taxes"]');
       const remEl = row.querySelector('[data-field="remarks"]');
+      const nameEl = row.querySelector('[data-field="product_name"]');
       const rawProd = (prodEl?.value || "").trim();
+      const rawName = (nameEl?.value || "").trim();
       const qty = (qtyEl?.value || "1").trim() || "1";
       const rate = (rateEl?.value || "0").trim() || "0";
-      if (!rawProd) continue;
+      // A row needs a product, or a typed name for a line without one.
+      if (!rawProd && !rawName) continue;
       const productId = Number.parseInt(rawProd, 10);
+      const hasProduct = Number.isFinite(productId) && productId > 0;
       const rawTaxes = taxEl?.value;
       const taxParts = Array.isArray(rawTaxes) ? rawTaxes : String(rawTaxes || "").split(",");
       const taxIds = taxParts
         .map((s) => Number.parseInt(String(s).trim(), 10))
         .filter((n) => Number.isFinite(n) && n > 0);
       out.push({
-        product_id: Number.isFinite(productId) && productId > 0 ? productId : 0,
+        product_id: hasProduct ? productId : 0,
+        ...(!hasProduct && rawName ? { product_name: rawName } : {}),
+        // Round-trips through a failed submit so the re-rendered form still shows the name.
+        ...(prodEl?.getAttribute("display") ? { product_display: prodEl.getAttribute("display") } : {}),
         quantity: qty,
         ...(this.#measures.length > 0
           ? { qty_kind: kindEl?.value || "quantity", qty_unit: unitEl?.value || "" }
@@ -134,8 +141,19 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     if (item?.product_display) prod.setAttribute("display", item.product_display);
     prod.style.flex = "1 1 13rem";
     prod.style.minWidth = "0";
+    // A line without a product takes its name from this input instead. Picking a product
+    // fills it with the product's name, and the input is hidden while a product is chosen.
+    const name = document.createElement("lariv-input-text");
+    name.setAttribute("data-field", "product_name");
+    name.setAttribute("label", "Product name");
+    name.setAttribute("placeholder", "Name, if no product");
+    if (item?.product_name) name.setAttribute("value", item.product_name);
+    name.style.flex = "1 1 13rem";
+    name.style.minWidth = "0";
+
     prod.addEventListener("lariv-select", (e) => {
       const detail = e.detail || {};
+      if (detail.display) name.value = String(detail.display);
       if (detail.sales_price != null && String(detail.sales_price).trim() !== "") {
         const rateEl = row.querySelector('[data-field="rate"]');
         if (rateEl) rateEl.value = String(detail.sales_price).trim();
@@ -234,7 +252,7 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
       this.#sync();
     });
 
-    row.append(prod, qty, ...measureEls, rate, taxes, remarks, remove);
+    row.append(prod, name, qty, ...measureEls, rate, taxes, remarks, remove);
     this.appendChild(row);
   }
 
@@ -244,6 +262,9 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     this.setAttribute("value", val);
     let subtotal = 0;
     for (const row of this.querySelectorAll(":scope > [data-row]")) {
+      const prodVal = row.querySelector('[data-field="product"]')?.value || "";
+      const nameEl = row.querySelector('[data-field="product_name"]');
+      if (nameEl) nameEl.style.display = prodVal ? "none" : "";
       const q = Number.parseFloat(row.querySelector('[data-field="quantity"]')?.value || "0") || 0;
       const r = Number.parseFloat(row.querySelector('[data-field="rate"]')?.value || "0") || 0;
       subtotal += q * r;

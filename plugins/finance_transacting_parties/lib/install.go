@@ -25,6 +25,7 @@ func Install(app *core.App) error {
 	if err := installRoutes(app); err != nil {
 		return err
 	}
+	app.SetItem(partyChromeService(app), busNamespace, "services", "party_chrome")
 	app.SetItem(financeaccounts.SidebarItem{
 		Key:         "transacting_parties",
 		Label:       "Transacting parties",

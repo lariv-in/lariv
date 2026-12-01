@@ -1,20 +1,49 @@
 package fragments
 
+import (
+	"strconv"
+
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+func pageSizeText(n int) string {
+	if n < 1 {
+		n = 12
+	}
+	return strconv.Itoa(n)
+}
+
 templ ListPage(v ListView) {
 	<lariv-form method="QUERY" action={ v.Action }>
-		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey }>
-			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema="{}" value={ v.Query } placeholder="Search transacting parties"></lariv-codemirror-singleline>
-			<lariv-button-modal slot="actions" href="/dashboard/transacting-parties/create" icon="plus" aria-label="New transacting party" shape="square" size="sm" variant="plain"></lariv-button-modal>
+		<lariv-input-text slot="inputs" name="page_size" value={ pageSizeText(v.PageSize) } hidden></lariv-input-text>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } page-size={ pageSizeText(v.PageSize) }>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search transacting parties"></lariv-codemirror-singleline>
+			<lariv-input-text slot="search" name="sort" value={ v.Sort } hidden></lariv-input-text>
+			@tableColumnPicker(v.Columns)
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New transacting party" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
 			<div slot="displays" data-view="list">
 				<lariv-table-list-content>
 					<lariv-table-row header>
-						<span>Name</span>
-						<span>Kind</span>
+						if colEnabled(v.Enabled, "name") {
+							@sortLink(v.SortName)
+						}
+						if colEnabled(v.Enabled, "kind") {
+							<span>Kind</span>
+						}
 					</lariv-table-row>
 					for _, row := range v.Rows {
 						<lariv-table-row href={ row.Href }>
-							<span>{ row.Name }</span>
-							<span>{ row.Kind }</span>
+							if colEnabled(v.Enabled, "name") {
+								<span>{ row.Name }</span>
+							}
+							if colEnabled(v.Enabled, "kind") {
+								<span>{ row.Kind }</span>
+							}
 						</lariv-table-row>
 					}
 				</lariv-table-list-content>
@@ -22,20 +51,43 @@ templ ListPage(v ListView) {
 					<lariv-field-subtitle>No transacting parties match.</lariv-field-subtitle>
 				}
 			</div>
+			if v.Pages > 1 {
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+			}
 		</lariv-table>
 	</lariv-form>
+}
+
+templ sortLink(h SortHeader) {
+	if h.Dir == "desc" {
+		<a data-lariv-sort data-sort="desc" aria-sort="descending" href={ h.Href }>{ h.Label }<lariv-icon name="arrow-down"></lariv-icon></a>
+	} else if h.Dir == "asc" {
+		<a data-lariv-sort data-sort="asc" aria-sort="ascending" href={ h.Href }>{ h.Label }<lariv-icon name="arrow-up"></lariv-icon></a>
+	} else {
+		<a data-lariv-sort href={ h.Href }>{ h.Label }</a>
+	}
+}
+
+templ tableColumnPicker(columns []webcomponents.ColumnOption) {
+	<lariv-table-enabled-columns slot="actions">
+		for _, col := range columns {
+			<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>
+		}
+		<button type="button" data-reset>Reset</button>
+	</lariv-table-enabled-columns>
 }
 
 templ DetailPage(v DetailView) {
 	<lariv-container-column>
 		<lariv-detail-header title={ v.Title }>
-			<lariv-button-link slot="actions" href={ v.ExportHref } label="Export Excel" variant="neutral" fit></lariv-button-link>
+			@exportButton(v.ExportHref)
 		</lariv-detail-header>
 		<lariv-detail>
-			<lariv-field-text label="Name">{ v.Name }</lariv-field-text>
 			<lariv-field-text label="Kind">{ v.Kind }</lariv-field-text>
 			if v.PartyHref != "" {
-				<lariv-field-link label="Party Record" href={ v.PartyHref }>{ v.Name }</lariv-field-link>
+				<lariv-field-link label={ v.PartyLabel } href={ v.PartyHref }>{ v.Name }</lariv-field-link>
+			} else {
+				<lariv-field-text label={ v.PartyLabel }>—</lariv-field-text>
 			}
 		</lariv-detail>
 	</lariv-container-column>
@@ -44,14 +96,17 @@ templ DetailPage(v DetailView) {
 templ JournalPage(v JournalView) {
 	<lariv-container-column>
 		<lariv-detail-header title={ v.Title }>
-			<lariv-button-link slot="actions" href={ v.ExportHref } label="Export Excel" variant="neutral" fit></lariv-button-link>
+			@exportButton(v.ExportHref)
 		</lariv-detail-header>
 		if len(v.Sections) == 0 {
-			<lariv-field-subtitle>Transacting party invoices and payments will appear here when those plugins are installed.</lariv-field-subtitle>
+			<lariv-field-subtitle>Quotations, invoices, cancelled invoices, and payments appear here when those plugins are installed.</lariv-field-subtitle>
 		}
 		for _, sec := range v.Sections {
-			<lariv-label-newline title={ sec.Title }></lariv-label-newline>
 			@templ.Raw(sec.HTML)
 		}
 	</lariv-container-column>
+}
+
+templ exportButton(href string) {
+	<lariv-button-download slot="actions" href={ href } label="Export Excel" icon="download" variant="neutral" aria-label="Export Excel" title="Export invoices and payments" fit></lariv-button-download>
 }

@@ -1,6 +1,10 @@
 package lib
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"time"
+)
 
 func TestRenderEmployeeCodeDefault(t *testing.T) {
 	emp := Employee{ID: 1}
@@ -27,6 +31,31 @@ func TestRenderEmployeeCodeSubset(t *testing.T) {
 	}
 	if code != "X9" {
 		t.Fatalf("got %q", code)
+	}
+}
+
+func TestRenderEmployeeCodeConvertedRustDefault(t *testing.T) {
+	// The Rust default format, as scripts/jinja_to_gotemplate.py converts it.
+	const converted = `{{- $joined := jif .employee.date_of_joining .employee.date_of_joining .employee.created_at -}}
+{{- jslice $joined nil 4 -}}
+{{- format "%05d" .user.id -}}`
+	joined := time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC)
+	emp := Employee{ID: 1, DateOfJoining: &joined}
+	code, err := RenderEmployeeCode(converted, emp, UserSnapshot{ID: 42})
+	if err != nil || code != "202600042" {
+		t.Fatalf("code = %q, err = %v", code, err)
+	}
+	created := time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC)
+	code, err = RenderEmployeeCode(converted, Employee{ID: 1, CreatedAt: &created}, UserSnapshot{ID: 7})
+	if err != nil || code != "202500007" {
+		t.Fatalf("created_at fallback: code = %q, err = %v", code, err)
+	}
+}
+
+func TestRenderEmployeeCodeJinjaGetsHint(t *testing.T) {
+	_, err := RenderEmployeeCode(`{% if user.id %}x{% endif %}`, Employee{}, UserSnapshot{ID: 1})
+	if err == nil || !strings.Contains(err.Error(), "jinja_to_gotemplate.py") {
+		t.Fatalf("expected a Jinja hint, got %v", err)
 	}
 }
 

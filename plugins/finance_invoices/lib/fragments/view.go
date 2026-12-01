@@ -78,10 +78,18 @@ type HubView struct {
 	ExportHref           string
 	Action               string
 	Query                string
+	Sort                 string
+	Schema               string
+	Error                string
 	EmptyText            string
 	Columns              []webcomponents.ColumnOption
 	Enabled              map[string]bool
 	Rows                 []HubRow
+	Page                 int
+	Pages                int
+	PageSize             int
+	PrevHref             string
+	NextHref             string
 	SortNumber           financecommon.SortHeader
 	SortTransactingParty financecommon.SortHeader
 	SortDate             financecommon.SortHeader
@@ -107,6 +115,7 @@ type PDFDoc struct {
 	Title    string
 	Filename string
 	Source   string
+	Assets   string
 }
 
 type DetailView struct {
@@ -131,6 +140,7 @@ type DetailView struct {
 	EditHref             string
 	CreateDraftHref      string
 	ResetDraftHref       string
+	NewDraftHref         string
 	PostHref             string
 	DeleteHref           string
 	PayHref              string
@@ -183,15 +193,17 @@ type PostFormView struct {
 }
 
 type PayFormView struct {
-	Title          string
-	Action         string
-	Cancel         string
-	Error          string
-	Amount         string
-	Datetime       string
-	TaxIDs         string
-	TaxDisplays    string
-	TaxPicker      string
+	Title       string
+	Action      string
+	Cancel      string
+	Error       string
+	Amount      string
+	Datetime    string
+	TaxIDs      string
+	TaxDisplays string
+	TaxPicker   string
+	// TaxSelected renders the selected taxes as a table.
+	TaxSelected    string
 	JournalID      string
 	JournalDisplay string
 	JournalPicker  string
@@ -227,4 +239,12 @@ func qtyMeasuresJSON() string {
 		return "[]"
 	}
 	return string(b)
+}
+
+// pageSizeText is the page-size attribute value for the table, defaulting to the first choice.
+func pageSizeText(n int) string {
+	if n < 1 {
+		n = financecommon.PageSizeChoices[0]
+	}
+	return strconv.Itoa(n)
 }

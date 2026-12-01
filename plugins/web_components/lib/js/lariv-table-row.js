@@ -39,10 +39,10 @@ class LarivTableRow extends HTMLElement {
 :host([data-selected]) [part="row"] { background: #16a34a; color: #fff; }
 [part="row"] { display: flex; width: 100%; min-width: 0; cursor: pointer; }
 :host([multi]) [part="row"] { user-select: none; }
-:host(:not([header])) [part="row"]:hover { background: var(--lariv-base-200, #f2f2f2); }
-:host(:not([header])):host-context([data-theme="dark"]) [part="row"]:hover { background: var(--lariv-base-200, #191e24); }
+:host(:not([header]):not([static])) [part="row"]:hover { background: var(--lariv-base-200, #f2f2f2); }
+:host(:not([header]):not([static])):host-context([data-theme="dark"]) [part="row"]:hover { background: var(--lariv-base-200, #191e24); }
 :host([data-selected]) [part="row"]:hover { background: #15803d; }
-:host([header]) [part="row"] { cursor: default; }
+:host([header]) [part="row"], :host([static]) [part="row"] { cursor: default; }
 :host([header]) ::slotted(*:hover) { background: var(--lariv-base-200, #f2f2f2); cursor: pointer; }
 :host([header]):host-context([data-theme="dark"]) ::slotted(*:hover) { background: var(--lariv-base-200, #191e24); }
 ::slotted(*) { flex: 1 1 0; min-width: 0; box-sizing: border-box; padding: 12px 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; }
@@ -63,7 +63,8 @@ class LarivTableRow extends HTMLElement {
 <div part="row"><slot></slot></div>`;
 
     this.addEventListener("click", (e) => {
-      if (this.hasAttribute("header")) return;
+      // A static row only displays data: clicking it does nothing, so it cannot close an enclosing modal.
+      if (this.hasAttribute("header") || this.hasAttribute("static")) return;
       if (e.target.closest("button, input, select, textarea, summary, a[href]")) return;
       const multi = this.hasAttribute("multi");
       const forId = this.getAttribute("for") || this.closest("lariv-modal")?.getAttribute("for");

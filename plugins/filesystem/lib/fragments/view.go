@@ -112,6 +112,7 @@ type ListView struct {
 	Rows             []Row
 	Page             int
 	Pages            int
+	PageSize         int
 	PrevHref         string
 	NextHref         string
 	CanCreate        bool
@@ -147,9 +148,11 @@ type DetailView struct {
 	DeleteHref       string
 	PermissionsHref  string
 	PdfHref          string
-	EditableText     bool
-	Content          string
-	ContentHref      string
+	// Missing is true when the file's stored bytes cannot be found.
+	Missing      bool
+	EditableText bool
+	Content      string
+	ContentHref  string
 	// Language names the code editor language for Content. It is empty for plain text.
 	Language string
 	Extras   []templ.Component
@@ -273,6 +276,7 @@ type PickerView struct {
 	Rows               []PickRow
 	Page               int
 	Pages              int
+	PageSize           int
 	PrevHref           string
 	NextHref           string
 	Empty              string
