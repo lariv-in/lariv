@@ -1,9 +1,8 @@
 package lib
 
-import (
-	"github.com/lariv-in/lariv/core"
-)
+import "github.com/lariv-in/lariv/core"
 
+// RegisterPhase installs the self-updater config slot and the update route.
 type RegisterPhase struct{}
 
 func (RegisterPhase) Begin(app *core.App) error {

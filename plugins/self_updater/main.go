@@ -2,7 +2,7 @@ package main
 
 import (
 	"github.com/lariv-in/lariv/core"
-	"github.com/lariv-in/lariv/plugins/kds_roles/lib"
+	"github.com/lariv-in/lariv/plugins/self_updater/lib"
 )
 
 func GetPlugin() core.Plugin {
