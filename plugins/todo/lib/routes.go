@@ -75,7 +75,7 @@ func roleAllowed(actor usersLib.Actor) bool {
 	if actor.Superuser {
 		return true
 	}
-	return actor.Role == usersLib.RoleUnassigned || actor.Role == usersLib.RoleAdmin
+	return actor.Role == usersLib.RoleAdmin
 }
 
 func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {

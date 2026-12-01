@@ -604,7 +604,11 @@ func fillCompanyFKDisplays(ctx context.Context, pool *pgxpool.Pool, v *fragments
 }
 
 func withCompanyPickers(app *core.App, v fragments.FormView) fragments.FormView {
-	v.LogoHref = pluginPath(app, "filesystem", "file_select")
+	// The file picker reports a click to the element named by for. Without for=logo it
+	// falls back to "destination", so choosing a file never fills this field.
+	if href := pluginPath(app, "filesystem", "file_select"); href != "" {
+		v.LogoHref = webcomponents.AppendQuery(href, "for", "logo")
+	}
 	v.BankAccountHref = pluginPath(app, "bank_accounts", "select")
 	return v
 }

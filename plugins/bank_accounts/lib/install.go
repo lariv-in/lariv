@@ -40,7 +40,7 @@ func installAppTile(app *core.App) error {
 		Route:       key,
 		Icon:        "building-bank",
 		Type:        dashboard.PluginTypeApp,
-		Roles:       []string{usersLib.RoleUnassigned, usersLib.RoleAdmin},
+		Roles:       []string{usersLib.RoleAdmin},
 	}, "dashboard", "apps", "lariv.bank_accounts")
 	return nil
 }

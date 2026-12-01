@@ -86,13 +86,22 @@ func TestRoleAuthorization(t *testing.T) {
 		t.Errorf("viewer role status = %d, want 403", rec.Code)
 	}
 
-	// Unassigned role -> 200
+	// Unassigned role -> 403
 	req = httptest.NewRequest(http.MethodGet, routePath(app, nameCreate), nil)
 	req.Header.Set("X-Test-User", "1:"+usersLib.RoleUnassigned+":0")
 	rec = httptest.NewRecorder()
 	route.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("unassigned role status = %d, want 403", rec.Code)
+	}
+
+	// Admin role -> 200
+	req = httptest.NewRequest(http.MethodGet, routePath(app, nameCreate), nil)
+	req.Header.Set("X-Test-User", "1:"+usersLib.RoleAdmin+":0")
+	rec = httptest.NewRecorder()
+	route.Handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
-		t.Errorf("unassigned role status = %d, want 200", rec.Code)
+		t.Errorf("admin role status = %d, want 200", rec.Code)
 	}
 }
 
@@ -116,6 +125,11 @@ func TestRequestValuesMultipartQuery(t *testing.T) {
 
 func TestCreateModalWrappingAnd422(t *testing.T) {
 	app := newTestApp(t)
+	if _, err := httplib.Mount(app, "filesystem", "file_select", http.MethodGet, "/dashboard/filesystem/file-select", func(_ *core.App) (http.Handler, error) {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }), nil
+	}); err != nil {
+		t.Fatalf("mount filesystem.file_select: %v", err)
+	}
 	routes, _ := app.GetItem[*map[string]core.AppGetter[httplib.Route]]("routes")
 
 	// Partial GET -> wrapped in <lariv-modal>
@@ -131,8 +145,12 @@ func TestCreateModalWrappingAnd422(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET create status = %d, want 200", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), "<lariv-modal>") {
-		t.Errorf("expected <lariv-modal> in partial GET, got:\n%s", rec.Body.String())
+	body := rec.Body.String()
+	if !strings.Contains(body, "<lariv-modal>") {
+		t.Errorf("expected <lariv-modal> in partial GET, got:\n%s", body)
+	}
+	if !strings.Contains(body, `id="logo"`) || !strings.Contains(body, `href="/dashboard/filesystem/file-select?for=logo"`) {
+		t.Errorf("logo picker must target the logo field, got:\n%s", body)
 	}
 
 	// POST with empty name -> 422 without <lariv-modal>
@@ -150,7 +168,7 @@ func TestCreateModalWrappingAnd422(t *testing.T) {
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("POST create empty name status = %d, want 422", rec.Code)
 	}
-	body := rec.Body.String()
+	body = rec.Body.String()
 	if strings.Contains(body, "<lariv-modal>") {
 		t.Errorf("422 POST must not wrap in <lariv-modal>, got:\n%s", body)
 	}

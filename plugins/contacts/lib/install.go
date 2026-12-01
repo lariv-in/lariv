@@ -39,7 +39,7 @@ func installAppTile(app *core.App) error {
 		Route:       key,
 		Icon:        "address-book",
 		Type:        dashboard.PluginTypeApp,
-		Roles:       []string{usersLib.RoleUnassigned, usersLib.RoleAdmin},
+		Roles:       []string{usersLib.RoleAdmin},
 	}, "dashboard", "apps", "lariv.contacts")
 	return nil
 }

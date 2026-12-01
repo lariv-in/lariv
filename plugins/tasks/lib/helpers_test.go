@@ -141,7 +141,7 @@ func TestInstallPublishesTileRoutesAndPush(t *testing.T) {
 	if tile.Route == "" {
 		t.Fatal("tile route is empty")
 	}
-	if !usersLib.Allowed(app, allowView, usersLib.RoleAdmin) || !usersLib.Allowed(app, allowView, usersLib.RoleUnassigned) {
+	if !usersLib.Allowed(app, allowView, usersLib.RoleAdmin) || usersLib.Allowed(app, allowView, usersLib.RoleUnassigned) {
 		t.Fatal("view allowlist")
 	}
 	if usersLib.Allowed(app, allowMutate, usersLib.RoleAdmin) {

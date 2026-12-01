@@ -101,7 +101,7 @@ func TestCreateFormAnd422ValidationWithoutDoubleModal(t *testing.T) {
 
 	getH := routeHandler(t, app, nameCreate)
 	reqDoc := httptest.NewRequest(http.MethodGet, "/dashboard/todo/create", nil)
-	reqDoc.Header.Set("X-Test-User", "1:unassigned:0")
+	reqDoc.Header.Set("X-Test-User", "1:admin:0")
 	recDoc := httptest.NewRecorder()
 	getH.ServeHTTP(recDoc, reqDoc)
 	if recDoc.Code != http.StatusOK {

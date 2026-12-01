@@ -20,7 +20,7 @@ import (
 //	dashboard.apps                      the launchpad tile collection.
 //	users.guards.auth                   RequireAuth. Unauthenticated requests are redirected.
 //	users.current_user                  effective user ID, role, and superuser flag.
-//	users.RoleAdmin, users.RoleUnassigned, users.RoleSuperuser (constants).
+//	users.RoleAdmin, users.RoleSuperuser (constants). Unassigned is not on the allowlist.
 //
 // Published:
 //

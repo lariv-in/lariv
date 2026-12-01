@@ -5,6 +5,7 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 const routeOwner = "llm_assistant"
@@ -50,6 +51,10 @@ func authHandler(fn routeHandlerFunc) func(*core.App) (http.Handler, error) {
 	return func(a *core.App) (http.Handler, error) {
 		guard, ok := a.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", "auth")
 		inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if actor, ok := currentActor(a, r); ok && !actor.Superuser && actor.Role == usersLib.RoleUnassigned {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
 			fn(a, w, r)
 		})
 		if ok && guard != nil {

@@ -25,7 +25,7 @@ func Install(app *core.App) error {
 	if err := installRoutes(app); err != nil {
 		return err
 	}
-	if err := usersLib.SetAllowlist(app, allowView, []string{usersLib.RoleUnassigned, usersLib.RoleAdmin}); err != nil {
+	if err := usersLib.SetAllowlist(app, allowView, []string{usersLib.RoleAdmin}); err != nil {
 		return err
 	}
 	if err := usersLib.SetAllowlist(app, allowMutate, []string{usersLib.RoleAdmin}); err != nil {
@@ -37,7 +37,7 @@ func Install(app *core.App) error {
 		Route:       routeKey(app, nameStocks),
 		Icon:        "cube",
 		Type:        dashboard.PluginTypeApp,
-		Roles:       []string{usersLib.RoleUnassigned, usersLib.RoleAdmin},
+		Roles:       []string{usersLib.RoleAdmin},
 	}, "dashboard", "apps", appTileKey)
 	return nil
 }

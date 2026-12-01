@@ -50,7 +50,7 @@ func installAppTile(app *core.App) error {
 		Route:       key,
 		Icon:        "clipboard-list",
 		Type:        dashboard.PluginTypeApp,
-		Roles:       []string{usersLib.RoleUnassigned, usersLib.RoleAdmin},
+		Roles:       []string{usersLib.RoleAdmin},
 	}, "dashboard", "apps", "p_tasks")
 	return nil
 }

@@ -39,7 +39,7 @@ func installAppTile(app *core.App) error {
 		Route:       key,
 		Icon:        "circle-check",
 		Type:        dashboard.PluginTypeApp,
-		Roles:       []string{usersLib.RoleUnassigned, usersLib.RoleAdmin},
+		Roles:       []string{usersLib.RoleAdmin},
 	}, "dashboard", "apps", "p_todo")
 	return nil
 }

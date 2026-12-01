@@ -21,7 +21,7 @@ import (
 //	dashboard.apps                          the launchpad tile collection.
 //	users.guards.auth                       RequireAuth. Unauthenticated requests are redirected.
 //	users.current_user                      effective user ID, role, and superuser flag.
-//	users.RoleAdmin, users.RoleUnassigned   role constants from plugins/users/lib.
+//	users.RoleAdmin                         role constant from plugins/users/lib. Unassigned is not on the allowlist.
 //	companies.services.company_display_label companies.CompanyDisplayLabelFunc: look up company name by ID.
 //	companies.services.get_company          companies.GetCompanyFunc: verify company existence/visibility.
 //

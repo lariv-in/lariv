@@ -12,7 +12,7 @@ import (
 // routeOwner is the bus namespace under which contacts mounts its routes.
 const routeOwner = "contacts"
 
-// AllowAccess is the contacts allowlist. Baseline is unassigned and admin.
+// AllowAccess is the contacts allowlist. Baseline is admin. Unassigned is excluded. Superuser always passes.
 const AllowAccess = "contacts.access"
 
 const (
@@ -54,7 +54,7 @@ var routeTable = []routeSpec{
 }
 
 func installRoutes(app *core.App) error {
-	if err := usersLib.SetAllowlist(app, AllowAccess, []string{usersLib.RoleUnassigned, usersLib.RoleAdmin}); err != nil {
+	if err := usersLib.SetAllowlist(app, AllowAccess, []string{usersLib.RoleAdmin}); err != nil {
 		return err
 	}
 	for _, spec := range routeTable {
@@ -83,7 +83,7 @@ func roleAllowed(app *core.App, actor usersLib.Actor) bool {
 }
 
 // guardedHandler fetches users.guards.auth from the bus at route resolution time
-// and enforces the contacts role allowlist (unassigned, admin, superuser).
+// and enforces the contacts role allowlist (admin, superuser).
 func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
 	return func(a *core.App) (http.Handler, error) {
 		guard, ok := a.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", "auth")

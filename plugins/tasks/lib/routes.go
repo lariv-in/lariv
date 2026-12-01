@@ -153,7 +153,7 @@ func installRoutes(app *core.App) error {
 			}
 		}
 	}
-	_ = usersLib.SetAllowlist(app, allowView, []string{usersLib.RoleUnassigned, usersLib.RoleAdmin})
+	_ = usersLib.SetAllowlist(app, allowView, []string{usersLib.RoleAdmin})
 	_ = usersLib.SetAllowlist(app, allowMutate, []string{})
 	return nil
 }

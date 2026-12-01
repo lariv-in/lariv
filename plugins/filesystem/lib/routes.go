@@ -167,6 +167,7 @@ func guardedHandler(spec routeSpec) func(*core.App) (http.Handler, error) {
 		var next http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			spec.handle(a, w, r)
 		})
+		next = denyUnassigned(a, next)
 		if spec.admin {
 			next = requireAdmin(a, next)
 		}
@@ -181,6 +182,19 @@ func usersGuard(app *core.App, key string) (func(*core.App, http.Handler) http.H
 		return nil, fmt.Errorf("users guard %q not found in the app bus; is lariv.users installed?", key)
 	}
 	return guard, nil
+}
+
+// denyUnassigned blocks the default role from every filesystem route. A superuser still passes.
+// Other roles are decided by node access bits.
+func denyUnassigned(app *core.App, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		actor, ok := actorFromBus(app, r.Context())
+		if ok && !actor.Superuser && actor.Role == usersLib.RoleUnassigned {
+			http.Error(w, "you do not have access to this page", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // requireAdmin lets through admins and superusers, the same gate the Rust permission routes use.

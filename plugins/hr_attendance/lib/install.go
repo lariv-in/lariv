@@ -72,13 +72,13 @@ func Install(app *core.App) error {
 			}
 		}
 	}
-	_ = usersLib.SetAllowlist(app, AllowView, []string{usersLib.RoleUnassigned})
+	_ = usersLib.SetAllowlist(app, AllowView, []string{})
 	_ = usersLib.SetAllowlist(app, AllowMutate, []string{})
 	app.SetItem(hr.SidebarItem{Key: "attendance", Section: "attendance", Label: "Attendance", URL: routePath(app, "list"), Order: 40, Icon: "clock", Allow: AllowView}, "hr", "sidebar_items", "attendance")
 	apps, ok := app.GetItem[*map[string]any]("dashboard", "apps")
 	if ok && apps != nil {
 		k, _ := httplib.Key(app, routeOwner, "list")
-		(*apps)["p_hr_attendance"] = dashboard.AppTile{Key: "p_hr_attendance", VerboseName: "Attendance", Route: k, Icon: "clock", Type: dashboard.PluginTypeAddon, Roles: []string{usersLib.RoleUnassigned}}
+		(*apps)["p_hr_attendance"] = dashboard.AppTile{Key: "p_hr_attendance", VerboseName: "Attendance", Route: k, Icon: "clock", Type: dashboard.PluginTypeAddon, Roles: []string{}}
 	}
 	return nil
 }

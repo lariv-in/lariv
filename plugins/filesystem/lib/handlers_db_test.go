@@ -80,7 +80,7 @@ func TestHandlerFolderDetailShowsFieldsAndContents(t *testing.T) {
 	s := seedTree(t, pool, store)
 	mux := mountRoutes(t, app)
 
-	rec := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/"+itoa64(s.deep.ID), nil, "")
+	rec := do(mux, "1:staff:0", http.MethodGet, "/dashboard/filesystem/"+itoa64(s.deep.ID), nil, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("folder detail: status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -109,7 +109,7 @@ func TestHandlerEditFormLinksDelete(t *testing.T) {
 	mux := mountRoutes(t, app)
 	id := itoa64(s.notes.ID)
 
-	edit := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/"+id+"/edit", nil, "")
+	edit := do(mux, "1:staff:0", http.MethodGet, "/dashboard/filesystem/"+id+"/edit", nil, "")
 	if edit.Code != http.StatusOK {
 		t.Fatalf("edit form: status %d: %s", edit.Code, edit.Body.String())
 	}
@@ -117,7 +117,7 @@ func TestHandlerEditFormLinksDelete(t *testing.T) {
 		t.Fatalf("edit form should link to delete: %s", edit.Body.String())
 	}
 
-	detail := doPage(mux, "1:unassigned:0", "/dashboard/filesystem/"+id)
+	detail := doPage(mux, "1:staff:0", "/dashboard/filesystem/"+id)
 	if detail.Code != http.StatusOK {
 		t.Fatalf("detail: status %d: %s", detail.Code, detail.Body.String())
 	}
@@ -133,7 +133,7 @@ func TestHandlerRootSidebarHasContents(t *testing.T) {
 	seedTree(t, pool, store)
 	mux := mountRoutes(t, app)
 
-	rec := doPage(mux, "1:unassigned:0", "/dashboard/filesystem")
+	rec := doPage(mux, "1:staff:0", "/dashboard/filesystem")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("root page: status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -175,7 +175,7 @@ func TestHandlerNavRequestSelectsSidebarEntry(t *testing.T) {
 		t.Fatalf("nav permissions should select Permissions: %s", perms.Body.String())
 	}
 
-	detail := doPage(mux, "1:unassigned:0", httplib.NavPath("/dashboard/filesystem/"+itoa64(s.notes.ID)))
+	detail := doPage(mux, "1:staff:0", httplib.NavPath("/dashboard/filesystem/"+itoa64(s.notes.ID)))
 	if detail.Code != http.StatusOK {
 		t.Fatalf("nav detail: status %d: %s", detail.Code, detail.Body.String())
 	}
@@ -192,7 +192,7 @@ func TestHandlerRootPageListsTopFolders(t *testing.T) {
 	seedTree(t, pool, store)
 	mux := mountRoutes(t, app)
 
-	rec := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem", nil, "")
+	rec := do(mux, "1:staff:0", http.MethodGet, "/dashboard/filesystem", nil, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("root: status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -209,7 +209,7 @@ func TestHandlerSidebarLinksEachNodeContents(t *testing.T) {
 	s := seedTree(t, pool, store)
 	mux := mountRoutes(t, app)
 
-	rec := doPage(mux, "1:unassigned:0", "/dashboard/filesystem/"+itoa64(s.notes.ID))
+	rec := doPage(mux, "1:staff:0", "/dashboard/filesystem/"+itoa64(s.notes.ID))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("file detail: status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -244,7 +244,7 @@ func TestHandlerSidebarStacksAncestorMenusInOrder(t *testing.T) {
 	s := seedTree(t, pool, store)
 	mux := mountRoutes(t, app)
 
-	rec := doPage(mux, "1:unassigned:0", "/dashboard/filesystem/"+itoa64(s.notes.ID))
+	rec := doPage(mux, "1:staff:0", "/dashboard/filesystem/"+itoa64(s.notes.ID))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("file detail: status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -285,7 +285,7 @@ func TestHandlerSidebarHidesInaccessibleAncestors(t *testing.T) {
 	}
 	mux := mountRoutes(t, app)
 
-	rec := doPage(mux, "2:unassigned:0", "/dashboard/filesystem/"+itoa64(open.ID))
+	rec := doPage(mux, "2:staff:0", "/dashboard/filesystem/"+itoa64(open.ID))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("open folder: status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -303,7 +303,7 @@ func TestHandlerDetailShowsContentEditor(t *testing.T) {
 	s := seedTree(t, pool, store)
 	mux := mountRoutes(t, app)
 
-	rec := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/"+itoa64(s.notes.ID), nil, "")
+	rec := do(mux, "1:staff:0", http.MethodGet, "/dashboard/filesystem/"+itoa64(s.notes.ID), nil, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("detail: status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -319,7 +319,7 @@ func TestHandlerMoveIntoDescendantIsUnprocessable(t *testing.T) {
 	mux := mountRoutes(t, app)
 
 	body, ct := formBody(url.Values{"destination_id": {itoa64(s.deep.ID)}})
-	rec := do(mux, "1:unassigned:0", http.MethodPost, "/dashboard/filesystem/"+itoa64(s.docs.ID)+"/move", body, ct)
+	rec := do(mux, "1:staff:0", http.MethodPost, "/dashboard/filesystem/"+itoa64(s.docs.ID)+"/move", body, ct)
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("move into descendant: status %d", rec.Code)
 	}
@@ -339,7 +339,7 @@ func TestHandlerCreateFolderInsideNestedFolder(t *testing.T) {
 	mux := mountRoutes(t, app)
 
 	body, ct := formBody(url.Values{"name": {"more notes"}})
-	rec := do(mux, "1:unassigned:0", http.MethodPost, "/dashboard/filesystem/create/in/"+itoa64(s.deep.ID), body, ct)
+	rec := do(mux, "1:staff:0", http.MethodPost, "/dashboard/filesystem/create/in/"+itoa64(s.deep.ID), body, ct)
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("create: status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -361,7 +361,7 @@ func TestHandlerUploadFilesIntoNestedFolder(t *testing.T) {
 	body, ct := multipartBody(t, nil, map[string]map[string]string{
 		"files": {"report final.pdf": "%PDF-1.4"},
 	})
-	rec := do(mux, "1:unassigned:0", http.MethodPost, "/dashboard/filesystem/upload/in/"+itoa64(s.sub.ID), body, ct)
+	rec := do(mux, "1:staff:0", http.MethodPost, "/dashboard/filesystem/upload/in/"+itoa64(s.sub.ID), body, ct)
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("upload: status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -380,7 +380,7 @@ func TestHandlerDownloadFolderAsZip(t *testing.T) {
 	s := seedTree(t, pool, store)
 	mux := mountRoutes(t, app)
 
-	rec := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/"+itoa64(s.docs.ID)+"/download", nil, "")
+	rec := do(mux, "1:staff:0", http.MethodGet, "/dashboard/filesystem/"+itoa64(s.docs.ID)+"/download", nil, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("download: status %d", rec.Code)
 	}
@@ -405,7 +405,7 @@ func TestHandlerPickerBrowsesNestedFoldersAndExcludes(t *testing.T) {
 	s := seedTree(t, pool, store)
 	mux := mountRoutes(t, app)
 
-	rec := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/move-select?for=destination", nil, "")
+	rec := do(mux, "1:staff:0", http.MethodGet, "/dashboard/filesystem/move-select?for=destination", nil, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("root picker: status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -431,7 +431,7 @@ func TestHandlerPickerBrowsesNestedFoldersAndExcludes(t *testing.T) {
 	}
 
 	// Navigating into docs lists sub and shows breadcrumbs and current-folder select.
-	inDocs := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/move-select/in/"+itoa64(s.docs.ID)+"?for=destination", nil, "")
+	inDocs := do(mux, "1:staff:0", http.MethodGet, "/dashboard/filesystem/move-select/in/"+itoa64(s.docs.ID)+"?for=destination", nil, "")
 	if inDocs.Code != http.StatusOK {
 		t.Fatalf("docs picker: status %d: %s", inDocs.Code, inDocs.Body.String())
 	}
@@ -452,15 +452,15 @@ func TestHandlerPickerBrowsesNestedFoldersAndExcludes(t *testing.T) {
 	}
 
 	// Exclude drops sub (and its descendants) from folder listing, search, and direct open.
-	exDocs := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/move-select/in/"+itoa64(s.docs.ID)+"?for=destination&exclude="+itoa64(s.sub.ID), nil, "")
+	exDocs := do(mux, "1:staff:0", http.MethodGet, "/dashboard/filesystem/move-select/in/"+itoa64(s.docs.ID)+"?for=destination&exclude="+itoa64(s.sub.ID), nil, "")
 	if strings.Contains(exDocs.Body.String(), ">sub<") {
 		t.Fatalf("excluded folder still offered: %s", exDocs.Body.String())
 	}
-	exSearch := do(mux, "1:unassigned:0", "QUERY", "/dashboard/filesystem/move-select?for=destination&exclude="+itoa64(s.sub.ID), strings.NewReader("q=deep"), "application/x-www-form-urlencoded")
+	exSearch := do(mux, "1:staff:0", "QUERY", "/dashboard/filesystem/move-select?for=destination&exclude="+itoa64(s.sub.ID), strings.NewReader("q=deep"), "application/x-www-form-urlencoded")
 	if strings.Contains(exSearch.Body.String(), ">deep<") {
 		t.Fatalf("excluded descendant returned by Lucene search: %s", exSearch.Body.String())
 	}
-	exOpen := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/move-select/in/"+itoa64(s.sub.ID)+"?for=destination&exclude="+itoa64(s.sub.ID), nil, "")
+	exOpen := do(mux, "1:staff:0", http.MethodGet, "/dashboard/filesystem/move-select/in/"+itoa64(s.sub.ID)+"?for=destination&exclude="+itoa64(s.sub.ID), nil, "")
 	if exOpen.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("opening excluded folder: status %d, want 422", exOpen.Code)
 	}
@@ -472,7 +472,7 @@ func TestHandlerFilePickerShowsDirectoriesToNavigateAndFilesToSelect(t *testing.
 	s := seedTree(t, pool, store)
 	mux := mountRoutes(t, app)
 
-	rootRec := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/file-select?for=file_id", nil, "")
+	rootRec := do(mux, "1:staff:0", http.MethodGet, "/dashboard/filesystem/file-select?for=file_id", nil, "")
 	if rootRec.Code != http.StatusOK {
 		t.Fatalf("file picker root: status %d: %s", rootRec.Code, rootRec.Body.String())
 	}
@@ -487,7 +487,7 @@ func TestHandlerFilePickerShowsDirectoriesToNavigateAndFilesToSelect(t *testing.
 		t.Fatalf("directory row in file picker should navigate in place: %s", rootBody)
 	}
 
-	deepRec := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/file-select/in/"+itoa64(s.deep.ID)+"?for=file_id", nil, "")
+	deepRec := do(mux, "1:staff:0", http.MethodGet, "/dashboard/filesystem/file-select/in/"+itoa64(s.deep.ID)+"?for=file_id", nil, "")
 	if deepRec.Code != http.StatusOK {
 		t.Fatalf("file picker deep: status %d: %s", deepRec.Code, deepRec.Body.String())
 	}
@@ -510,7 +510,7 @@ func TestHandlerPickerSearchAndInvalidLucene(t *testing.T) {
 	mux := mountRoutes(t, app)
 
 	qBody, ct := formBody(url.Values{"q": {"notes"}})
-	rec := do(mux, "1:unassigned:0", "QUERY", "/dashboard/filesystem/file-select?for=file_id&multi=1", qBody, ct)
+	rec := do(mux, "1:staff:0", "QUERY", "/dashboard/filesystem/file-select?for=file_id&multi=1", qBody, ct)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("picker search: status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -519,7 +519,7 @@ func TestHandlerPickerSearchAndInvalidLucene(t *testing.T) {
 	}
 
 	badBody, ct := formBody(url.Values{"q": {"(("}})
-	bad := do(mux, "1:unassigned:0", "QUERY", "/dashboard/filesystem/file-select?for=file_id", badBody, ct)
+	bad := do(mux, "1:staff:0", "QUERY", "/dashboard/filesystem/file-select?for=file_id", badBody, ct)
 	if bad.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("bad lucene query: status %d, want 422", bad.Code)
 	}
@@ -552,7 +552,7 @@ func TestHandlerDirectorySearchStaysInsideDirectory(t *testing.T) {
 	mux := mountRoutes(t, app)
 
 	qBody, ct := formBody(url.Values{"q": {"notes"}})
-	rec := do(mux, "1:unassigned:0", "QUERY", "/dashboard/filesystem/"+itoa64(s.docs.ID), qBody, ct)
+	rec := do(mux, "1:staff:0", "QUERY", "/dashboard/filesystem/"+itoa64(s.docs.ID), qBody, ct)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("folder search: status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -562,7 +562,7 @@ func TestHandlerDirectorySearchStaysInsideDirectory(t *testing.T) {
 	}
 
 	selfBody, ct := formBody(url.Values{"q": {"docs"}})
-	selfRec := do(mux, "1:unassigned:0", "QUERY", "/dashboard/filesystem/"+itoa64(s.docs.ID), selfBody, ct)
+	selfRec := do(mux, "1:staff:0", "QUERY", "/dashboard/filesystem/"+itoa64(s.docs.ID), selfBody, ct)
 	if selfRec.Code != http.StatusOK {
 		t.Fatalf("folder self search: status %d: %s", selfRec.Code, selfRec.Body.String())
 	}
@@ -571,7 +571,7 @@ func TestHandlerDirectorySearchStaysInsideDirectory(t *testing.T) {
 	}
 
 	pickBody, ct := formBody(url.Values{"q": {"notes"}})
-	pickRec := do(mux, "1:unassigned:0", "QUERY", "/dashboard/filesystem/file-select/in/"+itoa64(s.docs.ID)+"?for=file_id", pickBody, ct)
+	pickRec := do(mux, "1:staff:0", "QUERY", "/dashboard/filesystem/file-select/in/"+itoa64(s.docs.ID)+"?for=file_id", pickBody, ct)
 	if pickRec.Code != http.StatusOK {
 		t.Fatalf("picker folder search: status %d: %s", pickRec.Code, pickRec.Body.String())
 	}
@@ -596,7 +596,7 @@ func TestHandlerPickerHidesUnreadableAncestorsInBreadcrumbs(t *testing.T) {
 	}
 	mux := mountRoutes(t, app)
 
-	rec := do(mux, "2:unassigned:0", http.MethodGet, "/dashboard/filesystem/select/in/"+itoa64(open.ID)+"?for=parent", nil, "")
+	rec := do(mux, "2:staff:0", http.MethodGet, "/dashboard/filesystem/select/in/"+itoa64(open.ID)+"?for=parent", nil, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("picker in open: status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -616,7 +616,7 @@ func TestHandlerPickerCreateFromModalReturnsCreated(t *testing.T) {
 	mux := mountRoutes(t, app)
 
 	body, ct := formBody(url.Values{"name": {"added"}})
-	rec := do(mux, "1:unassigned:0", http.MethodPost, "/dashboard/filesystem/create/in/"+itoa64(s.deep.ID)+"?for=destination", body, ct)
+	rec := do(mux, "1:staff:0", http.MethodPost, "/dashboard/filesystem/create/in/"+itoa64(s.deep.ID)+"?for=destination", body, ct)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("create in picker: status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -629,7 +629,7 @@ func TestHandlerPickerCreateFromModalReturnsCreated(t *testing.T) {
 	}
 
 	refreshBody, refreshCT := formBody(url.Values{"name": {"kept"}})
-	refresh := do(mux, "1:unassigned:0", http.MethodPost, "/dashboard/filesystem/create/in/"+itoa64(s.deep.ID)+"?picker=1", refreshBody, refreshCT)
+	refresh := do(mux, "1:staff:0", http.MethodPost, "/dashboard/filesystem/create/in/"+itoa64(s.deep.ID)+"?picker=1", refreshBody, refreshCT)
 	if refresh.Code != http.StatusOK || !strings.Contains(refresh.Body.String(), "<lariv-fs-picker refresh></lariv-fs-picker>") {
 		t.Fatalf("picker=1 without for should still refresh: status %d: %s", refresh.Code, refresh.Body.String())
 	}
@@ -669,8 +669,11 @@ func TestHandlerRootPermissionsAdminOnly(t *testing.T) {
 	app, _ := newDBApp(t, pool)
 	mux := mountRoutes(t, app)
 
-	if rec := do(mux, "1:unassigned:0", http.MethodGet, "/dashboard/filesystem/permissions", nil, ""); rec.Code != http.StatusForbidden {
+	if rec := do(mux, "1:staff:0", http.MethodGet, "/dashboard/filesystem/permissions", nil, ""); rec.Code != http.StatusForbidden {
 		t.Fatalf("plain user: status %d, want 403", rec.Code)
+	}
+	if rec := do(mux, "1:"+usersLib.RoleUnassigned+":0", http.MethodGet, "/dashboard/filesystem", nil, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("unassigned root: status %d, want 403", rec.Code)
 	}
 	rec := do(mux, "9:admin:0", http.MethodGet, "/dashboard/filesystem/permissions", nil, "")
 	if rec.Code != http.StatusForbidden {

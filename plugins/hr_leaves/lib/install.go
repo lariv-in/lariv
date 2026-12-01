@@ -91,7 +91,7 @@ func Install(app *core.App) error {
 			}
 		}
 	}
-	_ = usersLib.SetAllowlist(app, AllowView, []string{usersLib.RoleUnassigned})
+	_ = usersLib.SetAllowlist(app, AllowView, []string{})
 	_ = usersLib.SetAllowlist(app, AllowMutate, []string{})
 	app.SetItem(hr.SidebarItem{
 		Key: "leaves", Section: "leaves", Label: "Leaves", URL: routePath(app, "list"), Order: 50, Icon: "calendar", Allow: AllowView,
@@ -109,7 +109,7 @@ func Install(app *core.App) error {
 	apps, ok := app.GetItem[*map[string]any]("dashboard", "apps")
 	if ok && apps != nil {
 		k, _ := httplib.Key(app, routeOwner, "list")
-		(*apps)["p_hr_leaves"] = dashboard.AppTile{Key: "p_hr_leaves", VerboseName: "Leaves", Route: k, Icon: "calendar", Type: dashboard.PluginTypeAddon, Roles: []string{usersLib.RoleUnassigned}}
+		(*apps)["p_hr_leaves"] = dashboard.AppTile{Key: "p_hr_leaves", VerboseName: "Leaves", Route: k, Icon: "calendar", Type: dashboard.PluginTypeAddon, Roles: []string{}}
 	}
 	httplib.RegisterServeStartup(app, func(a *core.App) error {
 		pool, ok := a.GetItem[*pgxpool.Pool]("db", "pg")

@@ -32,7 +32,7 @@ func InstallRoleCatalog(app *core.App) error {
 	app.SetItem(&catalog{}, "roles", "lariv", "catalog")
 	builtins := []Role{
 		{Name: RoleSuperuser, Title: "Superuser", Description: "Full access to every app and administration tool."},
-		{Name: RoleUnassigned, Title: "Unassigned", Description: "Default role for users who have not been assigned a specific role."},
+		{Name: RoleUnassigned, Title: "Unassigned", Description: "Default role. Can sign in and manage their own account, and has no access to ERP apps until another role is granted."},
 		{Name: RoleAdmin, Title: "Admin", Description: "Administrator with access to shared operational tools."},
 	}
 	for _, role := range builtins {

@@ -22,7 +22,7 @@ func CurrentActor(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 	return currentActor(app, ctx)
 }
 
-// RoleUnassigned re-exports the users role constant for addon allowlists.
+// RoleUnassigned re-exports the users role constant. New employee accounts use it and have no ERP access until another role is granted.
 const RoleUnassigned = usersLib.RoleUnassigned
 
 // RoleSuperuser re-exports the users role constant.

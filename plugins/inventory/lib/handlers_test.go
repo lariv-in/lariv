@@ -138,6 +138,9 @@ func TestInventoryRoutesAuthAndMarkup(t *testing.T) {
 	if rec := serve(t, app, nameStocksQuery, httplib.MethodQuery, routePath(app, nameStocks), "", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated query = %d", rec.Code)
 	}
+	if rec := serve(t, app, nameStocks, http.MethodGet, routePath(app, nameStocks), "2:unassigned:0", ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("unassigned stocks = %d", rec.Code)
+	}
 	if rec := serve(t, app, nameStockCreate, http.MethodGet, routePath(app, nameStockCreate), "2:unassigned:0", ""); rec.Code != http.StatusForbidden {
 		t.Fatalf("unassigned create = %d", rec.Code)
 	}

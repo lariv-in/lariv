@@ -42,7 +42,7 @@ import (
 const busNamespace = "tasks"
 
 const (
-	// AllowView is the tasks read allowlist. Baseline is unassigned and admin.
+	// AllowView is the tasks read allowlist. Baseline is admin. Unassigned is excluded.
 	AllowView = "tasks.view"
 	// AllowMutate is the tasks write allowlist. Baseline is superuser only.
 	AllowMutate = "tasks.mutate"
