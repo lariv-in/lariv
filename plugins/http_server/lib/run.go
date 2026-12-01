@@ -1,10 +1,15 @@
 package lib
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/lariv-in/lariv/core"
 )
@@ -46,14 +51,40 @@ func serve(app *core.App) error {
 		serveMux.ServeHTTP(w, r.WithContext(ctx))
 	})
 
-	listener, err := net.Listen(config.Network, config.Address)
+	listener, err := listen(config.Network, config.Address)
 	if err != nil {
 		return err
 	}
+	defer listener.Close()
 
 	if err := RunServeStartup(app); err != nil {
 		return err
 	}
 
-	return server.Serve(listener)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return serveUntilDone(&server, listener, ctx)
+}
+
+// serveUntilDone accepts connections until ctx is cancelled or Serve returns.
+// Cancelling ctx shuts the server down, which closes listener and drops a Unix socket.
+func serveUntilDone(server *http.Server, listener net.Listener, ctx context.Context) error {
+	errCh := make(chan error, 1)
+	go func() {
+		err := server.Serve(listener)
+		if errors.Is(err, http.ErrServerClosed) {
+			err = nil
+		}
+		errCh <- err
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		shutdownErr := server.Shutdown(shutdownCtx)
+		return errors.Join(<-errCh, shutdownErr)
+	}
 }

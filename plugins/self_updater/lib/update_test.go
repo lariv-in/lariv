@@ -2,8 +2,13 @@ package lib
 
 import (
 	"bytes"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/base64"
+	"encoding/pem"
 	"errors"
 	"io"
 	"mime/multipart"
@@ -39,6 +44,38 @@ func TestParsePublicKey(t *testing.T) {
 	short := base64.StdEncoding.EncodeToString([]byte("too-short"))
 	if _, err := parsePublicKey(short); err == nil {
 		t.Fatal("short key accepted")
+	}
+
+	der, err := x509.MarshalPKIXPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fromDER, err := parsePublicKey(base64.StdEncoding.EncodeToString(der))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(fromDER, pub) {
+		t.Fatalf("DER key = %x, want %x", fromDER, pub)
+	}
+	block := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})
+	fromPEM, err := parsePublicKey(string(block))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(fromPEM, pub) {
+		t.Fatalf("PEM key = %x, want %x", fromPEM, pub)
+	}
+
+	ec, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ecDER, err := x509.MarshalPKIXPublicKey(&ec.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parsePublicKey(base64.StdEncoding.EncodeToString(ecDER)); err == nil {
+		t.Fatal("non-Ed25519 key accepted")
 	}
 }
 
