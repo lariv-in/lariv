@@ -141,7 +141,7 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 		"remarks":           "remarks",
 		"total":             "total",
 	}, "id", "desc")
-	cols, enabledCols, _ := webcomponents.ParseColumns(vals.Get("columns"), []webcomponents.ColumnSpec{
+	hubSpecs := []webcomponents.ColumnSpec{
 		{Key: "number", Label: "Number"},
 		{Key: "transacting_party", Label: "Transacting party"},
 		{Key: "date", Label: "Date"},
@@ -152,7 +152,14 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 		{Key: "bank_account", Label: "Bank Account"},
 		{Key: "remarks", Label: "Remarks"},
 		{Key: "total", Label: "Total"},
-	})
+	}
+	addons := usableHubAddons(app, hubSpecs)
+	extraColumns := make([]fragments.HubExtraColumn, 0, len(addons))
+	for _, a := range addons {
+		hubSpecs = append(hubSpecs, webcomponents.ColumnSpec{Key: a.Key, Label: hubAddonTitle(a)})
+		extraColumns = append(extraColumns, fragments.HubExtraColumn{Key: a.Key, Title: hubAddonTitle(a)})
+	}
+	cols, enabledCols, _ := webcomponents.ParseColumns(vals.Get("columns"), hubSpecs)
 	pageSize := financecommon.ParsePageSize(vals.Get("page_size"))
 	var (
 		total     int64
@@ -183,6 +190,10 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 	}
 	if page < pages {
 		nextHref = financecommon.PageSizeHref(action, vals, page+1, pageSize)
+	}
+	extraCells, err := hubAddonCells(ctx, pool, kind, addons, enabledCols, summaries)
+	if err != nil {
+		return fragments.HubView{}, err
 	}
 	var rows []fragments.HubRow
 	for _, s := range summaries {
@@ -215,6 +226,7 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 			BankAccount:      s.BankAccount,
 			Remarks:          s.Remarks,
 			Total:            s.Total.FormatFixed(2),
+			Extra:            extraCells[s.ID],
 		})
 	}
 	if storageKey == "" {
@@ -235,6 +247,7 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 		Columns:              cols,
 		Enabled:              enabledCols,
 		Rows:                 rows,
+		ExtraColumns:         extraColumns,
 		Page:                 page,
 		Pages:                pages,
 		PageSize:             pageSize,
@@ -318,6 +331,7 @@ func draftCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			BankAccountDisplay:     baDisp,
 			Datetime:               financecommon.FormatDatetimeLocal(time.Now()),
 			LinesJSON:              "[]",
+			Addons:                 renderFormAddons(r.Context(), app, 0),
 		}),
 	})
 }
@@ -365,6 +379,13 @@ func handleDocCreate(app *core.App, w http.ResponseWriter, r *http.Request, kind
 		title = "New Quotation"
 		submitLabel = "Create Quotation"
 	}
+	// Form addons extend draft invoices only.
+	var addonSections []templ.Component
+	var saveHook docTxHook
+	if kind == "draft" {
+		addonSections = renderFormAddons(r.Context(), app, 0)
+		saveHook = formAddonSaveHook(app, r.Form)
+	}
 	renderErr := func(msg string) {
 		renderFormError(app, w, r, fragments.Page{
 			Title:   title,
@@ -383,6 +404,7 @@ func handleDocCreate(app *core.App, w http.ResponseWriter, r *http.Request, kind
 				Datetime:               dtStr,
 				Remarks:                r.FormValue("remarks"),
 				LinesJSON:              linesRaw,
+				Addons:                 addonSections,
 			}),
 		})
 	}
@@ -406,7 +428,7 @@ func handleDocCreate(app *core.App, w http.ResponseWriter, r *http.Request, kind
 		return
 	}
 	baID := parsePositiveInt64(r.FormValue("bank_account_id"))
-	id, err := createInvoiceDoc(r.Context(), app, pool, kind, InvoiceInput{
+	id, err := createInvoiceDocTx(r.Context(), app, pool, kind, InvoiceInput{
 		TransactingPartyID: cid,
 		BankAccountID:      optInt64Ptr(baID),
 		Datetime:           dt,
@@ -414,7 +436,7 @@ func handleDocCreate(app *core.App, w http.ResponseWriter, r *http.Request, kind
 		Reference:          r.FormValue("reference"),
 		Remarks:            r.FormValue("remarks"),
 		Lines:              lines,
-	})
+	}, saveHook)
 	if err != nil {
 		renderErr(err.Error())
 		return
@@ -734,6 +756,7 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Datetime:               financecommon.FormatDatetimeLocal(dt),
 			Remarks:                rem,
 			LinesJSON:              string(lb),
+			Addons:                 renderFormAddons(r.Context(), app, id),
 		}),
 	})
 }
@@ -767,6 +790,7 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				Datetime:               dtStr,
 				Remarks:                r.FormValue("remarks"),
 				LinesJSON:              linesRaw,
+				Addons:                 renderFormAddons(r.Context(), app, id),
 			}),
 		})
 	}
@@ -789,7 +813,7 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "draftEditSubmit pool", err)
 		return
 	}
-	if err := updateInvoiceDoc(r.Context(), app, pool, "draft", id, InvoiceInput{
+	if err := updateInvoiceDocTx(r.Context(), app, pool, "draft", id, InvoiceInput{
 		TransactingPartyID: cid,
 		BankAccountID:      optInt64Ptr(parsePositiveInt64(r.FormValue("bank_account_id"))),
 		Datetime:           dt,
@@ -797,7 +821,7 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Reference:          r.FormValue("reference"),
 		Remarks:            r.FormValue("remarks"),
 		Lines:              lines,
-	}); err != nil {
+	}, formAddonSaveHook(app, r.Form)); err != nil {
 		renderErr(err.Error())
 		return
 	}

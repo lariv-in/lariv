@@ -46,6 +46,9 @@ import (
 //	filesystem.services.open_node          OpenNodeFunc: open blob reader + NodeInfo by ID.
 //	filesystem.services.replace_content    ReplaceContentFunc: replace a file node's blob bytes.
 //	filesystem.services.create_file_at     CreateFileAtFunc: ensure directory path and create a file.
+//	filesystem.services.ensure_directory   EnsureDirectoryFunc: ensure a directory path exists (creating missing
+//	                                       folders with the given owner and role) and return the deepest NodeInfo.
+//	                                       Idempotent; existing folders are not modified.
 //	filesystem.services.get_store          GetStoreFunc: resolve the configured Filestore.
 //	filesystem.services.notify_change      NotifyChangeFunc: trigger filesystem.on_change listeners.
 //	filesystem.services.encode_label       EncodeLabelFunc: encode a node name to an ltree label.

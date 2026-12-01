@@ -40,6 +40,13 @@ type ReplaceContentFunc = func(ctx context.Context, id int64, data []byte) error
 // CreateFileAtFunc ensures dirSegments exist and creates a file inside that folder.
 type CreateFileAtFunc = func(ctx context.Context, dirSegments []string, name string, data []byte, ownerID *int64, role *string) (NodeInfo, error)
 
+// EnsureDirectoryFunc ensures the directory named by segments exists, creating each missing
+// folder from the root down, and returns the deepest folder. ownerID and role are set on the
+// folders it creates; folders that already exist are left unchanged, so repeated calls are
+// idempotent. Blank segments are skipped. It fails with a validation error when no segment
+// remains (the root has no NodeInfo) and with a conflict when a segment names a file.
+type EnsureDirectoryFunc = func(ctx context.Context, segments []string, ownerID *int64, role *string) (NodeInfo, error)
+
 // CrumbInfo is a breadcrumb segment exposed over core.App services.
 type CrumbInfo struct {
 	Label string
@@ -80,6 +87,7 @@ func installServices(app *core.App) {
 	app.SetItem(openNodeService(app), busNamespace, "services", "open_node")
 	app.SetItem(replaceContentService(app), busNamespace, "services", "replace_content")
 	app.SetItem(createFileAtService(app), busNamespace, "services", "create_file_at")
+	app.SetItem(ensureDirectoryService(app), busNamespace, "services", "ensure_directory")
 	app.SetItem(GetStoreFunc(func() (Filestore, error) { return StoreFromBus(app) }), busNamespace, "services", "get_store")
 	app.SetItem(NotifyChangeFunc(func(ctx context.Context, ev NodeChangeEvent) { notifyNodeChange(app, ctx, ev) }), busNamespace, "services", "notify_change")
 	app.SetItem(EncodeLabelFunc(EncodeLabel), busNamespace, "services", "encode_label")
@@ -290,6 +298,34 @@ func createFileAtService(app *core.App) CreateFileAtFunc {
 		}
 		notifyNodeChange(app, ctx, NodeChangeEvent{NodeID: created.ID, Subtree: false})
 		return nodeInfoOf(created), nil
+	}
+}
+
+func ensureDirectoryService(app *core.App) EnsureDirectoryFunc {
+	return func(ctx context.Context, segments []string, ownerID *int64, role *string) (NodeInfo, error) {
+		pool, err := servicePool(app)
+		if err != nil {
+			return NodeInfo{}, err
+		}
+		m, err := Model(app)
+		if err != nil {
+			return NodeInfo{}, err
+		}
+		store, err := StoreFromBus(app)
+		if err != nil {
+			return NodeInfo{}, err
+		}
+		dir, made, err := ensureDirectoryPathOwned(ctx, m, pool, store, nil, segments, ownerID, role)
+		for _, n := range made {
+			notifyNodeChange(app, ctx, NodeChangeEvent{NodeID: n.ID, Subtree: false})
+		}
+		if err != nil {
+			return NodeInfo{}, err
+		}
+		if dir == nil {
+			return NodeInfo{}, validationf("at least one directory segment is required")
+		}
+		return nodeInfoOf(*dir), nil
 	}
 }
 

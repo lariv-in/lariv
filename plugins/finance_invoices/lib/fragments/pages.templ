@@ -54,6 +54,11 @@ templ HubPage(v HubView) {
 						if lineColEnabled(v.Enabled, "total") {
 							@sortLink(v.SortTotal, "Total")
 						}
+						for _, x := range v.ExtraColumns {
+							if lineColEnabled(v.Enabled, x.Key) {
+								<span>{ x.Title }</span>
+							}
+						}
 					</lariv-table-row>
 					for _, row := range v.Rows {
 						<lariv-table-row href={ row.Href }>
@@ -86,6 +91,11 @@ templ HubPage(v HubView) {
 							}
 							if lineColEnabled(v.Enabled, "total") {
 								<span>{ row.Total }</span>
+							}
+							for _, x := range v.ExtraColumns {
+								if lineColEnabled(v.Enabled, x.Key) {
+									<span>{ row.Extra[x.Key] }</span>
+								}
 							}
 						</lariv-table-row>
 					}
@@ -251,6 +261,13 @@ templ InvoiceForm(v InvoiceFormView) {
 			<lariv-input-text name="reference" label="Reference" value={ v.Reference }></lariv-input-text>
 			<lariv-input-textarea name="remarks" label="Remarks" value={ v.Remarks }></lariv-input-textarea>
 			<lariv-input-invoice-lines id="lines" name="lines" label="Line Items" value={ v.LinesJSON } qty-measures={ qtyMeasuresJSON() }></lariv-input-invoice-lines>
+			if len(v.Addons) > 0 {
+				<lariv-container-column data-slot="addons">
+					for _, addon := range v.Addons {
+						@addon
+					}
+				</lariv-container-column>
+			}
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>

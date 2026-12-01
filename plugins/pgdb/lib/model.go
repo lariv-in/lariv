@@ -171,6 +171,37 @@ func (m *Model) Field(name string) (ModelField, bool) {
 	return nil, false
 }
 
+// WithExtraFields returns a shallow copy of m with fields appended after m's own, so the copy
+// can be handed to Select, EvaluateLuceneQuery and LuceneSchema while m stays untouched. Use it
+// to add request-time read fields, such as an Expression field contributed by another plugin,
+// to a model that was registered earlier. Nil fields, and fields whose Name is already taken by
+// m or by an earlier extra, are skipped, so an extra can never shadow a real column. With no
+// usable fields it returns m itself.
+func (m *Model) WithExtraFields(fields ...ModelField) *Model {
+	if m == nil {
+		return nil
+	}
+	var extra []ModelField
+	taken := func(name string) bool {
+		if _, ok := m.Field(name); ok {
+			return true
+		}
+		return slices.ContainsFunc(extra, func(f ModelField) bool { return f.Name() == name })
+	}
+	for _, f := range fields {
+		if f == nil || f.Name() == "" || taken(f.Name()) {
+			continue
+		}
+		extra = append(extra, f)
+	}
+	if len(extra) == 0 {
+		return m
+	}
+	out := *m
+	out.Fields = append(slices.Clone(m.Fields), extra...)
+	return &out
+}
+
 // containsField reports whether field is present in m.Fields by interface equality.
 func (m *Model) containsField(field ModelField) bool {
 	if m == nil || field == nil {

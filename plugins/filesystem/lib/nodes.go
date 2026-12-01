@@ -456,7 +456,15 @@ func SetAccessAll(ctx context.Context, m *pgdb.Model, pool *pgxpool.Pool, owner 
 // EnsureDirectoryPath walks the segments under parent, creating any folder that is missing,
 // and returns the deepest folder (nil when there are no segments and parent is the root).
 func EnsureDirectoryPath(ctx context.Context, m *pgdb.Model, pool *pgxpool.Pool, store Filestore, parent *Node, segments []string) (*Node, error) {
+	node, _, err := ensureDirectoryPathOwned(ctx, m, pool, store, parent, segments, nil, nil)
+	return node, err
+}
+
+// ensureDirectoryPathOwned is EnsureDirectoryPath that also gives each folder it creates the
+// owner and role, and returns the folders it created, in order. Existing folders are untouched.
+func ensureDirectoryPathOwned(ctx context.Context, m *pgdb.Model, pool *pgxpool.Pool, store Filestore, parent *Node, segments []string, owner *int64, role *string) (*Node, []Node, error) {
 	current := parent
+	var made []Node
 	for _, segment := range segments {
 		name := SanitizeName(segment)
 		if name == "" {
@@ -464,26 +472,27 @@ func EnsureDirectoryPath(ctx context.Context, m *pgdb.Model, pool *pgxpool.Pool,
 		}
 		label, err := EncodeLabel(name)
 		if err != nil {
-			return nil, err
+			return nil, made, err
 		}
 		existing, ok, err := NodeAtPath(ctx, m, pool, JoinPath(parentPathOf(current), label))
 		if err != nil {
-			return nil, err
+			return nil, made, err
 		}
 		if ok {
 			if !existing.IsDirectory {
-				return nil, ErrConflict
+				return nil, made, ErrConflict
 			}
 			current = &existing
 			continue
 		}
-		created, err := Create(ctx, m, pool, store, current, NewNode{Name: name, IsDirectory: true, Permissions: ForDirectory()})
+		created, err := Create(ctx, m, pool, store, current, NewNode{Name: name, IsDirectory: true, Owner: owner, Role: role, Permissions: ForDirectory()})
 		if err != nil {
-			return nil, err
+			return nil, made, err
 		}
+		made = append(made, created)
 		current = &created
 	}
-	return current, nil
+	return current, made, nil
 }
 
 // LoadPreferences returns the root row, creating the open default if it is missing.

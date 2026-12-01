@@ -23,6 +23,7 @@ import (
 )
 
 func installServices(app *core.App) {
+	installLoadInvoiceRows(app)
 	app.SetItem(CreateDraftInvoiceFunc(func(ctx context.Context, in InvoiceInput) (int64, error) {
 		pool, err := poolFromBus(app)
 		if err != nil {
@@ -135,7 +136,16 @@ func installServices(app *core.App) {
 	}), busNamespace, "services", "statement_entries")
 }
 
+// docTxHook runs inside a create or update transaction, after the document and its lines are
+// written and before the commit. An error rolls the whole write back.
+type docTxHook func(ctx context.Context, tx pgx.Tx, id int64) error
+
 func createInvoiceDoc(ctx context.Context, app *core.App, pool *pgxpool.Pool, kind string, in InvoiceInput) (int64, error) {
+	return createInvoiceDocTx(ctx, app, pool, kind, in, nil)
+}
+
+// createInvoiceDocTx is createInvoiceDoc that calls after, when not nil, in the same transaction.
+func createInvoiceDocTx(ctx context.Context, app *core.App, pool *pgxpool.Pool, kind string, in InvoiceInput, after docTxHook) (int64, error) {
 	if in.TransactingPartyID <= 0 {
 		return 0, errors.New("transacting party is required")
 	}
@@ -187,10 +197,20 @@ func createInvoiceDoc(ctx context.Context, app *core.App, pool *pgxpool.Pool, ki
 	if err := insertInvoiceDocLines(ctx, tx, kind, id, in, getProd, priceFn); err != nil {
 		return 0, err
 	}
+	if after != nil {
+		if err := after(ctx, tx, id); err != nil {
+			return 0, err
+		}
+	}
 	return id, tx.Commit(ctx)
 }
 
 func updateInvoiceDoc(ctx context.Context, app *core.App, pool *pgxpool.Pool, kind string, id int64, in InvoiceInput) error {
+	return updateInvoiceDocTx(ctx, app, pool, kind, id, in, nil)
+}
+
+// updateInvoiceDocTx is updateInvoiceDoc that calls after, when not nil, in the same transaction.
+func updateInvoiceDocTx(ctx context.Context, app *core.App, pool *pgxpool.Pool, kind string, id int64, in InvoiceInput, after docTxHook) error {
 	if in.TransactingPartyID <= 0 {
 		return errors.New("transacting party is required")
 	}
@@ -238,6 +258,11 @@ func updateInvoiceDoc(ctx context.Context, app *core.App, pool *pgxpool.Pool, ki
 	}
 	if err := insertInvoiceDocLines(ctx, tx, kind, id, in, getProd, priceFn); err != nil {
 		return err
+	}
+	if after != nil {
+		if err := after(ctx, tx, id); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
 }
@@ -1028,7 +1053,7 @@ func invoicePlainSQL(tab, alias string) string {
 
 // invoiceSearchSchema is the autocomplete schema for tab's search box.
 func invoiceSearchSchema(app *core.App, tab string) string {
-	return financecommon.LuceneSchemaJSON(invoiceSearchModel(app, invoiceModelKey(tab)))
+	return financecommon.LuceneSchemaJSON(hubSearchModel(app, tab))
 }
 
 // newInvoiceFilter builds the filter for query. A query the user must fix returns a
@@ -1038,7 +1063,7 @@ func newInvoiceFilter(ctx context.Context, app *core.App, pool *pgxpool.Pool, ta
 	if query == "" || !financecommon.IsLuceneQuery(query) {
 		return invoiceFilter{Needle: pgdb.LikePattern(query)}, nil
 	}
-	sub, args, err := financecommon.LuceneIDSubquery(ctx, pool, invoiceSearchModel(app, invoiceModelKey(tab)), query)
+	sub, args, err := financecommon.LuceneIDSubquery(ctx, pool, hubSearchModel(app, tab), query)
 	if err != nil {
 		return invoiceFilter{}, err
 	}

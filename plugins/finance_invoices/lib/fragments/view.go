@@ -68,6 +68,14 @@ type HubRow struct {
 	BankAccountHref  string
 	Remarks          string
 	Total            string
+	// Extra holds the text of each hub addon cell, keyed by the addon's column key.
+	Extra map[string]string
+}
+
+// HubExtraColumn is a column contributed by a hub addon. It follows the built-in columns.
+type HubExtraColumn struct {
+	Key   string
+	Title string
 }
 
 type HubView struct {
@@ -85,6 +93,7 @@ type HubView struct {
 	Columns              []webcomponents.ColumnOption
 	Enabled              map[string]bool
 	Rows                 []HubRow
+	ExtraColumns         []HubExtraColumn
 	Page                 int
 	Pages                int
 	PageSize             int
@@ -166,6 +175,8 @@ type InvoiceFormView struct {
 	Datetime               string
 	Remarks                string
 	LinesJSON              string
+	// Addons are the form addon sections, rendered below the line items editor in order.
+	Addons []templ.Component
 }
 
 type ConfirmFormView struct {
