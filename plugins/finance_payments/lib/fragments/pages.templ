@@ -147,9 +147,6 @@ templ PaymentForm(v FormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label="Create Payment"></lariv-button-submit>
-			if v.Cancel != "" {
-				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
-			}
 		</lariv-container-row>
 	</lariv-form>
 }

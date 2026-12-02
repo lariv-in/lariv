@@ -23,11 +23,8 @@ templ AccountForm(v AccountFormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
-			if v.Cancel != "" {
-				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
-			}
 			if v.DeleteHref != "" {
-				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
 			}
 		</lariv-container-row>
 	</lariv-form>
@@ -46,11 +43,8 @@ templ CurrencyForm(v CurrencyFormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
-			if v.Cancel != "" {
-				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
-			}
 			if v.DeleteHref != "" {
-				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
 			}
 		</lariv-container-row>
 	</lariv-form>
@@ -77,11 +71,8 @@ templ JournalForm(v JournalFormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
-			if v.Cancel != "" {
-				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
-			}
 			if v.DeleteHref != "" {
-				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
 			}
 		</lariv-container-row>
 	</lariv-form>
@@ -99,11 +90,8 @@ templ JournalEntryForm(v JournalEntryFormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
-			if v.Cancel != "" {
-				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
-			}
 			if v.DeleteHref != "" {
-				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
 			}
 		</lariv-container-row>
 	</lariv-form>
@@ -121,11 +109,8 @@ templ JournalEntryEditForm(v JournalEntryEditFormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label="Save" variant="primary"></lariv-button-submit>
-			if v.Cancel != "" {
-				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
-			}
 			if v.DeleteHref != "" {
-				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
 			}
 		</lariv-container-row>
 	</lariv-form>
@@ -162,11 +147,8 @@ templ CustomDocForm(v CustomDocFormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
-			if v.Cancel != "" {
-				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
-			}
 			if v.DeleteHref != "" {
-				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
 			}
 		</lariv-container-row>
 	</lariv-form>
@@ -194,11 +176,8 @@ templ TemplateForm(v TemplateFormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
-			if v.Cancel != "" {
-				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
-			}
 			if v.DeleteHref != "" {
-				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
 			}
 		</lariv-container-row>
 	</lariv-form>
@@ -214,9 +193,6 @@ templ DeleteConfirmForm(v DeleteConfirmView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ confirmLabel(v) } variant={ confirmVariant(v) }></lariv-button-submit>
-			if v.Cancel != "" {
-				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
-			}
 		</lariv-container-row>
 	</lariv-form>
 }

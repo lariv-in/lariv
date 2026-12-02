@@ -247,7 +247,7 @@ templ skillDetailView(v *SkillDetailView) {
 			<lariv-button-download href={ v.ExportURL } icon="download" label="Export Zip"></lariv-button-download>
 			if v.CanMutate {
 				<lariv-button-modal-form href={ v.EditURL } icon="edit" label="Edit"></lariv-button-modal-form>
-				<lariv-button-modal-form href={ v.DeleteURL } icon="trash" label="Delete"></lariv-button-modal-form>
+				<lariv-button-modal-form href={ v.DeleteURL } icon="trash" label="Delete" variant="error"></lariv-button-modal-form>
 			}
 		</lariv-detail-header>
 		<lariv-field-text label="Description">{ v.Description }</lariv-field-text>
@@ -280,7 +280,7 @@ templ skillDeleteView(v *SkillDeleteView) {
 			<lariv-container-error slot="inputs">{ v.Error }</lariv-container-error>
 		}
 		<p slot="inputs">Delete skill "{ v.Name }"?</p>
-		<lariv-button-submit slot="actions" label="Delete"></lariv-button-submit>
+		<lariv-button-submit slot="actions" label="Delete" variant="error"></lariv-button-submit>
 	</lariv-form>
 }
 

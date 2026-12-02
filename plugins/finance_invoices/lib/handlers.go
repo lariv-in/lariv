@@ -952,7 +952,7 @@ func draftDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Action:  routePath(app, nameDraftDeleteSub, "id", idStr),
 			Submit:  "Delete",
 			Cancel:  routePath(app, nameDraftDetail, "id", idStr),
-			Variant: "danger",
+			Variant: "error",
 		}),
 	})
 }
@@ -978,7 +978,7 @@ func draftDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				Action:  routePath(app, nameDraftDeleteSub, "id", r.PathValue("id")),
 				Submit:  "Delete",
 				Cancel:  routePath(app, nameDraftDetail, "id", r.PathValue("id")),
-				Variant: "danger",
+				Variant: "error",
 				Error:   err.Error(),
 			}),
 		})
@@ -1521,7 +1521,7 @@ func quotationDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) 
 			Action:  routePath(app, nameQuotationDeleteSub, "id", idStr),
 			Submit:  "Delete",
 			Cancel:  routePath(app, nameQuotationDetail, "id", idStr),
-			Variant: "danger",
+			Variant: "error",
 		}),
 	})
 }
@@ -1547,7 +1547,7 @@ func quotationDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request
 				Action:  routePath(app, nameQuotationDeleteSub, "id", r.PathValue("id")),
 				Submit:  "Delete",
 				Cancel:  routePath(app, nameQuotationDetail, "id", r.PathValue("id")),
-				Variant: "danger",
+				Variant: "error",
 				Error:   err.Error(),
 			}),
 		})

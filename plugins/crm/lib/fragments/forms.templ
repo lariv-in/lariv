@@ -45,7 +45,6 @@ templ LeadForm(v LeadFormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
-			<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
 			if v.DeleteHref != "" {
 				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
 			}
@@ -61,7 +60,6 @@ templ ConvertLeadForm(v ConvertLeadView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit variant="primary" label="Convert"></lariv-button-submit>
-			<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
 		</lariv-container-row>
 	</lariv-form>
 }
@@ -74,7 +72,6 @@ templ FailLeadForm(v FailLeadView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit variant="error" label="Mark failed"></lariv-button-submit>
-			<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
 		</lariv-container-row>
 	</lariv-form>
 }
@@ -88,7 +85,6 @@ templ LeadTagForm(v LeadTagFormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
-			<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
 			if v.DeleteHref != "" {
 				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
 			}
@@ -115,7 +111,6 @@ templ LeadUpdateForm(v LeadUpdateFormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
-			<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
 			if v.DeleteHref != "" {
 				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
 			}
@@ -131,7 +126,6 @@ templ DeleteConfirm(v DeleteView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit variant="error" label="Delete"></lariv-button-submit>
-			<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
 		</lariv-container-row>
 	</lariv-form>
 }

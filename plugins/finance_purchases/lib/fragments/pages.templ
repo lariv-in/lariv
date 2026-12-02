@@ -170,11 +170,8 @@ templ DraftForm(v DraftFormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
-			if v.Cancel != "" {
-				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
-			}
 			if v.DeleteHref != "" {
-				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
 			}
 		</lariv-container-row>
 	</lariv-form>
@@ -191,9 +188,6 @@ templ ConfirmForm(v ConfirmFormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit } variant={ v.Variant }></lariv-button-submit>
-			if v.Cancel != "" {
-				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
-			}
 		</lariv-container-row>
 	</lariv-form>
 }
@@ -218,9 +212,6 @@ templ PostForm(v PostFormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit } variant="primary"></lariv-button-submit>
-			if v.Cancel != "" {
-				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
-			}
 		</lariv-container-row>
 	</lariv-form>
 }

@@ -20,7 +20,6 @@ templ ContactForm(v FormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
-			<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
 			if v.DeleteHref != "" {
 				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
 			}
@@ -36,7 +35,6 @@ templ DeleteConfirm(v DeleteView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit variant="error" label="Delete"></lariv-button-submit>
-			<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
 		</lariv-container-row>
 	</lariv-form>
 }

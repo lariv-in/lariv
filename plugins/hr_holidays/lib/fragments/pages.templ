@@ -148,7 +148,7 @@ templ HolidayDetail(v HolidayDetailView) {
 			<lariv-button-modal href={ v.EditHref } icon="pencil" aria-label="Edit" title="Edit" shape="square" variant="plain"></lariv-button-modal>
 		}
 		if v.DeleteHref != "" {
-			<lariv-button-modal href={ v.DeleteHref } icon="trash" aria-label="Delete" title="Delete" shape="square" variant="plain"></lariv-button-modal>
+			<lariv-button-modal href={ v.DeleteHref } icon="trash" aria-label="Delete" title="Delete" shape="square" variant="error"></lariv-button-modal>
 		}
 	</lariv-detail-header>
 	<lariv-detail>
@@ -191,6 +191,6 @@ templ DeleteConfirm(action string, label string) {
 	<lariv-form method="POST" action={ action }>
 		<lariv-field-title slot="inputs" label="Delete holiday"></lariv-field-title>
 		<p slot="inputs">Delete { label }?</p>
-		<lariv-button-submit slot="actions">Delete</lariv-button-submit>
+		<lariv-button-submit slot="actions" variant="error">Delete</lariv-button-submit>
 	</lariv-form>
 }

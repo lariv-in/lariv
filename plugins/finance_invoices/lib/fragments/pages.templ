@@ -148,7 +148,7 @@ templ DetailPage(v DetailView) {
 				<lariv-button-modal slot="actions" href={ v.PayHref } label="Record Payment" variant="primary" fit></lariv-button-modal>
 			}
 			if v.DeleteHref != "" {
-				<lariv-button-modal slot="actions" href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
+				<lariv-button-modal slot="actions" href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
 			}
 			if v.CancelHref != "" {
 				<lariv-button-modal slot="actions" href={ v.CancelHref } label="Cancel" variant="danger" fit></lariv-button-modal>
@@ -289,9 +289,6 @@ templ InvoiceForm(v InvoiceFormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
-			if v.Cancel != "" {
-				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
-			}
 		</lariv-container-row>
 	</lariv-form>
 }
@@ -307,9 +304,6 @@ templ ConfirmForm(v ConfirmFormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit } variant={ v.Variant }></lariv-button-submit>
-			if v.Cancel != "" {
-				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
-			}
 		</lariv-container-row>
 	</lariv-form>
 }
@@ -334,9 +328,6 @@ templ PostForm(v PostFormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit } variant="primary"></lariv-button-submit>
-			if v.Cancel != "" {
-				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
-			}
 		</lariv-container-row>
 	</lariv-form>
 }
@@ -370,9 +361,6 @@ templ PayForm(v PayFormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label="Record Payment"></lariv-button-submit>
-			if v.Cancel != "" {
-				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
-			}
 		</lariv-container-row>
 	</lariv-form>
 }

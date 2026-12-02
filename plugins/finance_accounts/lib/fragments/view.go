@@ -234,7 +234,7 @@ type TemplateFormView struct {
 }
 
 // DeleteConfirmView renders a confirmation form. Submit and Variant default to
-// the destructive "Delete"/"danger" button; set them for other confirmations.
+// the destructive "Delete"/"error" button; set them for other confirmations.
 type DeleteConfirmView struct {
 	Title   string
 	Message string
@@ -256,7 +256,7 @@ func confirmVariant(v DeleteConfirmView) string {
 	if v.Variant != "" {
 		return v.Variant
 	}
-	return "danger"
+	return "error"
 }
 
 type PreferencesAddonSection struct {

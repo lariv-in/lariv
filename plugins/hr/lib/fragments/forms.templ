@@ -232,7 +232,7 @@ templ DeleteConfirm(v ConfirmDelete) {
 	<lariv-form method="POST" action={ v.Action }>
 		<lariv-field-title slot="inputs" label={ v.Title }></lariv-field-title>
 		<p slot="inputs">{ v.Message }</p>
-		<lariv-button-submit slot="actions">Delete</lariv-button-submit>
+		<lariv-button-submit slot="actions" variant="error">Delete</lariv-button-submit>
 	</lariv-form>
 }
 
