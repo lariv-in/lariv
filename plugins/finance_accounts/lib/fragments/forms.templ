@@ -26,6 +26,9 @@ templ AccountForm(v AccountFormView) {
 			if v.Cancel != "" {
 				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
 			}
+			if v.DeleteHref != "" {
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
+			}
 		</lariv-container-row>
 	</lariv-form>
 }
@@ -45,6 +48,9 @@ templ CurrencyForm(v CurrencyFormView) {
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
 			if v.Cancel != "" {
 				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
+			}
+			if v.DeleteHref != "" {
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
 			}
 		</lariv-container-row>
 	</lariv-form>
@@ -74,6 +80,9 @@ templ JournalForm(v JournalFormView) {
 			if v.Cancel != "" {
 				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
 			}
+			if v.DeleteHref != "" {
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
+			}
 		</lariv-container-row>
 	</lariv-form>
 }
@@ -93,6 +102,9 @@ templ JournalEntryForm(v JournalEntryFormView) {
 			if v.Cancel != "" {
 				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
 			}
+			if v.DeleteHref != "" {
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
+			}
 		</lariv-container-row>
 	</lariv-form>
 }
@@ -111,6 +123,9 @@ templ JournalEntryEditForm(v JournalEntryEditFormView) {
 			<lariv-button-submit fit label="Save" variant="primary"></lariv-button-submit>
 			if v.Cancel != "" {
 				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
+			}
+			if v.DeleteHref != "" {
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
 			}
 		</lariv-container-row>
 	</lariv-form>
@@ -150,6 +165,9 @@ templ CustomDocForm(v CustomDocFormView) {
 			if v.Cancel != "" {
 				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
 			}
+			if v.DeleteHref != "" {
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
+			}
 		</lariv-container-row>
 	</lariv-form>
 }
@@ -178,6 +196,9 @@ templ TemplateForm(v TemplateFormView) {
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
 			if v.Cancel != "" {
 				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
+			}
+			if v.DeleteHref != "" {
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
 			}
 		</lariv-container-row>
 	</lariv-form>

@@ -150,7 +150,6 @@ func customDocDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 			},
 			Actions: []fragments.DetailAction{
 				{Label: "Edit", Href: routePath(app, nameCustomDocEdit, "id", idStr), Variant: "primary"},
-				{Label: "Delete", Href: routePath(app, nameCustomDocDelete, "id", idStr), Modal: true, Variant: "danger"},
 			},
 		}),
 	})
@@ -312,7 +311,7 @@ func customDocEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:         "Edit Transaction",
 			Action:        routePath(app, nameCustomDocEditSubmit, "id", idStr),
 			Submit:        "Save",
-			Cancel:        routePath(app, nameCustomDocDetail, "id", idStr),
+			DeleteHref:    routePath(app, nameCustomDocDelete, "id", idStr),
 			DocTitle:      doc.Title,
 			Content:       doc.Content,
 			VNodeID:       vnStr,
@@ -341,8 +340,8 @@ func customDocEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 			Main: fragments.CustomDocForm(fragments.CustomDocFormView{
 				Title:    "Edit Transaction",
 				Action:   routePath(app, nameCustomDocEditSubmit, "id", idStr),
-				Submit:   "Save",
-				Cancel:   routePath(app, nameCustomDocDetail, "id", idStr),
+				Submit:     "Save",
+				DeleteHref: routePath(app, nameCustomDocDelete, "id", idStr),
 				Error:    "Title is required.",
 				DocTitle: title,
 				Content:  content,
@@ -603,7 +602,6 @@ func templateDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			},
 			Actions: []fragments.DetailAction{
 				{Label: "Edit", Href: routePath(app, nameTemplateEdit, "id", idStr), Modal: true, Variant: "primary"},
-				{Label: "Delete", Href: routePath(app, nameTemplateDelete, "id", idStr), Modal: true, Variant: "danger"},
 			},
 		}),
 	})
@@ -772,7 +770,7 @@ func templateEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:         "Edit Transaction Template",
 			Action:        routePath(app, nameTemplateEditSubmit, "id", idStr),
 			Submit:        "Save",
-			Cancel:        routePath(app, nameTemplateDetail, "id", idStr),
+			DeleteHref:    routePath(app, nameTemplateDelete, "id", idStr),
 			Name:          name,
 			Remarks:       remarks,
 			VariablesJSON: vars,
@@ -807,7 +805,7 @@ func templateEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				Title:         "Edit Transaction Template",
 				Action:        routePath(app, nameTemplateEditSubmit, "id", idStr),
 				Submit:        "Save",
-				Cancel:        routePath(app, nameTemplateDetail, "id", idStr),
+				DeleteHref:    routePath(app, nameTemplateDelete, "id", idStr),
 				Error:         msg,
 				Name:          name,
 				Remarks:       remarks,

@@ -261,7 +261,6 @@ func journalDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 				{Label: "Regenerate", Href: routePath(app, nameJournalRegenerate, "id", idStr), Modal: true, Variant: "neutral"},
 				{Label: "Copy", Href: routePath(app, nameJournalCopy, "id", idStr), Modal: true, Variant: "neutral"},
 				{Label: "Edit", Href: routePath(app, nameJournalEdit, "id", idStr), Modal: true, Variant: "neutral"},
-				{Label: "Delete", Href: routePath(app, nameJournalDelete, "id", idStr), Modal: true, Variant: "danger"},
 			},
 			Extra: fragments.ListPage(fragments.ListView{
 				Title:      "Journal Entries",
@@ -377,7 +376,7 @@ func journalEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:           "Edit Journal",
 			Action:          routePath(app, nameJournalEditSubmit, "id", idStr),
 			Submit:          "Save",
-			Cancel:          routePath(app, nameJournalDetail, "id", idStr),
+			DeleteHref:      routePath(app, nameJournalDelete, "id", idStr),
 			Name:            j.Name,
 			IsActive:        j.IsActive,
 			IsMutable:       j.IsMutable,
@@ -410,7 +409,7 @@ func journalEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				Title:          "Edit Journal",
 				Action:         routePath(app, nameJournalEditSubmit, "id", idStr),
 				Submit:         "Save",
-				Cancel:         routePath(app, nameJournalDetail, "id", idStr),
+				DeleteHref:     routePath(app, nameJournalDelete, "id", idStr),
 				Error:          msg,
 				Name:           name,
 				IsActive:       isActive,
@@ -731,14 +730,6 @@ func journalEntryDetailPage(app *core.App, w http.ResponseWriter, r *http.Reques
 			Variant: "neutral",
 		},
 	}
-	if isMutable {
-		actions = append(actions, fragments.DetailAction{
-			Label:   "Delete",
-			Href:    routePath(app, nameJournalEntryDelete, "id", formatID(id)),
-			Modal:   true,
-			Variant: "danger",
-		})
-	}
 	cols := []webcomponents.ColumnOption{
 		{Key: "account", Label: "Account", Enabled: true},
 		{Key: "amount", Label: "Amount", Enabled: true},
@@ -816,9 +807,9 @@ func journalEntryEditForm(app *core.App, w http.ResponseWriter, r *http.Request)
 		Main: fragments.JournalEntryEditForm(fragments.JournalEntryEditFormView{
 			Title:     fmt.Sprintf("Edit Journal Entry #%d", id),
 			Subtitle:  fmt.Sprintf("%s (#%d)", jName, jid),
-			Action:    routePath(app, nameJournalEntryEditSubmit, "id", idStr),
-			Cancel:    routePath(app, nameJournalEntryDetail, "id", idStr),
-			LinesJSON: linesJSON,
+			Action:     routePath(app, nameJournalEntryEditSubmit, "id", idStr),
+			DeleteHref: routePath(app, nameJournalEntryDelete, "id", idStr),
+			LinesJSON:  linesJSON,
 		}),
 	})
 }
@@ -851,9 +842,9 @@ func journalEntryEditSubmit(app *core.App, w http.ResponseWriter, r *http.Reques
 			Main: fragments.JournalEntryEditForm(fragments.JournalEntryEditFormView{
 				Title:     fmt.Sprintf("Edit Journal Entry #%d", id),
 				Subtitle:  fmt.Sprintf("%s (#%d)", jName, jid),
-				Action:    routePath(app, nameJournalEntryEditSubmit, "id", idStr),
-				Cancel:    routePath(app, nameJournalEntryDetail, "id", idStr),
-				Error:     msg,
+				Action:     routePath(app, nameJournalEntryEditSubmit, "id", idStr),
+				DeleteHref: routePath(app, nameJournalEntryDelete, "id", idStr),
+				Error:      msg,
 				LinesJSON: linesRaw,
 			}),
 		})

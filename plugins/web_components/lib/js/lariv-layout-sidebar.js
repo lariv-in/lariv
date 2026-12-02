@@ -63,7 +63,8 @@ class LarivLayoutSidebar extends HTMLElement {
 [part="sidebar"] { min-width: 0; overflow: hidden; }
 [part="drawer"] { width: 250px; height: 100%; box-sizing: border-box; overflow: auto; background: var(--lariv-base-100, #fff); border-right: 1px solid var(--lariv-base-300, #eeeeee); padding: 0.5rem; }
 :host-context([data-theme="dark"]) [part="drawer"] { background: var(--lariv-base-100, #1d232a); border-right-color: var(--lariv-base-300, #15191e); }
-:host([data-mobile]) [part="sidebar"] { position: absolute; left: 0; top: 0; bottom: 0; z-index: 50; width: 250px; transform: translateX(-100%); transition: transform 300ms ease-in; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1); }
+:host([data-mobile]) [part="sidebar"] { position: absolute; left: 0; top: 0; bottom: 0; z-index: 50; width: 100%; transform: translateX(-100%); transition: transform 300ms ease-in; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1); }
+:host([data-mobile]) [part="drawer"] { width: 100%; }
 :host([data-mobile][data-show-left]) [part="sidebar"] { transform: translateX(0); }
 [part="main"] { min-width: 0; min-height: 0; overflow: auto; padding: 1rem; background: var(--lariv-base-100, #fff); }
 :host-context([data-theme="dark"]) [part="main"] { background: var(--lariv-base-100, #1d232a); }

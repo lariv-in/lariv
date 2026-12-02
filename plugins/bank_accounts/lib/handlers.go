@@ -381,7 +381,6 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	view := fragments.FormView{
 		Title:         "Edit bank account",
 		Action:        routePath(app, nameEditSubmit, idStr),
-		Cancel:        routePath(app, nameDetail, idStr),
 		DeleteHref:    routePath(app, nameDelete, idStr),
 		Submit:        "Save",
 		Name:          account.Name,
@@ -431,7 +430,6 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		view := fragments.FormView{
 			Title:         "Edit bank account",
 			Action:        routePath(app, nameEditSubmit, idStr),
-			Cancel:        routePath(app, nameDetail, idStr),
 			DeleteHref:    routePath(app, nameDelete, idStr),
 			Submit:        "Save",
 			Error:         err.Error(),

@@ -181,7 +181,6 @@ func taskDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Parent: parentTitle, ParentHref: parentHref,
 		Priority: strconv.FormatInt(int64(row.Priority), 10), Due: formatInZone(row.Due, usersLib.Location(app, r.Context()).String()),
 		CanEdit: canEdit, EditHref: routePath(app, nameTaskEdit, itoa64(row.ID)),
-		DeleteHref:    routePath(app, nameTaskDelete, itoa64(row.ID)),
 		PriorityUp:    routePath(app, nameTaskPriority, itoa64(row.ID), "up"),
 		PriorityDown:  routePath(app, nameTaskPriority, itoa64(row.ID), "down"),
 		StatusActions: statusActions(app, row), Children: table,

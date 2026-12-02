@@ -115,6 +115,7 @@ type FormView struct {
 	Action         string
 	Submit         string
 	Cancel         string
+	DeleteHref     string
 	Error          string
 	Name           string
 	Percentage     string

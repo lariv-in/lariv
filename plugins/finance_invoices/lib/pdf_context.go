@@ -217,7 +217,16 @@ func loadInvoicePDF(ctx context.Context, app *core.App, pool *pgxpool.Pool, tab 
 		bankID = company.BankAccount
 	}
 	if bankID > 0 {
-		root.BankAccount = financecommon.TypstAddressLines(financecommon.BankAccountLabel(ctx, pool, bankID))
+		label := financecommon.BankAccountLabel(ctx, pool, bankID)
+		var ifsc string
+		if err := pool.QueryRow(ctx, `SELECT COALESCE(ifsc_code, '') FROM bank_accounts.bank_accounts WHERE id = $1`, bankID).Scan(&ifsc); err == nil && strings.TrimSpace(ifsc) != "" {
+			if label != "" {
+				label += "\nIFSC: " + strings.TrimSpace(ifsc)
+			} else {
+				label = "IFSC: " + strings.TrimSpace(ifsc)
+			}
+		}
+		root.BankAccount = financecommon.TypstAddressLines(label)
 	}
 
 	lines, subtotal, err := loadInvoicePDFLines(ctx, pool, t, id, minor)

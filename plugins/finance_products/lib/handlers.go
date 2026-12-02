@@ -282,7 +282,6 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			JournalHref:   journalHref,
 			TemplateLines: templateLines,
 			EditHref:      routePath(app, nameEdit, "id", idStr),
-			DeleteHref:    routePath(app, nameDelete, "id", idStr),
 		}),
 	})
 }
@@ -625,7 +624,7 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:             "Edit Product",
 			Action:            routePath(app, nameEditSubmit, "id", idStr),
 			Submit:            "Save",
-			Cancel:            routePath(app, nameDetail, "id", idStr),
+			DeleteHref:        routePath(app, nameDelete, "id", idStr),
 			Name:              p.Name,
 			ProductKind:       string(p.ProductKind),
 			HSNCode:           hsnStr,
@@ -663,7 +662,7 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				Title:             "Edit Product",
 				Action:            routePath(app, nameEditSubmit, "id", idStr),
 				Submit:            "Save",
-				Cancel:            routePath(app, nameDetail, "id", idStr),
+				DeleteHref:        routePath(app, nameDelete, "id", idStr),
 				Error:             msg,
 				Name:              name,
 				ProductKind:       kindStr,

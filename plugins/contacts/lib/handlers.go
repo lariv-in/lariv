@@ -389,7 +389,6 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	v := fragments.FormView{
 		Title:             "Edit contact",
 		Action:            routePath(app, nameEdit, itoa64(id)),
-		Cancel:            routePath(app, nameDetail, itoa64(id)),
 		DeleteHref:        routePath(app, nameDelete, itoa64(id)),
 		Submit:            "Save",
 		CompanyID:         companyIDText,

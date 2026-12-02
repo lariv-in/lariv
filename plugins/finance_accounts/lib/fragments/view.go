@@ -135,6 +135,7 @@ type AccountFormView struct {
 	Action        string
 	Submit        string
 	Cancel        string
+	DeleteHref    string
 	Error         string
 	Name          string
 	Code          string
@@ -146,11 +147,12 @@ type AccountFormView struct {
 }
 
 type CurrencyFormView struct {
-	Title     string
-	Action    string
-	Submit    string
-	Cancel    string
-	Error     string
+	Title      string
+	Action     string
+	Submit     string
+	Cancel     string
+	DeleteHref string
+	Error      string
 	Code      string
 	Name      string
 	Symbol    string
@@ -162,6 +164,7 @@ type JournalFormView struct {
 	Action          string
 	Submit          string
 	Cancel          string
+	DeleteHref      string
 	Error           string
 	Name            string
 	IsActive        bool
@@ -176,6 +179,7 @@ type JournalEntryFormView struct {
 	Action        string
 	Submit        string
 	Cancel        string
+	DeleteHref    string
 	Error         string
 	Datetime      string
 	LinesJSON     string
@@ -183,11 +187,12 @@ type JournalEntryFormView struct {
 }
 
 type JournalEntryEditFormView struct {
-	Title     string
-	Subtitle  string
-	Action    string
-	Cancel    string
-	Error     string
+	Title      string
+	Subtitle   string
+	Action     string
+	Cancel     string
+	DeleteHref string
+	Error      string
 	LinesJSON string
 }
 
@@ -196,6 +201,7 @@ type CustomDocFormView struct {
 	Action         string
 	Submit         string
 	Cancel         string
+	DeleteHref     string
 	Error          string
 	DocTitle       string
 	Content        string
@@ -215,6 +221,7 @@ type TemplateFormView struct {
 	Action        string
 	Submit        string
 	Cancel        string
+	DeleteHref    string
 	Error         string
 	Name          string
 	Remarks       string

@@ -481,7 +481,6 @@ func (d deps) buildLeadDetailView(ctx context.Context, rec LeadRecord) (fragment
 			Description: u.Description,
 			DetailHref:  routePath(d.app, nameLeadUpdateDetail, itoa64(u.ID)),
 			EditHref:    routePath(d.app, nameLeadUpdateEdit, itoa64(u.ID)),
-			DeleteHref:  routePath(d.app, nameLeadUpdateDelete, itoa64(u.ID)),
 		})
 	}
 
@@ -565,7 +564,6 @@ func (d deps) buildLeadDetailView(ctx context.Context, rec LeadRecord) (fragment
 		ConvertHref:          routePath(d.app, nameLeadConvert, itoa64(rec.ID)),
 		FailHref:             routePath(d.app, nameLeadFail, itoa64(rec.ID)),
 		EditHref:             routePath(d.app, nameLeadEdit, itoa64(rec.ID)),
-		DeleteHref:           routePath(d.app, nameLeadDelete, itoa64(rec.ID)),
 		ReactivateAction:     reactivateHref,
 	}, nil
 }
@@ -720,7 +718,6 @@ func leadEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Title:                   "Edit lead",
 		Action:                  routePath(app, nameLeadEditSubmit, itoa64(rec.ID)),
 		Submit:                  "Save",
-		Cancel:                  retHref,
 		DeleteHref:              deleteHref,
 		TransactingPartyID:      itoa64(rec.TransactingPartyID),
 		TransactingPartyDisplay: rec.DisplayName,
@@ -1296,7 +1293,6 @@ func leadTagDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Name:       tag.Name,
 		Color:      tag.Color,
 		EditHref:   routePath(app, nameLeadTagEdit, itoa64(tag.ID)),
-		DeleteHref: routePath(app, nameLeadTagDelete, itoa64(tag.ID)),
 		Leads:      tv,
 	}
 	crumbs := []fragments.Crumb{
@@ -1326,7 +1322,6 @@ func leadTagEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Title:      "Edit lead tag",
 		Action:     routePath(app, nameLeadTagEditSubmit, itoa64(tag.ID)),
 		Submit:     "Save",
-		Cancel:     detailHref,
 		DeleteHref: routePath(app, nameLeadTagDelete, itoa64(tag.ID)),
 		Name:       tag.Name,
 		Color:      tag.Color,
@@ -1359,7 +1354,6 @@ func leadTagEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:      "Edit lead tag",
 			Action:     routePath(app, nameLeadTagEditSubmit, itoa64(id)),
 			Submit:     "Save",
-			Cancel:     detailHref,
 			DeleteHref: routePath(app, nameLeadTagDelete, itoa64(id)),
 			Name:       name,
 			Color:      color,
@@ -1517,7 +1511,6 @@ func leadUpdateDetailPage(app *core.App, w http.ResponseWriter, r *http.Request)
 		Datetime:    u.Datetime.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04 MST"),
 		Description: u.Description,
 		EditHref:    routePath(app, nameLeadUpdateEdit, itoa64(u.ID)),
-		DeleteHref:  routePath(app, nameLeadUpdateDelete, itoa64(u.ID)),
 	}
 	crumbs := []fragments.Crumb{
 		{Label: "Leads", Href: routePath(app, nameLeadsList)},
@@ -1553,7 +1546,6 @@ func leadUpdateEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Title:            "Edit update",
 		Action:           routePath(app, nameLeadUpdateEditSubmit, itoa64(u.ID)),
 		Submit:           "Save",
-		Cancel:           retHref,
 		DeleteHref:       routePath(app, nameLeadUpdateDelete, itoa64(u.ID)),
 		CreatedByID:      itoa64(u.CreatedByID),
 		CreatedByDisplay: names[u.CreatedByID],
@@ -1624,7 +1616,6 @@ func leadUpdateEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 			Title:            "Edit update",
 			Action:           routePath(app, nameLeadUpdateEditSubmit, itoa64(id)),
 			Submit:           "Save",
-			Cancel:           retHref,
 			DeleteHref:       routePath(app, nameLeadUpdateDelete, itoa64(id)),
 			CreatedByID:      itoa64(createdByID),
 			CreatedByDisplay: names[createdByID],

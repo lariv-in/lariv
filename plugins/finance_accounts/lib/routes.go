@@ -27,6 +27,7 @@ const (
 	nameAccountSelect            = "account_select"
 	nameAccountSelectQuery       = "account_select_query"
 	nameAccountDetail            = "account_detail"
+	nameAccountChildren          = "account_children"
 	nameAccountJournalEntries    = "account_journal_entries"
 	nameAccountJournalEntriesQ   = "account_journal_entries_query"
 	nameAccountJournalItems      = "account_journal_items"
@@ -113,6 +114,8 @@ var routeTable = []routeSpec{
 	{nameAccountSelect, http.MethodGet, "/dashboard/finance/accounts/select", accountSelectPage},
 	{nameAccountSelectQuery, httplib.MethodQuery, "/dashboard/finance/accounts/select", accountSelectPage},
 	{nameAccountDetail, http.MethodGet, "/dashboard/finance/accounts/{id}", accountDetailPage},
+	{nameAccountChildren, "QUERY", "/dashboard/finance/accounts/{id}/children", accountChildrenList},
+	{nameAccountChildren + "_get", http.MethodGet, "/dashboard/finance/accounts/{id}/children", accountChildrenList},
 	{nameAccountJournalEntries, http.MethodGet, "/dashboard/finance/accounts/{id}/journal-entries", accountJournalEntriesPage},
 	{nameAccountJournalEntriesQ, httplib.MethodQuery, "/dashboard/finance/accounts/{id}/journal-entries", accountJournalEntriesPage},
 	{nameAccountJournalItems, http.MethodGet, "/dashboard/finance/accounts/{id}/journal-entry-items", accountJournalItemsPage},

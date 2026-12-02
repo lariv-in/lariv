@@ -116,7 +116,6 @@ func periodicDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Priority: strconv.FormatInt(int64(row.Priority), 10), Due: formatInZone(row.Due, tz),
 		Frequency: formatDuration(row.Frequency), LastAdded: formatInZone(row.LastAdded, tz),
 		CanEdit: canEdit, EditHref: routePath(app, namePeriodicEdit, itoa64(row.ID)),
-		DeleteHref: routePath(app, namePeriodicDelete, itoa64(row.ID)),
 	}
 	renderPage(app, w, r, http.StatusOK, shell(app, row.Title, taskCrumbs(app, row.Title, ""), "periodic", periodicMenu(app, row.ID), fragments.PeriodicDetail(view), false))
 }

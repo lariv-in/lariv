@@ -300,7 +300,6 @@ func (d deps) buildDetailView(ctx context.Context, c Company) (fragments.DetailV
 		Logo:         vnodeLabel(ctx, d.pool, c.LogoVNodeID),
 		BankAccount:  bankAccountLabel(ctx, d.pool, c.BankAccountID),
 		EditHref:     routePath(d.app, nameEdit, itoa64(c.ID)),
-		DeleteHref:   routePath(d.app, nameDelete, itoa64(c.ID)),
 	}, nil
 }
 
@@ -380,7 +379,6 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	v := withCompanyPickers(app, fragments.FormView{
 		Title:              "Edit company",
 		Action:             routePath(app, nameEdit, itoa64(id)),
-		Cancel:             routePath(app, nameDetail, itoa64(id)),
 		DeleteHref:         routePath(app, nameDelete, itoa64(id)),
 		Submit:             "Save",
 		Name:               c.Name,

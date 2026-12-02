@@ -134,9 +134,6 @@ templ DetailPage(v DetailView) {
 			if v.PostHref != "" {
 				<lariv-button-modal slot="actions" href={ v.PostHref } label="Post" variant="primary" fit></lariv-button-modal>
 			}
-			if v.DeleteHref != "" {
-				<lariv-button-modal slot="actions" href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
-			}
 			if v.CancelHref != "" {
 				<lariv-button-modal slot="actions" href={ v.CancelHref } label="Cancel" variant="danger" fit></lariv-button-modal>
 			}
@@ -175,6 +172,9 @@ templ DraftForm(v DraftFormView) {
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
 			if v.Cancel != "" {
 				<lariv-button-link href={ v.Cancel } label="Cancel" variant="neutral" fit></lariv-button-link>
+			}
+			if v.DeleteHref != "" {
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="danger" fit></lariv-button-modal>
 			}
 		</lariv-container-row>
 	</lariv-form>

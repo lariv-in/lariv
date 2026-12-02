@@ -20,7 +20,7 @@ export class LarivInputSelect extends LarivInputText {
   controlStyle() {
     return `${this.listStyle()}
 [part="control"] { cursor: pointer; caret-color: transparent; padding-inline-end: 2.25rem; background-image: ${chevron("#18181b")}; background-repeat: no-repeat; background-position: right 0.75rem center; background-size: 1rem; }
-:host-context([data-theme="dark"]) [part="control"] { background-image: ${chevron("#a6adbb")}; }`;
+:host-context([data-theme="dark"]) [part="control"] { cursor: pointer; caret-color: transparent; padding-inline-end: 2.25rem; background-image: ${chevron("#a6adbb")}; background-repeat: no-repeat; background-position: right 0.75rem center; background-size: 1rem; }`;
   }
 
   formValueFor() {

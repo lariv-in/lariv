@@ -328,7 +328,7 @@ func selfPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	if r.URL.Path == links.SelfEdit && r.Method == http.MethodGet {
+	if (r.URL.Path == links.SelfEdit || r.URL.Path == "/partials"+links.SelfEdit) && r.Method == http.MethodGet {
 		form := formFromUser(user)
 		form.Self = true
 		if wantsDocument(r) {

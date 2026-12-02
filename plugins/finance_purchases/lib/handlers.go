@@ -344,7 +344,6 @@ func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			PDFHref:          routePath(app, nameDraftPDFModal, "id", idStr),
 			EditHref:         routePath(app, nameDraftEdit, "id", idStr),
 			PostHref:         routePath(app, nameDraftPost, "id", idStr),
-			DeleteHref:       routePath(app, nameDraftDelete, "id", idStr),
 		}),
 	})
 }
@@ -403,7 +402,7 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:                  "Edit Draft Purchase",
 			Action:                 routePath(app, nameDraftEditSub, "id", idStr),
 			Submit:                 "Save",
-			Cancel:                 routePath(app, nameDraftDetail, "id", idStr),
+			DeleteHref:             routePath(app, nameDraftDelete, "id", idStr),
 			TransactingPartyID:     strconv.FormatInt(vid, 10),
 			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
 			BankAccountID:          baIDStr,
@@ -432,7 +431,7 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				Title:                  "Edit Draft Purchase",
 				Action:                 routePath(app, nameDraftEditSub, "id", idStr),
 				Submit:                 "Save",
-				Cancel:                 routePath(app, nameDraftDetail, "id", idStr),
+				DeleteHref:             routePath(app, nameDraftDelete, "id", idStr),
 				Error:                  msg,
 				TransactingPartyID:     r.FormValue("transacting_party_id"),
 				TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",

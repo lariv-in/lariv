@@ -108,7 +108,7 @@ func logDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	view := fragments.LogDetailView{
 		When: formatInZone(row.At, usersLib.Location(app, r.Context()).String()), Description: row.Description, Task: task.Title,
 		TaskHref: routePath(app, nameTaskDetail, itoa64(task.ID)), CanEdit: canEdit,
-		EditHref: routePath(app, nameLogEdit, itoa64(row.ID)), DeleteHref: routePath(app, nameLogDelete, itoa64(row.ID)),
+		EditHref: routePath(app, nameLogEdit, itoa64(row.ID)),
 	}
 	renderPage(app, w, r, http.StatusOK, shell(app, "Activity", taskCrumbs(app, task.Title, routePath(app, nameTaskLogs, itoa64(task.ID))), "logs", taskMenu(app, task.ID, "logs"), fragments.LogDetail(view), false))
 }
@@ -121,7 +121,7 @@ func logEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	view := fragments.LogFormView{
 		Title: "Edit activity", Action: routePath(app, nameLogEdit, itoa64(row.ID)), Submit: "Save",
-		Cancel: routePath(app, nameLogDetail, itoa64(row.ID)), Description: row.Description,
+		Description: row.Description,
 		When: row.At.In(usersLib.Location(app, r.Context())).Format("2006-01-02T15:04"), DeleteHref: routePath(app, nameLogDelete, itoa64(row.ID)),
 	}
 	renderPage(app, w, r, http.StatusOK, shell(app, "Edit activity", taskCrumbs(app, task.Title, ""), "logs", taskMenu(app, task.ID, "logs"), fragments.LogForm(view), true))
@@ -135,7 +135,7 @@ func logEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	vals := requestValues(r)
 	when, err := parseDue(vals.Get("datetime"), usersLib.Location(app, r.Context()))
-	view := fragments.LogFormView{Title: "Edit activity", Action: routePath(app, nameLogEdit, itoa64(row.ID)), Submit: "Save", Cancel: routePath(app, nameLogDetail, itoa64(row.ID)), Description: vals.Get("description"), When: vals.Get("datetime")}
+	view := fragments.LogFormView{Title: "Edit activity", Action: routePath(app, nameLogEdit, itoa64(row.ID)), Submit: "Save", Description: vals.Get("description"), When: vals.Get("datetime")}
 	if err != nil {
 		view.Error = err.Error()
 		renderPage(app, w, r, statusFor(err), shell(app, "Edit activity", taskCrumbs(app, task.Title, ""), "logs", taskMenu(app, task.ID, "logs"), fragments.LogForm(view), true))

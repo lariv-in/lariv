@@ -119,6 +119,7 @@ type DraftFormView struct {
 	Action                 string
 	Submit                 string
 	Cancel                 string
+	DeleteHref             string
 	Error                  string
 	TransactingPartyID     string
 	TransactingPartyPicker string

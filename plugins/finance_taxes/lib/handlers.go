@@ -337,7 +337,6 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			JournalName:  journalName,
 			TemplateText: strings.Join(linesText, "\n"),
 			EditHref:     routePath(app, nameEdit, "id", idStr),
-			DeleteHref:   routePath(app, nameDelete, "id", idStr),
 		}),
 	})
 }
@@ -562,7 +561,7 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:         "Edit Tax",
 			Action:        routePath(app, nameEditSubmit, "id", idStr),
 			Submit:        "Save",
-			Cancel:        routePath(app, nameDetail, "id", idStr),
+			DeleteHref:    routePath(app, nameDelete, "id", idStr),
 			Name:          t.Name,
 			Percentage:    t.Percentage.String(),
 			TaxType:       kind,
@@ -591,7 +590,7 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				Title:         "Edit Tax",
 				Action:        routePath(app, nameEditSubmit, "id", idStr),
 				Submit:        "Save",
-				Cancel:        routePath(app, nameDetail, "id", idStr),
+				DeleteHref:    routePath(app, nameDelete, "id", idStr),
 				Error:         msg,
 				Name:          name,
 				Percentage:    pctStr,
