@@ -215,8 +215,14 @@ templ DetailPage(v DetailView) {
 						if lineColEnabled(v.LineEnabled, "taxes") {
 							<span>Taxes</span>
 						}
-						if lineColEnabled(v.LineEnabled, "amount") {
-							<span>Amount</span>
+						if lineColEnabled(v.LineEnabled, "pre_tax") {
+							<span>Pre-tax</span>
+						}
+						if lineColEnabled(v.LineEnabled, "tax") {
+							<span>Tax</span>
+						}
+						if lineColEnabled(v.LineEnabled, "post_tax") {
+							<span>Post-tax</span>
 						}
 					</lariv-table-row>
 					for _, ln := range v.Lines {
@@ -236,8 +242,14 @@ templ DetailPage(v DetailView) {
 							if lineColEnabled(v.LineEnabled, "taxes") {
 								<span>{ ln.Taxes }</span>
 							}
-							if lineColEnabled(v.LineEnabled, "amount") {
+							if lineColEnabled(v.LineEnabled, "pre_tax") {
 								<span>{ ln.PreTax }</span>
+							}
+							if lineColEnabled(v.LineEnabled, "tax") {
+								<span>{ ln.Tax }</span>
+							}
+							if lineColEnabled(v.LineEnabled, "post_tax") {
+								<span>{ ln.PostTax }</span>
 							}
 						</lariv-table-row>
 					}

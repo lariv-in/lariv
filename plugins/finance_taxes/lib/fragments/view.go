@@ -55,6 +55,8 @@ type TaxRow struct {
 	Name       string
 	Percentage string
 	TaxType    string
+	// Kind is the stored tax type, "levied" or "withholding", for the picker.
+	Kind string
 }
 
 type ListView struct {

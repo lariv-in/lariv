@@ -72,9 +72,14 @@ class LarivTableRow extends HTMLElement {
       const display = this.getAttribute("display") || this.textContent.trim();
       const target = forId ? document.getElementById(forId) : null;
       if (target) {
+        const detail = { value, display, name: target.getAttribute("name") };
+        const percentage = this.getAttribute("percentage");
+        const taxType = this.getAttribute("tax-type");
+        if (percentage) detail.percentage = percentage;
+        if (taxType) detail.tax_type = taxType;
         target.dispatchEvent(new CustomEvent(multi ? "lariv-toggle" : "lariv-select", {
           bubbles: true,
-          detail: { value, display, name: target.getAttribute("name") },
+          detail,
         }));
       }
       if (multi) {

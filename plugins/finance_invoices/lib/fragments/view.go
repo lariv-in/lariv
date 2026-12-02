@@ -118,6 +118,8 @@ type DetailLineRow struct {
 	Rate    string
 	Taxes   string
 	PreTax  string
+	Tax     string
+	PostTax string
 }
 
 type PDFDoc struct {

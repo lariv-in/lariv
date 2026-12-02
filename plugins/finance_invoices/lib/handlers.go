@@ -29,7 +29,9 @@ var invoiceLineColSpecs = []webcomponents.ColumnSpec{
 	{Key: "qty", Label: "Qty"},
 	{Key: "rate", Label: "Rate"},
 	{Key: "taxes", Label: "Taxes"},
-	{Key: "amount", Label: "Amount"},
+	{Key: "pre_tax", Label: "Pre-tax"},
+	{Key: "tax", Label: "Tax"},
+	{Key: "post_tax", Label: "Post-tax"},
 }
 
 func quotationsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -517,6 +519,8 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 			Qty:     qtyLabel(qty.String(), qtyUnit),
 			Rate:    rate.FormatFixed(2),
 			PreTax:  pre.FormatFixed(2),
+			Tax:     formula.Zero.FormatFixed(2),
+			PostTax: pre.FormatFixed(2),
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -537,6 +541,7 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 			defer ltRows.Close()
 			byLine := map[int64][]string{}
 			linePreByID := make(map[int64]formula.Decimal, len(lineIDs))
+			lineTaxByID := map[int64]formula.Decimal{}
 			for i, lid := range lineIDs {
 				linePreByID[lid] = linePreTaxes[i]
 			}
@@ -546,11 +551,16 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 				var tpct formula.Decimal
 				if ltRows.Scan(&lid, &tname, &tpct, &ttype) == nil {
 					byLine[lid] = append(byLine[lid], tname)
-					taxTotal = taxTotal.Add(financecommon.TaxAmount(linePreByID[lid], tpct, ttype))
+					amt := financecommon.TaxAmount(linePreByID[lid], tpct, ttype)
+					lineTaxByID[lid] = lineTaxByID[lid].Add(amt)
+					taxTotal = taxTotal.Add(amt)
 				}
 			}
 			for i, lid := range lineIDs {
 				lineRows[i].Taxes = strings.Join(byLine[lid], ", ")
+				tax := lineTaxByID[lid]
+				lineRows[i].Tax = tax.FormatFixed(2)
+				lineRows[i].PostTax = linePreTaxes[i].Add(tax).FormatFixed(2)
 			}
 		}
 	}
@@ -732,7 +742,7 @@ func loadInvoiceEditLines(ctx context.Context, pool interface {
 		return lines, nil
 	}
 	taxRows, err := pool.Query(ctx, fmt.Sprintf(`
-		SELECT lt.%s, t.id, t.name, t.percentage
+		SELECT lt.%s, t.id, t.name, t.percentage, t.tax_type::text
 		FROM %s lt
 		JOIN finance_taxes.taxes t ON t.id = lt.tax_id
 		WHERE lt.%s = ANY($1)
@@ -747,9 +757,9 @@ func loadInvoiceEditLines(ctx context.Context, pool interface {
 	}
 	for taxRows.Next() {
 		var lineID, taxID int64
-		var name string
+		var name, taxType string
 		var pct formula.Decimal
-		if err := taxRows.Scan(&lineID, &taxID, &name, &pct); err != nil {
+		if err := taxRows.Scan(&lineID, &taxID, &name, &pct, &taxType); err != nil {
 			return nil, err
 		}
 		i, ok := indexOf[lineID]
@@ -761,6 +771,10 @@ func loadInvoiceEditLines(ctx context.Context, pool interface {
 			lines[i].TaxLabels = map[int64]string{}
 		}
 		lines[i].TaxLabels[taxID] = fmt.Sprintf("%s (%s%%)", name, pct.String())
+		if lines[i].TaxRates == nil {
+			lines[i].TaxRates = map[int64]LineTaxRate{}
+		}
+		lines[i].TaxRates[taxID] = LineTaxRate{Percentage: pct.String(), TaxType: taxType}
 	}
 	if err := taxRows.Err(); err != nil {
 		return nil, err

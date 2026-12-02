@@ -188,6 +188,7 @@ func queryTaxesTable(app *core.App, w http.ResponseWriter, r *http.Request, pick
 			Name:       name,
 			Percentage: pct.String(),
 			TaxType:    displayKind,
+			Kind:       kind,
 		})
 	}
 	if err := rows.Err(); err != nil {

@@ -85,7 +85,7 @@ templ PickerPage(v PickerView) {
 						}
 					</lariv-table-row>
 					for _, row := range v.Rows {
-						<lariv-table-row multi?={ v.Multi } for={ v.ForID } value={ row.IDText } display={ row.Name + " (" + row.Percentage + "%)" }>
+						<lariv-table-row multi?={ v.Multi } for={ v.ForID } value={ row.IDText } display={ row.Name + " (" + row.Percentage + "%)" } percentage={ row.Percentage } tax-type={ row.Kind }>
 							if colEnabled(v.Enabled, "name") {
 								<span>{ row.Name }</span>
 							}

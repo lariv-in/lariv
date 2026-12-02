@@ -102,6 +102,17 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
       const taxIds = taxParts
         .map((s) => Number.parseInt(String(s).trim(), 10))
         .filter((n) => Number.isFinite(n) && n > 0);
+      const taxLabels = {};
+      const taxRates = {};
+      for (const it of taxEl?.items || []) {
+        const id = Number.parseInt(String(it.Key ?? it.value ?? ""), 10);
+        if (!Number.isFinite(id) || id <= 0) continue;
+        const label = it.Value ?? it.display;
+        if (label) taxLabels[id] = String(label);
+        if (it.Percentage != null && String(it.Percentage).trim() !== "") {
+          taxRates[id] = { percentage: String(it.Percentage).trim(), tax_type: it.TaxType || "levied" };
+        }
+      }
       out.push({
         product_id: hasProduct ? productId : 0,
         ...(!hasProduct && rawName ? { product_name: rawName } : {}),
@@ -114,6 +125,8 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
         rate,
         variable_values: "{}",
         tax_ids: taxIds,
+        ...(Object.keys(taxLabels).length ? { tax_labels: taxLabels } : {}),
+        ...(Object.keys(taxRates).length ? { tax_rates: taxRates } : {}),
         remarks: (remEl?.value || "").trim(),
       });
     }
@@ -220,14 +233,34 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     taxes.setAttribute("placeholder", "Select taxes…");
     taxes.setAttribute("href", `${taxHref}${taxHref.includes("?") ? "&" : "?"}for=${encodeURIComponent(taxId)}`);
     if (Array.isArray(item?.tax_ids) && item.tax_ids.length > 0) {
-      const chips = item.tax_ids.map((id) => ({
-        Key: String(id),
-        Value: (item.tax_labels && item.tax_labels[id]) || String(id),
-      }));
+      const chips = item.tax_ids.map((id) => {
+        const rate = item.tax_rates && item.tax_rates[id];
+        return {
+          Key: String(id),
+          Value: (item.tax_labels && item.tax_labels[id]) || String(id),
+          ...(rate?.percentage != null && String(rate.percentage).trim() !== ""
+            ? { Percentage: String(rate.percentage).trim(), TaxType: rate.tax_type || "levied" }
+            : {}),
+        };
+      });
       taxes.setAttribute("items", JSON.stringify(chips));
     }
     taxes.style.flex = "1 1 12rem";
     taxes.style.minWidth = "0";
+
+    const amounts = ["pre_tax", "tax_amount", "post_tax"].map((field, i) => {
+      const wrap = document.createElement("div");
+      wrap.style.cssText = "flex:0 1 6.5rem;display:flex;flex-direction:column;align-items:flex-start;gap:0.25rem;min-width:0;";
+      const lab = document.createElement("span");
+      lab.textContent = ["Pre-tax", "Tax", "Post-tax"][i];
+      lab.style.cssText = "font-size:0.875rem;font-weight:700;color:color-mix(in srgb, currentColor 60%, transparent);";
+      const val = document.createElement("span");
+      val.setAttribute("data-field", field);
+      val.textContent = "0.00";
+      val.style.cssText = "min-height:2.5rem;display:flex;align-items:center;font-weight:600;font-variant-numeric:tabular-nums;";
+      wrap.append(lab, val);
+      return wrap;
+    });
 
     const remarks = document.createElement("lariv-input-text");
     remarks.setAttribute("data-field", "remarks");
@@ -252,7 +285,7 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
       this.#sync();
     });
 
-    row.append(prod, name, qty, ...measureEls, rate, taxes, remarks, remove);
+    row.append(prod, name, qty, ...measureEls, rate, taxes, ...amounts, remarks, remove);
     this.appendChild(row);
   }
 
@@ -260,19 +293,42 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     const val = this.value;
     this.internals_.setFormValue(val);
     this.setAttribute("value", val);
-    let subtotal = 0;
+    const money = (n) => (Number.isFinite(n) ? n : 0).toFixed(2);
+    let preTotal = 0;
+    let taxTotal = 0;
     for (const row of this.querySelectorAll(":scope > [data-row]")) {
       const prodVal = row.querySelector('[data-field="product"]')?.value || "";
       const nameEl = row.querySelector('[data-field="product_name"]');
       if (nameEl) nameEl.style.display = prodVal ? "none" : "";
-      const q = Number.parseFloat(row.querySelector('[data-field="quantity"]')?.value || "0") || 0;
-      const r = Number.parseFloat(row.querySelector('[data-field="rate"]')?.value || "0") || 0;
-      subtotal += q * r;
+      const figures = this.#lineFigures(row);
+      const set = (field, n) => {
+        const el = row.querySelector(`[data-field="${field}"]`);
+        if (el) el.textContent = money(n);
+      };
+      set("pre_tax", figures.pre);
+      set("tax_amount", figures.tax);
+      set("post_tax", figures.post);
+      preTotal += figures.pre;
+      taxTotal += figures.tax;
     }
     const summary = this.shadowRoot.querySelector('[part="summary"]');
     if (summary) {
-      summary.textContent = `Subtotal: ${subtotal.toFixed(2)}`;
+      summary.textContent = `Pre-tax ${money(preTotal)} · Tax ${money(taxTotal)} · Post-tax ${money(preTotal + taxTotal)}`;
     }
+  }
+
+  // #lineFigures is qty × rate, then each selected tax. A withholding tax reduces the line.
+  #lineFigures(row) {
+    const q = Number.parseFloat(row.querySelector('[data-field="quantity"]')?.value || "0") || 0;
+    const r = Number.parseFloat(row.querySelector('[data-field="rate"]')?.value || "0") || 0;
+    const pre = q * r;
+    let tax = 0;
+    for (const it of row.querySelector('[data-field="taxes"]')?.items || []) {
+      const pct = Number.parseFloat(it.Percentage ?? "") || 0;
+      const amt = (pre * pct) / 100;
+      tax += String(it.TaxType || "levied").toLowerCase() === "withholding" ? -amt : amt;
+    }
+    return { pre, tax, post: pre + tax };
   }
 }
 

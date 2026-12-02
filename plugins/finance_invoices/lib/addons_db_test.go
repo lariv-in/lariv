@@ -421,7 +421,7 @@ func TestDraftEditFormFillsLineTaxes(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, body)
 	}
-	for _, want := range []string{`&quot;tax_ids&quot;:[3,4]`, "GST (18%)", "Cess (1%)"} {
+	for _, want := range []string{`&quot;tax_ids&quot;:[3,4]`, "GST (18%)", "Cess (1%)", `&quot;percentage&quot;:&quot;18&quot;`, `&quot;tax_type&quot;:&quot;levied&quot;`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("edit form missing %q:\n%s", want, body)
 		}

@@ -284,6 +284,15 @@ type LineInput struct {
 	// TaxLabels names each id in TaxIDs for the line editor, as the tax picker shows it.
 	// It is never stored.
 	TaxLabels map[int64]string `json:"tax_labels,omitempty"`
+	// TaxRates is the percentage and kind of each tax id, so the line editor can show
+	// pre-tax, tax, and post-tax amounts. It is never stored.
+	TaxRates map[int64]LineTaxRate `json:"tax_rates,omitempty"`
+}
+
+// LineTaxRate is how a line tax applies to that line's pre-tax amount.
+type LineTaxRate struct {
+	Percentage string `json:"percentage"`
+	TaxType    string `json:"tax_type"`
 }
 
 type InvoiceInput struct {

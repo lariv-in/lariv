@@ -68,16 +68,21 @@ class LarivInputManyToMany extends HTMLElement {
 
     this.addEventListener("lariv-toggle", (e) => {
       const { value, display } = e.detail || {};
-      this.#toggle(value, display, e.detail?.color);
+      this.#toggle(value, display, e.detail?.color, e.detail);
     });
     this.addEventListener("lariv-select", (e) => {
       const { value, display } = e.detail || {};
       if (value == null || value === "") return;
       const idx = this.#items.findIndex((i) => String(i.Key ?? i.value) === String(value));
       if (idx >= 0) return;
-      this.#items.push(this.#item(value, display, e.detail?.color));
+      this.#items.push(this.#item(value, display, e.detail?.color, e.detail));
       this.#commitSelection();
     });
+  }
+
+  // items is the current selection, including any percentage and tax type the picker sent.
+  get items() {
+    return this.#items;
   }
 
   #readItems() {
@@ -200,16 +205,19 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     this.#commitSelection();
   }
 
-  #item(value, display, color) {
+  #item(value, display, color, meta) {
     const item = { Key: value, Value: display ?? value };
     if (color) item.Color = color;
+    const percentage = meta?.percentage;
+    if (percentage != null && String(percentage).trim() !== "") item.Percentage = String(percentage).trim();
+    if (meta?.tax_type) item.TaxType = String(meta.tax_type);
     return item;
   }
 
-  #toggle(value, display, color) {
+  #toggle(value, display, color, meta) {
     const idx = this.#items.findIndex((i) => String(i.Key ?? i.value) === String(value));
     if (idx >= 0) this.#items.splice(idx, 1);
-    else this.#items.push(this.#item(value, display, color));
+    else this.#items.push(this.#item(value, display, color, meta));
     this.#commitSelection();
   }
 
