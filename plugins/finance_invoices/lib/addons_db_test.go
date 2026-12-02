@@ -404,6 +404,30 @@ func TestFormAddonCreateRenderSaveAndRollback(t *testing.T) {
 	}
 }
 
+func TestDraftEditFormFillsLineTaxes(t *testing.T) {
+	pool := setupInvoiceAddonsDB(t)
+	app, routes := newInvoiceHandlerApp(t, pool)
+	mustExec(t, pool, `INSERT INTO finance_taxes.taxes (id, name, percentage, tax_type) VALUES (3, 'GST', 18, 'levied'), (4, 'Cess', 1, 'levied')`)
+	id := seedDraft(t, pool, "D-TAX")
+	var lineID int64
+	if err := pool.QueryRow(context.Background(), `SELECT id FROM finance_invoices.draft_invoice_lines WHERE draft_invoice_id = $1`, id).Scan(&lineID); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, pool, `INSERT INTO finance_invoices.draft_invoice_line_taxes (draft_invoice_line_id, tax_id) VALUES ($1, 3), ($1, 4)`, lineID)
+
+	edit := routePath(app, nameDraftEdit, "id", itoa64(id))
+	rec := serveRoute(t, app, routes, nameDraftEdit, http.MethodGet, edit, "")
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, body)
+	}
+	for _, want := range []string{`&quot;tax_ids&quot;:[3,4]`, "GST (18%)", "Cess (1%)"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("edit form missing %q:\n%s", want, body)
+		}
+	}
+}
+
 func TestFormAddonEditRenderSaveAndRollback(t *testing.T) {
 	pool := setupInvoiceAddonsDB(t)
 	app, routes := newInvoiceHandlerApp(t, pool)

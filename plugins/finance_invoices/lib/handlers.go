@@ -692,6 +692,82 @@ func quotationDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 	})
 }
 
+// loadInvoiceEditLines reads a draft or quotation's lines, including each line's taxes, for the
+// line editor. kind is "quotation" or "draft".
+func loadInvoiceEditLines(ctx context.Context, pool interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, kind string, docID int64) ([]LineInput, error) {
+	lineTable, lineFK, lineTaxTable, lineTaxFK :=
+		"finance_invoices.draft_invoice_lines", "draft_invoice_id",
+		"finance_invoices.draft_invoice_line_taxes", "draft_invoice_line_id"
+	if kind == "quotation" {
+		lineTable, lineFK, lineTaxTable, lineTaxFK =
+			"finance_invoices.quotation_invoice_lines", "quotation_invoice_id",
+			"finance_invoices.quotation_invoice_line_taxes", "quotation_invoice_line_id"
+	}
+	rows, err := pool.Query(ctx, fmt.Sprintf(`
+		SELECT id, COALESCE(product_id, 0), COALESCE(product_name, ''), rate, quantity, qty_kind, qty_unit, variable_values, COALESCE(remarks, '')
+		FROM %s WHERE %s = $1 ORDER BY id`, lineTable, lineFK), docID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var lines []LineInput
+	var lineIDs []int64
+	for rows.Next() {
+		var id int64
+		var l LineInput
+		if err := rows.Scan(&id, &l.ProductID, &l.ProductDisplay, &l.Rate, &l.Quantity, &l.QtyKind, &l.QtyUnit, &l.VariableValues, &l.Remarks); err != nil {
+			return nil, err
+		}
+		settleLineProduct(&l)
+		lines = append(lines, l)
+		lineIDs = append(lineIDs, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	if len(lineIDs) == 0 {
+		return lines, nil
+	}
+	taxRows, err := pool.Query(ctx, fmt.Sprintf(`
+		SELECT lt.%s, t.id, t.name, t.percentage
+		FROM %s lt
+		JOIN finance_taxes.taxes t ON t.id = lt.tax_id
+		WHERE lt.%s = ANY($1)
+		ORDER BY t.id`, lineTaxFK, lineTaxTable, lineTaxFK), lineIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer taxRows.Close()
+	indexOf := make(map[int64]int, len(lineIDs))
+	for i, id := range lineIDs {
+		indexOf[id] = i
+	}
+	for taxRows.Next() {
+		var lineID, taxID int64
+		var name string
+		var pct formula.Decimal
+		if err := taxRows.Scan(&lineID, &taxID, &name, &pct); err != nil {
+			return nil, err
+		}
+		i, ok := indexOf[lineID]
+		if !ok {
+			continue
+		}
+		lines[i].TaxIDs = append(lines[i].TaxIDs, taxID)
+		if lines[i].TaxLabels == nil {
+			lines[i].TaxLabels = map[int64]string{}
+		}
+		lines[i].TaxLabels[taxID] = fmt.Sprintf("%s (%s%%)", name, pct.String())
+	}
+	if err := taxRows.Err(); err != nil {
+		return nil, err
+	}
+	return lines, nil
+}
+
 func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, err := poolFromBus(app)
 	if err != nil {
@@ -718,16 +794,11 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "draftEditForm query", err)
 		return
 	}
-	rows, _ := pool.Query(r.Context(), `SELECT COALESCE(product_id, 0), COALESCE(product_name, ''), rate, quantity, qty_kind, qty_unit, variable_values, COALESCE(remarks, '') FROM finance_invoices.draft_invoice_lines WHERE draft_invoice_id = $1 ORDER BY id`, id)
-	var lines []LineInput
-	for rows.Next() {
-		var l LineInput
-		if err := rows.Scan(&l.ProductID, &l.ProductDisplay, &l.Rate, &l.Quantity, &l.QtyKind, &l.QtyUnit, &l.VariableValues, &l.Remarks); err == nil {
-			settleLineProduct(&l)
-			lines = append(lines, l)
-		}
+	lines, err := loadInvoiceEditLines(r.Context(), pool, "draft", id)
+	if err != nil {
+		internalError(w, "draftEditForm lines", err)
+		return
 	}
-	rows.Close()
 	lb, _ := json.Marshal(lines)
 	if len(lines) == 0 {
 		lb = []byte("[]")
@@ -1296,19 +1367,10 @@ func quotationEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "quotationEditForm query", err)
 		return
 	}
-	rows, _ := pool.Query(r.Context(), `
-		SELECT COALESCE(product_id, 0), COALESCE(product_name, ''), quantity, qty_kind, qty_unit, rate, variable_values
-		FROM finance_invoices.quotation_invoice_lines WHERE quotation_invoice_id = $1 ORDER BY id`, id)
-	var lines []LineInput
-	if rows != nil {
-		defer rows.Close()
-		for rows.Next() {
-			var li LineInput
-			if err := rows.Scan(&li.ProductID, &li.ProductDisplay, &li.Quantity, &li.QtyKind, &li.QtyUnit, &li.Rate, &li.VariableValues); err == nil {
-				settleLineProduct(&li)
-				lines = append(lines, li)
-			}
-		}
+	lines, err := loadInvoiceEditLines(r.Context(), pool, "quotation", id)
+	if err != nil {
+		internalError(w, "quotationEditForm lines", err)
+		return
 	}
 	linesJSON, _ := json.Marshal(lines)
 	var baIDStr, baDisp string

@@ -281,6 +281,9 @@ type LineInput struct {
 	VariableValues string  `json:"variable_values"`
 	Remarks        string  `json:"remarks"`
 	TaxIDs         []int64 `json:"tax_ids"`
+	// TaxLabels names each id in TaxIDs for the line editor, as the tax picker shows it.
+	// It is never stored.
+	TaxLabels map[int64]string `json:"tax_labels,omitempty"`
 }
 
 type InvoiceInput struct {
