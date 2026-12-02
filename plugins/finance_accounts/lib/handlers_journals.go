@@ -805,8 +805,8 @@ func journalEntryEditForm(app *core.App, w http.ResponseWriter, r *http.Request)
 		Sidebar: namedRecordSidebar(app, "journals", fmt.Sprintf("Journal entry #%d", id), "Entry Detail", routePath(app, nameJournalEntryDetail, "id", formatID(id))),
 		Modal:   true,
 		Main: fragments.JournalEntryEditForm(fragments.JournalEntryEditFormView{
-			Title:     fmt.Sprintf("Edit Journal Entry #%d", id),
-			Subtitle:  fmt.Sprintf("%s (#%d)", jName, jid),
+			Title:      fmt.Sprintf("Edit Journal Entry #%d", id),
+			Subtitle:   fmt.Sprintf("%s (#%d)", jName, jid),
 			Action:     routePath(app, nameJournalEntryEditSubmit, "id", idStr),
 			DeleteHref: routePath(app, nameJournalEntryDelete, "id", idStr),
 			LinesJSON:  linesJSON,
@@ -840,12 +840,12 @@ func journalEntryEditSubmit(app *core.App, w http.ResponseWriter, r *http.Reques
 			Title:   fmt.Sprintf("Edit Journal Entry #%d", id),
 			Sidebar: namedRecordSidebar(app, "journals", fmt.Sprintf("Journal entry #%d", id), "Entry Detail", routePath(app, nameJournalEntryDetail, "id", formatID(id))),
 			Main: fragments.JournalEntryEditForm(fragments.JournalEntryEditFormView{
-				Title:     fmt.Sprintf("Edit Journal Entry #%d", id),
-				Subtitle:  fmt.Sprintf("%s (#%d)", jName, jid),
+				Title:      fmt.Sprintf("Edit Journal Entry #%d", id),
+				Subtitle:   fmt.Sprintf("%s (#%d)", jName, jid),
 				Action:     routePath(app, nameJournalEntryEditSubmit, "id", idStr),
 				DeleteHref: routePath(app, nameJournalEntryDelete, "id", idStr),
 				Error:      msg,
-				LinesJSON: linesRaw,
+				LinesJSON:  linesRaw,
 			}),
 		})
 	}

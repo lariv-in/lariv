@@ -115,17 +115,6 @@ type LeaveListView struct {
 
 templ LeaveList(v LeaveListView) {
 	<lariv-container-column>
-		if len(v.Tabs) > 0 {
-			<lariv-container-row>
-				for _, tab := range v.Tabs {
-					if tab.Active {
-						<lariv-button-link href={ tab.Href } variant="primary">{ tab.Label }</lariv-button-link>
-					} else {
-						<lariv-button-link href={ tab.Href } variant="plain">{ tab.Label }</lariv-button-link>
-					}
-				}
-			</lariv-container-row>
-		}
 		<lariv-form method="QUERY" action={ v.Action }>
 			<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
 			if v.Error != "" {
@@ -172,23 +161,19 @@ type LeaveDetailView struct {
 	DeleteHref          string
 	ApproveHref         string
 	RejectHref          string
-	RevokeApprovalHref  string
 	RevokeRejectionHref string
 }
 
 templ LeaveDetail(v LeaveDetailView) {
 	<lariv-detail-header title={ v.Title }>
 		if v.ApproveHref != "" {
-			<lariv-button-modal href={ v.ApproveHref } label="Approve" variant="primary">Approve</lariv-button-modal>
+			<lariv-button-modal href={ v.ApproveHref } icon="check" aria-label="Approve" title="Approve" shape="square" variant="primary"></lariv-button-modal>
 		}
 		if v.RejectHref != "" {
-			<lariv-button-modal href={ v.RejectHref } label="Reject" variant="plain">Reject</lariv-button-modal>
-		}
-		if v.RevokeApprovalHref != "" {
-			<lariv-button-modal href={ v.RevokeApprovalHref } label="Revoke approval" variant="plain">Revoke approval</lariv-button-modal>
+			<lariv-button-modal href={ v.RejectHref } icon="x" aria-label="Reject" title="Reject" shape="square" variant="plain"></lariv-button-modal>
 		}
 		if v.RevokeRejectionHref != "" {
-			<lariv-button-modal href={ v.RevokeRejectionHref } label="Revoke rejection" variant="plain">Revoke rejection</lariv-button-modal>
+			<lariv-button-modal href={ v.RevokeRejectionHref } icon="rotate-ccw" aria-label="Revoke rejection" title="Revoke rejection" shape="square" variant="plain"></lariv-button-modal>
 		}
 		if v.EditHref != "" {
 			<lariv-button-modal href={ v.EditHref } icon="pencil" aria-label="Edit" title="Edit" shape="square" variant="plain"></lariv-button-modal>

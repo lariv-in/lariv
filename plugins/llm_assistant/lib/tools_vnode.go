@@ -2,6 +2,8 @@ package lib
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -183,4 +185,54 @@ func execAttachVnodeToContext(ctx context.Context, app *core.App, id *int64, sla
 		"file_uri":  uploaded.URI,
 		"mime_type": uploaded.MimeType,
 	}, nil
+}
+
+func execGetAttachedFiles(ctx context.Context, app *core.App, sessionID int64) ([]map[string]any, error) {
+	if sessionID <= 0 {
+		return nil, errors.New("session_id is required")
+	}
+	pool, ok := app.GetItem[*pgxpool.Pool]("db", "pg")
+	if !ok || pool == nil {
+		return nil, errors.New("database pool not available")
+	}
+	rows, err := pool.Query(ctx, `
+		SELECT DISTINCT vnode_id, COALESCE(display_name, ''), COALESCE(mime_type, '')
+		FROM (
+			SELECT pid.vnode_id, pid.display_name, pid.mime_type
+			FROM `+tablePartInlineData+` pid
+			JOIN `+tableMessageParts+` p ON p.id = pid.part_id
+			JOIN `+tableSessionMessages+` m ON m.id = p.message_id
+			WHERE m.session_id = $1 AND pid.vnode_id IS NOT NULL
+			UNION ALL
+			SELECT pfd.vnode_id, pfd.display_name, pfd.mime_type
+			FROM `+tablePartFileData+` pfd
+			JOIN `+tableMessageParts+` p ON p.id = pfd.part_id
+			JOIN `+tableSessionMessages+` m ON m.id = p.message_id
+			WHERE m.session_id = $1 AND pfd.vnode_id IS NOT NULL
+		) attached
+		ORDER BY vnode_id ASC`, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []map[string]any
+	for rows.Next() {
+		var vnodeID int64
+		var name, mimeType string
+		if err := rows.Scan(&vnodeID, &name, &mimeType); err != nil {
+			return nil, err
+		}
+		out = append(out, map[string]any{
+			"vnode_id":  vnodeID,
+			"name":      name,
+			"mime_type": mimeType,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if out == nil {
+		out = []map[string]any{}
+	}
+	return out, nil
 }

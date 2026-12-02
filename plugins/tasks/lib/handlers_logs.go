@@ -122,7 +122,7 @@ func logEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	view := fragments.LogFormView{
 		Title: "Edit activity", Action: routePath(app, nameLogEdit, itoa64(row.ID)), Submit: "Save",
 		Description: row.Description,
-		When: row.At.In(usersLib.Location(app, r.Context())).Format("2006-01-02T15:04"), DeleteHref: routePath(app, nameLogDelete, itoa64(row.ID)),
+		When:        row.At.In(usersLib.Location(app, r.Context())).Format("2006-01-02T15:04"), DeleteHref: routePath(app, nameLogDelete, itoa64(row.ID)),
 	}
 	renderPage(app, w, r, http.StatusOK, shell(app, "Edit activity", taskCrumbs(app, task.Title, ""), "logs", taskMenu(app, task.ID, "logs"), fragments.LogForm(view), true))
 }

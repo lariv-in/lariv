@@ -612,8 +612,14 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		rem = *p.Remarks
 	}
 	jidStr := ""
+	journalDisplay := ""
 	if jid > 0 {
 		jidStr = formatID(jid)
+		if fn, ok := app.GetItem[financeaccounts.JournalLabelsFunc]("finance_accounts", "services", "journal_labels"); ok && fn != nil {
+			if jm, err := fn(r.Context(), []int64{jid}); err == nil {
+				journalDisplay = jm[jid]
+			}
+		}
 	}
 	idStr := formatID(id)
 	renderPage(app, w, r, fragments.Page{
@@ -634,6 +640,7 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			TaxIDs:            strings.Join(taxIDStrs, ","),
 			TaxPicker:         "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
 			JournalID:         jidStr,
+			JournalDisplay:    journalDisplay,
 			JournalPicker:     "/dashboard/finance/journals/select?for=journal",
 			LinesJSON:         string(linesJSON),
 		}),

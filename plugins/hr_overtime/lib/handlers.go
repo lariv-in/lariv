@@ -131,25 +131,8 @@ func actorMayApprove(ctx context.Context, pool *pgxpool.Pool, actorID int64, isS
 	return *mgr == actorID
 }
 
-func overtimeTabs(app *core.App, active string) []fragments.TabLink {
-	return []fragments.TabLink{
-		{Label: "All", Href: path(app, "list", 0), Active: active == "all"},
-		{Label: "Applications", Href: path(app, "applications", 0), Active: active == "applications"},
-		{Label: "Approvals", Href: path(app, "approvals", 0), Active: active == "approvals"},
-		{Label: "Approved", Href: path(app, "approved", 0), Active: active == "approved"},
-	}
-}
-
-func list(app *core.App, w http.ResponseWriter, r *http.Request) {
-	renderApplicationsList(app, w, r, "all", "Overtime", path(app, "list", 0))
-}
-
 func applications(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderApplicationsList(app, w, r, "applications", "Overtime Applications", path(app, "applications", 0))
-}
-
-func approvals(app *core.App, w http.ResponseWriter, r *http.Request) {
-	renderApplicationsList(app, w, r, "approvals", "Overtime Approvals", path(app, "approvals", 0))
 }
 
 func renderApplicationsList(app *core.App, w http.ResponseWriter, r *http.Request, mode, title, action string) {
@@ -181,13 +164,6 @@ func renderApplicationsList(app *core.App, w http.ResponseWriter, r *http.Reques
 	case "applications":
 		if !isSuper {
 			from += fmt.Sprintf(` AND o.user_id = $%d`, argIdx)
-			args = append(args, actorID)
-			argIdx++
-		}
-	case "approvals":
-		from += ` AND ao.id IS NULL AND ro.id IS NULL`
-		if !isSuper {
-			from += fmt.Sprintf(` AND EXISTS (SELECT 1 FROM hr.hr_employees e WHERE e.user_id = o.user_id AND e.manager_id = $%d)`, argIdx)
 			args = append(args, actorID)
 			argIdx++
 		}
@@ -257,7 +233,6 @@ func renderApplicationsList(app *core.App, w http.ResponseWriter, r *http.Reques
 		Main: fragments.OvertimeList(fragments.OvertimeListView{
 			Title:      title,
 			StorageKey: "hr-overtime-" + mode,
-			Tabs:       overtimeTabs(app, mode),
 			Rows:       rows,
 			Query:      q,
 			Schema:     search.Schema,
@@ -360,7 +335,6 @@ func approved(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Main: fragments.OvertimeList(fragments.OvertimeListView{
 			Title:      "Approved Overtime",
 			StorageKey: "hr-overtime-approved",
-			Tabs:       overtimeTabs(app, "approved"),
 			Rows:       rows,
 			Query:      q,
 			Schema:     search.Schema,
@@ -988,10 +962,10 @@ func parseDateTime(s string, loc *time.Location) (time.Time, error) {
 func overtimeMenu(path string) string {
 	path = strings.TrimPrefix(path, httplib.NavPrefix)
 	path = strings.TrimPrefix(path, httplib.PartialPrefix)
-	if strings.Contains(path, "/approvals") {
-		return "overtime_approvals"
+	if strings.Contains(path, "/approved") {
+		return "overtime_approved"
 	}
-	return "overtime"
+	return "overtime_applications"
 }
 
 func path(app *core.App, name string, id int64, extra ...string) string {

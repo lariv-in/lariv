@@ -32,7 +32,7 @@ export class LarivFieldText extends HTMLElement {
     const tag = this.constructor.labelTag;
     const bodyTag = this.constructor.bodyTag;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; font-family: Satoshi, sans-serif; }
+:host { display: block; font-family: Satoshi, sans-serif; padding-bottom: 0.5rem; }
 :host([hidden]) { display: none; }
 [part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; padding: 0; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }
 :host-context([data-theme="dark"]) [part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }

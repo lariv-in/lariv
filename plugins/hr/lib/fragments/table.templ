@@ -1,6 +1,10 @@
 package fragments
 
-import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+import (
+	"strings"
+
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
 
 // DataTableView renders a generic Lucene-searchable, paginated table.
 type DataTableView struct {
@@ -46,7 +50,7 @@ templ DataTable(v DataTableView) {
 					<lariv-table-row header>
 						for _, c := range v.Columns {
 							if v.Enabled[c] {
-								<span>{ c }</span>
+								<span>{ titleCase(c) }</span>
 							}
 						}
 					</lariv-table-row>
@@ -72,7 +76,7 @@ templ DataTable(v DataTableView) {
 templ tablePicker(columns []string, enabled map[string]bool) {
 	<lariv-table-enabled-columns slot="actions">
 		for _, col := range columns {
-			<label><input type="checkbox" data-column={ col } checked?={ enabled[col] }/> { col }</label>
+			<label><input type="checkbox" data-column={ col } checked?={ enabled[col] }/> { titleCase(col) }</label>
 		}
 		<button type="button" data-reset>Reset</button>
 	</lariv-table-enabled-columns>
@@ -81,4 +85,14 @@ templ tablePicker(columns []string, enabled map[string]bool) {
 func rowHref(hrefs []string, i int) string {
 	if i < len(hrefs) { return hrefs[i] }
 	return ""
+}
+
+func titleCase(s string) string {
+	parts := strings.Split(s, "_")
+	for i, p := range parts {
+		if p != "" {
+			parts[i] = strings.ToUpper(p[:1]) + p[1:]
+		}
+	}
+	return strings.Join(parts, " ")
 }

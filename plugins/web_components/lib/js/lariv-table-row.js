@@ -40,8 +40,8 @@ class LarivTableRow extends HTMLElement {
 :host([data-selected]) [part="row"] { background: #16a34a; color: #fff; }
 [part="row"] { display: flex; width: 100%; min-width: 0; cursor: pointer; }
 :host([multi]) [part="row"] { user-select: none; }
-:host(:not([header]):not([static])) [part="row"]:hover { background: var(--lariv-base-200, #f2f2f2); }
-:host(:not([header]):not([static])):host-context([data-theme="dark"]) [part="row"]:hover { background: var(--lariv-base-200, #191e24); }
+:host(:not([header]):not([static]):not([data-selected])) [part="row"]:hover { background: var(--lariv-base-200, #f2f2f2); }
+:host(:not([header]):not([static]):not([data-selected])):host-context([data-theme="dark"]) [part="row"]:hover { background: var(--lariv-base-200, #191e24); }
 :host([data-selected]) [part="row"]:hover { background: #15803d; }
 :host([header]) [part="row"], :host([static]) [part="row"] { cursor: default; }
 :host([header]) ::slotted(*:hover) { background: var(--lariv-base-200, #f2f2f2); cursor: pointer; }

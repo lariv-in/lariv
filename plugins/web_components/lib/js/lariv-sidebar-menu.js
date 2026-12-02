@@ -21,8 +21,8 @@ class LarivSidebarMenu extends HTMLElement {
 :host { display: flex; flex-direction: column; gap: 0.25rem; width: 100%; padding: 0 0 0.5rem 0; margin-bottom: 0.5rem; border-bottom: 1px solid var(--lariv-base-300, #eeeeee); box-sizing: border-box; font-family: Satoshi, sans-serif; }
 :host-context([data-theme="dark"]) { border-bottom-color: var(--lariv-base-300, #15191e); }
 :host([hidden]) { display: none; }
-[part="title"] { font-size: 0.875rem; font-weight: 600; padding: 8px 12px; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 40%, transparent); }
-:host-context([data-theme="dark"]) [part="title"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 40%, transparent); }
+[part="title"] { font-size: 0.875rem; font-weight: 600; padding: 8px 12px; color: var(--lariv-base-content, #18181b); }
+:host-context([data-theme="dark"]) [part="title"] { color: var(--lariv-base-content, #a6adbb); }
 [part="title"]:empty { display: none; }
 [part="body"] { display: flex; flex-direction: column; gap: 0.125rem; }
 </style>

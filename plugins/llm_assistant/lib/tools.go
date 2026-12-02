@@ -3,6 +3,7 @@ package lib
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"slices"
@@ -93,6 +94,7 @@ func installBuiltinTools(app *core.App) {
 	RegisterTool(app, runScriptTool())
 	RegisterTool(app, listScriptEnvTool())
 	RegisterTool(app, getScriptEnvTool())
+	RegisterTool(app, getAttachedFilesTool())
 }
 
 // Bus helpers for filesystem services (type-only imports).
@@ -136,6 +138,24 @@ func fsCreateFileAt(ctx context.Context, app *core.App, dirSegs []string, name s
 		return fsLib.NodeInfo{}, errors.New("filesystem.services.create_file_at not found")
 	}
 	return fn(ctx, dirSegs, name, data, ownerID, role)
+}
+
+func getAttachedFilesTool() ToolDefinition {
+	return ToolDefinition{
+		Name:        "get_attached_files",
+		Description: "List files attached in the current chat session (returns vnode_id, name, and mime_type for each).",
+		Parameters: map[string]any{
+			"type":       "object",
+			"properties": map[string]any{},
+		},
+		Execute: func(ctx context.Context, app *core.App, tc ToolContext, _ json.RawMessage) (any, error) {
+			files, err := execGetAttachedFiles(ctx, app, tc.SessionID)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"files": files}, nil
+		},
+	}
 }
 
 func fsReplaceContent(ctx context.Context, app *core.App, id int64, data []byte) error {

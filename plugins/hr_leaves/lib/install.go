@@ -25,16 +25,12 @@ var routes = []struct {
 	h                  func(*core.App, http.ResponseWriter, *http.Request)
 	allow              string
 }{
-	{"list", http.MethodGet, "/dashboard/hr/leaves", list, "hr_leaves.view"},
-	{"list_query", httplib.MethodQuery, "/dashboard/hr/leaves", list, "hr_leaves.view"},
 	{"applications", http.MethodGet, "/dashboard/hr/leaves/applications", applications, "hr_leaves.view"},
 	{"applications_query", httplib.MethodQuery, "/dashboard/hr/leaves/applications", applications, "hr_leaves.view"},
 	{"approved", http.MethodGet, "/dashboard/hr/leaves/approved", approved, "hr_leaves.view"},
 	{"approved_query", httplib.MethodQuery, "/dashboard/hr/leaves/approved", approved, "hr_leaves.view"},
 	{"rejected", http.MethodGet, "/dashboard/hr/leaves/rejected", rejected, "hr_leaves.view"},
 	{"rejected_query", httplib.MethodQuery, "/dashboard/hr/leaves/rejected", rejected, "hr_leaves.view"},
-	{"approvals", http.MethodGet, "/dashboard/hr/leaves/approvals", approvals, "hr_leaves.view"},
-	{"approvals_query", httplib.MethodQuery, "/dashboard/hr/leaves/approvals", approvals, "hr_leaves.view"},
 	{"create", http.MethodGet, "/dashboard/hr/leaves/create", createForm, "hr_leaves.view"},
 	{"create_submit", http.MethodPost, "/dashboard/hr/leaves/create", createSubmit, "hr_leaves.view"},
 	{"detail", http.MethodGet, "/dashboard/hr/leaves/{id}", detail, "hr_leaves.view"},
@@ -46,8 +42,6 @@ var routes = []struct {
 	{"approve_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/approve", approve, "hr_leaves.view"},
 	{"reject", http.MethodGet, "/dashboard/hr/leaves/{id}/reject", rejectForm, "hr_leaves.mutate"},
 	{"reject_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/reject", reject, "hr_leaves.mutate"},
-	{"revoke_approval", http.MethodGet, "/dashboard/hr/leaves/{id}/revoke-approval", revokeApprovalForm, "hr_leaves.view"},
-	{"revoke_approval_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/revoke-approval", revokeApproval, "hr_leaves.view"},
 	{"revoke_rejection", http.MethodGet, "/dashboard/hr/leaves/{id}/revoke-rejection", revokeRejectionForm, "hr_leaves.mutate"},
 	{"revoke_rejection_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/revoke-rejection", revokeRejection, "hr_leaves.mutate"},
 }
@@ -94,21 +88,17 @@ func Install(app *core.App) error {
 	_ = usersLib.SetAllowlist(app, AllowView, []string{})
 	_ = usersLib.SetAllowlist(app, AllowMutate, []string{})
 	app.SetItem(hr.SidebarItem{
-		Key: "leaves", Section: "leaves", Label: "Leaves", URL: routePath(app, "list"), Order: 50, Icon: "calendar", Allow: AllowView,
-		URLResolver: func(a *core.App, ctx context.Context) string {
-			if hr.SelfService(a, ctx) {
-				return routePath(a, "applications")
-			}
-			return routePath(a, "list")
-		},
-	}, "hr", "sidebar_items", "leaves")
+		Key: "leave_applications", Section: "leaves", Label: "Leave Applications", URL: routePath(app, "applications"), Order: 50, Icon: "calendar", Allow: AllowView,
+	}, "hr", "sidebar_items", "leave_applications")
 	app.SetItem(hr.SidebarItem{
-		Key: "leave_approvals", Section: "leaves", Label: "Approve leaves", URL: routePath(app, "approvals"), Order: 55, Icon: "check-square",
-		Allow: AllowView, VisibleFor: hr.ManagerQueueVisible,
-	}, "hr", "sidebar_items", "leave_approvals")
+		Key: "leaves_approved", Section: "leaves", Label: "Leaves Approved", URL: routePath(app, "approved"), Order: 51, Icon: "check", Allow: AllowView,
+	}, "hr", "sidebar_items", "leaves_approved")
+	app.SetItem(hr.SidebarItem{
+		Key: "leaves_rejected", Section: "leaves", Label: "Leaves Rejected", URL: routePath(app, "rejected"), Order: 52, Icon: "x", Allow: AllowView,
+	}, "hr", "sidebar_items", "leaves_rejected")
 	apps, ok := app.GetItem[*map[string]any]("dashboard", "apps")
 	if ok && apps != nil {
-		k, _ := httplib.Key(app, routeOwner, "list")
+		k, _ := httplib.Key(app, routeOwner, "applications")
 		(*apps)["p_hr_leaves"] = dashboard.AppTile{Key: "p_hr_leaves", VerboseName: "Leaves", Route: k, Icon: "calendar", Type: dashboard.PluginTypeAddon, Roles: []string{}}
 	}
 	httplib.RegisterServeStartup(app, func(a *core.App) error {

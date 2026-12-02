@@ -46,7 +46,7 @@ class LarivTableEnabledColumns extends HTMLElement {
 [part="button"]::-webkit-details-marker { display: none; }
 [part="button"]::marker { content: ""; }
 [part="button"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #18181b) 8%, transparent); }
-[part="panel"] { display: none; position: fixed; z-index: 50; width: 16rem; box-sizing: border-box; flex-direction: column; gap: 0.35rem; background: var(--lariv-base-100, #fff); border: 1px solid var(--lariv-base-300, #eeeeee); border-radius: 0.5rem; padding: 0.75rem; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1); }
+[part="panel"] { display: none; position: fixed; z-index: 50; width: 16rem; max-width: calc(100vw - 1rem); max-height: min(20rem, calc(100dvh - 6rem)); overflow: auto; box-sizing: border-box; flex-direction: column; gap: 0.35rem; background: var(--lariv-base-100, #fff); border: 1px solid var(--lariv-base-300, #eeeeee); border-radius: 0.5rem; padding: 0.75rem; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1); }
 [part="menu"][open] [part="panel"] { display: flex; }
 :host-context([data-theme="dark"]) [part="panel"] { background: var(--lariv-base-100, #1d232a); border-color: var(--lariv-base-300, #15191e); color: var(--lariv-base-content, #a6adbb); }
 [part="heading"] { font-size: 0.875rem; font-weight: 600; margin-bottom: 0.25rem; }

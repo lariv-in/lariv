@@ -67,10 +67,27 @@ templ PeopleHub(v PeopleHubView) {
 templ tableColumnPicker(columns []string, enabled map[string]bool) {
 	<lariv-table-enabled-columns slot="actions">
 		for _, col := range columns {
-			<label><input type="checkbox" data-column={ col } checked?={ enabled[col] }/> { col }</label>
+			<label><input type="checkbox" data-column={ col } checked?={ enabled[col] }/> { columnLabel(col) }</label>
 		}
 		<button type="button" data-reset>Reset</button>
 	</lariv-table-enabled-columns>
+}
+
+func columnLabel(col string) string {
+	switch col {
+	case "name":
+		return "Name"
+	case "mobile":
+		return "Mobile"
+	case "email":
+		return "Email"
+	case "employee_code":
+		return "Code"
+	case "status":
+		return "Status"
+	default:
+		return col
+	}
 }
 
 // Field pairs a label and value on a detail page.

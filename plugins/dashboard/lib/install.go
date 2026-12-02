@@ -21,9 +21,6 @@ func Install(app *core.App) error {
 	if err := installAppGrid(app); err != nil {
 		return err
 	}
-	if err := installTopbarButton(app); err != nil {
-		return err
-	}
 	return installFragments(app)
 }
 

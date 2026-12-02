@@ -106,6 +106,8 @@ templ chatView(v *ChatView) {
 					<button type="button" data-attach title="Attach files" aria-label="Attach files" style="display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--lariv-base-300, #e5e7eb); border-radius: 0.375rem; background: transparent; color: inherit; cursor: pointer;">
 						<lariv-icon name="paperclip"></lariv-icon>
 					</button>
+					<input type="hidden" id="llm-vnode-picker-target" data-vnode-target/>
+					<lariv-button-modal data-vnode-picker href="/dashboard/filesystem/file-select?for=llm-vnode-picker-target" icon="folder" shape="square" size="sm" variant="plain" aria-label="Attach from filesystem" title="Attach from filesystem"></lariv-button-modal>
 				</div>
 				<div style="display: flex; align-items: center; gap: 0.375rem; flex: none;">
 					<button type="button" data-send style="display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; height: 2rem; padding: 0 0.875rem; border: 1px solid color-mix(in srgb, var(--lariv-primary, #422ad5) 92%, black); border-radius: 0.375rem; background: var(--lariv-primary, #422ad5); color: var(--lariv-primary-content, #fff); font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer;">

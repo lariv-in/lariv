@@ -16,6 +16,12 @@ class LarivBreadcrumbs extends HTMLElement {
   }
 
   connectedCallback() {
+    if (!this.querySelector('lariv-breadcrumbs-item[href="/dashboard"]')) {
+      const item = document.createElement("lariv-breadcrumbs-item");
+      item.setAttribute("href", "/dashboard");
+      item.textContent = "Dashboard";
+      this.prepend(item);
+    }
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
 :host { display: block; min-width: 0; font-family: Satoshi, sans-serif; --lariv-breadcrumbs-separator: "/"; }

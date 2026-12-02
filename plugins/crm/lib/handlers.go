@@ -1289,11 +1289,11 @@ func leadTagDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := fragments.LeadTagDetailView{
-		ID:         tag.ID,
-		Name:       tag.Name,
-		Color:      tag.Color,
-		EditHref:   routePath(app, nameLeadTagEdit, itoa64(tag.ID)),
-		Leads:      tv,
+		ID:       tag.ID,
+		Name:     tag.Name,
+		Color:    tag.Color,
+		EditHref: routePath(app, nameLeadTagEdit, itoa64(tag.ID)),
+		Leads:    tv,
 	}
 	crumbs := []fragments.Crumb{
 		{Label: "Tags", Href: routePath(app, nameLeadTagsList)},

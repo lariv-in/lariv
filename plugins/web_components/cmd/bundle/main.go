@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -214,6 +215,15 @@ func copyVendored(root, spec string, compress bool) error {
 	data, err := os.ReadFile(srcPath)
 	if err != nil {
 		return fmt.Errorf("copy %s: %w", src, err)
+	}
+	if existing, err := os.ReadFile(dstPath); err == nil {
+		if compress {
+			if dec, err := io.ReadAll(brotli.NewReader(bytes.NewReader(existing))); err == nil && bytes.Equal(dec, data) {
+				return nil
+			}
+		} else if bytes.Equal(existing, data) {
+			return nil
+		}
 	}
 	if compress {
 		var buf bytes.Buffer

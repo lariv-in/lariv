@@ -97,6 +97,12 @@ func installScriptBindings(app *core.App) {
 		})
 	})
 
+	regCtx("get_attached_files", "get_attached_files() -> [{vnode_id, name, mime_type}]  // list files attached in this session", func(_ scriptenv.Ctx) scriptenv.Binding {
+		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
+			return execGetAttachedFiles(c.Context, c.App, sessionIDValue(c.SessionID))
+		})
+	})
+
 	// Bridge any HITL-gated bindings into script_env, pausing via TurnHub.RequestApproval.
 	for _, b := range ListHITLBindings(app) {
 		binding := b

@@ -129,7 +129,7 @@ func statusDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	view := fragments.StatusDetailView{
 		Name: row.Name, Color: u24ToHex(uint32(row.Color)), CanEdit: canEdit,
 		EditHref: routePath(app, nameStatusEdit, itoa64(row.ID)),
-		Tasks: table,
+		Tasks:    table,
 	}
 	renderPage(app, w, r, http.StatusOK, shell(app, row.Name, taskCrumbs(app, row.Name, ""), "statuses", statusMenu(app, row.ID), fragments.StatusDetail(view), false))
 }

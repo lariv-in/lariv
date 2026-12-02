@@ -10,10 +10,10 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
-	customer "github.com/lariv-in/lariv/plugins/transacting_party/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	codemirror "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
+	customer "github.com/lariv-in/lariv/plugins/transacting_party/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )

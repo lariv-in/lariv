@@ -134,34 +134,16 @@ func actorMayApprove(ctx context.Context, pool *pgxpool.Pool, actorID int64, isS
 	return *mgr == actorID
 }
 
-func leaveTabs(app *core.App, active string) []fragments.TabLink {
-	return []fragments.TabLink{
-		{Label: "All", Href: path(app, "list", 0), Active: active == "all"},
-		{Label: "Applications", Href: path(app, "applications", 0), Active: active == "applications"},
-		{Label: "Approved", Href: path(app, "approved", 0), Active: active == "approved"},
-		{Label: "Rejected", Href: path(app, "rejected", 0), Active: active == "rejected"},
-		{Label: "Approvals", Href: path(app, "approvals", 0), Active: active == "approvals"},
-	}
-}
-
-func list(app *core.App, w http.ResponseWriter, r *http.Request) {
-	renderLeavesList(app, w, r, "all", "Leaves", path(app, "list", 0))
-}
-
 func applications(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderLeavesList(app, w, r, "applications", "Leave Applications", path(app, "applications", 0))
 }
 
 func approved(app *core.App, w http.ResponseWriter, r *http.Request) {
-	renderLeavesList(app, w, r, "approved", "Approved Leaves", path(app, "approved", 0))
+	renderLeavesList(app, w, r, "approved", "Leaves Approved", path(app, "approved", 0))
 }
 
 func rejected(app *core.App, w http.ResponseWriter, r *http.Request) {
-	renderLeavesList(app, w, r, "rejected", "Rejected Leaves", path(app, "rejected", 0))
-}
-
-func approvals(app *core.App, w http.ResponseWriter, r *http.Request) {
-	renderLeavesList(app, w, r, "approvals", "Leave Approvals", path(app, "approvals", 0))
+	renderLeavesList(app, w, r, "rejected", "Leaves Rejected", path(app, "rejected", 0))
 }
 
 func renderLeavesList(app *core.App, w http.ResponseWriter, r *http.Request, mode, title, action string) {
@@ -207,13 +189,6 @@ func renderLeavesList(app *core.App, w http.ResponseWriter, r *http.Request, mod
 		from += ` AND rl.id IS NOT NULL`
 		if !isSuper {
 			from += fmt.Sprintf(` AND l.applied_by_id = $%d`, argIdx)
-			args = append(args, actorID)
-			argIdx++
-		}
-	case "approvals":
-		from += ` AND al.id IS NULL AND rl.id IS NULL`
-		if !isSuper {
-			from += fmt.Sprintf(` AND EXISTS (SELECT 1 FROM hr.hr_employees e WHERE e.user_id = l.applied_by_id AND e.manager_id = $%d)`, argIdx)
 			args = append(args, actorID)
 			argIdx++
 		}
@@ -281,7 +256,6 @@ func renderLeavesList(app *core.App, w http.ResponseWriter, r *http.Request, mod
 		Main: fragments.LeaveList(fragments.LeaveListView{
 			Title:      title,
 			StorageKey: "hr-leaves-" + mode,
-			Tabs:       leaveTabs(app, mode),
 			Rows:       rows,
 			Query:      q,
 			Schema:     search.Schema,
@@ -449,9 +423,6 @@ func detail(app *core.App, w http.ResponseWriter, r *http.Request) {
 			v.RejectHref = path(app, "reject", id)
 		}
 	case "Approved":
-		if canApprove {
-			v.RevokeApprovalHref = path(app, "revoke_approval", id)
-		}
 	case "Rejected":
 		if canApprove {
 			v.RevokeRejectionHref = path(app, "revoke_rejection", id)
@@ -608,7 +579,7 @@ func deleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = pool.Exec(r.Context(), `DELETE FROM hr.hr_leave_applications WHERE id = $1`, id)
-	http.Redirect(w, r, path(app, "list", 0), http.StatusSeeOther)
+	http.Redirect(w, r, path(app, "applications", 0), http.StatusSeeOther)
 }
 
 func approveForm(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -664,29 +635,6 @@ func reject(app *core.App, w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, path(app, "detail", id), http.StatusSeeOther)
 }
 
-func revokeApprovalForm(app *core.App, w http.ResponseWriter, r *http.Request) {
-	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	renderPage(app, w, r, http.StatusOK, fragments.Page{
-		Title: "Revoke leave approval",
-		Modal: true,
-		Main:  fragments.ConfirmAction("Revoke approval", path(app, "revoke_approval_submit", id), "Revoke approval for this leave application?", "Revoke", ""),
-	})
-}
-
-func revokeApproval(app *core.App, w http.ResponseWriter, r *http.Request) {
-	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if fn, ok := app.GetItem[func(context.Context, int64) error]("hr", "services", "revoke_approval"); ok && fn != nil {
-		if err := fn(r.Context(), id); err != nil {
-			renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
-				Title: "Revoke leave approval",
-				Main:  fragments.ConfirmAction("Revoke approval", path(app, "revoke_approval_submit", id), "Revoke approval for this leave application?", "Revoke", err.Error()),
-			})
-			return
-		}
-	}
-	http.Redirect(w, r, path(app, "detail", id), http.StatusSeeOther)
-}
-
 func revokeRejectionForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
@@ -713,10 +661,13 @@ func revokeRejection(app *core.App, w http.ResponseWriter, r *http.Request) {
 func leaveMenu(path string) string {
 	path = strings.TrimPrefix(path, httplib.NavPrefix)
 	path = strings.TrimPrefix(path, httplib.PartialPrefix)
-	if strings.Contains(path, "/approvals") {
-		return "leave_approvals"
+	if strings.Contains(path, "/approved") {
+		return "leaves_approved"
 	}
-	return "leaves"
+	if strings.Contains(path, "/rejected") {
+		return "leaves_rejected"
+	}
+	return "leave_applications"
 }
 
 func path(app *core.App, name string, id int64, extra ...string) string {

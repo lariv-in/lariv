@@ -302,7 +302,6 @@ func TestLaunchpadRendersTilesWithoutSVG(t *testing.T) {
 		`data-app-name="Tasks"`,
 		`href="/tasks"`,
 		`<lariv-icon name="clock"`,
-		`<lariv-button-link href="/dashboard" icon="layout-grid" aria-label="Apps"`,
 		`<div>topbar</div>`,
 		`/web-components/lariv-app-grid.js`,
 	} {

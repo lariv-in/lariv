@@ -327,11 +327,7 @@ func importSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, err.Error(), 400)
-		return
-	}
-	yearStr := strings.TrimSpace(r.PostForm.Get("year"))
+	yearStr := strings.TrimSpace(r.FormValue("year"))
 	renderErr := func(msg string) {
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title: "Import holidays",

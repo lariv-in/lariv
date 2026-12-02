@@ -1,7 +1,6 @@
 package lib
 
 import (
-	"context"
 	"net/http"
 
 	"github.com/lariv-in/lariv/core"
@@ -21,12 +20,8 @@ var routes = []struct {
 	h                  func(*core.App, http.ResponseWriter, *http.Request)
 	allow              string
 }{
-	{"list", http.MethodGet, "/dashboard/hr/overtime", list, "hr_overtime.view"},
-	{"list_query", httplib.MethodQuery, "/dashboard/hr/overtime", list, "hr_overtime.view"},
 	{"applications", http.MethodGet, "/dashboard/hr/overtime/applications", applications, "hr_overtime.view"},
 	{"applications_query", httplib.MethodQuery, "/dashboard/hr/overtime/applications", applications, "hr_overtime.view"},
-	{"approvals", http.MethodGet, "/dashboard/hr/overtime/approvals", approvals, "hr_overtime.view"},
-	{"approvals_query", httplib.MethodQuery, "/dashboard/hr/overtime/approvals", approvals, "hr_overtime.view"},
 	{"approved", http.MethodGet, "/dashboard/hr/overtime/approved", approved, "hr_overtime.view"},
 	{"approved_query", httplib.MethodQuery, "/dashboard/hr/overtime/approved", approved, "hr_overtime.view"},
 	{"approved_create", http.MethodGet, "/dashboard/hr/overtime/approved/create", approvedCreateForm, "hr_overtime.mutate"},
@@ -90,21 +85,14 @@ func Install(app *core.App) error {
 	_ = usersLib.SetAllowlist(app, AllowView, []string{})
 	_ = usersLib.SetAllowlist(app, AllowMutate, []string{})
 	app.SetItem(hr.SidebarItem{
-		Key: "overtime", Section: "overtime", Label: "Overtime", URL: routePath(app, "list"), Order: 60, Icon: "briefcase", Allow: AllowView,
-		URLResolver: func(a *core.App, ctx context.Context) string {
-			if hr.SelfService(a, ctx) {
-				return routePath(a, "applications")
-			}
-			return routePath(a, "list")
-		},
-	}, "hr", "sidebar_items", "overtime")
+		Key: "overtime_applications", Section: "overtime", Label: "Overtime Applications", URL: routePath(app, "applications"), Order: 60, Icon: "briefcase", Allow: AllowView,
+	}, "hr", "sidebar_items", "overtime_applications")
 	app.SetItem(hr.SidebarItem{
-		Key: "overtime_approvals", Section: "overtime", Label: "Approve overtime", URL: routePath(app, "approvals"), Order: 65, Icon: "check-square",
-		Allow: AllowView, VisibleFor: hr.ManagerQueueVisible,
-	}, "hr", "sidebar_items", "overtime_approvals")
+		Key: "overtime_approved", Section: "overtime", Label: "Overtime Approved", URL: routePath(app, "approved"), Order: 61, Icon: "check", Allow: AllowView,
+	}, "hr", "sidebar_items", "overtime_approved")
 	apps, ok := app.GetItem[*map[string]any]("dashboard", "apps")
 	if ok && apps != nil {
-		k, _ := httplib.Key(app, routeOwner, "list")
+		k, _ := httplib.Key(app, routeOwner, "applications")
 		(*apps)["p_hr_overtime"] = dashboard.AppTile{Key: "p_hr_overtime", VerboseName: "Overtime", Route: k, Icon: "briefcase", Type: dashboard.PluginTypeAddon, Roles: []string{}}
 	}
 	return nil

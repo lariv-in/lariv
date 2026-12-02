@@ -13,15 +13,7 @@ import (
 // DefaultEmployeeIDFormat empty means built-in: 4-digit year of joining + %05d user id.
 const DefaultEmployeeIDFormat = ""
 
-const employeeIDFormatHint = "Go text/template rendered once when an employee is created. " +
-	"The context has `employee` (every employee column, snake_case: id, user_id, name, mobile, email, date_of_joining, created_at, ...) " +
-	"and `user` (id, name, email, phone, role, timezone, created_at, updated_at, last_login_time). " +
-	"Blank uses the default: the 4-digit year of joining, then the user id padded to 5 digits. " +
-	"Year uses employee.date_of_joining if set, else employee.created_at. " +
-	"Example: {{ upper .employee.name }}-{{ format \"%05d\" .user.id }}. " +
-	"Also available: slicing with jslice, upper, lower, trim, replace, default. " +
-	"A template saved by the Rust version ({% ... %}) is converted with scripts/jinja_to_gotemplate.py. " +
-	"Password material is never exposed."
+const employeeIDFormatHint = ""
 
 // EmployeeIDFormatHint exposes the hint string.
 func EmployeeIDFormatHint() string { return employeeIDFormatHint }

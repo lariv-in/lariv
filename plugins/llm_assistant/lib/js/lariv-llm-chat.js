@@ -1,3 +1,5 @@
+import "./lariv-button-modal.js";
+
 if (!document.querySelector("style[data-lariv-llm-chat]")) {
   const style = document.createElement("style");
   style.dataset.larivLlmChat = "";
@@ -20,6 +22,8 @@ lariv-llm-chat .llm-md th, lariv-llm-chat .llm-md td { white-space: nowrap; }
 }
 
 class LarivLLMChat extends HTMLElement {
+  static _seq = 0;
+
   connectedCallback() {
     if (this._init) return;
     this._init = true;
@@ -39,6 +43,14 @@ class LarivLLMChat extends HTMLElement {
     this._input = this.querySelector("[data-input]");
     this._fileInput = this.querySelector("[data-file-input]");
     this._attachBtn = this.querySelector("[data-attach]");
+    this._vnodeTarget = this.querySelector("[data-vnode-target]");
+    this._vnodePickerBtn = this.querySelector("[data-vnode-picker]");
+    if (this._vnodeTarget && this._vnodePickerBtn) {
+      const uid = `llm-vnode-picker-target-${++LarivLLMChat._seq}`;
+      this._vnodeTarget.id = uid;
+      const baseHref = (this._vnodePickerBtn.getAttribute("href") || "/dashboard/filesystem/file-select").split("?")[0];
+      this._vnodePickerBtn.setAttribute("href", `${baseHref}?for=${encodeURIComponent(uid)}`);
+    }
     this._sendBtn = this.querySelector("[data-send]");
     this._stopBtn = this.querySelector("[data-stop]");
     this._attachDiv = this.querySelector("[data-attachments]");
@@ -46,6 +58,18 @@ class LarivLLMChat extends HTMLElement {
 
     if (this._attachBtn && this._fileInput) {
       this._attachBtn.addEventListener("click", () => this._fileInput.click());
+    }
+    if (this._vnodeTarget) {
+      this._vnodeTarget.addEventListener("lariv-select", (e) => {
+        const id = Number.parseInt(e.detail?.value ?? this._vnodeTarget.value, 10);
+        if (Number.isFinite(id) && id > 0 && !this._pendingFiles.some((f) => f.id === id)) {
+          const name = (e.detail?.display || this._vnodeTarget.getAttribute("display") || "").trim() || `File #${id}`;
+          this._pendingFiles.push({ id, name });
+          this.#renderPendingFiles();
+        }
+        this._vnodeTarget.value = "";
+        this._vnodeTarget.removeAttribute("display");
+      });
     }
 
     if (this._sendBtn) {
@@ -447,14 +471,17 @@ class LarivLLMChat extends HTMLElement {
       }
     }
     this._fileInput.value = "";
-    if (this._attachDiv) {
-      this._attachDiv.innerHTML = "";
-      for (const f of this._pendingFiles) {
-        const chip = document.createElement("span");
-        chip.style.cssText = "padding:0.125rem 0.5rem;border-radius:9999px;border:1px solid var(--lariv-base-300, #e5e7eb);opacity:0.85;";
-        chip.textContent = f.name;
-        this._attachDiv.appendChild(chip);
-      }
+    this.#renderPendingFiles();
+  }
+
+  #renderPendingFiles() {
+    if (!this._attachDiv) return;
+    this._attachDiv.innerHTML = "";
+    for (const f of this._pendingFiles) {
+      const chip = document.createElement("span");
+      chip.style.cssText = "padding:0.125rem 0.5rem;border-radius:9999px;border:1px solid var(--lariv-base-300, #e5e7eb);opacity:0.85;";
+      chip.textContent = f.name;
+      this._attachDiv.appendChild(chip);
     }
   }
 
@@ -464,11 +491,26 @@ class LarivLLMChat extends HTMLElement {
     const files = this._pendingFiles.map((f) => f.id);
     if (!text && !files.length) return;
 
-    if (this._transcript && text) {
+    if (this._transcript && (text || this._pendingFiles.length)) {
       const u = document.createElement("div");
       u.setAttribute("data-role", "user");
       u.style.cssText = "padding:0.5rem 0.75rem;border-radius:0.5rem;font-size:0.875rem;line-height:1.45;background:color-mix(in srgb, var(--lariv-base-content, #18181b) 8%, transparent);white-space:pre-wrap;";
-      u.textContent = text;
+      if (text) {
+        const t = document.createElement("div");
+        t.textContent = text;
+        u.appendChild(t);
+      }
+      if (this._pendingFiles.length) {
+        const chips = document.createElement("div");
+        chips.style.cssText = "display:flex;flex-wrap:wrap;gap:0.25rem;font-size:0.75rem;" + (text ? "margin-top:0.375rem;" : "");
+        for (const f of this._pendingFiles) {
+          const chip = document.createElement("span");
+          chip.style.cssText = "padding:0.125rem 0.5rem;border-radius:9999px;border:1px solid var(--lariv-base-300, #e5e7eb);opacity:0.85;";
+          chip.textContent = f.name;
+          chips.appendChild(chip);
+        }
+        u.appendChild(chips);
+      }
       const anchor = this._liveArea || null;
       this._transcript.insertBefore(u, anchor);
     }

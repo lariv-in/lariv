@@ -81,6 +81,7 @@ templ PickerPage(v PickerView) {
 				placeholder="Search..."
 			></lariv-codemirror-singleline>
 			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			<input type="hidden" name="for" value={ v.ForID } slot="search"/>
 			@tableColumnPicker(v.Columns)
 			if v.CreateHref != "" {
 				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="Create" shape="square" size="sm" variant="plain"></lariv-button-modal>

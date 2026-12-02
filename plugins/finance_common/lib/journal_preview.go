@@ -27,9 +27,9 @@ type JournalLineItem struct {
 func BuildJournalLinesJSON(ctx context.Context, pool *pgxpool.Pool, journalID int64, items []JournalLineItem) (string, string, error) {
 	var journalDisplay string
 	if journalID > 0 {
-		var code, name string
-		if err := pool.QueryRow(ctx, `SELECT COALESCE(code, ''), COALESCE(name, '') FROM finance_accounts.journals WHERE id = $1`, journalID).Scan(&code, &name); err == nil {
-			journalDisplay = strings.TrimSpace(strings.TrimSpace(code + " " + name))
+		var name string
+		if err := pool.QueryRow(ctx, `SELECT COALESCE(name, '') FROM finance_accounts.journals WHERE id = $1`, journalID).Scan(&name); err == nil {
+			journalDisplay = strings.TrimSpace(name)
 		}
 	}
 
@@ -44,7 +44,7 @@ func BuildJournalLinesJSON(ctx context.Context, pool *pgxpool.Pool, journalID in
 			}
 		}
 		if len(ids) > 0 {
-			rows, err := pool.Query(ctx, `SELECT id, COALESCE(code, ''), COALESCE(name, '') FROM finance_accounts.accounts WHERE id = ANY($1)`, ids)
+			rows, err := pool.Query(ctx, `SELECT id, COALESCE(code::text, ''), COALESCE(name, '') FROM finance_accounts.accounts WHERE id = ANY($1)`, ids)
 			if err == nil {
 				defer rows.Close()
 				for rows.Next() {
@@ -61,8 +61,8 @@ func BuildJournalLinesJSON(ctx context.Context, pool *pgxpool.Pool, journalID in
 	out := make([]JournalLineItem, 0, len(items))
 	for _, it := range items {
 		disp := it.AccountDisplay
-		if disp == "" {
-			disp = acctNames[it.AccountID]
+		if name := acctNames[it.AccountID]; name != "" {
+			disp = name
 		}
 		if disp == "" && it.AccountID > 0 {
 			disp = fmt.Sprintf("Account #%d", it.AccountID)

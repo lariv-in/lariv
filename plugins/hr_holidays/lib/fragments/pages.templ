@@ -97,7 +97,12 @@ templ HolidayList(app *core.App, rows []HolidayRow, createHref string, importHre
 		}
 		<lariv-table slot="body" title="Holidays" views="Grid,list" view="list" storage-key="hr-holidays" page-size={ webcomponents.PageSizeText(v.PageSize) }>
 			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search holidays"></lariv-codemirror-singleline>
-			<lariv-table-enabled-columns slot="actions"><button type="button" data-reset>Reset</button></lariv-table-enabled-columns>
+			<lariv-table-enabled-columns slot="actions">
+				<label><input type="checkbox" data-column="title" checked/> Title</label>
+				<label><input type="checkbox" data-column="date" checked/> Date</label>
+				<label><input type="checkbox" data-column="description" checked/> Description</label>
+				<button type="button" data-reset>Reset</button>
+			</lariv-table-enabled-columns>
 			if importHref != "" {
 				<lariv-button-modal slot="actions" href={ importHref } icon="calendar" shape="square" size="sm" variant="plain" aria-label="Import India.gov holidays" title="Import India.gov holidays"></lariv-button-modal>
 			}

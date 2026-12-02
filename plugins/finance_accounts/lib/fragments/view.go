@@ -153,10 +153,10 @@ type CurrencyFormView struct {
 	Cancel     string
 	DeleteHref string
 	Error      string
-	Code      string
-	Name      string
-	Symbol    string
-	MinorUnit string
+	Code       string
+	Name       string
+	Symbol     string
+	MinorUnit  string
 }
 
 type JournalFormView struct {
@@ -193,7 +193,7 @@ type JournalEntryEditFormView struct {
 	Cancel     string
 	DeleteHref string
 	Error      string
-	LinesJSON string
+	LinesJSON  string
 }
 
 type CustomDocFormView struct {

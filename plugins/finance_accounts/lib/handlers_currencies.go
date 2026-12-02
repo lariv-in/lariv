@@ -292,14 +292,14 @@ func currencyEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Sidebar: namedRecordSidebar(app, "currencies", recordTitle("Currency: ", c.Name, id), "Currency Detail", routePath(app, nameCurrencyDetail, "id", formatID(id))),
 		Modal:   true,
 		Main: fragments.CurrencyForm(fragments.CurrencyFormView{
-			Title:     "Edit Currency",
-			Action:    routePath(app, nameCurrencyEditSubmit, "id", idStr),
+			Title:      "Edit Currency",
+			Action:     routePath(app, nameCurrencyEditSubmit, "id", idStr),
 			Submit:     "Save",
 			DeleteHref: routePath(app, nameCurrencyDelete, "id", idStr),
 			Code:       strconv.Itoa(int(c.Code)),
-			Name:      c.Name,
-			Symbol:    c.Symbol,
-			MinorUnit: strconv.Itoa(int(c.MinorUnit)),
+			Name:       c.Name,
+			Symbol:     c.Symbol,
+			MinorUnit:  strconv.Itoa(int(c.MinorUnit)),
 		}),
 	})
 }
@@ -322,15 +322,15 @@ func currencyEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:   "Edit Currency",
 			Sidebar: namedRecordSidebar(app, "currencies", recordTitle("Currency: ", name, id), "Currency Detail", routePath(app, nameCurrencyDetail, "id", idStr)),
 			Main: fragments.CurrencyForm(fragments.CurrencyFormView{
-				Title:     "Edit Currency",
-				Action:    routePath(app, nameCurrencyEditSubmit, "id", idStr),
+				Title:      "Edit Currency",
+				Action:     routePath(app, nameCurrencyEditSubmit, "id", idStr),
 				Submit:     "Save",
 				DeleteHref: routePath(app, nameCurrencyDelete, "id", idStr),
 				Error:      msg,
-				Code:      codeStr,
-				Name:      name,
-				Symbol:    symbol,
-				MinorUnit: minorStr,
+				Code:       codeStr,
+				Name:       name,
+				Symbol:     symbol,
+				MinorUnit:  minorStr,
 			}),
 		})
 	}

@@ -174,11 +174,11 @@ type InvoiceFormView struct {
 	TransactingPartyPicker  string
 	BankAccountID           string
 	BankAccountDisplay      string
-	Number                 string
-	Reference              string
-	Datetime               string
-	Remarks                string
-	LinesJSON              string
+	Number                  string
+	Reference               string
+	Datetime                string
+	Remarks                 string
+	LinesJSON               string
 	// Addons are the form addon sections, rendered below the line items editor in order.
 	Addons []templ.Component
 }

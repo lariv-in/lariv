@@ -67,18 +67,18 @@ func TestSuperuserSidebarKeepsAdminLinks(t *testing.T) {
 	app := hrRoleSidebarApp(t, func(context.Context) (int64, string, bool, bool) {
 		return 1, usersLib.RoleSuperuser, true, true
 	})
-	html := renderRoleSidebar(t, hr.Menu(app, "leaves"))
+	html := renderRoleSidebar(t, hr.Menu(app, "leave_applications"))
 	for _, want := range []string{
 		">People<",
 		">Preferences<",
-		`href="/dashboard/hr/leaves" active`,
-		`href="/dashboard/hr/overtime"`,
+		`href="/dashboard/hr/leaves/applications" active`,
+		`href="/dashboard/hr/overtime/applications"`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("sidebar missing %q\n%s", want, html)
 		}
 	}
-	if strings.Contains(html, "Approve leaves") || strings.Contains(html, "/leaves/applications") {
+	if strings.Contains(html, "Approve leaves") {
 		t.Fatalf("superuser sidebar = %s", html)
 	}
 }
@@ -96,12 +96,13 @@ func TestManagerSeesApprovalLinks(t *testing.T) {
 	app.SetItem(hr.UserIsLeaveManagerFunc(func(context.Context, int64) (bool, error) {
 		return true, nil
 	}), hr.Namespace, "services", "user_is_leave_manager")
-	html := renderRoleSidebar(t, hr.Menu(app, "leave_approvals"))
+	html := renderRoleSidebar(t, hr.Menu(app, "leaves_approved"))
 	for _, want := range []string{
-		`href="/dashboard/hr/leaves/approvals" active`,
-		`href="/dashboard/hr/overtime/approvals"`,
-		"Approve leaves",
-		"Approve overtime",
+		`href="/dashboard/hr/leaves/applications"`,
+		`href="/dashboard/hr/leaves/approved" active`,
+		`href="/dashboard/hr/leaves/rejected"`,
+		`href="/dashboard/hr/overtime/applications"`,
+		`href="/dashboard/hr/overtime/approved"`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("sidebar missing %q\n%s", want, html)

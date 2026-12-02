@@ -61,7 +61,13 @@ class LarivLayoutSidebar extends HTMLElement {
 [part="backdrop"] { display: none; position: absolute; inset: 0; background: rgb(0 0 0 / 0.5); z-index: 40; }
 :host([data-mobile][data-show-left]) [part="backdrop"] { display: block; }
 [part="sidebar"] { min-width: 0; overflow: hidden; }
-[part="drawer"] { width: 250px; height: 100%; box-sizing: border-box; overflow: auto; background: var(--lariv-base-100, #fff); border-right: 1px solid var(--lariv-base-300, #eeeeee); padding: 0.5rem; }
+[part="drawer"] { display: flex; flex-direction: column; width: 250px; height: 100%; box-sizing: border-box; overflow: auto; background: var(--lariv-base-100, #fff); border-right: 1px solid var(--lariv-base-300, #eeeeee); padding: 0.5rem; }
+[part="sidebar-menu"] { flex: none; }
+[part="all-apps"] { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; margin-top: 0.5rem; border: none; border-radius: 0.375rem; color: var(--lariv-base-content, #18181b); text-decoration: none; font-size: 0.875rem; font-weight: 500; }
+[part="all-apps"]:hover { background: var(--lariv-base-200, #f2f2f2); }
+[part="all-apps"] lariv-icon { width: 1rem; height: 1rem; flex: none; }
+:host-context([data-theme="dark"]) [part="all-apps"] { color: var(--lariv-base-content, #a6adbb); }
+:host-context([data-theme="dark"]) [part="all-apps"]:hover { background: var(--lariv-base-200, #191e24); }
 :host-context([data-theme="dark"]) [part="drawer"] { background: var(--lariv-base-100, #1d232a); border-right-color: var(--lariv-base-300, #15191e); }
 :host([data-mobile]) [part="sidebar"] { position: absolute; left: 0; top: 0; bottom: 0; z-index: 50; width: 250px; transform: translateX(-100%); transition: transform 300ms ease-in; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1); }
 :host([data-mobile][data-show-left]) [part="sidebar"] { transform: translateX(0); }
@@ -76,7 +82,7 @@ class LarivLayoutSidebar extends HTMLElement {
 </style>
 <div part="layout">
   <div part="backdrop"></div>
-  <aside part="sidebar"><div part="drawer"><slot name="sidebar"></slot></div></aside>
+  <aside part="sidebar"><div part="drawer"><div part="sidebar-menu"><slot name="sidebar"></slot><a part="all-apps" href="/dashboard"><lariv-icon name="layout-grid"></lariv-icon><span>All Apps</span></a></div></div></aside>
   <main part="main">
     <div part="heading">
       <button part="menu" type="button" aria-label="Menu" aria-expanded="false"><lariv-icon name="menu-2"></lariv-icon></button>

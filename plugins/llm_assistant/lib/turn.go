@@ -6,6 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"mime"
+	"net/http"
+	"path"
 	"strings"
 	"unicode/utf8"
 
@@ -64,6 +67,7 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 	for _, fid := range req.FileIDs {
 		data, info, err := fsOpenNode(turnCtx, app, fid)
 		if err != nil {
+			log.Printf("llm_assistant: failed to open attached vnode %d: %v", fid, err)
 			continue
 		}
 		vid := info.ID
@@ -80,8 +84,29 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 			})
 			inputContents = append(inputContents, imodels.NewContent(imodels.TextContent{Text: txt}))
 		} else {
-			uploaded, err := EnsureGeminiFile(turnCtx, pool, client, info.ID, data, "application/octet-stream", info.Name)
-			if err == nil {
+			mimeType := mime.TypeByExtension(path.Ext(info.Name))
+			if media, _, err := mime.ParseMediaType(mimeType); err == nil && media != "" {
+				mimeType = media
+			}
+			if mimeType == "" {
+				mimeType = http.DetectContentType(data)
+			}
+			uploaded, err := EnsureGeminiFile(turnCtx, pool, client, info.ID, data, mimeType, info.Name)
+			if err != nil {
+				log.Printf("llm_assistant: failed to upload attached vnode %d (%s): %v", fid, mimeType, err)
+				userParts = append(userParts, SessionMessagePart{
+					Kind: PartKindInlineData,
+					InlineData: &PartInlineData{
+						MimeType:    mimeType,
+						Data:        data,
+						DisplayName: info.Name,
+						VNodeID:     &vid,
+					},
+				})
+				inputContents = append(inputContents, imodels.NewContent(imodels.TextContent{
+					Text: fmt.Sprintf("Attached file %s (vnode_id=%d, mime_type=%s)", info.SlashPath, info.ID, mimeType),
+				}))
+			} else {
 				userParts = append(userParts, SessionMessagePart{
 					Kind: PartKindFileData,
 					FileData: &PartFileData{

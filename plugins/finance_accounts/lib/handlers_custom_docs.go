@@ -338,13 +338,13 @@ func customDocEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 			Title:   "Edit Transaction",
 			Sidebar: accountingSidebar(app, "custom-source-docs"),
 			Main: fragments.CustomDocForm(fragments.CustomDocFormView{
-				Title:    "Edit Transaction",
-				Action:   routePath(app, nameCustomDocEditSubmit, "id", idStr),
+				Title:      "Edit Transaction",
+				Action:     routePath(app, nameCustomDocEditSubmit, "id", idStr),
 				Submit:     "Save",
 				DeleteHref: routePath(app, nameCustomDocDelete, "id", idStr),
-				Error:    "Title is required.",
-				DocTitle: title,
-				Content:  content,
+				Error:      "Title is required.",
+				DocTitle:   title,
+				Content:    content,
 			}),
 		})
 		return
