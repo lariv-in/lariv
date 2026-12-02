@@ -538,6 +538,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		"has_formula": "0",
 		"variables":   schemaJSON,
 		"remarks":     remarks,
+		"hsn_code":    hsnStr,
 	}
 	if pf != "" {
 		extra["has_formula"] = "1"

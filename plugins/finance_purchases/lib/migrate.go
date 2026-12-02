@@ -26,6 +26,12 @@ func installMigration(app *core.App) error {
 		Up:      optionalDraftPurchaseLineProductUp,
 		Down:    optionalDraftPurchaseLineProductDown,
 	})
+	registry.Add(busNamespace, migration.Migration{
+		Name:    "purchase_line_hsn_code",
+		Version: 3,
+		Up:      purchaseLineHSNCodeUp,
+		Down:    purchaseLineHSNCodeDown,
+	})
 	return nil
 }
 
@@ -53,6 +59,39 @@ func optionalDraftPurchaseLineProductDown(ctx context.Context, tx pgx.Tx) error 
 		`DELETE FROM draft_purchase_lines WHERE product_id IS NULL`,
 		`ALTER TABLE draft_purchase_lines ALTER COLUMN product_id SET NOT NULL`,
 		`ALTER TABLE draft_purchase_lines DROP COLUMN IF EXISTS product_name`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// purchaseLineHSNCodeUp adds hsn_code to all purchase line tables and backfills it from products
+// for existing rows so purchase lines become the source of truth for HSN/SAC.
+func purchaseLineHSNCodeUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE draft_purchase_lines ADD COLUMN IF NOT EXISTS hsn_code bigint`,
+		`ALTER TABLE posted_purchase_lines ADD COLUMN IF NOT EXISTS hsn_code bigint`,
+		`ALTER TABLE cancelled_purchase_lines ADD COLUMN IF NOT EXISTS hsn_code bigint`,
+		`UPDATE draft_purchase_lines l SET hsn_code = p.hsn_code FROM finance_products.products p WHERE p.id = l.product_id AND l.hsn_code IS NULL`,
+		`UPDATE posted_purchase_lines l SET hsn_code = p.hsn_code FROM finance_products.products p WHERE p.id = l.product_id AND l.hsn_code IS NULL`,
+		`UPDATE cancelled_purchase_lines l SET hsn_code = p.hsn_code FROM finance_products.products p WHERE p.id = l.product_id AND l.hsn_code IS NULL`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func purchaseLineHSNCodeDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE draft_purchase_lines DROP COLUMN IF EXISTS hsn_code`,
+		`ALTER TABLE posted_purchase_lines DROP COLUMN IF EXISTS hsn_code`,
+		`ALTER TABLE cancelled_purchase_lines DROP COLUMN IF EXISTS hsn_code`,
 	}
 	for _, stmt := range statements {
 		if _, err := tx.Exec(ctx, stmt); err != nil {

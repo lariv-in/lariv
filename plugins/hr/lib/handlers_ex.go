@@ -48,6 +48,10 @@ func exCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	seeOther(w, r, routePath(app, nameExDetail, strconv.FormatInt(id, 10)))
 }
 
+func canViewExEmployee(actor usersLib.Actor, ownerUserID int64) bool {
+	return actor.Superuser || ownerUserID == actor.UserID
+}
+
 func exDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id, ok := parseID(r)
@@ -68,7 +72,7 @@ func exDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		seeOther(w, r, routePath(app, namePeople))
 		return
 	}
-	if !actor.Superuser && !Allowed(app, AllowHrPeopleView, actor.Role) && x.UserID != actor.UserID {
+	if !canViewExEmployee(actor, x.UserID) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}

@@ -99,7 +99,10 @@ type JournalSectionHTML struct {
 }
 
 type JournalView struct {
-	Title      string
-	ExportHref string
-	Sections   []JournalSectionHTML
+	Title          string
+	ExportHref     string
+	InvoicedAmount string
+	PaidAmount     string
+	PendingAmount  string
+	Sections       []JournalSectionHTML
 }

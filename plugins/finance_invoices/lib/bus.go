@@ -271,6 +271,7 @@ type LineInput struct {
 	// ProductName names a line that has no product (ProductID 0). A line with a product takes
 	// the catalogue name instead.
 	ProductName string          `json:"product_name,omitempty"`
+	HSNCode     *int64          `json:"hsn_code,omitempty"`
 	Rate        formula.Decimal `json:"rate"`
 	// Quantity is the magnitude of the line's quantity measure. It multiplies the rate.
 	Quantity formula.Decimal `json:"quantity"`

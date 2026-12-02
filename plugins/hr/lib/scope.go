@@ -39,18 +39,13 @@ func SetAllowlist(app *core.App, name string, roles []string) error {
 	return usersLib.SetAllowlist(app, name, roles)
 }
 
-// visibleAll returns true when actor may see all rows for an allowlisted view route.
-func visibleAll(app *core.App, actor usersLib.Actor, allowName string) bool {
-	return actor.Superuser || usersLib.Allowed(app, allowName, actor.Role)
-}
-
 // findEmployeeScoped loads an employee enforcing scope.
-func findEmployeeScoped(ctx context.Context, pool *pgxpool.Pool, id int64, actor usersLib.Actor, allowView bool) (Employee, bool, error) {
+func findEmployeeScoped(ctx context.Context, pool *pgxpool.Pool, id int64, actor usersLib.Actor) (Employee, bool, error) {
 	emp, found, err := getEmployee(ctx, pool, id)
 	if err != nil || !found {
 		return Employee{}, found, err
 	}
-	if actor.Superuser || allowView || emp.UserID == actor.UserID {
+	if actor.Superuser || emp.UserID == actor.UserID {
 		return emp, true, nil
 	}
 	return Employee{}, false, nil

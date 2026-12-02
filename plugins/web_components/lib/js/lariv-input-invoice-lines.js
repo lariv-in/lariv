@@ -89,8 +89,11 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
       const taxEl = row.querySelector('[data-field="taxes"]');
       const remEl = row.querySelector('[data-field="remarks"]');
       const nameEl = row.querySelector('[data-field="product_name"]');
+      const hsnEl = row.querySelector('[data-field="hsn_code"]');
       const rawProd = (prodEl?.value || "").trim();
       const rawName = (nameEl?.value || "").trim();
+      const rawHsn = (hsnEl?.value || "").trim();
+      const hsnVal = /^[1-9]\d*$/.test(rawHsn) ? Number.parseInt(rawHsn, 10) : null;
       const qty = (qtyEl?.value || "1").trim() || "1";
       const rate = (rateEl?.value || "0").trim() || "0";
       // A row needs a product, or a typed name for a line without one.
@@ -116,6 +119,7 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
       out.push({
         product_id: hasProduct ? productId : 0,
         ...(!hasProduct && rawName ? { product_name: rawName } : {}),
+        ...(hsnVal != null ? { hsn_code: hsnVal } : {}),
         // Round-trips through a failed submit so the re-rendered form still shows the name.
         ...(prodEl?.getAttribute("display") ? { product_display: prodEl.getAttribute("display") } : {}),
         quantity: qty,
@@ -164,9 +168,23 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     name.style.flex = "1 1 13rem";
     name.style.minWidth = "0";
 
+    const hsn = document.createElement("lariv-input-text");
+    hsn.setAttribute("data-field", "hsn_code");
+    hsn.setAttribute("label", "HSN/SAC");
+    hsn.setAttribute("placeholder", "HSN/SAC");
+    hsn.setAttribute("inputmode", "numeric");
+    if (item?.hsn_code != null && String(item.hsn_code).trim() !== "") {
+      hsn.setAttribute("value", String(item.hsn_code).trim());
+    }
+    hsn.style.flex = "0 1 7rem";
+    hsn.style.minWidth = "0";
+
     prod.addEventListener("lariv-select", (e) => {
       const detail = e.detail || {};
       if (detail.display) name.value = String(detail.display);
+      if (Object.prototype.hasOwnProperty.call(detail, "hsn_code")) {
+        hsn.value = detail.hsn_code == null ? "" : String(detail.hsn_code).trim();
+      }
       if (detail.sales_price != null && String(detail.sales_price).trim() !== "") {
         const rateEl = row.querySelector('[data-field="rate"]');
         if (rateEl) rateEl.value = String(detail.sales_price).trim();
@@ -285,7 +303,7 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
       this.#sync();
     });
 
-    row.append(prod, name, qty, ...measureEls, rate, taxes, ...amounts, remarks, remove);
+    row.append(prod, name, hsn, qty, ...measureEls, rate, taxes, ...amounts, remarks, remove);
     this.appendChild(row);
   }
 

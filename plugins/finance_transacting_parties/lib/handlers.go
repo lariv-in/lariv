@@ -268,6 +268,14 @@ func journalPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	entries, err := loadStatementEntries(r.Context(), app, id)
+	if err != nil {
+		internalError(w, "journalPage statement_entries", err)
+		return
+	}
+	totals := statementTotals(entries)
+	cf := defaultCurrencyFormat(r.Context(), app)
+
 	sections := collectJournalSections(app)
 	rendered := make([]fragments.JournalSectionHTML, 0, len(sections))
 	for _, s := range sections {
@@ -292,9 +300,12 @@ func journalPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		},
 		Sidebar: transactingPartySidebar(app, id, rec.Name, "journal"),
 		Main: fragments.JournalPage(fragments.JournalView{
-			Title:      rec.Name + " — Journal",
-			ExportHref: routePath(app, nameStatementXLSX, "id", idStr),
-			Sections:   rendered,
+			Title:          rec.Name + " — Journal",
+			ExportHref:     routePath(app, nameStatementXLSX, "id", idStr),
+			InvoicedAmount: totals.Invoices.FormatCurrency(cf.Symbol, cf.MinorUnit),
+			PaidAmount:     totals.Payments.FormatCurrency(cf.Symbol, cf.MinorUnit),
+			PendingAmount:  totals.Net.FormatCurrency(cf.Symbol, cf.MinorUnit),
+			Sections:       rendered,
 		}),
 	})
 }

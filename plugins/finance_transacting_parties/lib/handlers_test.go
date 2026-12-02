@@ -10,6 +10,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
+	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	codemirror "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
 	party "github.com/lariv-in/lariv/plugins/transacting_party/lib"
@@ -230,5 +231,53 @@ func TestPartyChromeServiceScopesPeerPages(t *testing.T) {
 	last := chrome.Crumbs[len(chrome.Crumbs)-1]
 	if last.Label != "Invoices" || chrome.Crumbs[2].Label != "Acme Corp" || chrome.Crumbs[2].Href == "" {
 		t.Fatalf("crumbs = %+v", chrome.Crumbs)
+	}
+}
+
+func TestJournalPageSummaryTotals(t *testing.T) {
+	app := newTestApp(t)
+	app.SetItem(financeaccounts.DefaultCurrencyFormatFunc(func(context.Context) (financeaccounts.CurrencyFormat, error) {
+		return financeaccounts.CurrencyFormat{Symbol: "₹", MinorUnit: 2}, nil
+	}), "finance_accounts", "services", "default_currency_format")
+	app.SetItem(StatementEntriesFunc(func(context.Context, int64) ([]StatementEntry, error) {
+		return []StatementEntry{
+			{Number: "INV-1", Kind: StatementInvoice, Amount: dec(t, "1000.50")},
+			{Number: "INV-2", Kind: StatementInvoice, Amount: dec(t, "250.00")},
+		}, nil
+	}), "finance_invoices", "services", "statement_entries")
+	app.SetItem(StatementEntriesFunc(func(context.Context, int64) ([]StatementEntry, error) {
+		return []StatementEntry{
+			{Number: "PAY-1", Kind: StatementPayment, Amount: dec(t, "400.25")},
+		}, nil
+	}), "finance_payments", "services", "statement_entries")
+	app.SetItem(JournalSection{
+		Key:   "invoices",
+		Title: "Invoices",
+		Order: 40,
+		Render: func(context.Context, *core.App, int64) (string, error) {
+			return `<div id="journal-invoices-section">Invoices Table</div>`, nil
+		},
+	}, busNamespace, "journal_sections", "invoices")
+
+	code, body := getPage(t, app, nameJournal, "/dashboard/finance/transacting-parties/1/journal")
+	if code != http.StatusOK {
+		t.Fatalf("journal status=%d body=%s", code, body)
+	}
+	for _, want := range []string{
+		`label="Customer Invoiced Amount"`,
+		`₹ 1250.50`,
+		`label="Amount Paid by Customer"`,
+		`₹ 400.25`,
+		`label="Total Amount Pending"`,
+		`₹ 850.25`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("journal body missing %q:\n%s", want, body)
+		}
+	}
+	summaryIdx := strings.Index(body, `label="Customer Invoiced Amount"`)
+	sectionIdx := strings.Index(body, `id="journal-invoices-section"`)
+	if summaryIdx < 0 || sectionIdx < 0 || summaryIdx > sectionIdx {
+		t.Errorf("expected summary section before journal sections (summaryIdx=%d, sectionIdx=%d)", summaryIdx, sectionIdx)
 	}
 }

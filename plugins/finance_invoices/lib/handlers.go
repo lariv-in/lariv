@@ -26,6 +26,7 @@ import (
 
 var invoiceLineColSpecs = []webcomponents.ColumnSpec{
 	{Key: "product", Label: "Product"},
+	{Key: "hsn", Label: "HSN/SAC"},
 	{Key: "remarks", Label: "Remarks"},
 	{Key: "qty", Label: "Qty"},
 	{Key: "rate", Label: "Rate"},
@@ -461,25 +462,25 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 	switch kind {
 	case KindQuotation:
 		headerSQL = `SELECT COALESCE(q.number, '#' || q.id::text), COALESCE(q.reference, ''), COALESCE(q.eway_bill_number, ''), COALESCE(q.payment_reference, ''), q.bank_account_id, COALESCE(q.remarks, ''), q.transacting_party_id, q.datetime, q.delivery_date, 0::bigint, 0::bigint FROM finance_invoices.quotation_invoices q WHERE q.id = $1`
-		linesSQL = `SELECT id, product_name, COALESCE(remarks, ''), quantity, qty_unit, rate, pre_tax_amount FROM finance_invoices.quotation_invoice_lines WHERE quotation_invoice_id = $1 ORDER BY id`
+		linesSQL = `SELECT id, product_name, hsn_code, COALESCE(remarks, ''), quantity, qty_unit, rate, pre_tax_amount FROM finance_invoices.quotation_invoice_lines WHERE quotation_invoice_id = $1 ORDER BY id`
 		lineTaxTable = "finance_invoices.quotation_invoice_line_taxes"
 		headerTaxTable = "finance_invoices.quotation_invoice_taxes"
 		headerTaxCol = "quotation_invoice_id"
 	case KindPosted:
 		headerSQL = `SELECT p.number, COALESCE(p.reference, ''), COALESCE(p.eway_bill_number, ''), COALESCE(p.payment_reference, ''), p.bank_account_id, COALESCE(p.remarks, ''), p.transacting_party_id, p.datetime, p.delivery_date, p.journal_entry_id, 0::bigint FROM finance_invoices.posted_invoices p WHERE p.id = $1`
-		linesSQL = `SELECT id, product_name, COALESCE(remarks, ''), quantity, qty_unit, rate, pre_tax_amount FROM finance_invoices.posted_invoice_lines WHERE posted_invoice_id = $1 ORDER BY id`
+		linesSQL = `SELECT id, product_name, hsn_code, COALESCE(remarks, ''), quantity, qty_unit, rate, pre_tax_amount FROM finance_invoices.posted_invoice_lines WHERE posted_invoice_id = $1 ORDER BY id`
 		lineTaxTable = "finance_invoices.posted_invoice_line_taxes"
 		headerTaxTable = "finance_invoices.posted_invoice_taxes"
 		headerTaxCol = "posted_invoice_id"
 	case KindCancelled:
 		headerSQL = `SELECT c.number, COALESCE(c.reference, ''), COALESCE(c.eway_bill_number, ''), COALESCE(c.payment_reference, ''), c.bank_account_id, COALESCE(c.remarks, ''), c.transacting_party_id, c.datetime, c.delivery_date, 0::bigint, c.credit_note_id FROM finance_invoices.cancelled_invoices c WHERE c.id = $1`
-		linesSQL = `SELECT id, product_name, COALESCE(remarks, ''), quantity, qty_unit, rate, pre_tax_amount FROM finance_invoices.cancelled_invoice_lines WHERE cancelled_invoice_id = $1 ORDER BY id`
+		linesSQL = `SELECT id, product_name, hsn_code, COALESCE(remarks, ''), quantity, qty_unit, rate, pre_tax_amount FROM finance_invoices.cancelled_invoice_lines WHERE cancelled_invoice_id = $1 ORDER BY id`
 		lineTaxTable = "finance_invoices.cancelled_invoice_line_taxes"
 		headerTaxTable = "finance_invoices.cancelled_invoice_taxes"
 		headerTaxCol = "cancelled_invoice_id"
 	default:
 		headerSQL = `SELECT COALESCE(d.number, '#' || d.id::text), COALESCE(d.reference, ''), COALESCE(d.eway_bill_number, ''), COALESCE(d.payment_reference, ''), d.bank_account_id, COALESCE(d.remarks, ''), d.transacting_party_id, d.datetime, d.delivery_date, 0::bigint, 0::bigint FROM finance_invoices.draft_invoices d WHERE d.id = $1`
-		linesSQL = `SELECT id, product_name, COALESCE(remarks, ''), quantity, qty_unit, rate, pre_tax_amount FROM finance_invoices.draft_invoice_lines WHERE draft_invoice_id = $1 ORDER BY id`
+		linesSQL = `SELECT id, product_name, hsn_code, COALESCE(remarks, ''), quantity, qty_unit, rate, pre_tax_amount FROM finance_invoices.draft_invoice_lines WHERE draft_invoice_id = $1 ORDER BY id`
 		lineTaxTable = "finance_invoices.draft_invoice_line_taxes"
 		headerTaxTable = "finance_invoices.draft_invoice_taxes"
 		headerTaxCol = "draft_invoice_id"
@@ -505,17 +506,23 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 	linePreTaxes := make([]formula.Decimal, 0, 8)
 	for rows.Next() {
 		var lid int64
+		var hsn *int64
 		var prod, lrem string
 		var qtyUnit string
 		var qty, rate, pre formula.Decimal
-		if err := rows.Scan(&lid, &prod, &lrem, &qty, &qtyUnit, &rate, &pre); err != nil {
+		if err := rows.Scan(&lid, &prod, &hsn, &lrem, &qty, &qtyUnit, &rate, &pre); err != nil {
 			return fragments.DetailView{}, err
+		}
+		hsnStr := ""
+		if hsn != nil {
+			hsnStr = strconv.FormatInt(*hsn, 10)
 		}
 		total = total.Add(pre)
 		linePreTaxes = append(linePreTaxes, pre)
 		lineIDs = append(lineIDs, lid)
 		lineRows = append(lineRows, fragments.DetailLineRow{
 			Product: prod,
+			HSN:     hsnStr,
 			Remarks: lrem,
 			Qty:     qtyLabel(qty.String(), qtyUnit),
 			Rate:    rate.FormatFixed(2),
@@ -717,7 +724,7 @@ func loadInvoiceEditLines(ctx context.Context, pool interface {
 			"finance_invoices.quotation_invoice_line_taxes", "quotation_invoice_line_id"
 	}
 	rows, err := pool.Query(ctx, fmt.Sprintf(`
-		SELECT id, COALESCE(product_id, 0), COALESCE(product_name, ''), rate, quantity, qty_kind, qty_unit, variable_values, COALESCE(remarks, '')
+		SELECT id, COALESCE(product_id, 0), COALESCE(product_name, ''), hsn_code, rate, quantity, qty_kind, qty_unit, variable_values, COALESCE(remarks, '')
 		FROM %s WHERE %s = $1 ORDER BY id`, lineTable, lineFK), docID)
 	if err != nil {
 		return nil, err
@@ -728,7 +735,7 @@ func loadInvoiceEditLines(ctx context.Context, pool interface {
 	for rows.Next() {
 		var id int64
 		var l LineInput
-		if err := rows.Scan(&id, &l.ProductID, &l.ProductDisplay, &l.Rate, &l.Quantity, &l.QtyKind, &l.QtyUnit, &l.VariableValues, &l.Remarks); err != nil {
+		if err := rows.Scan(&id, &l.ProductID, &l.ProductDisplay, &l.HSNCode, &l.Rate, &l.Quantity, &l.QtyKind, &l.QtyUnit, &l.VariableValues, &l.Remarks); err != nil {
 			return nil, err
 		}
 		settleLineProduct(&l)

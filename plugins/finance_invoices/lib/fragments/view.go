@@ -113,6 +113,7 @@ type HubView struct {
 
 type DetailLineRow struct {
 	Product string
+	HSN     string
 	Remarks string
 	Qty     string
 	Rate    string

@@ -45,6 +45,10 @@ func setupPurchaseLineTestDB(t *testing.T) *pgxpool.Pool {
 			product_id bigint NOT NULL REFERENCES finance_products.products(id) ON DELETE RESTRICT,
 			rate numeric(19,6) NOT NULL, quantity numeric(19,6) NOT NULL,
 			variable_values text NOT NULL DEFAULT '{}', pre_tax_amount numeric(19,6) NOT NULL, remarks text)`,
+		`CREATE TABLE finance_purchases.posted_purchase_lines (
+			id bigserial PRIMARY KEY, product_id bigint, product_name text NOT NULL DEFAULT '')`,
+		`CREATE TABLE finance_purchases.cancelled_purchase_lines (
+			id bigserial PRIMARY KEY, product_id bigint, product_name text NOT NULL DEFAULT '')`,
 		`CREATE TABLE finance_purchases.draft_purchase_taxes (draft_purchase_id bigint NOT NULL, tax_id bigint NOT NULL, PRIMARY KEY (draft_purchase_id, tax_id))`,
 		`CREATE TABLE finance_purchases.draft_purchase_line_taxes (draft_purchase_line_id bigint NOT NULL, tax_id bigint NOT NULL, PRIMARY KEY (draft_purchase_line_id, tax_id))`,
 		`INSERT INTO finance_products.products (name, hsn_code) VALUES ('Widget', 8471)`,
@@ -120,21 +124,36 @@ func TestOptionalDraftPurchaseLineProductMigration(t *testing.T) {
 func TestInsertDraftPurchaseLinesWithoutProduct(t *testing.T) {
 	pool := setupPurchaseLineTestDB(t)
 	ctx := context.Background()
-	if err := runPurchaseTx(ctx, pool, func(tx pgx.Tx) error { return optionalDraftPurchaseLineProductUp(ctx, tx) }); err != nil {
+	if err := runPurchaseTx(ctx, pool, func(tx pgx.Tx) error {
+		if err := optionalDraftPurchaseLineProductUp(ctx, tx); err != nil {
+			return err
+		}
+		return purchaseLineHSNCodeUp(ctx, tx)
+	}); err != nil {
 		t.Fatalf("up: %v", err)
 	}
 
+	var backfilled *int64
+	if err := pool.QueryRow(ctx, `SELECT hsn_code FROM finance_purchases.draft_purchase_lines WHERE id = 1`).Scan(&backfilled); err != nil {
+		t.Fatalf("read backfilled hsn_code: %v", err)
+	}
+	if backfilled == nil || *backfilled != 8471 {
+		t.Fatalf("backfilled hsn_code = %v, want 8471", backfilled)
+	}
+
+	overrideHSN := int64(998314)
+	productlessHSN := int64(998315)
 	err := runPurchaseTx(ctx, pool, func(tx pgx.Tx) error {
 		return insertDraftLinesAndTaxes(ctx, tx, 1, DraftPurchaseInput{Lines: []LineInput{
-			{ProductName: "Consulting", Rate: mustDecimal(t, "100"), Quantity: mustDecimal(t, "1")},
-			{ProductID: 1, Rate: mustDecimal(t, "10"), Quantity: mustDecimal(t, "2")},
+			{ProductName: "Consulting", HSNCode: &productlessHSN, Rate: mustDecimal(t, "100"), Quantity: mustDecimal(t, "1")},
+			{ProductID: 1, HSNCode: &overrideHSN, Rate: mustDecimal(t, "10"), Quantity: mustDecimal(t, "2")},
 		}}, nil)
 	})
 	if err != nil {
 		t.Fatalf("insert: %v", err)
 	}
 
-	rows, err := pool.Query(ctx, `SELECT product_id, product_name FROM finance_purchases.draft_purchase_lines WHERE id > 1 ORDER BY id`)
+	rows, err := pool.Query(ctx, `SELECT product_id, product_name, hsn_code FROM finance_purchases.draft_purchase_lines WHERE id > 1 ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,11 +161,12 @@ func TestInsertDraftPurchaseLinesWithoutProduct(t *testing.T) {
 	type row struct {
 		productID *int64
 		name      string
+		hsn       *int64
 	}
 	var got []row
 	for rows.Next() {
 		var r row
-		if err := rows.Scan(&r.productID, &r.name); err != nil {
+		if err := rows.Scan(&r.productID, &r.name, &r.hsn); err != nil {
 			t.Fatal(err)
 		}
 		got = append(got, r)
@@ -157,11 +177,11 @@ func TestInsertDraftPurchaseLinesWithoutProduct(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("inserted %d lines, want 2", len(got))
 	}
-	if got[0].productID != nil || got[0].name != "Consulting" {
-		t.Fatalf("product-less line = (%v, %q), want (nil, \"Consulting\")", got[0].productID, got[0].name)
+	if got[0].productID != nil || got[0].name != "Consulting" || got[0].hsn == nil || *got[0].hsn != productlessHSN {
+		t.Fatalf("product-less line = (%v, %q, %v), want (nil, \"Consulting\", %d)", got[0].productID, got[0].name, got[0].hsn, productlessHSN)
 	}
-	if got[1].productID == nil || *got[1].productID != 1 || got[1].name != "Widget" {
-		t.Fatalf("product line = (%v, %q), want (1, \"Widget\")", got[1].productID, got[1].name)
+	if got[1].productID == nil || *got[1].productID != 1 || got[1].name != "Widget" || got[1].hsn == nil || *got[1].hsn != overrideHSN {
+		t.Fatalf("product line = (%v, %q, %v), want (1, \"Widget\", %d)", got[1].productID, got[1].name, got[1].hsn, overrideHSN)
 	}
 }
 

@@ -203,6 +203,9 @@ templ DetailPage(v DetailView) {
 						if lineColEnabled(v.LineEnabled, "product") {
 							<span>Product</span>
 						}
+						if lineColEnabled(v.LineEnabled, "hsn") {
+							<span>HSN/SAC</span>
+						}
 						if lineColEnabled(v.LineEnabled, "remarks") {
 							<span>Remarks</span>
 						}
@@ -229,6 +232,9 @@ templ DetailPage(v DetailView) {
 						<lariv-table-row>
 							if lineColEnabled(v.LineEnabled, "product") {
 								<span>{ ln.Product }</span>
+							}
+							if lineColEnabled(v.LineEnabled, "hsn") {
+								<span>{ ln.HSN }</span>
 							}
 							if lineColEnabled(v.LineEnabled, "remarks") {
 								<span>{ ln.Remarks }</span>

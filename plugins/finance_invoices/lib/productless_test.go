@@ -162,3 +162,68 @@ func TestSettleInvoiceLineProductMovesTypedNameWhenNoProduct(t *testing.T) {
 		t.Fatalf("with product = (%q, %q), want (\"\", \"Widget\")", withProduct.ProductName, withProduct.ProductDisplay)
 	}
 }
+
+func TestInsertInvoiceLinesHSNSourceOfTruth(t *testing.T) {
+	pool := setupInvoiceLineTestDB(t)
+	ctx := context.Background()
+
+	prodHSN := int64(8471)
+	overrideHSN := int64(998314)
+	productlessHSN := int64(998315)
+	getProd := func(_ context.Context, id int64) (financeproducts.Product, error) {
+		return financeproducts.Product{ID: id, Name: "Widget", HSNCode: &prodHSN}, nil
+	}
+	err := runInvoiceLineTx(ctx, pool, func(tx pgx.Tx) error {
+		return insertInvoiceDocLines(ctx, tx, "draft", 1, InvoiceInput{Lines: []LineInput{
+			{ProductID: 1, HSNCode: &overrideHSN, Rate: invoiceLineTestDecimal(t, "10"), Quantity: invoiceLineTestDecimal(t, "1")},
+			{ProductID: 1, HSNCode: nil, Rate: invoiceLineTestDecimal(t, "10"), Quantity: invoiceLineTestDecimal(t, "1")},
+			{ProductName: "Consulting", HSNCode: &productlessHSN, Rate: invoiceLineTestDecimal(t, "100"), Quantity: invoiceLineTestDecimal(t, "1")},
+		}}, getProd, nil)
+	})
+	if err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+
+	rows, err := pool.Query(ctx, `SELECT product_id, hsn_code FROM finance_invoices.draft_invoice_lines ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	type row struct {
+		productID *int64
+		hsn       *int64
+	}
+	var got []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.productID, &r.hsn); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, r)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("inserted %d lines, want 3", len(got))
+	}
+	if got[0].hsn == nil || *got[0].hsn != overrideHSN {
+		t.Fatalf("overridden product line hsn = %v, want %d", got[0].hsn, overrideHSN)
+	}
+	if got[1].hsn != nil {
+		t.Fatalf("cleared product line hsn = %v, want nil", *got[1].hsn)
+	}
+	if got[2].hsn == nil || *got[2].hsn != productlessHSN {
+		t.Fatalf("productless line hsn = %v, want %d", got[2].hsn, productlessHSN)
+	}
+
+	badHSN := int64(0)
+	err = runInvoiceLineTx(ctx, pool, func(tx pgx.Tx) error {
+		return insertInvoiceDocLines(ctx, tx, "draft", 1, InvoiceInput{Lines: []LineInput{
+			{ProductName: "Bad", HSNCode: &badHSN, Rate: invoiceLineTestDecimal(t, "1"), Quantity: invoiceLineTestDecimal(t, "1")},
+		}}, nil, nil)
+	})
+	if err == nil || !strings.Contains(err.Error(), "HSN/SAC") {
+		t.Fatalf("error = %v, want HSN/SAC validation error", err)
+	}
+}

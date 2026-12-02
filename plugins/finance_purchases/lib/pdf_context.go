@@ -223,7 +223,7 @@ func loadPurchasePDF(ctx context.Context, pool *pgxpool.Pool, tab string, id int
 
 func loadPurchasePDFLines(ctx context.Context, pool *pgxpool.Pool, t purchaseTables, id int64, minor int) ([]pdfLine, formula.Decimal, error) {
 	rows, err := pool.Query(ctx, fmt.Sprintf(`
-		SELECT l.id, COALESCE(l.product_id, 0), l.product_name, COALESCE(p.remarks, ''), COALESCE(p.hsn_code, 0),
+		SELECT l.id, COALESCE(l.product_id, 0), l.product_name, COALESCE(p.remarks, ''), COALESCE(l.hsn_code, 0),
 		       COALESCE(p.variables, '{}'), COALESCE(p.sales_price_formula, ''), COALESCE(p.product_kind::text, 'Goods'),
 		       l.quantity, l.rate, l.pre_tax_amount, COALESCE(l.remarks, ''), COALESCE(l.variable_values, '{}')
 		FROM %s l

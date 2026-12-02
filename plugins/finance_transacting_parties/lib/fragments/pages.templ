@@ -98,6 +98,11 @@ templ JournalPage(v JournalView) {
 		<lariv-detail-header title={ v.Title }>
 			@exportButton(v.ExportHref)
 		</lariv-detail-header>
+		<lariv-detail>
+			<lariv-field-text label="Customer Invoiced Amount">{ v.InvoicedAmount }</lariv-field-text>
+			<lariv-field-text label="Amount Paid by Customer">{ v.PaidAmount }</lariv-field-text>
+			<lariv-field-text label="Total Amount Pending">{ v.PendingAmount }</lariv-field-text>
+		</lariv-detail>
 		if len(v.Sections) == 0 {
 			<lariv-field-subtitle>Quotations, invoices, cancelled invoices, and payments appear here when those plugins are installed.</lariv-field-subtitle>
 		}

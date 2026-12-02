@@ -121,28 +121,34 @@ func renderListWithPunchError(app *core.App, w http.ResponseWriter, r *http.Requ
 	vals := requestValues(r)
 	q := trimQ(vals)
 	action := path(app, "list", 0)
-	actor := userID(app, r)
+	actor, _ := hr.CurrentActor(app, r.Context())
 
 	var hasOpen bool
-	if actor > 0 {
+	if actor.UserID > 0 {
 		var openCount int
-		_ = pool.QueryRow(r.Context(), `SELECT count(*) FROM hr.hr_attendances WHERE user_id = $1 AND ended_at IS NULL`, actor).Scan(&openCount)
+		_ = pool.QueryRow(r.Context(), `SELECT count(*) FROM hr.hr_attendances WHERE user_id = $1 AND ended_at IS NULL`, actor.UserID).Scan(&openCount)
 		hasOpen = openCount > 0
 	}
 
 	from := `
 		FROM hr.hr_attendances a
-		LEFT JOIN users.users u ON u.id = a.user_id`
+		LEFT JOIN users.users u ON u.id = a.user_id
+		WHERE 1=1`
+	var args []any
+	if !actor.Superuser {
+		from += ` AND a.user_id = $1`
+		args = append(args, actor.UserID)
+	}
 	search, err := hr.NewListSearch(r.Context(), pool, hr.AttendanceSearchModel(), q)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	cond, args := search.Condition("a", nil, func(n int) string {
+	cond, args := search.Condition("a", args, func(n int) string {
 		return fmt.Sprintf("LOWER(COALESCE(u.name, '')) LIKE $%d", n)
 	})
 	if cond != "" {
-		from += " WHERE " + cond
+		from += " AND " + cond
 	}
 	var total int64
 	if err := pool.QueryRow(r.Context(), `SELECT COUNT(*)`+from, args...).Scan(&total); err != nil {
@@ -355,6 +361,11 @@ func detail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	actor, _ := hr.CurrentActor(app, r.Context())
+	if !actor.Superuser && uid != actor.UserID {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
 	loc := usersLib.Location(app, r.Context())
 	var e string
 	if endedAt != nil {
@@ -393,6 +404,11 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		 FROM hr.hr_attendances WHERE id = $1`, id).Scan(&uid, &startedAt, &endedAt, &entryLat, &entryLon, &exitLat, &exitLon)
 	if err != nil {
 		http.NotFound(w, r)
+		return
+	}
+	actor, _ := hr.CurrentActor(app, r.Context())
+	if !actor.Superuser && uid != actor.UserID {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 	loc := usersLib.Location(app, r.Context())

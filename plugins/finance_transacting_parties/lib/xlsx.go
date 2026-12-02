@@ -60,6 +60,17 @@ func buildTransactingPartyStatementXLSX(ctx context.Context, app *core.App, part
 		}
 	}
 
+	entries, err := loadStatementEntries(ctx, app, partyID)
+	if err != nil {
+		return nil, err
+	}
+	sortEntries(entries)
+
+	cf := defaultCurrencyFormat(ctx, app)
+	return writeStatementWorkbook(header, entries, requestLocation(ctx), time.Now(), cf.MinorUnit)
+}
+
+func loadStatementEntries(ctx context.Context, app *core.App, partyID int64) ([]StatementEntry, error) {
 	var entries []StatementEntry
 	for _, owner := range []string{"finance_invoices", "finance_payments"} {
 		fn, ok := app.GetItem[StatementEntriesFunc](owner, "services", "statement_entries")
@@ -72,15 +83,17 @@ func buildTransactingPartyStatementXLSX(ctx context.Context, app *core.App, part
 		}
 		entries = append(entries, rows...)
 	}
-	sortEntries(entries)
+	return entries, nil
+}
 
-	minor := defaultMinor
+func defaultCurrencyFormat(ctx context.Context, app *core.App) financeaccounts.CurrencyFormat {
+	cf := financeaccounts.CurrencyFormat{MinorUnit: defaultMinor}
 	if fn, ok := app.GetItem[financeaccounts.DefaultCurrencyFormatFunc]("finance_accounts", "services", "default_currency_format"); ok && fn != nil {
-		if cf, err := fn(ctx); err == nil {
-			minor = cf.MinorUnit
+		if loaded, err := fn(ctx); err == nil {
+			cf = loaded
 		}
 	}
-	return writeStatementWorkbook(header, entries, requestLocation(ctx), time.Now(), minor)
+	return cf
 }
 
 func requestLocation(ctx context.Context) *time.Location {

@@ -300,8 +300,11 @@ func insertInvoiceDocLines(ctx context.Context, tx pgx.Tx, kind string, docID in
 		if err != nil {
 			return err
 		}
+		hsn := l.HSNCode
+		if hsn != nil && *hsn <= 0 {
+			return errors.New("line HSN/SAC code must be a positive integer")
+		}
 		var prodRem *string
-		var hsn *int64
 		var varTypes, spFormula = "{}", ""
 		if productID != nil {
 			if prodName == "" {
@@ -314,7 +317,6 @@ func insertInvoiceDocLines(ctx context.Context, tx pgx.Tx, kind string, docID in
 				}
 				prodName = p.Name
 				prodRem = p.Remarks
-				hsn = p.HSNCode
 				varTypes = p.Variables
 				spFormula = p.SalesPriceFormula
 			}

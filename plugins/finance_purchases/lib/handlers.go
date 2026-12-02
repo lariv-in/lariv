@@ -371,11 +371,11 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "draftEditForm query", err)
 		return
 	}
-	rows, _ := pool.Query(r.Context(), `SELECT COALESCE(product_id, 0), product_name, rate, quantity, variable_values, COALESCE(remarks, '') FROM finance_purchases.draft_purchase_lines WHERE draft_purchase_id = $1 ORDER BY id`, id)
+	rows, _ := pool.Query(r.Context(), `SELECT COALESCE(product_id, 0), product_name, hsn_code, rate, quantity, variable_values, COALESCE(remarks, '') FROM finance_purchases.draft_purchase_lines WHERE draft_purchase_id = $1 ORDER BY id`, id)
 	var lines []LineInput
 	for rows.Next() {
 		var l LineInput
-		if err := rows.Scan(&l.ProductID, &l.ProductDisplay, &l.Rate, &l.Quantity, &l.VariableValues, &l.Remarks); err == nil {
+		if err := rows.Scan(&l.ProductID, &l.ProductDisplay, &l.HSNCode, &l.Rate, &l.Quantity, &l.VariableValues, &l.Remarks); err == nil {
 			settleLineProduct(&l)
 			lines = append(lines, l)
 		}

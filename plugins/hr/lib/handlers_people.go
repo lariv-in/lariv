@@ -61,10 +61,7 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 	schema, _ := model.LuceneSchema()
 	columns := columnNames(model)
 
-	scope := "1=1"
-	if !actor.Superuser && !Allowed(app, AllowHrPeopleView, actor.Role) {
-		scope = "user_id = " + strconv.FormatInt(actor.UserID, 10)
-	}
+	scope := peopleScope(actor)
 
 	var total int64
 
@@ -150,6 +147,13 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Page: page, PageSize: pageSize, Pages: pages, Total: total, PrevHref: prev, NextHref: next, CreateHref: create, Tab: tab,
 		}),
 	})
+}
+
+func peopleScope(actor usersLib.Actor) string {
+	if actor.Superuser {
+		return "1=1"
+	}
+	return "user_id = " + strconv.FormatInt(actor.UserID, 10)
 }
 
 func combineWhere(model *pgdb.Model, table, scope string, pred pgdb.Expr) (string, []any, error) {

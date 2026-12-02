@@ -75,7 +75,7 @@ func employeeDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	emp, found, err := findEmployeeScoped(ctx, pool, id, actor, Allowed(app, AllowHrPeopleView, actor.Role))
+	emp, found, err := findEmployeeScoped(ctx, pool, id, actor)
 	if err != nil {
 		serverError(w, err)
 		return

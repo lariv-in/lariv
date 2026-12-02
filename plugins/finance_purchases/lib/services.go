@@ -180,6 +180,9 @@ func insertDraftLinesAndTaxes(ctx context.Context, tx pgx.Tx, draftID int64, in 
 		if l.Rate.Sign() < 0 {
 			return errors.New("line rate must be non-negative")
 		}
+		if l.HSNCode != nil && *l.HSNCode <= 0 {
+			return errors.New("line HSN/SAC code must be a positive integer")
+		}
 		vars := strings.TrimSpace(l.VariableValues)
 		if vars == "" {
 			vars = "{}"
@@ -197,9 +200,9 @@ func insertDraftLinesAndTaxes(ctx context.Context, tx pgx.Tx, draftID int64, in 
 		var lineID int64
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO finance_purchases.draft_purchase_lines (
-				created_at, updated_at, draft_purchase_id, product_id, product_name, rate, quantity, variable_values, pre_tax_amount, remarks
-			) VALUES (now(), now(), $1, $2, $3, $4, $5, $6, $7, NULLIF($8, '')) RETURNING id`,
-			draftID, productID, prodName, unitRate.NumericValue(), l.Quantity.NumericValue(), vars, preTax.NumericValue(), strings.TrimSpace(l.Remarks),
+				created_at, updated_at, draft_purchase_id, product_id, product_name, hsn_code, rate, quantity, variable_values, pre_tax_amount, remarks
+			) VALUES (now(), now(), $1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, '')) RETURNING id`,
+			draftID, productID, prodName, l.HSNCode, unitRate.NumericValue(), l.Quantity.NumericValue(), vars, preTax.NumericValue(), strings.TrimSpace(l.Remarks),
 		).Scan(&lineID); err != nil {
 			return err
 		}
@@ -390,6 +393,7 @@ func postDraftPurchaseWithJE(ctx context.Context, app *core.App, pool *pgxpool.P
 		id        int64
 		prodID    *int64
 		prodName  string
+		hsn       *int64
 		vars      string
 		rate, qty formula.Decimal
 		pre       formula.Decimal
@@ -397,7 +401,7 @@ func postDraftPurchaseWithJE(ctx context.Context, app *core.App, pool *pgxpool.P
 		taxIDs    []int64
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT l.id, l.product_id, l.product_name, l.rate, l.quantity, l.variable_values, l.pre_tax_amount, COALESCE(l.remarks, '')
+		SELECT l.id, l.product_id, l.product_name, l.hsn_code, l.rate, l.quantity, l.variable_values, l.pre_tax_amount, COALESCE(l.remarks, '')
 		FROM finance_purchases.draft_purchase_lines l
 		WHERE l.draft_purchase_id = $1 ORDER BY l.id`, draftID)
 	if err != nil {
@@ -406,7 +410,7 @@ func postDraftPurchaseWithJE(ctx context.Context, app *core.App, pool *pgxpool.P
 	var dLines []dLine
 	for rows.Next() {
 		var dl dLine
-		if err := rows.Scan(&dl.id, &dl.prodID, &dl.prodName, &dl.rate, &dl.qty, &dl.vars, &dl.pre, &dl.remarks); err != nil {
+		if err := rows.Scan(&dl.id, &dl.prodID, &dl.prodName, &dl.hsn, &dl.rate, &dl.qty, &dl.vars, &dl.pre, &dl.remarks); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -491,9 +495,9 @@ func postDraftPurchaseWithJE(ctx context.Context, app *core.App, pool *pgxpool.P
 		var pLineID int64
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO finance_purchases.posted_purchase_lines (
-				created_at, updated_at, posted_purchase_id, product_id, product_name, rate, quantity, variable_values, pre_tax_amount, remarks, journal_entry_item_id
-			) VALUES (now(), now(), $1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), $9) RETURNING id`,
-			postedID, dl.prodID, dl.prodName, dl.rate.NumericValue(), dl.qty.NumericValue(), dl.vars, dl.pre.NumericValue(), dl.remarks, firstItemID,
+				created_at, updated_at, posted_purchase_id, product_id, product_name, hsn_code, rate, quantity, variable_values, pre_tax_amount, remarks, journal_entry_item_id
+			) VALUES (now(), now(), $1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), $10) RETURNING id`,
+			postedID, dl.prodID, dl.prodName, dl.hsn, dl.rate.NumericValue(), dl.qty.NumericValue(), dl.vars, dl.pre.NumericValue(), dl.remarks, firstItemID,
 		).Scan(&pLineID); err != nil {
 			return 0, err
 		}
@@ -557,9 +561,9 @@ func cancelPostedPurchase(ctx context.Context, app *core.App, pool *pgxpool.Pool
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO finance_purchases.cancelled_purchase_lines (
-			created_at, updated_at, cancelled_purchase_id, product_id, product_name, rate, quantity, variable_values, pre_tax_amount, remarks, journal_entry_item_id
+			created_at, updated_at, cancelled_purchase_id, product_id, product_name, hsn_code, rate, quantity, variable_values, pre_tax_amount, remarks, journal_entry_item_id
 		)
-		SELECT now(), now(), $1, product_id, product_name, rate, quantity, variable_values, pre_tax_amount, remarks, journal_entry_item_id
+		SELECT now(), now(), $1, product_id, product_name, hsn_code, rate, quantity, variable_values, pre_tax_amount, remarks, journal_entry_item_id
 		FROM finance_purchases.posted_purchase_lines WHERE posted_purchase_id = $2`, cancelledID, postedID); err != nil {
 		return 0, err
 	}

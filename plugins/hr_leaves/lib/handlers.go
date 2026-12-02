@@ -107,11 +107,11 @@ func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status in
 }
 
 func actorInfo(app *core.App, r *http.Request) (int64, bool) {
-	if get, ok := app.GetItem[func(context.Context) (int64, string, bool, bool)]("users", "current_user"); ok && get != nil {
-		id, _, _, super := get(r.Context())
-		return id, super
+	actor, ok := hr.CurrentActor(app, r.Context())
+	if !ok {
+		return 0, false
 	}
-	return 0, false
+	return actor.UserID, actor.Superuser
 }
 
 func userID(app *core.App, r *http.Request) int64 {
@@ -191,15 +191,25 @@ func renderLeavesList(app *core.App, w http.ResponseWriter, r *http.Request, mod
 			argIdx++
 		}
 	case "applications":
-		if !isSuper && actorID > 0 {
+		if !isSuper {
 			from += fmt.Sprintf(` AND l.applied_by_id = $%d`, argIdx)
 			args = append(args, actorID)
 			argIdx++
 		}
 	case "approved":
 		from += ` AND al.id IS NOT NULL`
+		if !isSuper {
+			from += fmt.Sprintf(` AND l.applied_by_id = $%d`, argIdx)
+			args = append(args, actorID)
+			argIdx++
+		}
 	case "rejected":
 		from += ` AND rl.id IS NOT NULL`
+		if !isSuper {
+			from += fmt.Sprintf(` AND l.applied_by_id = $%d`, argIdx)
+			args = append(args, actorID)
+			argIdx++
+		}
 	case "approvals":
 		from += ` AND al.id IS NULL AND rl.id IS NULL`
 		if !isSuper {
@@ -416,6 +426,10 @@ func detail(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 	actorID, isSuper := actorInfo(app, r)
 	canApprove := actorMayApprove(r.Context(), pool, actorID, isSuper, uid)
+	if !isSuper && uid != actorID && !canApprove {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
 
 	v := fragments.LeaveDetailView{
 		Title:           "Leave #" + strconv.FormatInt(id, 10),
@@ -466,6 +480,11 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	actorID, isSuper := actorInfo(app, r)
+	if !isSuper && uid != actorID {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "Edit leave application",
 		Modal: true,
@@ -486,6 +505,16 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, err := poolOf(app)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
+		return
+	}
+	actorID, isSuper := actorInfo(app, r)
+	var existingUID int64
+	if err := pool.QueryRow(r.Context(), `SELECT applied_by_id FROM hr.hr_leave_applications WHERE id = $1`, id).Scan(&existingUID); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if !isSuper && existingUID != actorID {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -539,6 +568,21 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 func deleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	actorID, isSuper := actorInfo(app, r)
+	var uid int64
+	if err := pool.QueryRow(r.Context(), `SELECT applied_by_id FROM hr.hr_leave_applications WHERE id = $1`, id).Scan(&uid); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if !isSuper && uid != actorID {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "Delete leave",
 		Modal: true,
@@ -551,6 +595,16 @@ func deleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, err := poolOf(app)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
+		return
+	}
+	actorID, isSuper := actorInfo(app, r)
+	var uid int64
+	if err := pool.QueryRow(r.Context(), `SELECT applied_by_id FROM hr.hr_leave_applications WHERE id = $1`, id).Scan(&uid); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if !isSuper && uid != actorID {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 	_, _ = pool.Exec(r.Context(), `DELETE FROM hr.hr_leave_applications WHERE id = $1`, id)
