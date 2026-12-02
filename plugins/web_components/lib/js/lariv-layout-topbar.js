@@ -51,6 +51,11 @@ class LarivLayoutTopbar extends HTMLElement {
 [part="tab"] { width: 2rem; height: 2rem; padding: 0; border-radius: 0.5rem; border: 1px solid transparent; background: transparent; color: var(--lariv-base-content, #1f2937); cursor: pointer; }
 [part="tab"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, transparent); }
 [part="panels"] { flex: 1; overflow: auto; }
+@media (max-width: 48rem) {
+  :host([data-show-right]) [part="resizer"] { display: none; }
+  :host([data-show-right]) [part="main"] { display: none; }
+  :host([data-show-right]) [part="aside"] { width: 100% !important; border-left: none; }
+}
 </style>
 <header part="topbar"><slot name="topbar"></slot></header>
 <div part="body">
