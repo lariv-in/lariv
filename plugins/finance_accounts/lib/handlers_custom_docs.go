@@ -13,6 +13,7 @@ import (
 	"github.com/lariv-in/lariv/plugins/finance_accounts/lib/fragments"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -84,7 +85,7 @@ func customDocsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			IDText: formatID(id),
 			Href:   routePath(app, nameCustomDocDetail, "id", formatID(id)),
 			Title:  title,
-			Cells:  []string{title, dt.Local().Format("2006-01-02 15:04")},
+			Cells:  []string{title, dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04")},
 		})
 	}
 	action := routePath(app, nameCustomDocsList)
@@ -174,7 +175,7 @@ func customDocCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) 
 			Action:         routePath(app, nameCustomDocCreateSubmit),
 			Submit:         "Create",
 			Cancel:         routePath(app, nameCustomDocsList),
-			Datetime:       financecommon.FormatDatetimeLocal(time.Now()),
+			Datetime:       financecommon.FormatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())),
 			JournalID:      journalID,
 			JournalDisplay: journalDisplay,
 			JournalPicker:  routePath(app, nameJournalSelect) + "?for=journal",
@@ -230,7 +231,7 @@ func customDocCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request
 		renderErr("Title is required.")
 		return
 	}
-	dt, err := financecommon.ParseDatetime(dtStr)
+	dt, err := financecommon.ParseDatetime(dtStr, usersLib.Location(app, r.Context()))
 	if err != nil {
 		renderErr("Date & Time must be valid RFC3339.")
 		return

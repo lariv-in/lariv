@@ -3,6 +3,7 @@ package fragments
 import (
 	"fmt"
 
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -177,7 +178,7 @@ templ historyView(v *HistoryView) {
 								<div>{ row.Title }</div>
 							}
 							if colEnabled(v.Enabled, "updated") {
-								<div>{ row.UpdatedAt.Format("2006-01-02 15:04") }</div>
+								<div>{ row.UpdatedAt.In(usersLib.LocationFromContext(ctx)).Format("2006-01-02 15:04") }</div>
 							}
 						</lariv-table-row>
 					}

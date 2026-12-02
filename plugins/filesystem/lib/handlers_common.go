@@ -89,9 +89,9 @@ func (d deps) page(r *http.Request, title string, crumbs []fragments.Crumb, curr
 	}
 }
 
-// timeText formats a timestamp the way the detail pages show it.
-func timeText(t time.Time) string {
-	return t.UTC().Format("2006-01-02 15:04")
+// timeText formats a timestamp in the requesting user's timezone the way the detail pages show it.
+func (d deps) timeText(ctx context.Context, t time.Time) string {
+	return t.In(usersLib.Location(d.app, ctx)).Format("2006-01-02 15:04")
 }
 
 // nodeFromPath loads the node named by a path parameter.
@@ -367,7 +367,7 @@ func (d deps) buildRows(ctx context.Context, nodes []Node, hrefOf func(Node) (st
 			row.Size = d.nodeSizeText(ctx, n)
 		}
 		if wantModified {
-			row.Modified = n.UpdatedAt.UTC().Format("2006-01-02 15:04")
+			row.Modified = d.timeText(ctx, n.UpdatedAt)
 		}
 		if wantOwner && n.OwnerID != nil {
 			row.Owner = names[*n.OwnerID]

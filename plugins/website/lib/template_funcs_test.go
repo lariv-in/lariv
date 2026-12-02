@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 func TestStubAndRequestTemplateFuncsHaveMatchingKeys(t *testing.T) {
@@ -43,7 +45,8 @@ func TestTemplateFuncsExecution(t *testing.T) {
 	}
 
 	q := url.Values{"tab": []string{"pricing"}}
-	funcs := requestTemplateFuncs(context.Background(), app, nil, "/docs/guide/", q, nil)
+	ctx := context.WithValue(context.Background(), usersLib.CtxTZ, "UTC")
+	funcs := requestTemplateFuncs(ctx, app, nil, "/docs/guide/", q, nil)
 	cloned = cloned.Funcs(funcs)
 
 	var buf bytes.Buffer

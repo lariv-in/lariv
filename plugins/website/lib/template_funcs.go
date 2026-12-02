@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	larivmarkdown "github.com/lariv-in/lariv/plugins/lariv_markdown/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 const (
@@ -192,8 +193,12 @@ func requestTemplateFuncs(
 		"media_url": func(vpath string) string {
 			return resolveMediaURL(ctx, app, vpath)
 		},
-		"format_datetime": formatDateTimeVal,
-		"format_date":     formatDateVal,
+		"format_datetime": func(val any, _ ...string) string {
+			return formatTimeValueIn(val, dateTimeSecondsLayout, usersLib.Location(app, ctx))
+		},
+		"format_date": func(val any, _ ...string) string {
+			return formatTimeValueIn(val, dateLayout, usersLib.Location(app, ctx))
+		},
 		"markdown":        renderMarkdownSafe,
 		"markdown_unsafe": renderMarkdownUnsafe,
 		"query": func(table string, args ...int) ([]map[string]any, error) {
@@ -370,6 +375,13 @@ func formatDateVal(val any, _ ...string) string {
 }
 
 func formatTimeValue(val any, layout string) string {
+	return formatTimeValueIn(val, layout, time.UTC)
+}
+
+func formatTimeValueIn(val any, layout string, loc *time.Location) string {
+	if loc == nil {
+		loc = time.UTC
+	}
 	if val == nil {
 		return ""
 	}
@@ -378,12 +390,12 @@ func formatTimeValue(val any, layout string) string {
 		if t.IsZero() {
 			return ""
 		}
-		return t.UTC().Format(layout)
+		return t.In(loc).Format(layout)
 	case *time.Time:
 		if t == nil || t.IsZero() {
 			return ""
 		}
-		return t.UTC().Format(layout)
+		return t.In(loc).Format(layout)
 	case string:
 		s := strings.TrimSpace(t)
 		if s == "" {
@@ -391,7 +403,7 @@ func formatTimeValue(val any, layout string) string {
 		}
 		for _, candidate := range []string{time.RFC3339Nano, time.RFC3339, dateTimeSecondsLayout, dateLayout} {
 			if parsed, err := time.Parse(candidate, s); err == nil {
-				return parsed.UTC().Format(layout)
+				return parsed.In(loc).Format(layout)
 			}
 		}
 		return s

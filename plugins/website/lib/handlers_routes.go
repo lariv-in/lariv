@@ -13,15 +13,19 @@ import (
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	grapejs "github.com/lariv-in/lariv/plugins/lariv_grapejs/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 	"github.com/lariv-in/lariv/plugins/website/lib/fragments"
 )
 
-func formatTS(t time.Time) string {
+func formatTS(t time.Time, loc *time.Location) string {
 	if t.IsZero() {
 		return ""
 	}
-	return t.UTC().Format("2006-01-02 15:04")
+	if loc == nil {
+		loc = time.UTC
+	}
+	return t.In(loc).Format("2006-01-02 15:04")
 }
 
 func routesListCrumbs() []fragments.Crumb {
@@ -241,7 +245,7 @@ func handleRoutesList(app *core.App, w http.ResponseWriter, r *http.Request) {
 			themeLabel = routeThemeLabel(app, rt.Theme)
 		}
 		if wantUpdated {
-			updatedAt = formatTS(rt.UpdatedAt)
+			updatedAt = formatTS(rt.UpdatedAt, usersLib.Location(app, r.Context()))
 		}
 		rows = append(rows, fragments.RouteRow{
 			IDText:      idStr,
@@ -377,8 +381,8 @@ func handleRouteDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		PageHref:    pageHref,
 		ActiveLabel: activeLabel,
 		ThemeLabel:  routeThemeLabel(app, route.Theme),
-		UpdatedAt:   formatTS(route.UpdatedAt),
-		CreatedAt:   formatTS(route.CreatedAt),
+		UpdatedAt:   formatTS(route.UpdatedAt, usersLib.Location(app, r.Context())),
+		CreatedAt:   formatTS(route.CreatedAt, usersLib.Location(app, r.Context())),
 		References:  refs,
 	}
 

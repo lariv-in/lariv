@@ -265,7 +265,7 @@ func logsPage(app *core.App, w http.ResponseWriter, r *http.Request, kind financ
 		}
 		items = append(items, fragments.LogRow{
 			ID:      strconv.FormatInt(lid, 10),
-			Time:    dt.Format("2006-01-02 15:04:05"),
+			Time:    dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04:05"),
 			Table:   tname,
 			Kind:    lkind,
 			Summary: desc,

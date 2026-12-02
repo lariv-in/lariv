@@ -18,6 +18,7 @@ import (
 	"github.com/lariv-in/lariv/plugins/finance_creditnotes/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -229,7 +230,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		items = append(items, fragments.CreditNoteRow{
 			Href:               routePath(app, nameDetail, "id", strconv.FormatInt(id, 10)),
 			Number:             num,
-			Date:               dt.Format("2006-01-02 15:04"),
+			Date:               dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
 			OriginalNoteNumber: origNum,
 			OriginalNoteDate:   origDateStr,
 			Reason:             reason,
@@ -314,7 +315,7 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Main: fragments.DetailPage(fragments.DetailView{
 			Title:              num,
 			Number:             num,
-			Date:               dt.Format("2006-01-02 15:04"),
+			Date:               dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
 			Reason:             reason,
 			OriginalNoteNumber: origNum,
 			OriginalNoteDate:   origDateStr,

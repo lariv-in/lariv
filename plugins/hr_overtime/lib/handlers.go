@@ -16,6 +16,7 @@ import (
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
 	"github.com/lariv-in/lariv/plugins/hr_overtime/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -211,8 +212,8 @@ func renderApplicationsList(app *core.App, w http.ResponseWriter, r *http.Reques
 	}
 	pg := newPaging(action, vals, total)
 	sql := `SELECT o.id, COALESCE(u.name, 'User #' || o.user_id::text),
-		to_char(o.start_time, 'YYYY-MM-DD HH24:MI'),
-		to_char(o.end_time, 'YYYY-MM-DD HH24:MI'),
+		o.start_time,
+		o.end_time,
 		CASE
 			WHEN ao.id IS NOT NULL THEN 'Approved'
 			WHEN ro.id IS NOT NULL THEN 'Rejected'
@@ -227,19 +228,21 @@ func renderApplicationsList(app *core.App, w http.ResponseWriter, r *http.Reques
 		return
 	}
 	defer rs.Close()
+	loc := usersLib.Location(app, r.Context())
 	var rows []fragments.OvertimeRow
 	for rs.Next() {
 		var id int64
-		var uname, s, e, st string
-		if err := rs.Scan(&id, &uname, &s, &e, &st); err != nil {
+		var uname, st string
+		var startAt, endAt time.Time
+		if err := rs.Scan(&id, &uname, &startAt, &endAt, &st); err != nil {
 			http.Error(w, err.Error(), 500)
 			return
 		}
 		rows = append(rows, fragments.OvertimeRow{
 			ID:        id,
 			UserName:  uname,
-			StartTime: s,
-			EndTime:   e,
+			StartTime: startAt.In(loc).Format("2006-01-02 15:04"),
+			EndTime:   endAt.In(loc).Format("2006-01-02 15:04"),
 			Status:    st,
 			Href:      path(app, "detail", id),
 		})
@@ -303,8 +306,8 @@ func approved(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	pg := newPaging(action, vals, total)
 	sql := `SELECT ao.id, COALESCE(u.name, 'User #' || ao.user_id::text),
-		to_char(ao.start_time, 'YYYY-MM-DD HH24:MI'),
-		to_char(ao.end_time, 'YYYY-MM-DD HH24:MI'),
+		ao.start_time,
+		ao.end_time,
 		COALESCE(ao.overtime_application_id, 0)` + from +
 		fmt.Sprintf(` ORDER BY ao.start_time DESC, ao.id DESC LIMIT $%d OFFSET $%d`, len(args)+1, len(args)+2)
 	args = append(args, pg.PageSize, pg.Offset())
@@ -315,11 +318,13 @@ func approved(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rs.Close()
+	loc := usersLib.Location(app, r.Context())
 	var rows []fragments.OvertimeRow
 	for rs.Next() {
 		var id, appID int64
-		var uname, s, e string
-		if err := rs.Scan(&id, &uname, &s, &e, &appID); err != nil {
+		var uname string
+		var startAt, endAt time.Time
+		if err := rs.Scan(&id, &uname, &startAt, &endAt, &appID); err != nil {
 			http.Error(w, err.Error(), 500)
 			return
 		}
@@ -330,8 +335,8 @@ func approved(app *core.App, w http.ResponseWriter, r *http.Request) {
 		rows = append(rows, fragments.OvertimeRow{
 			ID:        id,
 			UserName:  uname,
-			StartTime: s,
-			EndTime:   e,
+			StartTime: startAt.In(loc).Format("2006-01-02 15:04"),
+			EndTime:   endAt.In(loc).Format("2006-01-02 15:04"),
 			Href:      href,
 		})
 	}
@@ -437,12 +442,13 @@ func approvedCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 		renderErr("user is required")
 		return
 	}
-	startAt, err := parseDateTime(startStr)
+	loc := usersLib.Location(app, r.Context())
+	startAt, err := parseDateTime(startStr, loc)
 	if err != nil {
 		renderErr("valid start_time is required")
 		return
 	}
-	endAt, err := parseDateTime(endStr)
+	endAt, err := parseDateTime(endStr, loc)
 	if err != nil {
 		renderErr("valid end_time is required")
 		return
@@ -523,12 +529,13 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderErr("user is required")
 		return
 	}
-	startAt, err := parseDateTime(startStr)
+	loc := usersLib.Location(app, r.Context())
+	startAt, err := parseDateTime(startStr, loc)
 	if err != nil {
 		renderErr("valid start_time is required")
 		return
 	}
-	endAt, err := parseDateTime(endStr)
+	endAt, err := parseDateTime(endStr, loc)
 	if err != nil {
 		renderErr("valid end_time is required")
 		return
@@ -558,11 +565,12 @@ func detail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var uid int64
-	var uname, s, e, reason, status string
+	var uname, reason, status string
+	var startAt, endAt time.Time
 	err = pool.QueryRow(r.Context(),
 		`SELECT o.user_id, COALESCE(u.name, 'User #' || o.user_id::text),
-		 to_char(o.start_time, 'YYYY-MM-DD HH24:MI'),
-		 to_char(o.end_time, 'YYYY-MM-DD HH24:MI'),
+		 o.start_time,
+		 o.end_time,
 		 COALESCE(o.reason, ''),
 		 CASE
 			WHEN ao.id IS NOT NULL THEN 'Approved'
@@ -573,7 +581,7 @@ func detail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		 LEFT JOIN users.users u ON u.id = o.user_id
 		 LEFT JOIN hr.hr_approved_overtimes ao ON ao.overtime_application_id = o.id
 		 LEFT JOIN hr.hr_rejected_overtimes ro ON ro.overtime_application_id = o.id
-		 WHERE o.id = $1`, id).Scan(&uid, &uname, &s, &e, &reason, &status)
+		 WHERE o.id = $1`, id).Scan(&uid, &uname, &startAt, &endAt, &reason, &status)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -581,12 +589,13 @@ func detail(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 	actorID, isSuper := actorInfo(app, r)
 	canApprove := actorMayApprove(r.Context(), pool, actorID, isSuper, uid)
+	loc := usersLib.Location(app, r.Context())
 
 	v := fragments.OvertimeDetailView{
 		Title:     "Overtime #" + strconv.FormatInt(id, 10),
 		UserName:  uname,
-		StartTime: s,
-		EndTime:   e,
+		StartTime: startAt.In(loc).Format("2006-01-02 15:04"),
+		EndTime:   endAt.In(loc).Format("2006-01-02 15:04"),
 		Reason:    reason,
 		Status:    status,
 	}
@@ -622,14 +631,16 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var uid int64
-	var s, e, reason string
+	var reason string
+	var startAt, endAt time.Time
 	err = pool.QueryRow(r.Context(),
-		`SELECT user_id, to_char(start_time, 'YYYY-MM-DD"T"HH24:MI'), to_char(end_time, 'YYYY-MM-DD"T"HH24:MI'), COALESCE(reason, '')
-		 FROM hr.hr_overtime_applications WHERE id = $1`, id).Scan(&uid, &s, &e, &reason)
+		`SELECT user_id, start_time, end_time, COALESCE(reason, '')
+		 FROM hr.hr_overtime_applications WHERE id = $1`, id).Scan(&uid, &startAt, &endAt, &reason)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
+	loc := usersLib.Location(app, r.Context())
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "Edit overtime application",
 		Modal: true,
@@ -637,8 +648,8 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:      "Edit overtime application",
 			Action:     path(app, "edit_submit", id),
 			UserID:     strconv.FormatInt(uid, 10),
-			StartTime:  s,
-			EndTime:    e,
+			StartTime:  startAt.In(loc).Format("2006-01-02T15:04"),
+			EndTime:    endAt.In(loc).Format("2006-01-02T15:04"),
 			Reason:     reason,
 			ShowReason: true,
 			Users:      loadUsers(r.Context(), pool),
@@ -684,12 +695,13 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderErr("user is required")
 		return
 	}
-	startAt, err := parseDateTime(startStr)
+	loc := usersLib.Location(app, r.Context())
+	startAt, err := parseDateTime(startStr, loc)
 	if err != nil {
 		renderErr("valid start_time is required")
 		return
 	}
-	endAt, err := parseDateTime(endStr)
+	endAt, err := parseDateTime(endStr, loc)
 	if err != nil {
 		renderErr("valid end_time is required")
 		return
@@ -904,7 +916,10 @@ func revokeRejectionSubmit(app *core.App, w http.ResponseWriter, r *http.Request
 	http.Redirect(w, r, path(app, "detail", id), http.StatusSeeOther)
 }
 
-func parseDateTime(s string) (time.Time, error) {
+func parseDateTime(s string, loc *time.Location) (time.Time, error) {
+	if loc == nil {
+		loc = time.UTC
+	}
 	for _, layout := range []string{
 		time.RFC3339,
 		"2006-01-02T15:04:05",
@@ -913,8 +928,8 @@ func parseDateTime(s string) (time.Time, error) {
 		"2006-01-02 15:04",
 		"2006-01-02",
 	} {
-		if t, err := time.Parse(layout, s); err == nil {
-			return t, nil
+		if t, err := time.ParseInLocation(layout, s, loc); err == nil {
+			return t.UTC(), nil
 		}
 	}
 	return time.Time{}, errors.New("invalid datetime")

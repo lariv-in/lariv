@@ -11,6 +11,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/hr/lib/fragments"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -97,6 +98,7 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 	rs, err := pool.Query(ctx, fullSQL, luceneArgs...)
 	var rowsOut [][]string
 	var hrefs []string
+	loc := usersLib.Location(app, ctx)
 	if err == nil {
 		defer rs.Close()
 		fd := rs.FieldDescriptions()
@@ -105,7 +107,7 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 			vals, _ := rs.Values()
 			cells := make([]string, len(vals))
 			for i, v := range vals {
-				cells[i] = cellString(v)
+				cells[i] = cellString(v, loc)
 			}
 			rowsOut = append(rowsOut, cells)
 			hrefs = append(hrefs, rowHrefFor(tab, app, vals))
@@ -192,9 +194,12 @@ func columnNames(m *pgdb.Model) []string {
 	return cols
 }
 
-func cellString(v any) string {
+func cellString(v any, loc *time.Location) string {
 	if v == nil {
 		return ""
+	}
+	if loc == nil {
+		loc = time.UTC
 	}
 	switch t := v.(type) {
 	case string:
@@ -207,7 +212,7 @@ func cellString(v any) string {
 		}
 		return "false"
 	case time.Time:
-		return t.Format("2006-01-02 15:04")
+		return t.In(loc).Format("2006-01-02 15:04")
 	default:
 		return fmt.Sprint(v)
 	}

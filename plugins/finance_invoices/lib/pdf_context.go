@@ -11,6 +11,7 @@ import (
 	companies "github.com/lariv-in/lariv/plugins/companies/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // pdfRoot is the context an invoice Typst template renders against. The json
@@ -165,6 +166,8 @@ func loadInvoicePDF(ctx context.Context, app *core.App, pool *pgxpool.Pool, tab 
 		JOIN finance_accounts.currencies c ON c.id = p.default_currency_id
 		WHERE p.id = 1`).Scan(&curSym, &minor)
 
+	loc := usersLib.Location(app, ctx)
+	dtInLoc := dt.In(loc)
 	root := pdfRoot{
 		ID:               id,
 		Number:           number,
@@ -172,11 +175,11 @@ func loadInvoicePDF(ctx context.Context, app *core.App, pool *pgxpool.Pool, tab 
 		EWayBillNumber:   eway,
 		PaymentReference: payRef,
 		Remarks:          remarks,
-		Datetime:         dt.Format(time.RFC3339),
-		DatetimeDisplay:  dt.Format(financecommon.PDFDateFormat),
-		DatetimeYear:     dt.Year(),
-		DatetimeMonth:    int(dt.Month()),
-		DatetimeDay:      dt.Day(),
+		Datetime:         dtInLoc.Format(time.RFC3339),
+		DatetimeDisplay:  dtInLoc.Format(financecommon.PDFDateFormat),
+		DatetimeYear:     dtInLoc.Year(),
+		DatetimeMonth:    int(dtInLoc.Month()),
+		DatetimeDay:      dtInLoc.Day(),
 		CustomerID:       partyID,
 		CurrencySymbol:   strings.TrimSpace(curSym),
 		InvoiceType:      t.InvoiceType,
@@ -349,8 +352,9 @@ func applyInvoiceSettlement(ctx context.Context, pool *pgxpool.Pool, tab string,
 			continue
 		}
 		pay.Amount = amt.FormatFixed(minor)
-		pay.Datetime = when.Format(time.RFC3339)
-		pay.DatetimeDisplay = when.Format(financecommon.PDFDateFormat)
+		whenInLoc := when.In(usersLib.LocationFromContext(ctx))
+		pay.Datetime = whenInLoc.Format(time.RFC3339)
+		pay.DatetimeDisplay = whenInLoc.Format(financecommon.PDFDateFormat)
 		root.Payments = append(root.Payments, pay)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
 	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // Install registers HR bindings in script_env and HITL-gated destructive bindings in llm_assistant.
@@ -92,7 +93,7 @@ func installScriptBindings(app *core.App) {
 				"name":          x.Name,
 				"mobile":        x.Mobile,
 				"email":         x.Email,
-				"terminated_at": x.TerminatedAt.UTC().Format(time.RFC3339),
+				"terminated_at": x.TerminatedAt.In(usersLib.Location(app, c.Context)).Format(time.RFC3339),
 			}, nil
 		})
 	})
@@ -332,7 +333,7 @@ func installScriptBindings(app *core.App) {
 			return map[string]any{
 				"id":         att.ID,
 				"user_id":    att.UserID,
-				"started_at": att.StartedAt.UTC().Format(time.RFC3339),
+				"started_at": att.StartedAt.In(usersLib.Location(app, c.Context)).Format(time.RFC3339),
 			}, nil
 		})
 	})
@@ -354,12 +355,12 @@ func installScriptBindings(app *core.App) {
 			}
 			var ended any
 			if att.EndedAt != nil {
-				ended = att.EndedAt.UTC().Format(time.RFC3339)
+				ended = att.EndedAt.In(usersLib.Location(app, c.Context)).Format(time.RFC3339)
 			}
 			return map[string]any{
 				"id":         att.ID,
 				"user_id":    att.UserID,
-				"started_at": att.StartedAt.UTC().Format(time.RFC3339),
+				"started_at": att.StartedAt.In(usersLib.Location(app, c.Context)).Format(time.RFC3339),
 				"ended_at":   ended,
 			}, nil
 		})

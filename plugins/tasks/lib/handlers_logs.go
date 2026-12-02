@@ -42,12 +42,13 @@ func logListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	vals := requestValues(r)
 	q := strings.ToLower(strings.TrimSpace(vals.Get("q")))
 	cols, enabled, encoded := webcomponents.ParseColumns(vals.Get("columns"), logColumnSpecs)
+	tz := usersLib.Location(app, r.Context()).String()
 	rows := make([]fragments.LogRow, 0, len(logs))
 	for _, row := range logs {
 		if q != "" && !strings.Contains(strings.ToLower(row.Description), q) {
 			continue
 		}
-		rows = append(rows, fragments.LogRow{When: formatInZone(row.At, ""), Description: row.Description, Href: routePath(app, nameLogDetail, itoa64(row.ID))})
+		rows = append(rows, fragments.LogRow{When: formatInZone(row.At, tz), Description: row.Description, Href: routePath(app, nameLogDetail, itoa64(row.ID))})
 	}
 	action := routePath(app, nameTaskLogs, itoa64(task.ID))
 	canEdit := actorAllowed(app, allowMutate, actor)
@@ -58,7 +59,7 @@ func logListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		ColumnsEncoded: encoded, Columns: cols, Enabled: enabled, Rows: rows,
 		WhenHref: sortHref(action, vals, "when"), DescriptionHref: sortHref(action, vals, "description"),
 		ShowAdd: canEdit,
-		Add:     fragments.LogFormView{Title: "Add activity", Action: action, Submit: "Add", Description: "", When: time.Now().UTC().Format("2006-01-02T15:04")},
+		Add:     fragments.LogFormView{Title: "Add activity", Action: action, Submit: "Add", Description: "", When: time.Now().In(usersLib.Location(app, r.Context())).Format("2006-01-02T15:04")},
 		Page:    page, Pages: pages, PageSize: pageSize,
 		PrevHref: pageHref(action, vals, page-1, pages, pageSize),
 		NextHref: pageHref(action, vals, page+1, pages, pageSize),
@@ -84,7 +85,7 @@ func logAddSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	vals := requestValues(r)
-	when, err := parseDue(vals.Get("datetime"))
+	when, err := parseDue(vals.Get("datetime"), usersLib.Location(app, r.Context()))
 	if err != nil {
 		http.Error(w, err.Error(), statusFor(err))
 		return
@@ -105,7 +106,7 @@ func logDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	_ = pool
 	canEdit := actorAllowed(app, allowMutate, actor)
 	view := fragments.LogDetailView{
-		When: formatInZone(row.At, ""), Description: row.Description, Task: task.Title,
+		When: formatInZone(row.At, usersLib.Location(app, r.Context()).String()), Description: row.Description, Task: task.Title,
 		TaskHref: routePath(app, nameTaskDetail, itoa64(task.ID)), CanEdit: canEdit,
 		EditHref: routePath(app, nameLogEdit, itoa64(row.ID)), DeleteHref: routePath(app, nameLogDelete, itoa64(row.ID)),
 	}
@@ -121,7 +122,7 @@ func logEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	view := fragments.LogFormView{
 		Title: "Edit activity", Action: routePath(app, nameLogEdit, itoa64(row.ID)), Submit: "Save",
 		Cancel: routePath(app, nameLogDetail, itoa64(row.ID)), Description: row.Description,
-		When: row.At.UTC().Format("2006-01-02T15:04"), DeleteHref: routePath(app, nameLogDelete, itoa64(row.ID)),
+		When: row.At.In(usersLib.Location(app, r.Context())).Format("2006-01-02T15:04"), DeleteHref: routePath(app, nameLogDelete, itoa64(row.ID)),
 	}
 	renderPage(app, w, r, http.StatusOK, shell(app, "Edit activity", taskCrumbs(app, task.Title, ""), "logs", taskMenu(app, task.ID, "logs"), fragments.LogForm(view), true))
 }
@@ -133,7 +134,7 @@ func logEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	vals := requestValues(r)
-	when, err := parseDue(vals.Get("datetime"))
+	when, err := parseDue(vals.Get("datetime"), usersLib.Location(app, r.Context()))
 	view := fragments.LogFormView{Title: "Edit activity", Action: routePath(app, nameLogEdit, itoa64(row.ID)), Submit: "Save", Cancel: routePath(app, nameLogDetail, itoa64(row.ID)), Description: vals.Get("description"), When: vals.Get("datetime")}
 	if err != nil {
 		view.Error = err.Error()

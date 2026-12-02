@@ -10,6 +10,7 @@ import (
 	companies "github.com/lariv-in/lariv/plugins/companies/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // pdfRoot is the context a purchase Typst template renders against. The json
@@ -145,17 +146,18 @@ func loadPurchasePDF(ctx context.Context, pool *pgxpool.Pool, tab string, id int
 		JOIN finance_accounts.currencies c ON c.id = p.default_currency_id
 		WHERE p.id = 1`).Scan(&curSym, &minor)
 
+	dtInLoc := dt.In(usersLib.LocationFromContext(ctx))
 	root := pdfRoot{
 		ID:               id,
 		Number:           number,
 		Reference:        ref,
 		PaymentReference: payRef,
 		Remarks:          remarks,
-		Datetime:         dt.Format(time.RFC3339),
-		DatetimeDisplay:  dt.Format(financecommon.PDFDateFormat),
-		DatetimeYear:     dt.Year(),
-		DatetimeMonth:    int(dt.Month()),
-		DatetimeDay:      dt.Day(),
+		Datetime:         dtInLoc.Format(time.RFC3339),
+		DatetimeDisplay:  dtInLoc.Format(financecommon.PDFDateFormat),
+		DatetimeYear:     dtInLoc.Year(),
+		DatetimeMonth:    int(dtInLoc.Month()),
+		DatetimeDay:      dtInLoc.Day(),
 		VendorID:         partyID,
 		CurrencySymbol:   strings.TrimSpace(curSym),
 		PurchaseType:     t.Type,

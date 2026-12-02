@@ -366,7 +366,7 @@ func renderRoleSelect(app *core.App, ctx context.Context) templ.Component {
 func renderTimezoneSelect(app *core.App, ctx context.Context) templ.Component {
 	selected := pageFrom(ctx).Form.Timezone
 	if selected == "" {
-		selected = defaultTimezone
+		selected = DefaultTimezone(app)
 	}
 	zones := []string{
 		"Asia/Kolkata",

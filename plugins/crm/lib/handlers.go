@@ -471,11 +471,12 @@ func (d deps) buildLeadDetailView(ctx context.Context, rec LeadRecord) (fragment
 	}
 	authorNames := lookupUserNames(ctx, d.pool, authorIDs)
 
+	loc := usersLib.Location(d.app, ctx)
 	updateViews := make([]fragments.LeadUpdateItemView, 0, len(updates))
 	for _, u := range updates {
 		updateViews = append(updateViews, fragments.LeadUpdateItemView{
 			ID:          u.ID,
-			Datetime:    u.Datetime.UTC().Format("2006-01-02 15:04 UTC"),
+			Datetime:    u.Datetime.In(loc).Format("2006-01-02 15:04 MST"),
 			Author:      authorNames[u.CreatedByID],
 			Description: u.Description,
 			DetailHref:  routePath(d.app, nameLeadUpdateDetail, itoa64(u.ID)),
@@ -491,7 +492,7 @@ func (d deps) buildLeadDetailView(ctx context.Context, rec LeadRecord) (fragment
 	timelineViews := make([]fragments.LeadTimelineItemView, 0, len(timelines))
 	for _, tl := range timelines {
 		timelineViews = append(timelineViews, fragments.LeadTimelineItemView{
-			CreatedAt: tl.CreatedAt.UTC().Format("2006-01-02 15:04 UTC"),
+			CreatedAt: tl.CreatedAt.In(loc).Format("2006-01-02 15:04 MST"),
 			Content:   tl.Content,
 		})
 	}
@@ -526,10 +527,10 @@ func (d deps) buildLeadDetailView(ctx context.Context, rec LeadRecord) (fragment
 
 	var convertedAt, failedAt string
 	if rec.ConvertedAt != nil {
-		convertedAt = rec.ConvertedAt.UTC().Format("2006-01-02 15:04 UTC")
+		convertedAt = rec.ConvertedAt.In(loc).Format("2006-01-02 15:04 MST")
 	}
 	if rec.FailedAt != nil {
-		failedAt = rec.FailedAt.UTC().Format("2006-01-02 15:04 UTC")
+		failedAt = rec.FailedAt.In(loc).Format("2006-01-02 15:04 MST")
 	}
 
 	var reactivateHref string
@@ -560,7 +561,7 @@ func (d deps) buildLeadDetailView(ctx context.Context, rec LeadRecord) (fragment
 		Updates:              updateViews,
 		Timelines:            timelineViews,
 		QuickUpdateAction:    routePath(d.app, nameLeadUpdateAdd, itoa64(rec.ID)),
-		DefaultDatetime:      time.Now().UTC().Format("2006-01-02T15:04"),
+		DefaultDatetime:      time.Now().In(loc).Format("2006-01-02T15:04"),
 		ConvertHref:          routePath(d.app, nameLeadConvert, itoa64(rec.ID)),
 		FailHref:             routePath(d.app, nameLeadFail, itoa64(rec.ID)),
 		EditHref:             routePath(d.app, nameLeadEdit, itoa64(rec.ID)),
@@ -1431,13 +1432,16 @@ func leadTagDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 
 // LeadUpdate handlers
 
-func parseDatetimeLocal(raw string) (time.Time, bool) {
+func parseDatetimeLocal(raw string, loc *time.Location) (time.Time, bool) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return time.Time{}, false
 	}
+	if loc == nil {
+		loc = time.UTC
+	}
 	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:04"} {
-		if t, err := time.Parse(layout, trimmed); err == nil {
+		if t, err := time.ParseInLocation(layout, trimmed, loc); err == nil {
 			return t.UTC(), true
 		}
 	}
@@ -1461,7 +1465,7 @@ func leadUpdateAddSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 	}
 	retHref := d.leadReturnHref(rec)
 	vals := requestValues(r)
-	dt, okDT := parseDatetimeLocal(vals.Get("datetime"))
+	dt, okDT := parseDatetimeLocal(vals.Get("datetime"), usersLib.Location(app, r.Context()))
 	desc := strings.TrimSpace(vals.Get("description"))
 	if desc == "" {
 		d.fail(w, r, ValidationError{Message: "description is required"})
@@ -1510,7 +1514,7 @@ func leadUpdateDetailPage(app *core.App, w http.ResponseWriter, r *http.Request)
 		LeadName:    rec.DisplayName,
 		LeadHref:    retHref,
 		CreatedBy:   names[u.CreatedByID],
-		Datetime:    u.Datetime.UTC().Format("2006-01-02 15:04 UTC"),
+		Datetime:    u.Datetime.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04 MST"),
 		Description: u.Description,
 		EditHref:    routePath(app, nameLeadUpdateEdit, itoa64(u.ID)),
 		DeleteHref:  routePath(app, nameLeadUpdateDelete, itoa64(u.ID)),
@@ -1554,7 +1558,7 @@ func leadUpdateEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		CreatedByID:      itoa64(u.CreatedByID),
 		CreatedByDisplay: names[u.CreatedByID],
 		CreatedByHref:    d.userPickerHref(),
-		Datetime:         u.Datetime.UTC().Format("2006-01-02T15:04"),
+		Datetime:         u.Datetime.In(usersLib.Location(app, r.Context())).Format("2006-01-02T15:04"),
 		Description:      u.Description,
 	}
 	crumbs := []fragments.Crumb{
@@ -1601,7 +1605,7 @@ func leadUpdateEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 	} else if strings.TrimSpace(desc) == "" {
 		formErr = ValidationError{Message: "description is required"}
 	} else {
-		dt, okDT := parseDatetimeLocal(dtRaw)
+		dt, okDT := parseDatetimeLocal(dtRaw, usersLib.Location(app, r.Context()))
 		if !okDT {
 			formErr = ValidationError{Message: "invalid date & time"}
 		} else {

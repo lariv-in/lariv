@@ -16,6 +16,7 @@ import (
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
 	"github.com/lariv-in/lariv/plugins/hr_attendance/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -150,8 +151,8 @@ func renderListWithPunchError(app *core.App, w http.ResponseWriter, r *http.Requ
 	}
 	pg := newPaging(action, vals, total)
 	sql := `SELECT a.id, a.user_id, COALESCE(u.name, 'User #' || a.user_id::text),
-		to_char(a.started_at, 'YYYY-MM-DD HH24:MI'),
-		COALESCE(to_char(a.ended_at, 'YYYY-MM-DD HH24:MI'), ''),
+		a.started_at,
+		a.ended_at,
 		public.ST_Y(a.started_position::public.geometry), public.ST_X(a.started_position::public.geometry),
 		public.ST_Y(a.ended_position::public.geometry), public.ST_X(a.ended_position::public.geometry)` + from +
 		fmt.Sprintf(` ORDER BY a.started_at DESC, a.id DESC LIMIT $%d OFFSET $%d`, len(args)+1, len(args)+2)
@@ -163,20 +164,27 @@ func renderListWithPunchError(app *core.App, w http.ResponseWriter, r *http.Requ
 		return
 	}
 	defer rs.Close()
+	loc := usersLib.Location(app, r.Context())
 	var rows []fragments.AttendanceRow
 	for rs.Next() {
 		var id, uid int64
-		var uname, s, e string
+		var uname string
+		var startedAt time.Time
+		var endedAt *time.Time
 		var entryLat, entryLon, exitLat, exitLon *float64
-		if err := rs.Scan(&id, &uid, &uname, &s, &e, &entryLat, &entryLon, &exitLat, &exitLon); err != nil {
+		if err := rs.Scan(&id, &uid, &uname, &startedAt, &endedAt, &entryLat, &entryLon, &exitLat, &exitLon); err != nil {
 			http.Error(w, err.Error(), 500)
 			return
+		}
+		var e string
+		if endedAt != nil {
+			e = endedAt.In(loc).Format("2006-01-02 15:04")
 		}
 		rows = append(rows, fragments.AttendanceRow{
 			ID:            id,
 			UserID:        strconv.FormatInt(uid, 10),
 			UserName:      uname,
-			StartedAt:     s,
+			StartedAt:     startedAt.In(loc).Format("2006-01-02 15:04"),
 			EndedAt:       e,
 			EntryLocation: formatLocation(entryLat, entryLon),
 			ExitLocation:  formatLocation(exitLat, exitLon),
@@ -304,7 +312,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Main:  fragments.AttendanceForm(form.view("New attendance", path(app, "create_submit", 0), loadUsers(r.Context(), pool), msg)),
 		})
 	}
-	uid, startedAt, endedAt, entry, exit, err := form.parsed()
+	uid, startedAt, endedAt, entry, exit, err := form.parsed(usersLib.Location(app, r.Context()))
 	if err != nil {
 		renderErr(err.Error())
 		return
@@ -330,27 +338,34 @@ func detail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var uid int64
-	var uname, s, e string
+	var uname string
+	var startedAt time.Time
+	var endedAt *time.Time
 	var entryLat, entryLon, exitLat, exitLon *float64
 	err = pool.QueryRow(r.Context(),
 		`SELECT a.user_id, COALESCE(u.name, 'User #' || a.user_id::text),
-		 to_char(a.started_at, 'YYYY-MM-DD HH24:MI'),
-		 COALESCE(to_char(a.ended_at, 'YYYY-MM-DD HH24:MI'), ''),
+		 a.started_at,
+		 a.ended_at,
 		 public.ST_Y(a.started_position::public.geometry), public.ST_X(a.started_position::public.geometry),
 		 public.ST_Y(a.ended_position::public.geometry), public.ST_X(a.ended_position::public.geometry)
 		 FROM hr.hr_attendances a
 		 LEFT JOIN users.users u ON u.id = a.user_id
-		 WHERE a.id = $1`, id).Scan(&uid, &uname, &s, &e, &entryLat, &entryLon, &exitLat, &exitLon)
+		 WHERE a.id = $1`, id).Scan(&uid, &uname, &startedAt, &endedAt, &entryLat, &entryLon, &exitLat, &exitLon)
 	if err != nil {
 		http.NotFound(w, r)
 		return
+	}
+	loc := usersLib.Location(app, r.Context())
+	var e string
+	if endedAt != nil {
+		e = endedAt.In(loc).Format("2006-01-02 15:04")
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "Attendance #" + strconv.FormatInt(id, 10),
 		Main: fragments.AttendanceDetail(fragments.AttendanceDetailView{
 			Title:         "Attendance #" + strconv.FormatInt(id, 10),
 			UserName:      uname,
-			StartedAt:     s,
+			StartedAt:     startedAt.In(loc).Format("2006-01-02 15:04"),
 			EndedAt:       e,
 			EntryLocation: formatLocation(entryLat, entryLon),
 			ExitLocation:  formatLocation(exitLat, exitLon),
@@ -368,16 +383,22 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var uid int64
-	var s, e string
+	var startedAt time.Time
+	var endedAt *time.Time
 	var entryLat, entryLon, exitLat, exitLon *float64
 	err = pool.QueryRow(r.Context(),
-		`SELECT user_id, to_char(started_at, 'YYYY-MM-DD"T"HH24:MI'), COALESCE(to_char(ended_at, 'YYYY-MM-DD"T"HH24:MI'), ''),
+		`SELECT user_id, started_at, ended_at,
 		 public.ST_Y(started_position::public.geometry), public.ST_X(started_position::public.geometry),
 		 public.ST_Y(ended_position::public.geometry), public.ST_X(ended_position::public.geometry)
-		 FROM hr.hr_attendances WHERE id = $1`, id).Scan(&uid, &s, &e, &entryLat, &entryLon, &exitLat, &exitLon)
+		 FROM hr.hr_attendances WHERE id = $1`, id).Scan(&uid, &startedAt, &endedAt, &entryLat, &entryLon, &exitLat, &exitLon)
 	if err != nil {
 		http.NotFound(w, r)
 		return
+	}
+	loc := usersLib.Location(app, r.Context())
+	var e string
+	if endedAt != nil {
+		e = endedAt.In(loc).Format("2006-01-02T15:04")
 	}
 	entryLatText, entryLonText := coordFields(entryLat, entryLon)
 	exitLatText, exitLonText := coordFields(exitLat, exitLon)
@@ -388,7 +409,7 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:     "Edit attendance",
 			Action:    path(app, "edit_submit", id),
 			UserID:    strconv.FormatInt(uid, 10),
-			StartedAt: s,
+			StartedAt: startedAt.In(loc).Format("2006-01-02T15:04"),
 			EndedAt:   e,
 			EntryLat:  entryLatText,
 			EntryLon:  entryLonText,
@@ -417,7 +438,7 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Main:  fragments.AttendanceForm(form.view("Edit attendance", path(app, "edit_submit", id), loadUsers(r.Context(), pool), msg)),
 		})
 	}
-	uid, startedAt, endedAt, entry, exit, err := form.parsed()
+	uid, startedAt, endedAt, entry, exit, err := form.parsed(usersLib.Location(app, r.Context()))
 	if err != nil {
 		renderErr(err.Error())
 		return
@@ -494,18 +515,18 @@ func (f attendanceForm) view(title, action string, users []fragments.UserOption,
 	}
 }
 
-func (f attendanceForm) parsed() (int64, time.Time, *time.Time, *hr.LocationPoint, *hr.LocationPoint, error) {
+func (f attendanceForm) parsed(loc *time.Location) (int64, time.Time, *time.Time, *hr.LocationPoint, *hr.LocationPoint, error) {
 	uid, err := strconv.ParseInt(f.UserID, 10, 64)
 	if err != nil || uid <= 0 {
 		return 0, time.Time{}, nil, nil, nil, errors.New("user is required")
 	}
-	startedAt, err := parseDateTime(f.StartedAt)
+	startedAt, err := parseDateTime(f.StartedAt, loc)
 	if err != nil {
 		return 0, time.Time{}, nil, nil, nil, errors.New("valid started_at is required")
 	}
 	var endedAt *time.Time
 	if f.EndedAt != "" {
-		t, err := parseDateTime(f.EndedAt)
+		t, err := parseDateTime(f.EndedAt, loc)
 		if err != nil {
 			return 0, time.Time{}, nil, nil, nil, errors.New("invalid ended_at")
 		}
@@ -568,7 +589,10 @@ func coordFields(lat, lon *float64) (string, string) {
 	return strconv.FormatFloat(*lat, 'f', -1, 64), strconv.FormatFloat(*lon, 'f', -1, 64)
 }
 
-func parseDateTime(s string) (time.Time, error) {
+func parseDateTime(s string, loc *time.Location) (time.Time, error) {
+	if loc == nil {
+		loc = time.UTC
+	}
 	for _, layout := range []string{
 		time.RFC3339,
 		"2006-01-02T15:04:05",
@@ -577,8 +601,8 @@ func parseDateTime(s string) (time.Time, error) {
 		"2006-01-02 15:04",
 		"2006-01-02",
 	} {
-		if t, err := time.Parse(layout, s); err == nil {
-			return t, nil
+		if t, err := time.ParseInLocation(layout, s, loc); err == nil {
+			return t.UTC(), nil
 		}
 	}
 	return time.Time{}, errors.New("invalid datetime")

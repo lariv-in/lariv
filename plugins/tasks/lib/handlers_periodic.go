@@ -8,6 +8,7 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/tasks/lib/fragments"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -33,6 +34,7 @@ func periodicListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	vals := requestValues(r)
 	q := strings.ToLower(strings.TrimSpace(vals.Get("q")))
 	cols, enabled, encoded := webcomponents.ParseColumns(vals.Get("columns"), periodicColumnSpecs)
+	tz := usersLib.Location(app, r.Context()).String()
 	viewRows := make([]fragments.PeriodicRow, 0, len(rows))
 	for _, row := range rows {
 		if q != "" && !strings.Contains(strings.ToLower(row.Title), q) && !strings.Contains(strings.ToLower(row.Assignee), q) {
@@ -40,7 +42,7 @@ func periodicListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		}
 		viewRows = append(viewRows, fragments.PeriodicRow{
 			Title: row.Title, Assignee: row.Assignee, Frequency: formatDuration(row.Frequency),
-			Due: formatInZone(row.Due, ""), Href: routePath(app, namePeriodicDetail, itoa64(row.ID)),
+			Due: formatInZone(row.Due, tz), Href: routePath(app, namePeriodicDetail, itoa64(row.ID)),
 		})
 	}
 	action := routePath(app, namePeriodicList)
@@ -107,11 +109,12 @@ func periodicDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		parentHref = routePath(app, nameTaskDetail, itoa64(row.ParentID))
 	}
 	canEdit := actorAllowed(app, allowMutate, actor)
+	tz := usersLib.Location(app, r.Context()).String()
 	view := fragments.PeriodicDetailView{
 		Title: row.Title, Description: row.Description, Assignee: row.Assignee, AssigneeHref: userPath(app, row.AssignedToID),
 		Parent: parent, ParentHref: parentHref, Status: row.Status,
-		Priority: strconv.FormatInt(int64(row.Priority), 10), Due: formatInZone(row.Due, ""),
-		Frequency: formatDuration(row.Frequency), LastAdded: formatInZone(row.LastAdded, ""),
+		Priority: strconv.FormatInt(int64(row.Priority), 10), Due: formatInZone(row.Due, tz),
+		Frequency: formatDuration(row.Frequency), LastAdded: formatInZone(row.LastAdded, tz),
 		CanEdit: canEdit, EditHref: routePath(app, namePeriodicEdit, itoa64(row.ID)),
 		DeleteHref: routePath(app, namePeriodicDelete, itoa64(row.ID)),
 	}
@@ -217,7 +220,7 @@ func blankPeriodicForm(app *core.App, r *http.Request) fragments.PeriodicFormVie
 	return fragments.PeriodicFormView{
 		Title: "New periodic task", Action: routePath(app, namePeriodicCreate), Submit: "Create",
 		Cancel: routePath(app, namePeriodicList), AssigneeHref: userSelectPath(app), ParentHref: routePath(app, nameTaskSelect),
-		Statuses: statuses, Priority: "0", Due: time.Now().UTC().Format("2006-01-02T15:04"), Frequency: "1 day",
+		Statuses: statuses, Priority: "0", Due: time.Now().In(usersLib.Location(app, r.Context())).Format("2006-01-02T15:04"), Frequency: "1 day",
 	}
 }
 
@@ -235,7 +238,7 @@ func periodicFormFrom(app *core.App, r *http.Request, row periodicRow) fragments
 	view.StatusID = itoa64(row.StatusID)
 	view.Statuses = statusSelect(app, r, row.StatusID)
 	view.Priority = strconv.FormatInt(int64(row.Priority), 10)
-	view.Due = row.Due.UTC().Format("2006-01-02T15:04")
+	view.Due = row.Due.In(usersLib.Location(app, r.Context())).Format("2006-01-02T15:04")
 	view.Frequency = formatDuration(row.Frequency)
 	if row.ParentID > 0 {
 		view.ParentID = itoa64(row.ParentID)
@@ -276,7 +279,7 @@ func readPeriodicForm(app *core.App, r *http.Request) (periodicWrite, fragments.
 		view.Error = err.Error()
 		return periodicWrite{}, view, err
 	}
-	due, err := parseDue(view.Due)
+	due, err := parseDue(view.Due, usersLib.Location(app, r.Context()))
 	if err != nil {
 		view.Error = err.Error()
 		return periodicWrite{}, view, err

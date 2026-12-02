@@ -20,6 +20,7 @@ import (
 	financeparties "github.com/lariv-in/lariv/plugins/finance_transacting_parties/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 	customer "github.com/lariv-in/lariv/plugins/transacting_party/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -220,7 +221,7 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 			Href:             href,
 			Number:           s.Number,
 			Customer:         transactingPartyLabel(app, ctx, s.TransactingPartyID),
-			Date:             s.Datetime.Format("2006-01-02"),
+			Date:             s.Datetime.In(usersLib.Location(app, ctx)).Format("2006-01-02"),
 			DeliveryDate:     delivDate,
 			Reference:        s.Reference,
 			EWayBillNumber:   s.EWayBillNumber,
@@ -331,7 +332,7 @@ func draftCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
 			BankAccountID:          baID,
 			BankAccountDisplay:     baDisp,
-			Datetime:               financecommon.FormatDatetimeLocal(time.Now()),
+			Datetime:               financecommon.FormatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())),
 			LinesJSON:              "[]",
 			Addons:                 renderFormAddons(r.Context(), app, 0),
 		}),
@@ -356,7 +357,7 @@ func quotationCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) 
 			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
 			BankAccountID:          baID,
 			BankAccountDisplay:     baDisp,
-			Datetime:               financecommon.FormatDatetimeLocal(time.Now()),
+			Datetime:               financecommon.FormatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())),
 			LinesJSON:              "[]",
 		}),
 	})
@@ -414,7 +415,7 @@ func handleDocCreate(app *core.App, w http.ResponseWriter, r *http.Request, kind
 		renderErr("Customer is required.")
 		return
 	}
-	dt, err := financecommon.ParseDatetime(dtStr)
+	dt, err := financecommon.ParseDatetime(dtStr, usersLib.Location(app, r.Context()))
 	if err != nil {
 		renderErr("Date & Time must be valid RFC3339.")
 		return
@@ -600,7 +601,7 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 		Number:               num,
 		Customer:             transactingPartyLabel(app, r.Context(), cid),
 		TransactingPartyHref: fmt.Sprintf("/dashboard/finance/transacting-parties/%d", cid),
-		Date:                 dt.Format("2006-01-02 15:04"),
+		Date:                 dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
 		DeliveryDate:         delivStr,
 		Reference:            ref,
 		EWayBillNumber:       eway,
@@ -838,7 +839,7 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			BankAccountDisplay:     baDisp,
 			Number:                 num,
 			Reference:              ref,
-			Datetime:               financecommon.FormatDatetimeLocal(dt),
+			Datetime:               financecommon.FormatDatetimeLocal(dt, usersLib.Location(app, r.Context())),
 			Remarks:                rem,
 			LinesJSON:              string(lb),
 			Addons:                 renderFormAddons(r.Context(), app, id),
@@ -883,7 +884,7 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderErr("Customer is required.")
 		return
 	}
-	dt, err := financecommon.ParseDatetime(dtStr)
+	dt, err := financecommon.ParseDatetime(dtStr, usersLib.Location(app, r.Context()))
 	if err != nil {
 		renderErr("Date & Time must be valid RFC3339.")
 		return
@@ -997,7 +998,7 @@ func draftPostForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Error:          errMsg,
 			JournalID:      jidStr,
 			JournalDisplay: jDisp,
-			Datetime:       financecommon.FormatDatetimeLocal(dt),
+			Datetime:       financecommon.FormatDatetimeLocal(dt, usersLib.Location(app, r.Context())),
 			LinesJSON:      linesJSON,
 		}),
 	})
@@ -1177,7 +1178,7 @@ func postedPayForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Action:         routePath(app, namePostedPaySub, "id", idStr),
 			Cancel:         routePath(app, namePostedDetail, "id", idStr),
 			Amount:         amtStr,
-			Datetime:       financecommon.FormatDatetimeLocal(time.Now()),
+			Datetime:       financecommon.FormatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())),
 			TaxPicker:      "/dashboard/finance-taxes/multi-select?multi=1&for=pay_taxes",
 			TaxSelected:    "/dashboard/finance-taxes/selected",
 			JournalID:      jidStr,
@@ -1235,7 +1236,7 @@ func postedPaySubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderErr("Amount must be a positive decimal.")
 		return
 	}
-	dt, err := financecommon.ParseDatetime(dtStr)
+	dt, err := financecommon.ParseDatetime(dtStr, usersLib.Location(app, r.Context()))
 	if err != nil {
 		renderErr("Date & Time must be valid.")
 		return
@@ -1408,7 +1409,7 @@ func quotationEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			BankAccountDisplay:     baDisp,
 			Number:                 num,
 			Reference:              ref,
-			Datetime:               financecommon.FormatDatetimeLocal(dt),
+			Datetime:               financecommon.FormatDatetimeLocal(dt, usersLib.Location(app, r.Context())),
 			Remarks:                rem,
 			LinesJSON:              string(linesJSON),
 		}),
@@ -1451,7 +1452,7 @@ func quotationEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 		renderErr("Customer is required.")
 		return
 	}
-	dt, err := financecommon.ParseDatetime(dtStr)
+	dt, err := financecommon.ParseDatetime(dtStr, usersLib.Location(app, r.Context()))
 	if err != nil {
 		renderErr("Date & Time must be valid.")
 		return

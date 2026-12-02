@@ -20,6 +20,7 @@ import (
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	customer "github.com/lariv-in/lariv/plugins/transacting_party/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -383,7 +384,7 @@ func movementSelectedPage(app *core.App, w http.ResponseWriter, r *http.Request)
 			}
 			rows = append(rows, webcomponents.SelectedRow{
 				Key:   strconv.FormatInt(mid, 10),
-				Cells: []string{number, formatPDFTime(datetime), customerName(r.Context(), app, customerID), veh},
+				Cells: []string{number, formatPDFTime(datetime, usersLib.Location(app, r.Context())), customerName(r.Context(), app, customerID), veh},
 			})
 		}
 		if err := found.Err(); err != nil {
@@ -521,7 +522,7 @@ func renderMovements(app *core.App, w http.ResponseWriter, r *http.Request, only
 		idText := strconv.FormatInt(item.id, 10)
 		tableRows = append(tableRows, fragments.MovementRow{
 			IDText: idText, Href: routePath(app, nameMovement, "kind", item.kind, "id", idText),
-			Number: item.number, Kind: kindLabel(item.kind), Datetime: formatPDFTime(item.datetime),
+			Number: item.number, Kind: kindLabel(item.kind), Datetime: formatPDFTime(item.datetime, usersLib.Location(app, r.Context())),
 			Customer: customerName(r.Context(), app, item.customerID), Vehicle: item.vehicle,
 		})
 	}
@@ -600,7 +601,7 @@ func movementCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "New " + kindLabel(kind) + " movement", Modal: true,
-		Main: fragments.MovementForm(movementFormView(app, fragments.FormView{Title: "New " + kindLabel(kind) + " movement", Kind: kind, Action: webcomponents.WithFor(createAction(app, kind), r), Datetime: formatDatetimeLocal(time.Now().UTC()), LinesJSON: defaultMovementLinesJSON(), InputsJSON: defaultMovementLinesJSON(), OutputsJSON: defaultMovementLinesJSON()})),
+		Main: fragments.MovementForm(movementFormView(app, fragments.FormView{Title: "New " + kindLabel(kind) + " movement", Kind: kind, Action: webcomponents.WithFor(createAction(app, kind), r), Datetime: formatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())), LinesJSON: defaultMovementLinesJSON(), InputsJSON: defaultMovementLinesJSON(), OutputsJSON: defaultMovementLinesJSON()})),
 	})
 }
 
@@ -885,7 +886,8 @@ func showMovementError(app *core.App, w http.ResponseWriter, r *http.Request, ki
 func partyFromRequest(r *http.Request, app *core.App, kind string) (partyInput, fragments.FormView, error) {
 	vals := requestValues(r)
 	actor, _ := actorFromBus(app, r.Context())
-	dt, err := parseDatetime(vals.Get("datetime"))
+	loc := usersLib.Location(app, r.Context())
+	dt, err := parseDatetime(vals.Get("datetime"), loc)
 	form := fragments.FormView{
 		Kind: kind, Number: vals.Get("number"), Datetime: vals.Get("datetime"), VehicleOut: vals.Get("vehicle_out_datetime"),
 		TransactingPartyID: vals.Get("transacting_party_id"), VehicleType: vals.Get("vehicle_type"), VehicleNumber: vals.Get("vehicle_number"),
@@ -899,7 +901,7 @@ func partyFromRequest(r *http.Request, app *core.App, kind string) (partyInput, 
 	if err := requireCustomer(r.Context(), app, customerID); err != nil {
 		return partyInput{}, form, err
 	}
-	vehicleOut, err := optionalTime(vals.Get("vehicle_out_datetime"))
+	vehicleOut, err := optionalTime(vals.Get("vehicle_out_datetime"), loc)
 	if err != nil {
 		return partyInput{}, form, err
 	}
@@ -939,7 +941,8 @@ func processFromRequest(r *http.Request, app *core.App) (processInput, fragments
 		Kind: kindProcess, Number: vals.Get("number"), Datetime: vals.Get("datetime"), TransactingPartyID: vals.Get("transacting_party_id"),
 		InputsJSON: vals.Get("inputs"), OutputsJSON: vals.Get("outputs"),
 	}
-	dt, err := parseDatetime(vals.Get("datetime"))
+	loc := usersLib.Location(app, r.Context())
+	dt, err := parseDatetime(vals.Get("datetime"), loc)
 	if err != nil {
 		return processInput{}, form, err
 	}
@@ -1065,15 +1068,16 @@ func loadMovement(ctx context.Context, pool *pgxpool.Pool, kind string, id int64
 }
 
 func movementFields(ctx context.Context, app *core.App, pool *pgxpool.Pool, header movementHeader) []fragments.Field {
+	loc := usersLib.Location(app, ctx)
 	fields := []fragments.Field{
 		{Label: "Number", Value: header.Number},
 		{Label: "Kind", Value: kindLabel(header.Kind)},
-		{Label: "Datetime", Value: formatPDFTime(header.Datetime)},
+		{Label: "Datetime", Value: formatPDFTime(header.Datetime, loc)},
 		{Label: "Transacting party", Value: customerName(ctx, app, header.TransactingPartyID), Href: customerHref(ctx, app, header.TransactingPartyID)},
 	}
 	if header.Kind != kindProcess {
 		if header.VehicleOutDatetime != nil {
-			fields = append(fields, fragments.Field{Label: "Vehicle out", Value: formatPDFTime(*header.VehicleOutDatetime)})
+			fields = append(fields, fragments.Field{Label: "Vehicle out", Value: formatPDFTime(*header.VehicleOutDatetime, loc)})
 		}
 		fields = append(fields,
 			fragments.Field{Label: "Vehicle type", Value: deref(header.VehicleType)},
@@ -1155,7 +1159,7 @@ func stockMovementLines(ctx context.Context, pool *pgxpool.Pool, app *core.App, 
 		}
 		lines = append(lines, fragments.LineRow{
 			Href: routePath(app, nameMovement, "kind", kind, "id", strconv.FormatInt(id, 10)),
-			Kind: kindLabel(kind), Number: number, Datetime: formatPDFTime(dt), Qty: qty.String(), Unit: unit, QtyType: typeLabel(ty), Effect: effect,
+			Kind: kindLabel(kind), Number: number, Datetime: formatPDFTime(dt, usersLib.Location(app, ctx)), Qty: qty.String(), Unit: unit, QtyType: typeLabel(ty), Effect: effect,
 		})
 	}
 	return lines, rows.Err()
@@ -1174,7 +1178,7 @@ func buildMovementPDF(ctx context.Context, app *core.App, pool *pgxpool.Pool, he
 		return pdfView{}, err
 	}
 	doc := pdfDoc{
-		Number: header.Number, Datetime: formatPDFTime(header.Datetime), MovementType: kindLabel(header.Kind),
+		Number: header.Number, Datetime: formatPDFTime(header.Datetime, usersLib.Location(app, ctx)), MovementType: kindLabel(header.Kind),
 		Customer: customerParty(ctx, app, header.TransactingPartyID), Driver: driverParty(ctx, app, header.DriverID),
 		VehicleType: deref(header.VehicleType), VehicleNumber: deref(header.VehicleNumber),
 		EwayBill: deref(header.EwayBill), Lines: lines,
@@ -1188,17 +1192,18 @@ func buildMovementPDF(ctx context.Context, app *core.App, pool *pgxpool.Pool, he
 }
 
 func movementFormFromHeader(ctx context.Context, app *core.App, pool *pgxpool.Pool, header movementHeader) fragments.FormView {
+	loc := usersLib.Location(app, ctx)
 	lines := loadFormLines(ctx, pool, header.Kind, header.ID, "")
 	names, _ := stockNames(ctx, pool, lineStockIDs(lines))
 	form := fragments.FormView{
-		Kind: header.Kind, Number: header.Number, Datetime: formatDatetimeLocal(header.Datetime),
+		Kind: header.Kind, Number: header.Number, Datetime: formatDatetimeLocal(header.Datetime, loc),
 		TransactingPartyID: strconv.FormatInt(header.TransactingPartyID, 10), TransactingPartyDisplay: customerName(ctx, app, header.TransactingPartyID),
 		VehicleType: deref(header.VehicleType), VehicleNumber: deref(header.VehicleNumber), EwayBill: deref(header.EwayBill),
 		DriverID: idString(header.DriverID), ChallanID: idString(header.DeliveryChallan),
 		LinesJSON: defaultMovementLinesJSON(), InputsJSON: defaultMovementLinesJSON(), OutputsJSON: defaultMovementLinesJSON(),
 	}
 	if header.VehicleOutDatetime != nil {
-		form.VehicleOut = formatDatetimeLocal(*header.VehicleOutDatetime)
+		form.VehicleOut = formatDatetimeLocal(*header.VehicleOutDatetime, loc)
 	}
 	if header.DriverID != nil {
 		form.DriverDisplay = contactName(ctx, app, *header.DriverID)

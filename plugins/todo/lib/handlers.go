@@ -16,6 +16,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	"github.com/lariv-in/lariv/plugins/todo/lib/fragments"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -64,7 +65,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	view := buildListView(app, model, rows, total, q, sort, pageNum, pageSize, searchErr, colOpts, colEnabled, colEncoded)
+	view := buildListView(app, usersLib.Location(app, r.Context()), model, rows, total, q, sort, pageNum, pageSize, searchErr, colOpts, colEnabled, colEncoded)
 	page := fragments.Page{
 		Title:   "ToDo",
 		Crumbs:  []fragments.Crumb{{Label: "ToDo"}},
@@ -74,7 +75,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, http.StatusOK, page)
 }
 
-func buildListView(app *core.App, model interface{ LuceneSchema() (string, error) }, rows []Page, total int64, q, sort string, page, pageSize int, searchErr string, colOpts []webcomponents.ColumnOption, colEnabled map[string]bool, colEncoded string) fragments.ListView {
+func buildListView(app *core.App, loc *time.Location, model interface{ LuceneSchema() (string, error) }, rows []Page, total int64, q, sort string, page, pageSize int, searchErr string, colOpts []webcomponents.ColumnOption, colEnabled map[string]bool, colEncoded string) fragments.ListView {
 	basePath := routePath(app, nameList)
 	pages := max(int((total+int64(pageSize)-1)/int64(pageSize)), 1)
 	rowViews := make([]fragments.PageRow, 0, len(rows))
@@ -82,8 +83,8 @@ func buildListView(app *core.App, model interface{ LuceneSchema() (string, error
 		rowViews = append(rowViews, fragments.PageRow{
 			IDText:  itoa64(row.ID),
 			Title:   row.Title,
-			Created: formatTime(row.CreatedAt),
-			Updated: formatTime(row.UpdatedAt),
+			Created: formatTime(row.CreatedAt, loc),
+			Updated: formatTime(row.UpdatedAt, loc),
 			Href:    routePath(app, nameDetail, itoa64(row.ID)),
 		})
 	}
@@ -461,11 +462,14 @@ func itoa64(n int64) string {
 	return strconv.FormatInt(n, 10)
 }
 
-func formatTime(t *time.Time) string {
+func formatTime(t *time.Time, loc *time.Location) string {
 	if t == nil {
 		return ""
 	}
-	return t.UTC().Format("2006-01-02 15:04")
+	if loc == nil {
+		loc = time.UTC
+	}
+	return t.In(loc).Format("2006-01-02 15:04")
 }
 
 func requestValues(r *http.Request) url.Values {

@@ -276,8 +276,11 @@ func pdfFilename(number string) string {
 	return b.String() + ".pdf"
 }
 
-func formatPDFTime(t time.Time) string {
-	return t.UTC().Format("02/01/2006 15:04:05")
+func formatPDFTime(t time.Time, loc *time.Location) string {
+	if loc == nil {
+		loc = time.UTC
+	}
+	return t.In(loc).Format("02/01/2006 15:04:05")
 }
 
 func movementLinesForPDF(ctx context.Context, pool *pgxpool.Pool, kind string, id int64) ([]pdfLine, error) {

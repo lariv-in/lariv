@@ -92,18 +92,25 @@ func RoutePath(app *core.App, owner, name string, values ...string) string {
 	return ""
 }
 
-// ParseDatetime parses RFC3339 or HTML datetime-local / date strings into time.Time.
-func ParseDatetime(raw string) (time.Time, error) {
+// ParseDatetime parses RFC3339 or HTML datetime-local / date strings into time.Time
+// using loc for inputs without an explicit timezone offset.
+func ParseDatetime(raw string, loc *time.Location) (time.Time, error) {
+	if loc == nil {
+		loc = time.UTC
+	}
 	s := strings.TrimSpace(raw)
 	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02"} {
-		if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
+		if t, err := time.ParseInLocation(layout, s, loc); err == nil {
 			return t.UTC(), nil
 		}
 	}
 	return time.Time{}, fmt.Errorf("invalid date/time %q", raw)
 }
 
-// FormatDatetimeLocal formats a time.Time for HTML <input type="datetime-local">.
-func FormatDatetimeLocal(t time.Time) string {
-	return t.Local().Format("2006-01-02T15:04")
+// FormatDatetimeLocal formats a time.Time in loc for HTML <input type="datetime-local">.
+func FormatDatetimeLocal(t time.Time, loc *time.Location) string {
+	if loc == nil {
+		loc = time.UTC
+	}
+	return t.In(loc).Format("2006-01-02T15:04")
 }

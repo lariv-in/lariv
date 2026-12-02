@@ -38,7 +38,61 @@ type Session struct {
 	Actual    User
 }
 
+// DefaultTimezone returns the configured [users].defaultTimezone from config.toml
+// if set and valid, falling back to defaultTimezone ("Asia/Kolkata").
+func DefaultTimezone(app *core.App) string {
+	if app != nil {
+		if cfg, ok := app.GetItem[*Config]("config", "users"); ok && cfg != nil {
+			if tz := strings.TrimSpace(cfg.DefaultTimezone); tz != "" {
+				if _, err := time.LoadLocation(tz); err == nil {
+					return tz
+				}
+			}
+		}
+	}
+	return defaultTimezone
+}
+
+// DefaultLocation returns the *time.Location for DefaultTimezone(app).
+func DefaultLocation(app *core.App) *time.Location {
+	tz := DefaultTimezone(app)
+	if loc, err := time.LoadLocation(tz); err == nil {
+		return loc
+	}
+	return time.UTC
+}
+
+// Location returns the requesting user's *time.Location from ctx, falling back
+// to DefaultLocation(app) (configured via [users].defaultTimezone in config.toml).
+func Location(app *core.App, ctx context.Context) *time.Location {
+	if ctx != nil {
+		if tz, _ := ctx.Value(CtxTZ).(string); tz != "" {
+			if loc, err := time.LoadLocation(tz); err == nil {
+				return loc
+			}
+		}
+	}
+	return DefaultLocation(app)
+}
+
+// LocationFromContext returns the requesting user's *time.Location from ctx,
+// falling back to time.UTC when no app reference is available.
+func LocationFromContext(ctx context.Context) *time.Location {
+	if ctx != nil {
+		if tz, _ := ctx.Value(CtxTZ).(string); tz != "" {
+			if loc, err := time.LoadLocation(tz); err == nil {
+				return loc
+			}
+		}
+	}
+	return time.UTC
+}
+
 func withSession(ctx context.Context, session Session) context.Context {
+	return withSessionDefaultTZ(ctx, session, defaultTimezone)
+}
+
+func withSessionDefaultTZ(ctx context.Context, session Session, fallbackTZ string) context.Context {
 	session.Effective.Password = nil
 	session.Effective.PasswordSalt = nil
 	session.Actual.Password = nil
@@ -46,7 +100,10 @@ func withSession(ctx context.Context, session Session) context.Context {
 	stored := &session
 	tz := stored.Effective.Timezone
 	if tz == "" {
-		tz = defaultTimezone
+		tz = fallbackTZ
+		if tz == "" {
+			tz = defaultTimezone
+		}
 	}
 	ctx = context.WithValue(ctx, sessionKey{}, stored)
 	ctx = context.WithValue(ctx, CtxUser, &stored.Effective)
@@ -153,7 +210,7 @@ func RequireAuth(app *core.App, next http.Handler) http.Handler {
 			serverError(w, err)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(withSession(r.Context(), session)))
+		next.ServeHTTP(w, r.WithContext(withSessionDefaultTZ(r.Context(), session, DefaultTimezone(app))))
 	})
 }
 
@@ -169,7 +226,7 @@ func OptionalAuth(app *core.App, next http.Handler) http.Handler {
 			serverError(w, err)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(withSession(r.Context(), session)))
+		next.ServeHTTP(w, r.WithContext(withSessionDefaultTZ(r.Context(), session, DefaultTimezone(app))))
 	})
 }
 
@@ -197,7 +254,7 @@ func requireActualSuperuser(app *core.App, next http.Handler) http.Handler {
 			serverError(w, err)
 			return
 		}
-		r = r.WithContext(withSession(r.Context(), session))
+		r = r.WithContext(withSessionDefaultTZ(r.Context(), session, DefaultTimezone(app)))
 		if !IsSuperuser(session.Actual.Role) {
 			writeDenied(app, w, r)
 			return

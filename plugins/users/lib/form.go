@@ -221,7 +221,7 @@ func validateUserForm(app *core.App, form *userForm, self bool, actualRole, curr
 	}
 	form.Timezone = strings.TrimSpace(form.Timezone)
 	if form.Timezone == "" {
-		form.Timezone = defaultTimezone
+		form.Timezone = DefaultTimezone(app)
 	}
 	if !self {
 		form.Role = strings.TrimSpace(form.Role)

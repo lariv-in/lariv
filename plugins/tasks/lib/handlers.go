@@ -107,7 +107,7 @@ func taskTableView(app *core.App, r *http.Request, title, storage string, vals u
 	for _, row := range result.Rows {
 		rows = append(rows, fragments.TaskTableRow{
 			IDText: itoa64(row.ID), Title: row.Title, Status: row.Status, Assignee: row.Assignee,
-			Priority: strconv.FormatInt(int64(row.Priority), 10), Due: formatInZone(row.Due, ""),
+			Priority: strconv.FormatInt(int64(row.Priority), 10), Due: formatInZone(row.Due, usersLib.Location(app, r.Context()).String()),
 			Href: routePath(app, nameTaskDetail, itoa64(row.ID)), Depth: pathDepth(row.Path),
 		})
 	}
@@ -179,7 +179,7 @@ func taskDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Title: row.Title, Status: row.Status, Description: row.Description,
 		Assignee: row.Assignee, AssigneeHref: userPath(app, row.AssignedToID),
 		Parent: parentTitle, ParentHref: parentHref,
-		Priority: strconv.FormatInt(int64(row.Priority), 10), Due: formatInZone(row.Due, ""),
+		Priority: strconv.FormatInt(int64(row.Priority), 10), Due: formatInZone(row.Due, usersLib.Location(app, r.Context()).String()),
 		CanEdit: canEdit, EditHref: routePath(app, nameTaskEdit, itoa64(row.ID)),
 		DeleteHref:    routePath(app, nameTaskDelete, itoa64(row.ID)),
 		PriorityUp:    routePath(app, nameTaskPriority, itoa64(row.ID), "up"),
@@ -408,7 +408,7 @@ func blankTaskForm(app *core.App, r *http.Request, parentID int64) fragments.Tas
 	view := fragments.TaskFormView{
 		Title: "New task", Action: webcomponents.WithFor(routePath(app, nameTaskCreate), r), Submit: "Create",
 		Cancel: routePath(app, nameTaskList), AssigneeHref: userSelectPath(app), ParentHref: routePath(app, nameTaskSelect),
-		Priority: "0", Due: time.Now().UTC().Format("2006-01-02T15:04"),
+		Priority: "0", Due: time.Now().In(usersLib.Location(app, r.Context())).Format("2006-01-02T15:04"),
 	}
 	if parentID > 0 {
 		view.ParentID = itoa64(parentID)
@@ -428,7 +428,7 @@ func taskFormFrom(app *core.App, r *http.Request, row taskRow) fragments.TaskFor
 	view.AssigneeID = itoa64(row.AssignedToID)
 	view.AssigneeDisplay = row.Assignee
 	view.Priority = strconv.FormatInt(int64(row.Priority), 10)
-	view.Due = row.Due.UTC().Format("2006-01-02T15:04")
+	view.Due = row.Due.In(usersLib.Location(app, r.Context())).Format("2006-01-02T15:04")
 	view.Cancel = routePath(app, nameTaskDetail, itoa64(row.ID))
 	if row.parentID() > 0 {
 		view.ParentDisplay = ""
@@ -479,7 +479,7 @@ func readTaskForm(app *core.App, r *http.Request, id int64) (taskWrite, fragment
 		view.Error = err.Error()
 		return taskWrite{}, view, err
 	}
-	due, err := parseDue(vals.Get("due_datetime"))
+	due, err := parseDue(vals.Get("due_datetime"), usersLib.Location(app, r.Context()))
 	if err != nil {
 		view.Error = err.Error()
 		return taskWrite{}, view, err
@@ -562,13 +562,16 @@ func parsePriority(raw string) (int32, error) {
 	return int32(n), nil
 }
 
-func parseDue(raw string) (time.Time, error) {
+func parseDue(raw string, loc *time.Location) (time.Time, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return time.Time{}, ValidationError{Message: "due date is required"}
 	}
+	if loc == nil {
+		loc = time.UTC
+	}
 	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:04"} {
-		if t, err := time.Parse(layout, raw); err == nil {
+		if t, err := time.ParseInLocation(layout, raw, loc); err == nil {
 			return t.UTC(), nil
 		}
 	}

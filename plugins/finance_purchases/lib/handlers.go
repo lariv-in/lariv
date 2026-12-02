@@ -17,6 +17,7 @@ import (
 	"github.com/lariv-in/lariv/plugins/finance_purchases/lib/fragments"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	party "github.com/lariv-in/lariv/plugins/transacting_party/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -150,7 +151,7 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 			Href:             href,
 			Number:           s.Number,
 			TransactingParty: transactingPartyLabel(app, r, s.TransactingPartyID),
-			Date:             s.Datetime.Format("2006-01-02"),
+			Date:             s.Datetime.In(usersLib.Location(app, r.Context())).Format("2006-01-02"),
 			DeliveryDate:     delivDate,
 			Reference:        s.Reference,
 			PaymentReference: s.PaymentReference,
@@ -228,7 +229,7 @@ func draftCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
 			BankAccountID:          baID,
 			BankAccountDisplay:     baDisp,
-			Datetime:               financecommon.FormatDatetimeLocal(time.Now()),
+			Datetime:               financecommon.FormatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())),
 			LinesJSON:              "[]",
 		}),
 	})
@@ -263,7 +264,7 @@ func draftCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderErr("Transacting party is required.")
 		return
 	}
-	dt, err := financecommon.ParseDatetime(dtStr)
+	dt, err := financecommon.ParseDatetime(dtStr, usersLib.Location(app, r.Context()))
 	if err != nil {
 		renderErr("Date & Time must be valid RFC3339.")
 		return
@@ -336,7 +337,7 @@ func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:            num,
 			Number:           num,
 			TransactingParty: transactingPartyLabel(app, r, vid),
-			Date:             dt.Format("2006-01-02 15:04"),
+			Date:             dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
 			Reference:        ref,
 			Remarks:          rem,
 			Total:            total.FormatFixed(2),
@@ -405,7 +406,7 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			BankAccountDisplay:     baDisp,
 			Number:                 num,
 			Reference:              ref,
-			Datetime:               financecommon.FormatDatetimeLocal(dt),
+			Datetime:               financecommon.FormatDatetimeLocal(dt, usersLib.Location(app, r.Context())),
 			Remarks:                rem,
 			LinesJSON:              string(lb),
 		}),
@@ -443,7 +444,7 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderErr("Transacting party is required.")
 		return
 	}
-	dt, err := financecommon.ParseDatetime(dtStr)
+	dt, err := financecommon.ParseDatetime(dtStr, usersLib.Location(app, r.Context()))
 	if err != nil {
 		renderErr("Date & Time must be valid RFC3339.")
 		return
@@ -554,7 +555,7 @@ func draftPostForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Error:          errMsg,
 			JournalID:      jidStr,
 			JournalDisplay: jDisp,
-			Datetime:       financecommon.FormatDatetimeLocal(dt),
+			Datetime:       financecommon.FormatDatetimeLocal(dt, usersLib.Location(app, r.Context())),
 			LinesJSON:      linesJSON,
 		}),
 	})
@@ -659,7 +660,7 @@ func postedDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:            num,
 			Number:           num,
 			TransactingParty: transactingPartyLabel(app, r, vid),
-			Date:             dt.Format("2006-01-02 15:04"),
+			Date:             dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
 			Reference:        ref,
 			Remarks:          rem,
 			Total:            total.FormatFixed(2),
@@ -762,7 +763,7 @@ func cancelledDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 			Title:            num + " (Cancelled)",
 			Number:           num,
 			TransactingParty: transactingPartyLabel(app, r, vid),
-			Date:             dt.Format("2006-01-02 15:04"),
+			Date:             dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
 			Reference:        ref,
 			Remarks:          rem,
 			Total:            total.FormatFixed(2),

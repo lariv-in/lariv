@@ -11,6 +11,7 @@ import (
 	crm "github.com/lariv-in/lariv/plugins/crm/lib"
 	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // Install registers CRM bindings in script_env and HITL-gated delete bindings in llm_assistant.
@@ -83,7 +84,7 @@ func installScriptBindings(app *core.App) {
 			if err != nil {
 				return nil, err
 			}
-			return leadRecordMap(rec), nil
+			return leadRecordMap(rec, usersLib.Location(app, c.Context)), nil
 		})
 	})
 
@@ -246,7 +247,7 @@ func installScriptBindings(app *core.App) {
 			if err != nil {
 				return nil, err
 			}
-			return leadUpdateMap(u), nil
+			return leadUpdateMap(u, usersLib.Location(app, c.Context)), nil
 		})
 	})
 
@@ -267,9 +268,10 @@ func installScriptBindings(app *core.App) {
 			if err != nil {
 				return nil, err
 			}
+			loc := usersLib.Location(app, c.Context)
 			results := make([]map[string]any, 0, len(rows))
 			for _, u := range rows {
-				results = append(results, leadUpdateMap(u))
+				results = append(results, leadUpdateMap(u, loc))
 			}
 			return map[string]any{"results": results}, nil
 		})
@@ -509,7 +511,10 @@ func parseLeadUpdateWrite(c scriptenv.Ctx, obj map[string]any) (crm.LeadUpdateWr
 	}, nil
 }
 
-func leadRecordMap(r crm.LeadRecord) map[string]any {
+func leadRecordMap(r crm.LeadRecord, loc *time.Location) map[string]any {
+	if loc == nil {
+		loc = time.UTC
+	}
 	var src any
 	if r.Source != nil {
 		src = *r.Source
@@ -528,7 +533,7 @@ func leadRecordMap(r crm.LeadRecord) map[string]any {
 	}
 	var updatedAt any
 	if r.UpdatedAt != nil {
-		updatedAt = r.UpdatedAt.UTC().Format(time.RFC3339)
+		updatedAt = r.UpdatedAt.In(loc).Format(time.RFC3339)
 	}
 	return map[string]any{
 		"id":                   r.ID,
@@ -543,12 +548,15 @@ func leadRecordMap(r crm.LeadRecord) map[string]any {
 	}
 }
 
-func leadUpdateMap(u crm.LeadUpdate) map[string]any {
+func leadUpdateMap(u crm.LeadUpdate, loc *time.Location) map[string]any {
+	if loc == nil {
+		loc = time.UTC
+	}
 	return map[string]any{
 		"id":            u.ID,
 		"lead_id":       u.LeadID,
 		"created_by_id": u.CreatedByID,
-		"datetime":      u.Datetime.UTC().Format(time.RFC3339),
+		"datetime":      u.Datetime.In(loc).Format(time.RFC3339),
 		"description":   u.Description,
 	}
 }

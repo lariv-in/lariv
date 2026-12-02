@@ -122,32 +122,38 @@ func parseIDList(values []string) []int64 {
 	return dedupeIDs(out)
 }
 
-func parseDatetime(raw string) (time.Time, error) {
+func parseDatetime(raw string, loc *time.Location) (time.Time, error) {
+	if loc == nil {
+		loc = time.UTC
+	}
 	s := strings.TrimSpace(raw)
 	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02"} {
-		if t, err := time.ParseInLocation(layout, s, time.UTC); err == nil {
+		if t, err := time.ParseInLocation(layout, s, loc); err == nil {
 			return t.UTC(), nil
 		}
 	}
 	return time.Time{}, fmt.Errorf("invalid date/time %q", raw)
 }
 
-func formatDatetimeLocal(t time.Time) string {
+func formatDatetimeLocal(t time.Time, loc *time.Location) string {
 	if t.IsZero() {
 		return ""
 	}
-	return t.UTC().Format("2006-01-02T15:04")
+	if loc == nil {
+		loc = time.UTC
+	}
+	return t.In(loc).Format("2006-01-02T15:04")
 }
 
 func parsePage(vals url.Values) (int, int) {
 	return webcomponents.ParsePage(vals.Get("page")), webcomponents.ParsePageSize(vals.Get("page_size"))
 }
 
-func optionalTime(raw string) (*time.Time, error) {
+func optionalTime(raw string, loc *time.Location) (*time.Time, error) {
 	if strings.TrimSpace(raw) == "" {
 		return nil, nil
 	}
-	t, err := parseDatetime(raw)
+	t, err := parseDatetime(raw, loc)
 	if err != nil {
 		return nil, err
 	}

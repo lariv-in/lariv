@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/lariv-in/lariv/core"
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	"github.com/lariv-in/lariv/plugins/finance_payments/lib/fragments"
 	financetaxes "github.com/lariv-in/lariv/plugins/finance_taxes/lib"
@@ -337,7 +338,7 @@ func paymentsListView(ctx context.Context, app *core.App, vals url.Values, custo
 			Number:   rr.num,
 			Customer: cname,
 			Amount:   rr.amt.FormatFixed(2),
-			Date:     rr.dt.Format("2006-01-02 15:04"),
+			Date:     rr.dt.In(usersLib.Location(app, ctx)).Format("2006-01-02 15:04"),
 		})
 	}
 	base := routePath(app, nameList)
@@ -448,7 +449,7 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			CustomerName:         custName,
 			TransactingPartyHref: fmt.Sprintf("/dashboard/finance/transacting-parties/%d", rec.TransactingPartyID),
 			Amount:               rec.Amount.FormatFixed(2),
-			Date:                 rec.Datetime.Format("2006-01-02 15:04"),
+			Date:                 rec.Datetime.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
 			Taxes:                strings.Join(taxLabels, ", "),
 			JournalEntryHref:     fmt.Sprintf("/dashboard/finance/journal-entries/%d", rec.JournalEntryID),
 			JournalEntryID:       strconv.FormatInt(rec.JournalEntryID, 10),
@@ -467,7 +468,7 @@ func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Cancel:                 routePath(app, nameList),
 			TransactingPartyID:     r.URL.Query().Get("TransactingPartyID"),
 			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
-			Datetime:               financecommon.FormatDatetimeLocal(time.Now()),
+			Datetime:               financecommon.FormatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())),
 			TaxPicker:              "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
 			JournalPicker:          "/dashboard/finance/journals/select?for=journal",
 			LinesJSON:              "[]",
@@ -514,7 +515,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderErr("Amount must be a positive decimal.")
 		return
 	}
-	dt, err := financecommon.ParseDatetime(dtStr)
+	dt, err := financecommon.ParseDatetime(dtStr, usersLib.Location(app, r.Context()))
 	if err != nil {
 		renderErr("Date & Time must be valid RFC3339.")
 		return

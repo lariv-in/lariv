@@ -153,7 +153,7 @@ func (d deps) rootView(r *http.Request) (fragments.DetailView, error) {
 		RolePermissions:  access.Role,
 		OtherPermissions: access.Others,
 		AllPermissions:   access.All,
-		Created:          timeText(prefs.CreatedAt),
+		Created:          d.timeText(r.Context(), prefs.CreatedAt),
 		IsDirectory:      true,
 	}
 	if view.DownloadHref, err = routePath(d.app, nameDownloadRoot); err != nil {
@@ -357,8 +357,8 @@ func (d deps) detailView(r *http.Request, n Node) (fragments.DetailView, error) 
 		RolePermissions:  access.Role,
 		OtherPermissions: access.Others,
 		AllPermissions:   access.All,
-		Created:          timeText(n.CreatedAt),
-		Modified:         timeText(n.UpdatedAt),
+		Created:          d.timeText(r.Context(), n.CreatedAt),
+		Modified:         d.timeText(r.Context(), n.UpdatedAt),
 		IsDirectory:      n.IsDirectory,
 	}
 	if n.IsDirectory {

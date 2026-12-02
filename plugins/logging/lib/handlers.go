@@ -90,10 +90,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tz, _ := r.Context().Value(usersLib.CtxTZ).(string)
-	if tz == "" {
-		tz = "UTC"
-	}
+	tz := usersLib.Location(app, r.Context()).String()
 
 	rows, err := buildLogRows(r.Context(), app, pool, res.Logs, tz, colEnabled)
 	if err != nil {
@@ -253,10 +250,7 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tz, _ := r.Context().Value(usersLib.CtxTZ).(string)
-	if tz == "" {
-		tz = "UTC"
-	}
+	tz := usersLib.Location(app, r.Context()).String()
 	var names map[int64]string
 	if entry.UserID != nil {
 		names, err = lookupUserNames(r.Context(), pool, []*int64{entry.UserID})

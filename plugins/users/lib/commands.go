@@ -110,7 +110,7 @@ func runCreateSuperuser(cmd *cobra.Command, app *core.App) error {
 		Email:    email,
 		Phone:    phone,
 		Role:     RoleSuperuser,
-		Timezone: defaultTimezone,
+		Timezone: DefaultTimezone(app),
 		Password: hash,
 		Salt:     salt,
 	}); err != nil {

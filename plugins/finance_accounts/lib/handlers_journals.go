@@ -13,6 +13,7 @@ import (
 	"github.com/lariv-in/lariv/plugins/finance_accounts/lib/fragments"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -230,7 +231,7 @@ func journalDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		entryRows = append(entryRows, fragments.TableRow{
 			IDText: formatID(jeID),
 			Href:   routePath(app, nameJournalEntryDetail, "id", formatID(jeID)),
-			Cells:  []string{formatID(jeID), dt.Format(time.RFC3339), sdType, formatID(sdID)},
+			Cells:  []string{formatID(jeID), dt.In(usersLib.Location(app, r.Context())).Format(time.RFC3339), sdType, formatID(sdID)},
 		})
 	}
 
@@ -572,7 +573,7 @@ func journalEntryCreateForm(app *core.App, w http.ResponseWriter, r *http.Reques
 			Action:        webcomponents.WithFor(routePath(app, nameJournalEntryCreateSubmit, "journal_id", jidStr), r),
 			Submit:        "Create",
 			Cancel:        routePath(app, nameJournalDetail, "id", jidStr),
-			Datetime:      financecommon.FormatDatetimeLocal(time.Now()),
+			Datetime:      financecommon.FormatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())),
 			LinesJSON:     "[]",
 			AccountPicker: routePath(app, nameAccountSelect) + "?leaf=1",
 		}),
@@ -608,7 +609,7 @@ func journalEntryCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Requ
 		})
 	}
 
-	dt, err := financecommon.ParseDatetime(dtStr)
+	dt, err := financecommon.ParseDatetime(dtStr, usersLib.Location(app, r.Context()))
 	if err != nil {
 		renderErr("Date & Time must be valid RFC3339 (e.g. 2026-11-27T10:00:00Z).")
 		return
@@ -711,7 +712,7 @@ func journalEntryDetailPage(app *core.App, w http.ResponseWriter, r *http.Reques
 	}
 
 	fields := []fragments.DetailField{
-		{Label: "Date & Time", Value: je.Datetime.Format(time.RFC3339)},
+		{Label: "Date & Time", Value: je.Datetime.In(usersLib.Location(app, r.Context())).Format(time.RFC3339)},
 		{Label: "Journal", Value: jName, Href: routePath(app, nameJournalDetail, "id", formatID(je.JournalID))},
 		{Label: "Source Document Type", Value: sdType},
 	}
@@ -988,7 +989,7 @@ func journalEntrySelectPage(app *core.App, w http.ResponseWriter, r *http.Reques
 		tableRows = append(tableRows, fragments.TableRow{
 			IDText: formatID(id),
 			Title:  fmt.Sprintf("#%d (%s)", id, jName),
-			Cells:  []string{formatID(id), dt.Format(time.RFC3339), jName},
+			Cells:  []string{formatID(id), dt.In(usersLib.Location(app, r.Context())).Format(time.RFC3339), jName},
 		})
 	}
 	if err := rows.Err(); err != nil {

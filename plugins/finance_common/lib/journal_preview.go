@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // JournalLineItem represents a journal entry line for <lariv-input-journal-lines>.
@@ -107,7 +108,7 @@ func ParsePostJEInput(r *http.Request) (journalID int64, dt time.Time, items []J
 	if jid <= 0 {
 		return 0, time.Time{}, nil, rawLines, errors.New("journal is required")
 	}
-	parsedDT, err := ParseDatetime(dtStr)
+	parsedDT, err := ParseDatetime(dtStr, usersLib.LocationFromContext(r.Context()))
 	if err != nil {
 		return jid, time.Time{}, nil, rawLines, errors.New("posting date & time must be valid")
 	}

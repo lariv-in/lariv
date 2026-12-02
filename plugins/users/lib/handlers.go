@@ -79,7 +79,7 @@ func createUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	form := userForm{Timezone: defaultTimezone, Role: RoleUnassigned}
+	form := userForm{Timezone: DefaultTimezone(app), Role: RoleUnassigned}
 	// A create opened from a picker keeps its for query, to hand the new user back to the picker.
 	action := webcomponents.WithFor(links.Users, r)
 	if r.Method == http.MethodGet {

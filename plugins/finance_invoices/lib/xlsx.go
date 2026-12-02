@@ -10,6 +10,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	customer "github.com/lariv-in/lariv/plugins/transacting_party/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	"github.com/xuri/excelize/v2"
 )
 
@@ -126,7 +127,7 @@ func loadPostedInvoicesForExport(ctx context.Context, app *core.App, pool *pgxpo
 		out = append(out, exportInvoiceRow{
 			Number:           number,
 			Customer:         transactingPartyLabelCtx(app, ctx, cid),
-			Date:             dt.Format("2006-01-02"),
+			Date:             dt.In(usersLib.Location(app, ctx)).Format("2006-01-02"),
 			DeliveryDate:     deliveryStr,
 			Reference:        ref,
 			EWayBillNumber:   eway,

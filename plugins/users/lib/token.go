@@ -24,8 +24,9 @@ const (
 
 // Config is the [users] table. Empty keys become a new random key for this process.
 type Config struct {
-	SigningKey string `toml:"signingKey"`
-	JwtIssuer  string `toml:"jwtIssuer"`
+	SigningKey      string `toml:"signingKey"`
+	JwtIssuer       string `toml:"jwtIssuer"`
+	DefaultTimezone string `toml:"defaultTimezone"`
 }
 
 type keyBox struct {

@@ -6,6 +6,7 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/hr/lib/fragments"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 func exCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -78,7 +79,7 @@ func exDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Main: fragments.Detail(fragments.DetailView{Title: x.Name, Fields: []fragments.Field{
 			{Label: "Mobile", Value: x.Mobile},
 			{Label: "Email", Value: x.Email},
-			{Label: "Terminated at", Value: x.TerminatedAt.Format("2006-01-02 15:04")},
+			{Label: "Terminated at", Value: x.TerminatedAt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04")},
 		}}),
 	})
 }
