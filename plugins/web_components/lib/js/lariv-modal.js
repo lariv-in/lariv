@@ -19,7 +19,7 @@ class LarivModal extends HTMLElement {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
 :host { display: block; font-family: Satoshi, sans-serif; }
-[part="dialog"] { width: min(56rem, calc(100vw - 2rem)); max-width: 56rem; max-height: calc(100vh - 2rem); margin: auto; overflow: auto; border: 1px solid var(--lariv-base-300, #e5e6e6); border-radius: 1rem; padding: 1.5rem; background: var(--lariv-base-200, #f2f2f2); color: var(--lariv-base-content, #1f2937); box-shadow: 0 25px 50px rgb(0 0 0 / 0.25); }
+[part="dialog"] { box-sizing: border-box; width: min(56rem, calc(100vw - 2rem)); max-width: calc(100vw - 2rem); max-height: calc(100dvh - 2rem); margin: auto; overflow: auto; border: 1px solid var(--lariv-base-300, #e5e6e6); border-radius: 1rem; padding: 1.5rem; background: var(--lariv-base-200, #f2f2f2); color: var(--lariv-base-content, #1f2937); box-shadow: 0 25px 50px rgb(0 0 0 / 0.25); }
 :host-context([data-theme="dark"]) [part="dialog"] { border-color: var(--lariv-base-300, #15191e); background: var(--lariv-base-200, #191e24); color: var(--lariv-base-content, #a6adbb); }
 [part="dialog"]::backdrop { background: rgb(0 0 0 / 0.4); }
 [part="close"] { position: absolute; top: 0.75rem; right: 0.75rem; width: 2rem; height: 2rem; padding: 0; border-radius: 9999px; border: 1px solid var(--lariv-error, #f87272); background: transparent; color: var(--lariv-error, #f87272); cursor: pointer; font-size: 1.25rem; line-height: 1; }

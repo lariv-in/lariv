@@ -400,14 +400,14 @@ templ PDFPreview(doc PDFDoc) {
 		if doc.Title != "" {
 			<lariv-field-title title={ doc.Title }></lariv-field-title>
 		}
-		<lariv-typst filename={ doc.Filename } assets={ doc.Assets }>{ doc.Source }</lariv-typst>
+		<lariv-typst filename={ doc.Filename } assets={ doc.Assets } preview="pdf">{ doc.Source }</lariv-typst>
 	</lariv-container-column>
 }
 
 templ PDFBulk(docs []PDFDoc) {
 	<lariv-container-column>
 		for _, doc := range docs {
-			<lariv-typst filename={ doc.Filename } assets={ doc.Assets }>{ doc.Source }</lariv-typst>
+			<lariv-typst filename={ doc.Filename } assets={ doc.Assets } preview="pdf">{ doc.Source }</lariv-typst>
 		}
 	</lariv-container-column>
 }

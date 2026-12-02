@@ -37,6 +37,8 @@ func TestComponentSourceFillsAssetURLs(t *testing.T) {
 		`/typst/fonts/LibertinusSerif-Regular.otf?v=`,
 		`/typst/fonts/LiberationSans-Regular.ttf?v=`,
 		`customElements.define("lariv-typst"`,
+		`"preview"`,
+		`createElement("iframe")`,
 	} {
 		if !strings.Contains(src, want) {
 			t.Fatalf("component source missing %q", want)

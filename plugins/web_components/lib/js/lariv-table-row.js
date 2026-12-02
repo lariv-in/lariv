@@ -35,6 +35,7 @@ class LarivTableRow extends HTMLElement {
     });
     this.shadowRoot.innerHTML = `<style>
 :host { display: flex; font-family: Satoshi, sans-serif; border-bottom: 1px solid var(--lariv-base-300, #eeeeee); }
+:host(:not([card])) { min-width: 100%; width: max-content; }
 :host-context([data-theme="dark"]) { border-bottom-color: var(--lariv-base-300, #15191e); }
 :host([data-selected]) [part="row"] { background: #16a34a; color: #fff; }
 [part="row"] { display: flex; width: 100%; min-width: 0; cursor: pointer; }
@@ -45,7 +46,7 @@ class LarivTableRow extends HTMLElement {
 :host([header]) [part="row"], :host([static]) [part="row"] { cursor: default; }
 :host([header]) ::slotted(*:hover) { background: var(--lariv-base-200, #f2f2f2); cursor: pointer; }
 :host([header]):host-context([data-theme="dark"]) ::slotted(*:hover) { background: var(--lariv-base-200, #191e24); }
-::slotted(*) { flex: 1 1 0; min-width: 0; box-sizing: border-box; padding: 12px 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; }
+::slotted(*) { flex: 1 0 8rem; width: 8rem; min-width: 8rem; box-sizing: border-box; padding: 12px 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; }
 ::slotted([hidden]) { display: none !important; }
 ::slotted(a) { color: var(--lariv-primary, #422ad5); text-decoration: none; }
 :host-context([data-theme="dark"]) ::slotted(a) { color: var(--lariv-primary, #661ae6); }
@@ -58,7 +59,7 @@ class LarivTableRow extends HTMLElement {
 :host([card]) { display: block; max-width: min(100%, 24rem); overflow: hidden; border: 1px solid var(--lariv-base-300, #e5e6e6); border-radius: 0.5rem; background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #18181b); }
 :host([card]):host-context([data-theme="dark"]) { border-color: var(--lariv-base-300, #15191e); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
 :host([card]) [part="row"] { display: grid; gap: 0.5rem; padding: 1rem; }
-:host([card]) ::slotted(*) { flex: none; padding: 0; white-space: normal; }
+:host([card]) ::slotted(*) { flex: none; width: auto; min-width: 0; padding: 0; white-space: normal; }
 </style>
 <div part="row"><slot></slot></div>`;
 

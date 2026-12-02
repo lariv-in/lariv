@@ -114,13 +114,15 @@ button:disabled { opacity: 0.5; cursor: default; }
 .preview { background: #fff; border: 1px solid rgb(0 0 0 / 0.15); border-radius: 0.25rem; overflow: auto; }
 .preview:empty { display: none; }
 .preview svg { display: block; width: 100%; height: auto; }
+.preview iframe { display: block; width: 100%; height: 75vh; border: 0; }
 .error { margin: 0.5rem 0 0; color: #b91c1c; font-size: 0.875rem; white-space: pre-wrap; }
 `;
 
 class LarivTypst extends HTMLElement {
-  static observedAttributes = ["args", "assets"];
+  static observedAttributes = ["args", "assets", "preview"];
 
   #generation = 0;
+  #pdfGeneration = 0;
   #debounce = null;
   #observer = null;
   #pdfUrl = null;
@@ -167,7 +169,9 @@ class LarivTypst extends HTMLElement {
   }
 
   attributeChangedCallback(name) {
-    if ((name === "args" || name === "assets") && this.isConnected) this.#schedule();
+    if ((name === "args" || name === "assets" || name === "preview") && this.isConnected) {
+      this.#schedule();
+    }
   }
 
   #schedule(delay = 200) {
@@ -191,11 +195,27 @@ class LarivTypst extends HTMLElement {
       return;
     }
     const source = this.textContent;
+    const isPdfPreview = this.getAttribute("preview") === "pdf";
     this.#setStatus("Compiling...");
     try {
-      const svg = await runExclusive(() => (isCurrent() ? renderSvg(source, args, assets) : null));
-      if (!isCurrent() || svg === null) return;
-      this.#preview.innerHTML = svg;
+      if (isPdfPreview) {
+        const bytes = await runExclusive(() =>
+          isCurrent() ? compile(source, args, assets, CompileFormatEnum.pdf) : null,
+        );
+        if (!isCurrent() || bytes === null) return;
+        this.#revokePdf();
+        this.#pdfUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+        this.#pdfGeneration = generation;
+        const iframe = document.createElement("iframe");
+        iframe.src = this.#pdfUrl;
+        iframe.title = this.getAttribute("filename") || "PDF preview";
+        this.#preview.replaceChildren(iframe);
+      } else {
+        const svg = await runExclusive(() => (isCurrent() ? renderSvg(source, args, assets) : null));
+        if (!isCurrent() || svg === null) return;
+        this.#revokePdf();
+        this.#preview.innerHTML = svg;
+      }
       this.#button.disabled = false;
       this.#setStatus("");
       this.#setError("");
@@ -209,6 +229,18 @@ class LarivTypst extends HTMLElement {
   async #downloadPdf() {
     const generation = this.#generation;
     const isCurrent = () => generation === this.#generation && this.isConnected;
+    const triggerDownload = (url) => {
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = this.getAttribute("filename") || "document.pdf";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    };
+    if (this.#pdfUrl && this.#pdfGeneration === generation) {
+      triggerDownload(this.#pdfUrl);
+      return;
+    }
     let args;
     let assets;
     try {
@@ -227,12 +259,8 @@ class LarivTypst extends HTMLElement {
       if (!isCurrent() || bytes === null) return;
       this.#revokePdf();
       this.#pdfUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-      const link = document.createElement("a");
-      link.href = this.#pdfUrl;
-      link.download = this.getAttribute("filename") || "document.pdf";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      this.#pdfGeneration = generation;
+      triggerDownload(this.#pdfUrl);
     } catch (err) {
       if (!isCurrent()) return;
       this.#setError(err.message);
@@ -246,6 +274,7 @@ class LarivTypst extends HTMLElement {
       URL.revokeObjectURL(this.#pdfUrl);
       this.#pdfUrl = null;
     }
+    this.#pdfGeneration = 0;
   }
 
   #setStatus(text) {

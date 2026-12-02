@@ -46,6 +46,7 @@ class LarivLayoutTopbar extends HTMLElement {
 :host-context([data-theme="dark"]) [part="aside"] { background: var(--lariv-base-100, #1d232a); border-left-color: var(--lariv-base-300, #15191e); }
 :host([data-show-right]) [part="aside"] { display: flex; flex-direction: column; }
 [part="tabs"] { display: flex; gap: 0.25rem; padding: 0.25rem; border-bottom: 1px solid var(--lariv-base-300, #e5e6e6); }
+[part="tabs"]:empty { display: none; }
 :host-context([data-theme="dark"]) [part="tabs"] { border-bottom-color: var(--lariv-base-300, #15191e); }
 [part="tab"] { width: 2rem; height: 2rem; padding: 0; border-radius: 0.5rem; border: 1px solid transparent; background: transparent; color: var(--lariv-base-content, #1f2937); cursor: pointer; }
 [part="tab"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, transparent); }

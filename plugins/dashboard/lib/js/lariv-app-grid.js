@@ -21,7 +21,7 @@ class LarivAppGrid extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; box-sizing: border-box; max-width: 64rem; margin: 0 auto; padding: 1rem; font-family: Satoshi, sans-serif; color: var(--lariv-base-content, #18181b); }
+:host { display: block; box-sizing: border-box; height: 100%; overflow: auto; max-width: 64rem; margin: 0 auto; padding: 1rem; font-family: Satoshi, sans-serif; color: var(--lariv-base-content, #18181b); }
 :host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
 [part="search"] { display: block; width: 100%; box-sizing: border-box; margin-bottom: 1rem; padding: 0.5rem 0.75rem; border-radius: 0.5rem; border: 1px solid var(--lariv-base-300, #e5e6e6); background: var(--lariv-base-100, #fff); color: inherit; font: inherit; }
 [part="grid"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.75rem; }
