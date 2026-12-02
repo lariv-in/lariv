@@ -268,8 +268,8 @@ type LineInput struct {
 	// ProductDisplay is the product's name. It only fills the line editor's product picker, so
 	// the picker shows the name instead of the id. It is never stored.
 	ProductDisplay string `json:"product_display,omitempty"`
-	// ProductName names a line that has no product (ProductID 0). A line with a product takes
-	// the catalogue name instead.
+	// ProductName names the line. When ProductID > 0 and ProductName is empty, it defaults to
+	// the catalogue product's name.
 	ProductName string          `json:"product_name,omitempty"`
 	HSNCode     *int64          `json:"hsn_code,omitempty"`
 	Rate        formula.Decimal `json:"rate"`
@@ -336,12 +336,18 @@ type UpdateQuotationFunc = func(ctx context.Context, id int64, in InvoiceInput) 
 type DeleteQuotationFunc = func(ctx context.Context, id int64) error
 type SearchInvoicesFunc = func(ctx context.Context, tab, query string, limit int) ([]InvoiceSummary, error)
 
-// settleLineProduct keeps the product picker and the typed name apart when a stored line is
-// loaded. A line without a product carries its name as ProductName, and ProductDisplay, which
-// labels the picker, stays empty.
+// settleLineProduct keeps the product picker and the line's editable product name populated when
+// a stored line is loaded. A line without a product carries its name as ProductName and clears
+// ProductDisplay; a line with a product fills ProductName from ProductDisplay if needed.
 func settleLineProduct(l *LineInput) {
 	if l.ProductID <= 0 {
-		l.ProductName = l.ProductDisplay
+		if l.ProductName == "" {
+			l.ProductName = l.ProductDisplay
+		}
 		l.ProductDisplay = ""
+		return
+	}
+	if l.ProductName == "" {
+		l.ProductName = l.ProductDisplay
 	}
 }

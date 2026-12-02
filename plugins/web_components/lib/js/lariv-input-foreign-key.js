@@ -128,10 +128,27 @@ class LarivInputForeignKey extends LarivInputSearchableSelect {
         const cells = [...row.children]
           .map((el) => (el.textContent || "").trim())
           .filter((t) => t && t !== display);
+        const detail = { value: val, display, name: this.getAttribute("name") };
+        for (const [attr, key] of [
+          ["percentage", "percentage"],
+          ["tax-type", "tax_type"],
+        ]) {
+          const attrVal = row.getAttribute(attr);
+          if (attrVal) detail[key] = attrVal;
+        }
+        for (const [attr, key] of [
+          ["hsn-code", "hsn_code"],
+          ["sales-price", "sales_price"],
+          ["remarks", "remarks"],
+        ]) {
+          const attrVal = row.getAttribute(attr);
+          if (attrVal != null) detail[key] = attrVal;
+        }
         choices.push({
           value: val,
           label: display,
           description: cells.join(" · "),
+          detail,
         });
       }
     }
@@ -141,6 +158,15 @@ class LarivInputForeignKey extends LarivInputSearchableSelect {
     const control = this.shadowRoot?.querySelector('[part="control"]');
     if (control && (this.shadowRoot.activeElement === control || document.activeElement === this)) {
       this.refreshMatches();
+    }
+  }
+
+  onChoose(choice) {
+    if (choice?.detail) {
+      this.dispatchEvent(new CustomEvent("lariv-select", {
+        bubbles: true,
+        detail: choice.detail,
+      }));
     }
   }
 

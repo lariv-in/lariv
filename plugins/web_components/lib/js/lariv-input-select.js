@@ -222,6 +222,7 @@ export class LarivInputSelect extends LarivInputText {
     this.setAttribute("display", choice.label);
     this.value = choice.value;
     this.#close();
+    this.onChoose?.(choice);
   }
 
   #close() {

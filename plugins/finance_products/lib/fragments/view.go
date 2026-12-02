@@ -50,12 +50,14 @@ type SidebarView struct {
 }
 
 type ProductRow struct {
-	IDText  string
-	Href    string
-	Name    string
-	Kind    string
-	HSNCode string
-	Formula string
+	IDText     string
+	Href       string
+	Name       string
+	Kind       string
+	HSNCode    string
+	Formula    string
+	SalesPrice string
+	Remarks    string
 }
 
 type ListView struct {

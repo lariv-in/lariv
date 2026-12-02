@@ -10,6 +10,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
+	customer "github.com/lariv-in/lariv/plugins/transacting_party/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	codemirror "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
@@ -90,5 +91,25 @@ func TestInvoiceRoutesAndValidation422(t *testing.T) {
 	r.Handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnprocessableEntity || strings.Contains(rec.Body.String(), "<lariv-modal>") {
 		t.Fatalf("POST invalid status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	app.SetItem(customer.TransactingPartyDisplayNameFunc(func(_ context.Context, id int64) string {
+		if id == 42 {
+			return "Acme Corp"
+		}
+		return ""
+	}), "transacting_party", "services", "display_name")
+
+	req2 := httptest.NewRequest(http.MethodPost, routePath(app, nameDraftCreateSub), strings.NewReader("transacting_party_id=42&datetime=bad&lines=[]"))
+	req2.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req2.Header.Set("X-Test-User", "1:admin:1")
+	req2.Header.Set("Sec-Fetch-Dest", "empty")
+	rec2 := httptest.NewRecorder()
+	r.Handler.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("POST invalid with party status=%d body=%s", rec2.Code, rec2.Body.String())
+	}
+	if !strings.Contains(rec2.Body.String(), `display="Acme Corp"`) {
+		t.Fatalf("expected transacting_party display attribute on re-render, got:\n%s", rec2.Body.String())
 	}
 }

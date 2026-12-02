@@ -118,7 +118,7 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
       }
       out.push({
         product_id: hasProduct ? productId : 0,
-        ...(!hasProduct && rawName ? { product_name: rawName } : {}),
+        ...(rawName ? { product_name: rawName } : {}),
         ...(hsnVal != null ? { hsn_code: hsnVal } : {}),
         // Round-trips through a failed submit so the re-rendered form still shows the name.
         ...(prodEl?.getAttribute("display") ? { product_display: prodEl.getAttribute("display") } : {}),
@@ -158,12 +158,12 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     if (item?.product_display) prod.setAttribute("display", item.product_display);
     prod.style.flex = "1 1 13rem";
     prod.style.minWidth = "0";
-    // A line without a product takes its name from this input instead. Picking a product
-    // fills it with the product's name, and the input is hidden while a product is chosen.
+    // Always visible so the user can enter a name without a product, or override the
+    // selected product's name after picking one.
     const name = document.createElement("lariv-input-text");
     name.setAttribute("data-field", "product_name");
     name.setAttribute("label", "Product name");
-    name.setAttribute("placeholder", "Name, if no product");
+    name.setAttribute("placeholder", "Product name");
     if (item?.product_name) name.setAttribute("value", item.product_name);
     name.style.flex = "1 1 13rem";
     name.style.minWidth = "0";
@@ -181,7 +181,7 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
 
     prod.addEventListener("lariv-select", (e) => {
       const detail = e.detail || {};
-      if (detail.display) name.value = String(detail.display);
+      if (detail.display != null) name.value = String(detail.display);
       if (Object.prototype.hasOwnProperty.call(detail, "hsn_code")) {
         hsn.value = detail.hsn_code == null ? "" : String(detail.hsn_code).trim();
       }
@@ -315,9 +315,6 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     let preTotal = 0;
     let taxTotal = 0;
     for (const row of this.querySelectorAll(":scope > [data-row]")) {
-      const prodVal = row.querySelector('[data-field="product"]')?.value || "";
-      const nameEl = row.querySelector('[data-field="product_name"]');
-      if (nameEl) nameEl.style.display = prodVal ? "none" : "";
       const figures = this.#lineFigures(row);
       const set = (field, n) => {
         const el = row.querySelector(`[data-field="${field}"]`);

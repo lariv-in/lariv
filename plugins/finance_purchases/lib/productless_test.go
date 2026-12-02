@@ -147,6 +147,7 @@ func TestInsertDraftPurchaseLinesWithoutProduct(t *testing.T) {
 		return insertDraftLinesAndTaxes(ctx, tx, 1, DraftPurchaseInput{Lines: []LineInput{
 			{ProductName: "Consulting", HSNCode: &productlessHSN, Rate: mustDecimal(t, "100"), Quantity: mustDecimal(t, "1")},
 			{ProductID: 1, HSNCode: &overrideHSN, Rate: mustDecimal(t, "10"), Quantity: mustDecimal(t, "2")},
+			{ProductID: 1, ProductName: "Custom Widget", HSNCode: &overrideHSN, Rate: mustDecimal(t, "10"), Quantity: mustDecimal(t, "2")},
 		}}, nil)
 	})
 	if err != nil {
@@ -174,14 +175,17 @@ func TestInsertDraftPurchaseLinesWithoutProduct(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 2 {
-		t.Fatalf("inserted %d lines, want 2", len(got))
+	if len(got) != 3 {
+		t.Fatalf("inserted %d lines, want 3", len(got))
 	}
 	if got[0].productID != nil || got[0].name != "Consulting" || got[0].hsn == nil || *got[0].hsn != productlessHSN {
 		t.Fatalf("product-less line = (%v, %q, %v), want (nil, \"Consulting\", %d)", got[0].productID, got[0].name, got[0].hsn, productlessHSN)
 	}
 	if got[1].productID == nil || *got[1].productID != 1 || got[1].name != "Widget" || got[1].hsn == nil || *got[1].hsn != overrideHSN {
 		t.Fatalf("product line = (%v, %q, %v), want (1, \"Widget\", %d)", got[1].productID, got[1].name, got[1].hsn, overrideHSN)
+	}
+	if got[2].productID == nil || *got[2].productID != 1 || got[2].name != "Custom Widget" || got[2].hsn == nil || *got[2].hsn != overrideHSN {
+		t.Fatalf("overridden product line = (%v, %q, %v), want (1, \"Custom Widget\", %d)", got[2].productID, got[2].name, got[2].hsn, overrideHSN)
 	}
 }
 
@@ -233,7 +237,13 @@ func TestSettleLineProductMovesTypedNameWhenNoProduct(t *testing.T) {
 
 	withProduct := LineInput{ProductID: 7, ProductDisplay: "Widget"}
 	settleLineProduct(&withProduct)
-	if withProduct.ProductName != "" || withProduct.ProductDisplay != "Widget" {
-		t.Fatalf("with product = (%q, %q), want (\"\", \"Widget\")", withProduct.ProductName, withProduct.ProductDisplay)
+	if withProduct.ProductName != "Widget" || withProduct.ProductDisplay != "Widget" {
+		t.Fatalf("with product = (%q, %q), want (\"Widget\", \"Widget\")", withProduct.ProductName, withProduct.ProductDisplay)
+	}
+
+	overridden := LineInput{ProductID: 7, ProductDisplay: "Widget", ProductName: "Custom Widget"}
+	settleLineProduct(&overridden)
+	if overridden.ProductName != "Custom Widget" || overridden.ProductDisplay != "Widget" {
+		t.Fatalf("overridden = (%q, %q), want (\"Custom Widget\", \"Widget\")", overridden.ProductName, overridden.ProductDisplay)
 	}
 }

@@ -169,7 +169,9 @@ func insertDraftLinesAndTaxes(ctx context.Context, tx pgx.Tx, draftID int64, in 
 				}
 				return err
 			}
-			prodName = catalogName
+			if prodName == "" {
+				prodName = catalogName
+			}
 		}
 		if productID == nil && prodName == "" {
 			return errors.New("line needs a product or a product name")

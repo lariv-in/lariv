@@ -81,7 +81,7 @@ func queryProductsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 	}
 	offset := (page - 1) * size
 	rows, err := pool.Query(r.Context(),
-		fmt.Sprintf(`SELECT id, name, product_kind::text, hsn_code, sales_price_formula FROM %s WHERE %s ORDER BY name ASC, id ASC LIMIT $%d OFFSET $%d`, m.TableIdent(), whereSQL, len(args)+1, len(args)+2),
+		fmt.Sprintf(`SELECT id, name, product_kind::text, hsn_code, sales_price_formula, COALESCE(remarks, '') FROM %s WHERE %s ORDER BY name ASC, id ASC LIMIT $%d OFFSET $%d`, m.TableIdent(), whereSQL, len(args)+1, len(args)+2),
 		append(args, size, offset)...,
 	)
 	if err != nil {
@@ -93,9 +93,9 @@ func queryProductsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 	var tableRows []fragments.ProductRow
 	for rows.Next() {
 		var id int64
-		var name, kind, pf string
+		var name, kind, pf, remarks string
 		var hsn *int64
-		if err := rows.Scan(&id, &name, &kind, &hsn, &pf); err != nil {
+		if err := rows.Scan(&id, &name, &kind, &hsn, &pf, &remarks); err != nil {
 			internalError(w, "queryProductsTable scan", err)
 			return
 		}
@@ -103,13 +103,21 @@ func queryProductsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 		if hsn != nil {
 			hsnStr = strconv.FormatInt(*hsn, 10)
 		}
+		salesPrice := ""
+		if pf != "" {
+			if dec, err := formula.ParseDecimal(pf); err == nil {
+				salesPrice = dec.String()
+			}
+		}
 		tableRows = append(tableRows, fragments.ProductRow{
-			IDText:  formatID(id),
-			Href:    routePath(app, nameDetail, "id", formatID(id)),
-			Name:    name,
-			Kind:    kind,
-			HSNCode: hsnStr,
-			Formula: pf,
+			IDText:     formatID(id),
+			Href:       routePath(app, nameDetail, "id", formatID(id)),
+			Name:       name,
+			Kind:       kind,
+			HSNCode:    hsnStr,
+			Formula:    pf,
+			SalesPrice: salesPrice,
+			Remarks:    remarks,
 		})
 	}
 

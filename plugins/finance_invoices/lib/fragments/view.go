@@ -164,15 +164,16 @@ type DetailView struct {
 }
 
 type InvoiceFormView struct {
-	Title                  string
-	Action                 string
-	Submit                 string
-	Cancel                 string
-	Error                  string
-	TransactingPartyID     string
-	TransactingPartyPicker string
-	BankAccountID          string
-	BankAccountDisplay     string
+	Title                   string
+	Action                  string
+	Submit                  string
+	Cancel                  string
+	Error                   string
+	TransactingPartyID      string
+	TransactingPartyDisplay string
+	TransactingPartyPicker  string
+	BankAccountID           string
+	BankAccountDisplay      string
 	Number                 string
 	Reference              string
 	Datetime               string

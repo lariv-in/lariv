@@ -307,18 +307,19 @@ func insertInvoiceDocLines(ctx context.Context, tx pgx.Tx, kind string, docID in
 		var prodRem *string
 		var varTypes, spFormula = "{}", ""
 		if productID != nil {
-			if prodName == "" {
-				prodName = fmt.Sprintf("Product #%d", *productID)
-			}
 			if getProd != nil {
 				p, err := getProd(ctx, *productID)
 				if err != nil {
 					return err
 				}
-				prodName = p.Name
+				if prodName == "" {
+					prodName = p.Name
+				}
 				prodRem = p.Remarks
 				varTypes = p.Variables
 				spFormula = p.SalesPriceFormula
+			} else if prodName == "" {
+				prodName = fmt.Sprintf("Product #%d", *productID)
 			}
 		}
 		vars := strings.TrimSpace(l.VariableValues)

@@ -158,8 +158,14 @@ func TestSettleInvoiceLineProductMovesTypedNameWhenNoProduct(t *testing.T) {
 
 	withProduct := LineInput{ProductID: 7, ProductDisplay: "Widget"}
 	settleLineProduct(&withProduct)
-	if withProduct.ProductName != "" || withProduct.ProductDisplay != "Widget" {
-		t.Fatalf("with product = (%q, %q), want (\"\", \"Widget\")", withProduct.ProductName, withProduct.ProductDisplay)
+	if withProduct.ProductName != "Widget" || withProduct.ProductDisplay != "Widget" {
+		t.Fatalf("with product = (%q, %q), want (\"Widget\", \"Widget\")", withProduct.ProductName, withProduct.ProductDisplay)
+	}
+
+	overridden := LineInput{ProductID: 7, ProductDisplay: "Widget", ProductName: "Custom Widget"}
+	settleLineProduct(&overridden)
+	if overridden.ProductName != "Custom Widget" || overridden.ProductDisplay != "Widget" {
+		t.Fatalf("overridden = (%q, %q), want (\"Custom Widget\", \"Widget\")", overridden.ProductName, overridden.ProductDisplay)
 	}
 }
 
@@ -175,7 +181,7 @@ func TestInsertInvoiceLinesHSNSourceOfTruth(t *testing.T) {
 	}
 	err := runInvoiceLineTx(ctx, pool, func(tx pgx.Tx) error {
 		return insertInvoiceDocLines(ctx, tx, "draft", 1, InvoiceInput{Lines: []LineInput{
-			{ProductID: 1, HSNCode: &overrideHSN, Rate: invoiceLineTestDecimal(t, "10"), Quantity: invoiceLineTestDecimal(t, "1")},
+			{ProductID: 1, ProductName: "Custom Widget", HSNCode: &overrideHSN, Rate: invoiceLineTestDecimal(t, "10"), Quantity: invoiceLineTestDecimal(t, "1")},
 			{ProductID: 1, HSNCode: nil, Rate: invoiceLineTestDecimal(t, "10"), Quantity: invoiceLineTestDecimal(t, "1")},
 			{ProductName: "Consulting", HSNCode: &productlessHSN, Rate: invoiceLineTestDecimal(t, "100"), Quantity: invoiceLineTestDecimal(t, "1")},
 		}}, getProd, nil)
@@ -184,19 +190,20 @@ func TestInsertInvoiceLinesHSNSourceOfTruth(t *testing.T) {
 		t.Fatalf("insert: %v", err)
 	}
 
-	rows, err := pool.Query(ctx, `SELECT product_id, hsn_code FROM finance_invoices.draft_invoice_lines ORDER BY id`)
+	rows, err := pool.Query(ctx, `SELECT product_id, product_name, hsn_code FROM finance_invoices.draft_invoice_lines ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rows.Close()
 	type row struct {
 		productID *int64
+		name      string
 		hsn       *int64
 	}
 	var got []row
 	for rows.Next() {
 		var r row
-		if err := rows.Scan(&r.productID, &r.hsn); err != nil {
+		if err := rows.Scan(&r.productID, &r.name, &r.hsn); err != nil {
 			t.Fatal(err)
 		}
 		got = append(got, r)
@@ -207,11 +214,11 @@ func TestInsertInvoiceLinesHSNSourceOfTruth(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("inserted %d lines, want 3", len(got))
 	}
-	if got[0].hsn == nil || *got[0].hsn != overrideHSN {
-		t.Fatalf("overridden product line hsn = %v, want %d", got[0].hsn, overrideHSN)
+	if got[0].name != "Custom Widget" || got[0].hsn == nil || *got[0].hsn != overrideHSN {
+		t.Fatalf("overridden product line = (%q, %v), want (\"Custom Widget\", %d)", got[0].name, got[0].hsn, overrideHSN)
 	}
-	if got[1].hsn != nil {
-		t.Fatalf("cleared product line hsn = %v, want nil", *got[1].hsn)
+	if got[1].name != "Widget" || got[1].hsn != nil {
+		t.Fatalf("cleared product line = (%q, %v), want (\"Widget\", nil)", got[1].name, got[1].hsn)
 	}
 	if got[2].hsn == nil || *got[2].hsn != productlessHSN {
 		t.Fatalf("productless line hsn = %v, want %d", got[2].hsn, productlessHSN)

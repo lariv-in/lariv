@@ -288,12 +288,26 @@ func postedExportXLSX(app *core.App, w http.ResponseWriter, r *http.Request) {
 }
 
 func transactingPartyLabel(app *core.App, ctx context.Context, cid int64) string {
+	if cid <= 0 {
+		return ""
+	}
 	if fn, ok := app.GetItem[customer.TransactingPartyDisplayNameFunc]("transacting_party", "services", "display_name"); ok && fn != nil {
 		if name := fn(ctx, cid); name != "" {
 			return name
 		}
 	}
 	return fmt.Sprintf("Transacting party #%d", cid)
+}
+
+func bankAccountDisplay(ctx context.Context, app *core.App, id int64) string {
+	if id <= 0 {
+		return ""
+	}
+	pool, err := poolFromBus(app)
+	if err != nil {
+		return ""
+	}
+	return financecommon.BankAccountLabel(ctx, pool, id)
 }
 
 func defaultInvoiceBankAccount(ctx context.Context, app *core.App) (string, string) {
@@ -399,10 +413,12 @@ func handleDocCreate(app *core.App, w http.ResponseWriter, r *http.Request, kind
 				Action:                 action,
 				Submit:                 submitLabel,
 				Cancel:                 cancel,
-				Error:                  msg,
-				TransactingPartyID:     r.FormValue("transacting_party_id"),
-				TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
-				BankAccountID:          r.FormValue("bank_account_id"),
+				Error:                   msg,
+				TransactingPartyID:      r.FormValue("transacting_party_id"),
+				TransactingPartyDisplay: transactingPartyLabel(app, r.Context(), cid),
+				TransactingPartyPicker:  "/dashboard/transacting-parties/pick?for=transacting_party",
+				BankAccountID:           r.FormValue("bank_account_id"),
+				BankAccountDisplay:      bankAccountDisplay(r.Context(), app, parsePositiveInt64(r.FormValue("bank_account_id"))),
 				Number:                 r.FormValue("number"),
 				Reference:              r.FormValue("reference"),
 				Datetime:               dtStr,
@@ -724,8 +740,10 @@ func loadInvoiceEditLines(ctx context.Context, pool interface {
 			"finance_invoices.quotation_invoice_line_taxes", "quotation_invoice_line_id"
 	}
 	rows, err := pool.Query(ctx, fmt.Sprintf(`
-		SELECT id, COALESCE(product_id, 0), COALESCE(product_name, ''), hsn_code, rate, quantity, qty_kind, qty_unit, variable_values, COALESCE(remarks, '')
-		FROM %s WHERE %s = $1 ORDER BY id`, lineTable, lineFK), docID)
+		SELECT l.id, COALESCE(l.product_id, 0), COALESCE(NULLIF(p.name, ''), l.product_name, ''), COALESCE(l.product_name, ''), l.hsn_code, l.rate, l.quantity, l.qty_kind, l.qty_unit, l.variable_values, COALESCE(l.remarks, '')
+		FROM %s l
+		LEFT JOIN finance_products.products p ON p.id = l.product_id
+		WHERE l.%s = $1 ORDER BY l.id`, lineTable, lineFK), docID)
 	if err != nil {
 		return nil, err
 	}
@@ -735,7 +753,7 @@ func loadInvoiceEditLines(ctx context.Context, pool interface {
 	for rows.Next() {
 		var id int64
 		var l LineInput
-		if err := rows.Scan(&id, &l.ProductID, &l.ProductDisplay, &l.HSNCode, &l.Rate, &l.Quantity, &l.QtyKind, &l.QtyUnit, &l.VariableValues, &l.Remarks); err != nil {
+		if err := rows.Scan(&id, &l.ProductID, &l.ProductDisplay, &l.ProductName, &l.HSNCode, &l.Rate, &l.Quantity, &l.QtyKind, &l.QtyUnit, &l.VariableValues, &l.Remarks); err != nil {
 			return nil, err
 		}
 		settleLineProduct(&l)
@@ -840,8 +858,9 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Action:                 routePath(app, nameDraftEditSub, "id", idStr),
 			Submit:                 "Save",
 			Cancel:                 routePath(app, nameDraftDetail, "id", idStr),
-			TransactingPartyID:     strconv.FormatInt(cid, 10),
-			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
+			TransactingPartyID:      strconv.FormatInt(cid, 10),
+			TransactingPartyDisplay: transactingPartyLabel(app, r.Context(), cid),
+			TransactingPartyPicker:  "/dashboard/transacting-parties/pick?for=transacting_party",
 			BankAccountID:          baIDStr,
 			BankAccountDisplay:     baDisp,
 			Number:                 num,
@@ -874,10 +893,12 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				Action:                 routePath(app, nameDraftEditSub, "id", idStr),
 				Submit:                 "Save",
 				Cancel:                 routePath(app, nameDraftDetail, "id", idStr),
-				Error:                  msg,
-				TransactingPartyID:     r.FormValue("transacting_party_id"),
-				TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
-				BankAccountID:          r.FormValue("bank_account_id"),
+				Error:                   msg,
+				TransactingPartyID:      r.FormValue("transacting_party_id"),
+				TransactingPartyDisplay: transactingPartyLabel(app, r.Context(), cid),
+				TransactingPartyPicker:  "/dashboard/transacting-parties/pick?for=transacting_party",
+				BankAccountID:           r.FormValue("bank_account_id"),
+				BankAccountDisplay:      bankAccountDisplay(r.Context(), app, parsePositiveInt64(r.FormValue("bank_account_id"))),
 				Number:                 r.FormValue("number"),
 				Reference:              r.FormValue("reference"),
 				Datetime:               dtStr,
@@ -1410,8 +1431,9 @@ func quotationEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Action:                 routePath(app, nameQuotationEditSub, "id", idStr),
 			Submit:                 "Save",
 			Cancel:                 routePath(app, nameQuotationDetail, "id", idStr),
-			TransactingPartyID:     strconv.FormatInt(cid, 10),
-			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
+			TransactingPartyID:      strconv.FormatInt(cid, 10),
+			TransactingPartyDisplay: transactingPartyLabel(app, r.Context(), cid),
+			TransactingPartyPicker:  "/dashboard/transacting-parties/pick?for=transacting_party",
 			BankAccountID:          baIDStr,
 			BankAccountDisplay:     baDisp,
 			Number:                 num,
@@ -1443,10 +1465,12 @@ func quotationEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 				Action:                 routePath(app, nameQuotationEditSub, "id", idStr),
 				Submit:                 "Save",
 				Cancel:                 routePath(app, nameQuotationDetail, "id", idStr),
-				Error:                  msg,
-				TransactingPartyID:     r.FormValue("transacting_party_id"),
-				TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
-				BankAccountID:          r.FormValue("bank_account_id"),
+				Error:                   msg,
+				TransactingPartyID:      r.FormValue("transacting_party_id"),
+				TransactingPartyDisplay: transactingPartyLabel(app, r.Context(), cid),
+				TransactingPartyPicker:  "/dashboard/transacting-parties/pick?for=transacting_party",
+				BankAccountID:           r.FormValue("bank_account_id"),
+				BankAccountDisplay:      bankAccountDisplay(r.Context(), app, parsePositiveInt64(r.FormValue("bank_account_id"))),
 				Number:                 r.FormValue("number"),
 				Reference:              r.FormValue("reference"),
 				Datetime:               dtStr,
