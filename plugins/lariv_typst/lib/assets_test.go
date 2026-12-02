@@ -35,6 +35,7 @@ func TestComponentSourceFillsAssetURLs(t *testing.T) {
 		`/typst/typst_ts_web_compiler_bg.wasm?v=`,
 		`/typst/typst_ts_renderer_bg.wasm?v=`,
 		`/typst/fonts/LibertinusSerif-Regular.otf?v=`,
+		`/typst/fonts/LiberationSans-Regular.ttf?v=`,
 		`customElements.define("lariv-typst"`,
 	} {
 		if !strings.Contains(src, want) {
