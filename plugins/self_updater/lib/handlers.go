@@ -4,6 +4,8 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/lariv-in/lariv/core"
 )
@@ -61,16 +63,41 @@ func updateHandler(app *core.App) http.Handler {
 			return
 		}
 
+		// syscall.Exec inside this handler closes the socket before net/http
+		// can finish the write. A reverse proxy then resets the client
+		// HTTP/2 stream with INTERNAL_ERROR after forwarding the flushed
+		// body, and curl exits 92. Send a complete response, return so the
+		// server can close the connection, and replace the process only after.
+		hdr := w.Header()
+		hdr.Set("Content-Type", "text/plain; charset=utf-8")
+		hdr.Set("Content-Length", strconv.Itoa(len(updateOK)))
+		hdr.Set("Connection", "close")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ok\n"))
+		if _, err := w.Write(updateOK); err != nil {
+			log.Printf("self_updater: write response: %v", err)
+		}
 		if f, ok := w.(http.Flusher); ok {
 			f.Flush()
 		}
-		if err := execProcess(exe); err != nil {
-			log.Printf("self_updater: exec %s: %v", exe, err)
-			http.Error(w, "could not start new binary", http.StatusInternalServerError)
-		}
+		scheduleRestart(func() {
+			if err := execProcess(exe); err != nil {
+				log.Printf("self_updater: exec %s: %v", exe, err)
+			}
+		})
 	})
+}
+
+// updateOK is the success body. Content-Length is this many bytes so the
+// upstream response is complete without a chunked terminator.
+var updateOK = []byte("ok\n")
+
+// restartDelay gives net/http time to flush and close the response
+// connection on the handler goroutine before Exec replaces the process.
+const restartDelay = 200 * time.Millisecond
+
+// scheduleRestart runs fn after the handler returns. Tests replace it.
+var scheduleRestart = func(fn func()) {
+	time.AfterFunc(restartDelay, fn)
 }
 
 // ed25519SignatureLimit allows one extra byte so an oversized signature is rejected

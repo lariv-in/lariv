@@ -2,6 +2,7 @@ package lib
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -16,7 +17,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/lariv-in/lariv/core"
 )
@@ -150,11 +153,14 @@ func TestUpdateHandler(t *testing.T) {
 
 	origPath := executablePath
 	origExec := execProcess
+	origSchedule := scheduleRestart
 	t.Cleanup(func() {
 		executablePath = origPath
 		execProcess = origExec
+		scheduleRestart = origSchedule
 	})
 	executablePath = func() (string, error) { return exe, nil }
+	scheduleRestart = func(fn func()) { fn() }
 	var execed string
 	execProcess = func(path string) error {
 		execed = path
@@ -170,6 +176,12 @@ func TestUpdateHandler(t *testing.T) {
 	rec := postUpdate(t, handler, binary, sig)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body)
+	}
+	if rec.Body.String() != string(updateOK) {
+		t.Fatalf("body = %q", rec.Body.String())
+	}
+	if rec.Header().Get("Content-Length") != "3" {
+		t.Fatalf("Content-Length = %q", rec.Header().Get("Content-Length"))
 	}
 	if execed != exe {
 		t.Fatalf("exec path = %q, want %q", execed, exe)
@@ -204,6 +216,98 @@ func TestUpdateHandler(t *testing.T) {
 	if noFile.Code != http.StatusBadRequest {
 		t.Fatalf("missing form status = %d", noFile.Code)
 	}
+}
+
+func TestUpdateResponseFinishesBeforeRestart(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "lariv")
+	if err := os.WriteFile(exe, []byte("running"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	origPath := executablePath
+	origExec := execProcess
+	execStarted := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseCh := make(chan struct{})
+	release := func() { releaseOnce.Do(func() { close(releaseCh) }) }
+	executablePath = func() (string, error) { return exe, nil }
+	// Block inside the replacement. If it runs before the response is
+	// finished, the client times out below.
+	execProcess = func(string) error {
+		close(execStarted)
+		<-releaseCh
+		return nil
+	}
+	t.Cleanup(func() {
+		release()
+		select {
+		case <-execStarted:
+		case <-time.After(2 * time.Second):
+		}
+		executablePath = origPath
+		execProcess = origExec
+	})
+
+	binary := []byte("signed-replacement")
+	sig := ed25519.Sign(priv, binary)
+	app := &core.App{}
+	app.SetItem(&Config{PublicKey: base64.StdEncoding.EncodeToString(pub)}, "config", busNamespace)
+	srv := httptest.NewServer(updateHandler(app))
+	t.Cleanup(srv.Close)
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	resp := postUpdateServer(t, ctx, srv.URL+"/self_updater", binary, sig)
+	defer resp.Body.Close()
+	got, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, body = %q", resp.StatusCode, got)
+	}
+	if string(got) != string(updateOK) {
+		t.Fatalf("body = %q", got)
+	}
+	if resp.Header.Get("Content-Length") != "3" {
+		t.Fatalf("Content-Length = %q", resp.Header.Get("Content-Length"))
+	}
+	select {
+	case <-execStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("process was not replaced after the response")
+	}
+	release()
+}
+
+func postUpdateServer(t *testing.T, ctx context.Context, url string, binary, sig []byte) *http.Response {
+	t.Helper()
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	if err := writeFile(writer, fieldBinary, "lariv", binary); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeFile(writer, fieldSignature, "sig", sig); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp
 }
 
 func postUpdate(t *testing.T, handler http.Handler, binary, sig []byte) *httptest.ResponseRecorder {
