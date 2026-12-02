@@ -636,6 +636,7 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Main: fragments.OvertimeForm(fragments.OvertimeFormView{
 			Title:      "Edit overtime application",
 			Action:     path(app, "edit_submit", id),
+			DeleteHref: path(app, "delete", id),
 			UserID:     strconv.FormatInt(uid, 10),
 			StartTime:  startAt.In(loc).Format("2006-01-02T15:04"),
 			EndTime:    endAt.In(loc).Format("2006-01-02T15:04"),

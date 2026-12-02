@@ -139,6 +139,7 @@ type RouteFormView struct {
 	Title       string
 	Action      string
 	CancelHref  string
+	DeleteHref  string
 	Error       string
 	Path        string
 	PageSource  string

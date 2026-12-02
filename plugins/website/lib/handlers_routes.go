@@ -429,12 +429,13 @@ func buildRouteFormView(ctx context.Context, app *core.App, route *DBRoute, path
 	refsTable, _ := httplib.Path(app, "filesystem", "file_selected")
 	listHref, _ := httplib.Path(app, routeOwner, nameRoutesList)
 
-	var action, title, cancelHref string
+	var action, title, cancelHref, deleteHref string
 	isEdit := route != nil
 	if isEdit {
 		idStr := strconv.FormatInt(route.ID, 10)
 		action, _ = httplib.Path(app, routeOwner, nameRoutesEditPost, idStr)
 		cancelHref, _ = httplib.Path(app, routeOwner, nameRoutesDetail, idStr)
+		deleteHref, _ = httplib.Path(app, routeOwner, nameRoutesDeleteGet, idStr)
 		title = "Edit Route"
 	} else {
 		action, _ = httplib.Path(app, routeOwner, nameRoutesCreatePost)
@@ -450,6 +451,7 @@ func buildRouteFormView(ctx context.Context, app *core.App, route *DBRoute, path
 		Title:         title,
 		Action:        action,
 		CancelHref:    cancelHref,
+		DeleteHref:    deleteHref,
 		Error:         errMsg,
 		Path:          pathVal,
 		PageSource:    pageSource,

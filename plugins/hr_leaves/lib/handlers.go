@@ -460,8 +460,9 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Title: "Edit leave application",
 		Modal: true,
 		Main: fragments.LeaveForm(fragments.LeaveFormView{
-			Title:     "Edit leave application",
-			Action:    path(app, "edit_submit", id),
+			Title:      "Edit leave application",
+			Action:     path(app, "edit_submit", id),
+			DeleteHref: path(app, "delete", id),
 			UserID:    strconv.FormatInt(uid, 10),
 			Date:      d,
 			LeaveType: lt,

@@ -254,6 +254,7 @@ func stockEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{Title: "Edit stock", Modal: true, Main: fragments.StockForm(stockFormView(fragments.FormView{
 		Title: "Edit stock", Action: routePath(app, nameStockEditSubmit, "id", strconv.FormatInt(stock.ID, 10)),
+		DeleteHref: routePath(app, nameStockDelete, "id", strconv.FormatInt(stock.ID, 10)),
 		Name: stock.Name, QtyType: stock.QtyType, QtyUnit: stock.QtyUnit,
 	}))})
 }
@@ -268,7 +269,8 @@ func stockEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	vals := requestValues(r)
 	if err := updateStock(r.Context(), pool, id, vals.Get("name"), vals.Get("qty_type"), vals.Get("qty_unit")); err != nil {
 		renderFormError(app, w, r, fragments.Page{Title: "Edit stock", Main: fragments.StockForm(stockFormView(fragments.FormView{
-			Title: "Edit stock", Action: routePath(app, nameStockEditSubmit, "id", strconv.FormatInt(id, 10)), Error: err.Error(),
+			Title: "Edit stock", Action: routePath(app, nameStockEditSubmit, "id", strconv.FormatInt(id, 10)),
+			DeleteHref: routePath(app, nameStockDelete, "id", strconv.FormatInt(id, 10)), Error: err.Error(),
 			Name: vals.Get("name"), QtyType: vals.Get("qty_type"), QtyUnit: vals.Get("qty_unit"),
 		}))})
 		return
@@ -641,6 +643,7 @@ func movementEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	form := movementFormFromHeader(r.Context(), app, pool, header)
 	form.Title = "Edit " + kindLabel(kind) + " movement"
 	form.Action = editAction(app, kind, id)
+	form.DeleteHref = routePath(app, nameMovementDelete, "kind", kind, "id", strconv.FormatInt(id, 10))
 	renderPage(app, w, r, http.StatusOK, fragments.Page{Title: form.Title, Modal: true, Main: fragments.MovementForm(form)})
 }
 
@@ -879,6 +882,7 @@ func showMovementError(app *core.App, w http.ResponseWriter, r *http.Request, ki
 	} else {
 		form.Title = "Edit " + kindLabel(kind) + " movement"
 		form.Action = editAction(app, kind, id)
+		form.DeleteHref = routePath(app, nameMovementDelete, "kind", kind, "id", strconv.FormatInt(id, 10))
 	}
 	renderFormError(app, w, r, fragments.Page{Title: form.Title, Main: fragments.MovementForm(movementFormView(app, form))})
 }

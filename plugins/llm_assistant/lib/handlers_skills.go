@@ -342,6 +342,7 @@ func handleSkillEditGet(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Content:     s.Content,
 			ContentHint: buildSkillContentHint(app),
 			SubmitLabel: "Save Changes",
+			DeleteURL:   routeHref(app, nameSkillDeleteGet, s.ID),
 		},
 	})
 }
@@ -375,6 +376,7 @@ func handleSkillEditPost(app *core.App, w http.ResponseWriter, r *http.Request) 
 		Content:     vals.Get("content"),
 		ContentHint: buildSkillContentHint(app),
 		SubmitLabel: "Save Changes",
+		DeleteURL:   routeHref(app, nameSkillDeleteGet, id),
 	}
 	if view.Name == "" {
 		view.Error = "Name is required."

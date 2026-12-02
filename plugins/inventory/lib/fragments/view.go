@@ -121,6 +121,7 @@ type DetailView struct {
 type FormView struct {
 	Title                   string
 	Action                  string
+	DeleteHref              string
 	Error                   string
 	Name                    string
 	QtyType                 string

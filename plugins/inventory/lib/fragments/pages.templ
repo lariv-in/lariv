@@ -219,9 +219,6 @@ templ DetailPage(v DetailView) {
 			if v.Edit != "" {
 				<lariv-button-modal slot="actions" href={ v.Edit } label="Edit" variant="primary" fit></lariv-button-modal>
 			}
-			if v.Delete != "" {
-				<lariv-button-modal slot="actions" href={ v.Delete } label="Delete" variant="error" fit></lariv-button-modal>
-			}
 		</lariv-detail-header>
 		<lariv-detail>
 			for _, field := range v.Fields {

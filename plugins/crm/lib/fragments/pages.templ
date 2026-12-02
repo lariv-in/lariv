@@ -105,9 +105,6 @@ templ LeadDetailPage(v LeadDetailView) {
 					<lariv-button-post slot="actions" action={ v.ReactivateAction } label="Reactivate" variant="primary" fit></lariv-button-post>
 				}
 				<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="outline" fit></lariv-button-modal>
-				if v.Status == "active" && v.DeleteHref != "" {
-					<lariv-button-modal slot="actions" href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
-				}
 			</lariv-detail-header>
 			<lariv-field-text label="Status" value={ v.Status }></lariv-field-text>
 			if v.ConvertedAt != "" {
@@ -309,7 +306,6 @@ templ LeadTagDetailPage(v LeadTagDetailView) {
 		<lariv-container-column>
 			<lariv-detail-header title={ v.Name }>
 				<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="outline" fit></lariv-button-modal>
-				<lariv-button-modal slot="actions" href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
 			</lariv-detail-header>
 			<lariv-field-text label="Color" value={ v.Color }></lariv-field-text>
 			@LeadTableSection(v.Leads, "crm-tag-leads-list", false)
@@ -322,7 +318,6 @@ templ LeadUpdateDetailPage(v LeadUpdateDetailView) {
 		<lariv-container-column>
 			<lariv-detail-header title="Lead update">
 				<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="outline" fit></lariv-button-modal>
-				<lariv-button-modal slot="actions" href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
 			</lariv-detail-header>
 			<lariv-field-link label="Lead" href={ v.LeadHref }>{ v.LeadName }</lariv-field-link>
 			<lariv-field-text label="Created by" value={ v.CreatedBy }></lariv-field-text>

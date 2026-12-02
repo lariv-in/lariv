@@ -147,9 +147,6 @@ templ HolidayDetail(v HolidayDetailView) {
 		if v.EditHref != "" {
 			<lariv-button-modal href={ v.EditHref } icon="pencil" aria-label="Edit" title="Edit" shape="square" variant="plain"></lariv-button-modal>
 		}
-		if v.DeleteHref != "" {
-			<lariv-button-modal href={ v.DeleteHref } icon="trash" aria-label="Delete" title="Delete" shape="square" variant="error"></lariv-button-modal>
-		}
 	</lariv-detail-header>
 	<lariv-detail>
 		<lariv-container-column>
@@ -162,7 +159,7 @@ templ HolidayDetail(v HolidayDetailView) {
 	</lariv-detail>
 }
 
-templ HolidayForm(title string, action string, h HolidayRow, errMsg string) {
+templ HolidayForm(title string, action string, deleteHref string, h HolidayRow, errMsg string) {
 	<lariv-form method="POST" action={ action }>
 		if errMsg != "" {
 			<lariv-container-error slot="inputs" message={ errMsg }></lariv-container-error>
@@ -172,6 +169,9 @@ templ HolidayForm(title string, action string, h HolidayRow, errMsg string) {
 		<lariv-input-date slot="inputs" name="date" label="Date" value={ h.Date } required></lariv-input-date>
 		<lariv-input-textarea slot="inputs" name="description" label="Description" value={ h.Description }></lariv-input-textarea>
 		<lariv-button-submit slot="actions">Save</lariv-button-submit>
+		if deleteHref != "" {
+			<lariv-button-modal slot="actions" href={ deleteHref } label="Delete" variant="error" fit></lariv-button-modal>
+		}
 	</lariv-form>
 }
 

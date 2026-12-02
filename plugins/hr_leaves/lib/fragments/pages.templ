@@ -178,9 +178,6 @@ templ LeaveDetail(v LeaveDetailView) {
 		if v.EditHref != "" {
 			<lariv-button-modal href={ v.EditHref } icon="pencil" aria-label="Edit" title="Edit" shape="square" variant="plain"></lariv-button-modal>
 		}
-		if v.DeleteHref != "" {
-			<lariv-button-modal href={ v.DeleteHref } icon="trash" aria-label="Delete" title="Delete" shape="square" variant="error"></lariv-button-modal>
-		}
 	</lariv-detail-header>
 	<lariv-detail>
 		<lariv-container-column>
@@ -199,9 +196,10 @@ templ LeaveDetail(v LeaveDetailView) {
 }
 
 type LeaveFormView struct {
-	Title     string
-	Action    string
-	UserID    string
+	Title      string
+	Action     string
+	DeleteHref string
+	UserID     string
 	Date      string
 	LeaveType string
 	Reason    string
@@ -229,6 +227,9 @@ templ LeaveForm(v LeaveFormView) {
 		</lariv-input-select>
 		<lariv-input-textarea slot="inputs" name="reason" label="Reason" value={ v.Reason }></lariv-input-textarea>
 		<lariv-button-submit slot="actions">Save</lariv-button-submit>
+		if v.DeleteHref != "" {
+			<lariv-button-modal slot="actions" href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
+		}
 	</lariv-form>
 }
 

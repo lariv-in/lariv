@@ -178,7 +178,7 @@ func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "New holiday",
 		Modal: true,
-		Main:  fragments.HolidayForm("New holiday", path(app, "create_submit", 0), fragments.HolidayRow{}, ""),
+		Main:  fragments.HolidayForm("New holiday", path(app, "create_submit", 0), "", fragments.HolidayRow{}, ""),
 	})
 }
 
@@ -198,7 +198,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if title == "" || date == "" {
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title: "New holiday",
-			Main:  fragments.HolidayForm("New holiday", path(app, "create_submit", 0), fragments.HolidayRow{Title: title, Date: date, Description: desc}, "title and date required"),
+			Main:  fragments.HolidayForm("New holiday", path(app, "create_submit", 0), "", fragments.HolidayRow{Title: title, Date: date, Description: desc}, "title and date required"),
 		})
 		return
 	}
@@ -207,7 +207,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title: "New holiday",
-			Main:  fragments.HolidayForm("New holiday", path(app, "create_submit", 0), fragments.HolidayRow{Title: title, Date: date, Description: desc}, err.Error()),
+			Main:  fragments.HolidayForm("New holiday", path(app, "create_submit", 0), "", fragments.HolidayRow{Title: title, Date: date, Description: desc}, err.Error()),
 		})
 		return
 	}
@@ -255,7 +255,7 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "Edit holiday",
 		Modal: true,
-		Main:  fragments.HolidayForm("Edit holiday", path(app, "edit_submit", id), h, ""),
+		Main:  fragments.HolidayForm("Edit holiday", path(app, "edit_submit", id), path(app, "delete", id), h, ""),
 	})
 }
 
@@ -277,7 +277,7 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if title == "" || date == "" {
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title: "Edit holiday",
-			Main:  fragments.HolidayForm("Edit holiday", path(app, "edit_submit", id), row, "title and date required"),
+			Main:  fragments.HolidayForm("Edit holiday", path(app, "edit_submit", id), path(app, "delete", id), row, "title and date required"),
 		})
 		return
 	}
@@ -285,7 +285,7 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title: "Edit holiday",
-			Main:  fragments.HolidayForm("Edit holiday", path(app, "edit_submit", id), row, err.Error()),
+			Main:  fragments.HolidayForm("Edit holiday", path(app, "edit_submit", id), path(app, "delete", id), row, err.Error()),
 		})
 		return
 	}

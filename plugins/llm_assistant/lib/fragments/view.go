@@ -197,6 +197,7 @@ type SkillFormView struct {
 	ContentHint string
 	Error       string
 	SubmitLabel string
+	DeleteURL   string
 }
 
 // SkillDeleteView renders delete confirmation for a skill.

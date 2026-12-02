@@ -422,8 +422,9 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Title: "Edit attendance",
 		Modal: true,
 		Main: fragments.AttendanceForm(fragments.AttendanceFormView{
-			Title:     "Edit attendance",
-			Action:    path(app, "edit_submit", id),
+			Title:      "Edit attendance",
+			Action:     path(app, "edit_submit", id),
+			DeleteHref: path(app, "delete", id),
 			UserID:    strconv.FormatInt(uid, 10),
 			StartedAt: startedAt.In(loc).Format("2006-01-02T15:04"),
 			EndedAt:   e,

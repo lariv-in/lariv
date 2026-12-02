@@ -24,6 +24,9 @@ templ StockForm(v FormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label="Save"></lariv-button-submit>
+			if v.DeleteHref != "" {
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
+			}
 		</lariv-container-row>
 	</lariv-form>
 }
@@ -58,6 +61,9 @@ templ MovementForm(v FormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label="Save"></lariv-button-submit>
+			if v.DeleteHref != "" {
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
+			}
 		</lariv-container-row>
 	</lariv-form>
 }
