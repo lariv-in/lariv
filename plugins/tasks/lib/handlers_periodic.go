@@ -444,7 +444,7 @@ func periodicInstanceDetailPage(app *core.App, w http.ResponseWriter, r *http.Re
 		EditHref:      routePath(app, namePeriodicInstanceEdit, itoa64(row.ID)),
 		PriorityUp:    routePath(app, namePeriodicInstancePriority, itoa64(row.ID), "up"),
 		PriorityDown:  routePath(app, namePeriodicInstancePriority, itoa64(row.ID), "down"),
-		StatusActions: statusActions(app, r.Context(), pool, row.Status, row.ID, namePeriodicInstanceStatus),
+		StatusActions: statusActions(app, r.Context(), pool, row.StatusID, row.ID, namePeriodicInstanceStatus),
 	}
 	renderPage(app, w, r, http.StatusOK, shell(app, row.Title, periodicInstanceCrumbs(app, row, ""), "periodic", periodicInstanceMenu(app, row.ID, "detail"), fragments.PeriodicInstanceDetail(detail), false))
 }
@@ -601,14 +601,13 @@ func periodicInstanceStatusSubmit(app *core.App, w http.ResponseWriter, r *http.
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	name, ok := statusNameFromSlug(r.PathValue("slug"))
-	if !ok {
-		http.Error(w, "unknown status", http.StatusNotFound)
-		return
-	}
-	status, err := findStatusByName(r.Context(), pool, name)
+	status, err := resolveStatusParam(r.Context(), pool, r.PathValue("slug"))
 	if err != nil {
-		serverError(w, err)
+		if statusFor(err) == http.StatusNotFound {
+			http.Error(w, "unknown status", http.StatusNotFound)
+		} else {
+			serverError(w, err)
+		}
 		return
 	}
 	if _, err := updatePeriodicInstance(r.Context(), pool, actor, row.ID, periodicInstanceWrite{

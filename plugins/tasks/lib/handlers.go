@@ -183,39 +183,39 @@ func taskDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		CanEdit: canEdit, EditHref: routePath(app, nameTaskEdit, itoa64(row.ID)),
 		PriorityUp:    routePath(app, nameTaskPriority, itoa64(row.ID), "up"),
 		PriorityDown:  routePath(app, nameTaskPriority, itoa64(row.ID), "down"),
-		StatusActions: statusActions(app, r.Context(), pool, row.Status, row.ID, nameTaskStatus), Children: table,
+		StatusActions: statusActions(app, r.Context(), pool, row.StatusID, row.ID, nameTaskStatus), Children: table,
 	}
 	renderPage(app, w, r, http.StatusOK, shell(app, row.Title, taskCrumbs(app, row.Title, routePath(app, nameTaskDetail, itoa64(row.ID))), "detail", taskMenu(app, row.ID, "detail"), fragments.TaskDetail(detail), false))
 }
 
-func statusColorMap(ctx context.Context, q querier) map[string]string {
-	colors := map[string]string{}
-	if rows, err := listStatuses(ctx, q); err == nil {
-		for _, s := range rows {
-			colors[s.Name] = u24ToHex(uint32(s.Color))
-		}
+func statusActions(app *core.App, ctx context.Context, q querier, currentStatusID, id int64, routeName string) []fragments.PostAction {
+	statuses, err := listStatuses(ctx, q)
+	if err != nil {
+		return nil
 	}
-	return colors
-}
-
-func statusActions(app *core.App, ctx context.Context, q querier, currentStatus string, id int64, routeName string) []fragments.PostAction {
-	colors := statusColorMap(ctx, q)
-	var actions []fragments.PostAction
-	for _, name := range builtinStatusNames() {
-		slug, ok := statusSlug(name)
-		if !ok || name == currentStatus {
+	actions := make([]fragments.PostAction, 0, len(statuses))
+	for _, s := range statuses {
+		if s.ID == currentStatusID {
 			continue
 		}
-		color := colors[name]
-		if color == "" {
-			color = u24ToHex(defaultStatusColor)
-		}
 		actions = append(actions, fragments.PostAction{
-			Label: name, Variant: "outline", Color: color,
-			Action: routePath(app, routeName, itoa64(id), slug),
+			Label:   s.Name,
+			Variant: "outline",
+			Color:   u24ToHex(uint32(s.Color)),
+			Action:  routePath(app, routeName, itoa64(id), itoa64(s.ID)),
 		})
 	}
 	return actions
+}
+
+func resolveStatusParam(ctx context.Context, q querier, raw string) (statusRow, error) {
+	if statusID, err := strconv.ParseInt(raw, 10, 64); err == nil && statusID > 0 {
+		return findStatus(ctx, q, statusID)
+	}
+	if name, ok := statusNameFromSlug(raw); ok {
+		return findStatusByName(ctx, q, name)
+	}
+	return statusRow{}, NotFoundError{Message: "unknown status"}
 }
 
 func taskCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -342,14 +342,13 @@ func taskStatusSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	name, ok := statusNameFromSlug(r.PathValue("slug"))
-	if !ok {
-		http.Error(w, "unknown status", http.StatusNotFound)
-		return
-	}
-	status, err := findStatusByName(r.Context(), pool, name)
+	status, err := resolveStatusParam(r.Context(), pool, r.PathValue("slug"))
 	if err != nil {
-		serverError(w, err)
+		if statusFor(err) == http.StatusNotFound {
+			http.Error(w, "unknown status", http.StatusNotFound)
+		} else {
+			serverError(w, err)
+		}
 		return
 	}
 	fields := writeFrom(row)
