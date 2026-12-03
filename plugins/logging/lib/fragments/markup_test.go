@@ -61,8 +61,6 @@ func TestListPageMarkupAndScripts(t *testing.T) {
 				RowID:      "42",
 				LogKind:    "Update",
 				User:       "Ada",
-				LeftJSON:   `{"name":"Old\u003c/script\u003e"}`,
-				RightJSON:  `{"name":"New"}`,
 			},
 		},
 	}
@@ -84,12 +82,9 @@ func TestListPageMarkupAndScripts(t *testing.T) {
 		`<lariv-codemirror-singleline`,
 		`<lariv-table-enabled-columns slot="actions">`,
 		`data-column="when"`,
-		`data-column="description"`,
 		`data-reset`,
 		`<lariv-icon name="arrow-down"></lariv-icon>`,
 		`<lariv-icon name="arrow-up"></lariv-icon>`,
-		`<lariv-json-diff`,
-		`lariv-json-diff.js?v=`,
 		`lariv-codemirror-singleline.js?v=`,
 		`<lariv-table-pagination slot="pagination">`,
 		`aria-current="page">2</a>`,
@@ -104,6 +99,9 @@ func TestListPageMarkupAndScripts(t *testing.T) {
 	}
 	if strings.Contains(html, "/users/") {
 		t.Fatalf("list row unexpectedly links to user:\n%s", html)
+	}
+	if strings.Contains(html, "<lariv-json-diff") || strings.Contains(html, `data-column="description"`) {
+		t.Fatalf("list page must not render description column:\n%s", html)
 	}
 	if strings.Contains(html, "<svg") {
 		t.Fatalf("rendered HTML contains inline <svg>:\n%s", html)

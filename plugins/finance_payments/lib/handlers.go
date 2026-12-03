@@ -240,7 +240,7 @@ func paymentsListView(ctx context.Context, app *core.App, vals url.Values, custo
 		args = append(args, pgdb.LikePattern(q))
 		conds = append(conds, paymentModel().PlainTextMatch("p", len(args)))
 	default:
-		sub, subArgs, err := financecommon.LuceneIDSubquery(ctx, pool, paymentModel(), q)
+		sub, subArgs, err := financecommon.LuceneIDSubquery(ctx, pool, paymentSearchModel(app), q)
 		if se, ok := errors.AsType[financecommon.SearchError](err); ok {
 			searchErr = se.Message
 		} else if err != nil {
@@ -595,5 +595,5 @@ func partyChrome(app *core.App, r *http.Request, partyID int64, activeKey, actio
 
 // paymentSearchSchema is the autocomplete schema for the payments search box.
 func paymentSearchSchema(app *core.App) string {
-	return financecommon.LuceneSchemaJSON(paymentModel())
+	return financecommon.LuceneSchemaJSON(paymentSearchModel(app))
 }

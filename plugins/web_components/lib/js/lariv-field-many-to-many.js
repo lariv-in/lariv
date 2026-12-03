@@ -66,6 +66,7 @@ class LarivFieldManyToMany extends HTMLElement {
 [part="create"][hidden] { display: none; }
 [part="label"] { font-size: 0.875rem; font-weight: 700; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }
 :host-context([data-theme="dark"]) [part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
+[part="label"][hidden], [part="toolbar"][hidden] { display: none; }
 [part="label"]:empty { display: none; }
 [part="empty"] { box-sizing: border-box; min-height: 3rem; padding: 0.75rem; display: flex; align-items: center; border: 1px dashed color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); border-radius: 0.5rem; opacity: 0.6; }
 :host-context([data-theme="dark"]) [part="empty"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); }
@@ -148,6 +149,11 @@ class LarivFieldManyToMany extends HTMLElement {
       return;
     }
     const empty = !this.#items.length;
+    const label = this.getAttribute("label") || "";
+    const labelEl = this.shadowRoot.querySelector('[part="label"]');
+    const toolbarEl = this.shadowRoot.querySelector('[part="toolbar"]');
+    labelEl.hidden = !empty;
+    toolbarEl.hidden = !empty && !this.getAttribute("create-href");
     this.shadowRoot.querySelector('[part="empty"]').hidden = !empty;
     if (this.#tableHref) {
       this.#refresh();
@@ -205,6 +211,8 @@ class LarivFieldManyToMany extends HTMLElement {
     table.setAttribute("views", "list");
     table.setAttribute("view", "list");
     table.setAttribute("storage-key", `m2m-field:${this.id || this.getAttribute("label") || "local"}`);
+    const label = this.getAttribute("label") || "";
+    if (label) table.setAttribute("title", label);
 
     const enabledCols = document.createElement("lariv-table-enabled-columns");
     enabledCols.setAttribute("slot", "actions");
@@ -320,6 +328,8 @@ class LarivFieldManyToMany extends HTMLElement {
     }
     status.hidden = true;
     next.setAttribute("slot", "table");
+    const label = this.getAttribute("label") || "";
+    if (label) next.setAttribute("title", label);
     const current = table();
     if (current) current.replaceWith(next);
     else this.append(next);

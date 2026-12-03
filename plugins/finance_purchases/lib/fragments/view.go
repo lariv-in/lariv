@@ -99,6 +99,18 @@ type HubView struct {
 	SortTotal            financecommon.SortHeader
 }
 
+type DetailLineRow struct {
+	Product string
+	HSN     string
+	Remarks string
+	Qty     string
+	Rate    string
+	Taxes   string
+	PreTax  string
+	Tax     string
+	PostTax string
+}
+
 type DetailView struct {
 	Title            string
 	Number           string
@@ -109,6 +121,9 @@ type DetailView struct {
 	VNodeHref        string
 	Remarks          string
 	Total            string
+	LineColumns      []webcomponents.ColumnOption
+	LineEnabled      map[string]bool
+	Lines            []DetailLineRow
 	PDFHref          string
 	EditHref         string
 	PostHref         string

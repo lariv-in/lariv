@@ -12,13 +12,44 @@ var purchaseModelKeys = []string{"draft_purchase", "posted_purchase", "cancelled
 
 func installModels(app *core.App) {
 	for _, key := range purchaseModelKeys {
-		app.SetItem(purchaseModel(key), "models", busNamespace, key)
+		app.SetItem(purchaseSearchModel(app, key), "models", busNamespace, key)
 	}
+}
+
+func remoteModel(app *core.App, key string) (*pgdb.Model, pgdb.ModelField) {
+	if app == nil {
+		return nil, nil
+	}
+	remote, ok := app.GetItem[*pgdb.Model]("models", "lariv", key)
+	if !ok || remote == nil {
+		return nil, nil
+	}
+	id, ok := remote.Field("id")
+	if !ok || id == nil {
+		return nil, nil
+	}
+	return remote, id
+}
+
+func purchaseSearchModel(app *core.App, key string) *pgdb.Model {
+	return buildPurchaseModel(app, key)
 }
 
 // purchaseModel is the Lucene and plain-text search model of one purchase tab. It lists every column
 // of the tab's table so field queries and autocomplete reach all of them.
 func purchaseModel(key string) *pgdb.Model {
+	return buildPurchaseModel(nil, key)
+}
+
+func buildPurchaseModel(app *core.App, key string) *pgdb.Model {
+	bankAccountID := &pgdb.Field[*int64]{Column: "bank_account_id"}
+	partyID := &pgdb.Field[int64]{Column: "transacting_party_id", Required: true}
+	if remote, id := remoteModel(app, "bank_account"); remote != nil {
+		bankAccountID.WithConstraints(pgdb.ManyToOne{ConstraintName: "bank_account", Remote: remote, RemoteField: id})
+	}
+	if remote, id := remoteModel(app, "transacting_party"); remote != nil {
+		partyID.WithConstraints(pgdb.ManyToOne{ConstraintName: "transacting_party", Remote: remote, RemoteField: id})
+	}
 	fields := []pgdb.ModelField{
 		&pgdb.Field[int64]{Column: "id", Required: true, HasDef: true},
 		&pgdb.Field[*time.Time]{Column: "created_at"},
@@ -46,7 +77,7 @@ func purchaseModel(key string) *pgdb.Model {
 	fields = append(fields,
 		&pgdb.Field[*string]{Column: "reference"},
 		&pgdb.Field[*string]{Column: "payment_reference"},
-		&pgdb.Field[*int64]{Column: "bank_account_id"},
+		bankAccountID,
 		&pgdb.Field[*int64]{Column: "vnode_id"},
 		&pgdb.Field[*string]{Column: "remarks"},
 	)
@@ -63,7 +94,7 @@ func purchaseModel(key string) *pgdb.Model {
 	fields = append(fields,
 		&pgdb.Field[time.Time]{Column: "datetime", Required: true},
 		&pgdb.Field[*time.Time]{Column: "delivery_date"},
-		&pgdb.Field[int64]{Column: "transacting_party_id", Required: true},
+		partyID,
 	)
 	switch key {
 	case "draft_purchase":

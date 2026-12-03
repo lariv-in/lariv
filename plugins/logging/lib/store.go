@@ -176,7 +176,6 @@ func LoadLogs(ctx context.Context, app *core.App, pool *pgxpool.Pool, filter Lis
 		{"row", "row_id", func(e *Log, _ *string) any { return &e.RowID }},
 		{"kind", "log_kind", func(_ *Log, k *string) any { return k }},
 		{"user", "user_id", func(e *Log, _ *string) any { return &e.UserID }},
-		{"description", "description", func(e *Log, _ *string) any { return &e.Description }},
 	}
 
 	cols := []pgdb.ModelField{idField}
@@ -291,7 +290,8 @@ func GetLog(ctx context.Context, app *core.App, pool *pgxpool.Pool, id int64) (L
 }
 
 // lookupUserNames maps user IDs to display names from users.users.
-func lookupUserNames(ctx context.Context, pool *pgxpool.Pool, userIDs []*int64) (map[int64]string, error) {
+// LookupUserNames resolves user IDs to display names from users.users.
+func LookupUserNames(ctx context.Context, pool *pgxpool.Pool, userIDs []*int64) (map[int64]string, error) {
 	seen := make(map[int64]struct{})
 	var ids []int64
 	for _, uid := range userIDs {

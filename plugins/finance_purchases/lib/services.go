@@ -615,7 +615,7 @@ func purchasePlainSQL(tab, alias string) string {
 
 // purchaseSearchSchema is the autocomplete schema for tab's search box.
 func purchaseSearchSchema(app *core.App, tab string) string {
-	return pgdb.LuceneSchemaJSON(purchaseTabModel(tab))
+	return pgdb.LuceneSchemaJSON(purchaseSearchModel(app, purchaseModelKey(tab)))
 }
 
 // newPurchaseFilter builds the filter for query. A query the user must fix returns a
@@ -625,7 +625,7 @@ func newPurchaseFilter(ctx context.Context, app *core.App, pool *pgxpool.Pool, t
 	if query == "" || !pgdb.IsLuceneQuery(query) {
 		return purchaseFilter{Needle: pgdb.LikePattern(query)}, nil
 	}
-	sub, args, err := pgdb.LuceneIDSubquery(ctx, pool, purchaseTabModel(tab), query)
+	sub, args, err := pgdb.LuceneIDSubquery(ctx, pool, purchaseSearchModel(app, purchaseModelKey(tab)), query)
 	if err != nil {
 		return purchaseFilter{}, err
 	}

@@ -29,7 +29,6 @@ var logColumnSpecs = []webcomponents.ColumnSpec{
 	{Key: "row", Label: "Row"},
 	{Key: "kind", Label: "Kind"},
 	{Key: "user", Label: "User"},
-	{Key: "description", Label: "Description"},
 }
 
 func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -163,7 +162,6 @@ func buildPage(base, currentPath string, main templ.Component) fragments.Page {
 
 func buildLogRows(ctx context.Context, app *core.App, pool *pgxpool.Pool, logs []Log, tz string, enabled map[string]bool) ([]fragments.LogRow, error) {
 	wantUser := enabled == nil || enabled["user"]
-	wantDesc := enabled == nil || enabled["description"]
 
 	var names map[int64]string
 	if wantUser {
@@ -172,7 +170,7 @@ func buildLogRows(ctx context.Context, app *core.App, pool *pgxpool.Pool, logs [
 			userIDs[i] = entry.UserID
 		}
 		var err error
-		names, err = lookupUserNames(ctx, pool, userIDs)
+		names, err = LookupUserNames(ctx, pool, userIDs)
 		if err != nil {
 			log.Printf("logging: lookup user names: %v", err)
 			names = map[int64]string{}
@@ -197,10 +195,6 @@ func buildLogRows(ctx context.Context, app *core.App, pool *pgxpool.Pool, logs [
 				userLabel = idText
 			}
 		}
-		var left, right string
-		if wantDesc {
-			left, right = LogDescriptionSides(string(entry.LogKind), entry.Description)
-		}
 		rowHref := ""
 		if href, err := httplib.Path(app, routeOwner, nameDetail, strconv.FormatInt(entry.ID, 10)); err == nil {
 			rowHref = href
@@ -213,8 +207,6 @@ func buildLogRows(ctx context.Context, app *core.App, pool *pgxpool.Pool, logs [
 			RowID:      strconv.FormatInt(entry.RowID, 10),
 			LogKind:    string(entry.LogKind),
 			User:       userLabel,
-			LeftJSON:   left,
-			RightJSON:  right,
 		})
 	}
 	return rows, nil
@@ -253,7 +245,7 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	tz := usersLib.Location(app, r.Context()).String()
 	var names map[int64]string
 	if entry.UserID != nil {
-		names, err = lookupUserNames(r.Context(), pool, []*int64{entry.UserID})
+		names, err = LookupUserNames(r.Context(), pool, []*int64{entry.UserID})
 		if err != nil {
 			log.Printf("logging: lookup user names: %v", err)
 			names = map[int64]string{}

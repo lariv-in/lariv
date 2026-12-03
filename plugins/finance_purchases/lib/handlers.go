@@ -11,12 +11,14 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	filesystem "github.com/lariv-in/lariv/plugins/filesystem/lib"
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	"github.com/lariv-in/lariv/plugins/finance_purchases/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	party "github.com/lariv-in/lariv/plugins/transacting_party/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
@@ -363,6 +365,12 @@ func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "draftDetailPage total", err)
 		return
 	}
+	lineCols, lineEnabled, _ := webcomponents.ParseColumns(r.URL.Query().Get("columns"), purchaseLineColumns)
+	lines, err := loadPurchaseDetailLines(r.Context(), pool, "finance_purchases.draft_purchase_lines", "draft_purchase_id", "finance_purchases.draft_purchase_line_taxes", "draft_purchase_line_id", id)
+	if err != nil {
+		internalError(w, "draftDetailPage lines", err)
+		return
+	}
 	vnodeName, vnodeHref := vnodeLabelAndHref(r.Context(), app, vnodeID)
 	idStr := strconv.FormatInt(id, 10)
 	renderPage(app, w, r, fragments.Page{
@@ -379,6 +387,9 @@ func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			VNodeHref:        vnodeHref,
 			Remarks:          rem,
 			Total:            total.FormatFixed(2),
+			LineColumns:      lineCols,
+			LineEnabled:      lineEnabled,
+			Lines:            lines,
 			PDFHref:          routePath(app, nameDraftPDFModal, "id", idStr),
 			EditHref:         routePath(app, nameDraftEdit, "id", idStr),
 			PostHref:         routePath(app, nameDraftPost, "id", idStr),
@@ -705,6 +716,12 @@ func postedDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "postedDetailPage total", err)
 		return
 	}
+	lineCols, lineEnabled, _ := webcomponents.ParseColumns(r.URL.Query().Get("columns"), purchaseLineColumns)
+	lines, err := loadPurchaseDetailLines(r.Context(), pool, "finance_purchases.posted_purchase_lines", "posted_purchase_id", "finance_purchases.posted_purchase_line_taxes", "posted_purchase_line_id", id)
+	if err != nil {
+		internalError(w, "postedDetailPage lines", err)
+		return
+	}
 	vnodeName, vnodeHref := vnodeLabelAndHref(r.Context(), app, vnodeID)
 	idStr := strconv.FormatInt(id, 10)
 	renderPage(app, w, r, fragments.Page{
@@ -721,6 +738,9 @@ func postedDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			VNodeHref:        vnodeHref,
 			Remarks:          rem,
 			Total:            total.FormatFixed(2),
+			LineColumns:      lineCols,
+			LineEnabled:      lineEnabled,
+			Lines:            lines,
 			PDFHref:          routePath(app, namePostedPDFModal, "id", idStr),
 			CancelHref:       routePath(app, namePostedCancel, "id", idStr),
 			EntryHref:        fmt.Sprintf("/dashboard/finance/journal-entries/%d", jeID),
@@ -812,6 +832,12 @@ func cancelledDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 		internalError(w, "cancelledDetailPage total", err)
 		return
 	}
+	lineCols, lineEnabled, _ := webcomponents.ParseColumns(r.URL.Query().Get("columns"), purchaseLineColumns)
+	lines, err := loadPurchaseDetailLines(r.Context(), pool, "finance_purchases.cancelled_purchase_lines", "cancelled_purchase_id", "finance_purchases.cancelled_purchase_line_taxes", "cancelled_purchase_line_id", id)
+	if err != nil {
+		internalError(w, "cancelledDetailPage lines", err)
+		return
+	}
 	vnodeName, vnodeHref := vnodeLabelAndHref(r.Context(), app, vnodeID)
 	idStr := strconv.FormatInt(id, 10)
 	renderPage(app, w, r, fragments.Page{
@@ -828,6 +854,9 @@ func cancelledDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 			VNodeHref:        vnodeHref,
 			Remarks:          rem,
 			Total:            total.FormatFixed(2),
+			LineColumns:      lineCols,
+			LineEnabled:      lineEnabled,
+			Lines:            lines,
 			PDFHref:          routePath(app, nameCancelledPDFMod, "id", idStr),
 			EntryHref:        fmt.Sprintf("/dashboard/finance/journal-entries/%d", revID),
 			EntryID:          strconv.FormatInt(revID, 10),
@@ -948,4 +977,94 @@ func pdfFilename(number string) string {
 		return "document"
 	}
 	return b.String()
+}
+
+var purchaseLineColumns = []webcomponents.ColumnSpec{
+	{Key: "product", Label: "Product"},
+	{Key: "hsn", Label: "HSN/SAC"},
+	{Key: "remarks", Label: "Remarks"},
+	{Key: "qty", Label: "Qty"},
+	{Key: "rate", Label: "Rate"},
+	{Key: "taxes", Label: "Taxes"},
+	{Key: "pre_tax", Label: "Pre-tax"},
+	{Key: "tax", Label: "Tax"},
+	{Key: "post_tax", Label: "Post-tax"},
+}
+
+func loadPurchaseDetailLines(ctx context.Context, pool *pgxpool.Pool, lineTable, fkCol, lineTaxTable, lineTaxFK string, docID int64) ([]fragments.DetailLineRow, error) {
+	rows, err := pool.Query(ctx, fmt.Sprintf(`
+		SELECT id, product_name, hsn_code, COALESCE(remarks, ''), quantity, rate, pre_tax_amount
+		FROM %s WHERE %s = $1 ORDER BY id`, lineTable, fkCol), docID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var lineIDs []int64
+	var lineRows []fragments.DetailLineRow
+	var linePreTaxes []formula.Decimal
+	for rows.Next() {
+		var lid int64
+		var hsn *int64
+		var prod, lrem string
+		var qty, rate, pre formula.Decimal
+		if err := rows.Scan(&lid, &prod, &hsn, &lrem, &qty, &rate, &pre); err != nil {
+			return nil, err
+		}
+		hsnStr := ""
+		if hsn != nil {
+			hsnStr = strconv.FormatInt(*hsn, 10)
+		}
+		lineIDs = append(lineIDs, lid)
+		linePreTaxes = append(linePreTaxes, pre)
+		lineRows = append(lineRows, fragments.DetailLineRow{
+			Product: prod,
+			HSN:     hsnStr,
+			Remarks: lrem,
+			Qty:     qty.String(),
+			Rate:    rate.FormatFixed(2),
+			PreTax:  pre.FormatFixed(2),
+			Tax:     formula.Zero.FormatFixed(2),
+			PostTax: pre.FormatFixed(2),
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+
+	if len(lineIDs) > 0 {
+		ltRows, err := pool.Query(ctx, fmt.Sprintf(`
+			SELECT lt.%s, t.name, t.percentage, t.tax_type::text
+			FROM %s lt
+			JOIN finance_taxes.taxes t ON t.id = lt.tax_id
+			WHERE lt.%s = ANY($1)
+			ORDER BY t.id`, lineTaxFK, lineTaxTable, lineTaxFK), lineIDs)
+		if err == nil {
+			defer ltRows.Close()
+			byLine := map[int64][]string{}
+			linePreByID := make(map[int64]formula.Decimal, len(lineIDs))
+			lineTaxByID := map[int64]formula.Decimal{}
+			for i, lid := range lineIDs {
+				linePreByID[lid] = linePreTaxes[i]
+			}
+			for ltRows.Next() {
+				var lid int64
+				var tname, ttype string
+				var tpct formula.Decimal
+				if ltRows.Scan(&lid, &tname, &tpct, &ttype) == nil {
+					byLine[lid] = append(byLine[lid], tname)
+					amt := financecommon.TaxAmount(linePreByID[lid], tpct, ttype)
+					lineTaxByID[lid] = lineTaxByID[lid].Add(amt)
+				}
+			}
+			for i, lid := range lineIDs {
+				lineRows[i].Taxes = strings.Join(byLine[lid], ", ")
+				tax := lineTaxByID[lid]
+				lineRows[i].Tax = tax.FormatFixed(2)
+				lineRows[i].PostTax = linePreTaxes[i].Add(tax).FormatFixed(2)
+			}
+		}
+	}
+	return lineRows, nil
 }

@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
-	"time"
+	"strings"
 
 	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5"
@@ -17,6 +18,8 @@ import (
 	financeinvoices "github.com/lariv-in/lariv/plugins/finance_invoices/lib"
 	"github.com/lariv-in/lariv/plugins/finance_invoices_log/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	logging "github.com/lariv-in/lariv/plugins/logging/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
@@ -182,7 +185,13 @@ func installRoutes(app *core.App) error {
 		if _, err := httplib.Mount(app, routeOwner, sp.name, http.MethodGet, sp.path, guardedHandler(h)); err != nil {
 			return err
 		}
+		if _, err := httplib.Mount(app, routeOwner, sp.name+"_query", httplib.MethodQuery, sp.path, guardedHandler(h)); err != nil {
+			return err
+		}
 		if _, err := httplib.Mount(app, routeOwner, sp.name+"_partial", http.MethodGet, httplib.PartialPath(sp.path), guardedHandler(h)); err != nil {
+			return err
+		}
+		if _, err := httplib.Mount(app, routeOwner, sp.name+"_query_partial", httplib.MethodQuery, httplib.PartialPath(sp.path), guardedHandler(h)); err != nil {
 			return err
 		}
 		if _, err := httplib.Mount(app, routeOwner, sp.name+"_nav", http.MethodGet, httplib.NavPath(sp.path), guardedHandler(h)); err != nil {
@@ -214,6 +223,57 @@ func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
 	}
 }
 
+var invoiceLogColumnSpecs = []webcomponents.ColumnSpec{
+	{Key: "when", Label: "Time"},
+	{Key: "table", Label: "Table"},
+	{Key: "kind", Label: "Action"},
+	{Key: "user", Label: "User"},
+}
+
+func invoiceLogRouteName(kind financeinvoices.DetailKind) string {
+	switch kind {
+	case financeinvoices.KindQuotation:
+		return nameQuotationLogs
+	case financeinvoices.KindPosted:
+		return namePostedLogs
+	case financeinvoices.KindCancelled:
+		return nameCancelledLogs
+	default:
+		return nameDraftLogs
+	}
+}
+
+func invoiceLogHref(base, query, sort string, page int, columns string, pageSize int) string {
+	vals := url.Values{}
+	if query != "" {
+		vals.Set("q", query)
+	}
+	if sort != "" && sort != "CreatedAt DESC" {
+		vals.Set("sort", sort)
+	}
+	if columns != "" {
+		vals.Set("columns", columns)
+	}
+	return webcomponents.PageSizeHref(base, vals, page, pageSize)
+}
+
+func invoiceLogSortLink(base, query, currentSort, field, label, columns string, pageSize int) fragments.SortHeader {
+	dir := ""
+	nextSort := field + " ASC"
+	if currentSort == field+" ASC" {
+		dir = "asc"
+		nextSort = field + " DESC"
+	} else if currentSort == field+" DESC" {
+		dir = "desc"
+		nextSort = field + " ASC"
+	}
+	return fragments.SortHeader{
+		Label: label,
+		Dir:   dir,
+		Href:  invoiceLogHref(base, query, nextSort, 1, columns, pageSize),
+	}
+}
+
 func logsPage(app *core.App, w http.ResponseWriter, r *http.Request, kind financeinvoices.DetailKind) {
 	pool, ok := app.GetItem[*pgxpool.Pool]("db", "pg")
 	if !ok || pool == nil {
@@ -235,42 +295,129 @@ func logsPage(app *core.App, w http.ResponseWriter, r *http.Request, kind financ
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	chrome := financeinvoices.InvoiceLogChrome(app, kind, id, number)
-	tbl := headerTable(kind)
-	lTbl := lineTable(kind)
-	rows, err := pool.Query(r.Context(), `
-		SELECT id, created_at, table_name, log_kind, description::text
-		FROM logging.logs
-		WHERE schema_name = 'finance_invoices'
-		  AND ((table_name = $1 AND row_id = $2) OR table_name = $3)
-		ORDER BY created_at DESC, id DESC LIMIT 100`, tbl, id, lTbl)
+	model, err := logging.Model(app)
 	if err != nil {
-		log.Printf("finance_invoices_log: query: %v", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer rows.Close()
+	schema, err := model.LuceneSchema()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 
-	var items []fragments.LogRow
-	for rows.Next() {
-		var lid int64
-		var dt time.Time
-		var tname, lkind, desc string
-		if err := rows.Scan(&lid, &dt, &tname, &lkind, &desc); err != nil {
+	chrome := financeinvoices.InvoiceLogChrome(app, kind, id, number)
+	base, err := httplib.Path(app, routeOwner, invoiceLogRouteName(kind), strconv.FormatInt(id, 10))
+	if err != nil || base == "" {
+		base = r.URL.Path
+	}
+
+	vals := webcomponents.SelectedLinesValues(r)
+	query := strings.TrimSpace(vals.Get("q"))
+	sort := logging.NormalizeSort(vals.Get("sort"))
+	pageNum := webcomponents.ParsePage(vals.Get("page"))
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
+	colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(vals.Get("columns"), invoiceLogColumnSpecs)
+
+	tbl := headerTable(kind)
+	lTbl := lineTable(kind)
+	schemaField, _ := model.Field("schema_name")
+	tableField, _ := model.Field("table_name")
+	rowField, _ := model.Field("row_id")
+	scope := pgdb.And(
+		pgdb.Eq(schemaField, "finance_invoices"),
+		pgdb.Or(
+			pgdb.And(pgdb.Eq(tableField, tbl), pgdb.Eq(rowField, id)),
+			pgdb.Eq(tableField, lTbl),
+		),
+	)
+
+	res, err := logging.LoadLogs(r.Context(), app, pool, logging.ListFilter{
+		Query:          query,
+		Sort:           sort,
+		Page:           pageNum,
+		PageSize:       pageSize,
+		Extra:          []pgdb.Expr{scope},
+		EnabledColumns: colEnabled,
+	})
+
+	var errMsg string
+	if err != nil {
+		if validation, ok := errors.AsType[logging.ValidationError](err); ok {
+			errMsg = validation.Error()
+		} else {
+			log.Printf("finance_invoices_log: query: %v", err)
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		if len(desc) > 120 {
-			desc = desc[:120] + "…"
+	}
+
+	wantUser := len(colEnabled) == 0 || colEnabled["user"]
+	var names map[int64]string
+	if wantUser {
+		userIDs := make([]*int64, len(res.Logs))
+		for i, entry := range res.Logs {
+			userIDs[i] = entry.UserID
+		}
+		var uErr error
+		names, uErr = logging.LookupUserNames(r.Context(), pool, userIDs)
+		if uErr != nil {
+			log.Printf("finance_invoices_log: lookup user names: %v", uErr)
+			names = map[int64]string{}
+		}
+	}
+
+	loc := usersLib.Location(app, r.Context())
+	items := make([]fragments.LogRow, 0, len(res.Logs))
+	for _, entry := range res.Logs {
+		lidStr := strconv.FormatInt(entry.ID, 10)
+		href, hErr := httplib.Path(app, "logging", "detail", lidStr)
+		if hErr != nil || href == "" {
+			href = "/dashboard/logs/" + lidStr
+		}
+		userLabel := ""
+		if wantUser && entry.UserID != nil {
+			if name, ok := names[*entry.UserID]; ok && name != "" {
+				userLabel = name
+			} else {
+				userLabel = strconv.FormatInt(*entry.UserID, 10)
+			}
 		}
 		items = append(items, fragments.LogRow{
-			ID:      strconv.FormatInt(lid, 10),
-			Time:    dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04:05"),
-			Table:   tname,
-			Kind:    lkind,
-			Summary: desc,
+			ID:    lidStr,
+			Href:  href,
+			Time:  entry.CreatedAt.In(loc).Format("2006-01-02 15:04:05"),
+			Table: entry.TableName,
+			Kind:  string(entry.LogKind),
+			User:  userLabel,
 		})
 	}
+
+	listView := fragments.LogListView{
+		Title:        fmt.Sprintf("Audit Logs — %s #%d", kind, id),
+		StorageKey:   "finance-invoice-logs-" + string(kind),
+		FilterAction: base,
+		Query:        query,
+		Schema:       schema,
+		Sort:         res.Sort,
+		Error:        errMsg,
+		Columns:      colOpts,
+		Enabled:      colEnabled,
+		Rows:         items,
+		Page:         max(res.Page, 1),
+		PageSize:     pageSize,
+		Pages:        max(res.Pages, 1),
+		SortWhen:     invoiceLogSortLink(base, query, res.Sort, "CreatedAt", "Time", colEncoded, pageSize),
+		SortTable:    invoiceLogSortLink(base, query, res.Sort, "TableName", "Table", colEncoded, pageSize),
+		SortKind:     invoiceLogSortLink(base, query, res.Sort, "LogKind", "Action", colEncoded, pageSize),
+	}
+	if res.Page > 1 {
+		listView.PrevHref = invoiceLogHref(base, query, res.Sort, res.Page-1, colEncoded, pageSize)
+	}
+	if res.Page < res.Pages {
+		listView.NextHref = invoiceLogHref(base, query, res.Sort, res.Page+1, colEncoded, pageSize)
+	}
+
 	page := fragments.Page{
 		Title: "Logs (" + chrome.CrumbLabel + ")",
 		Crumbs: []fragments.Crumb{
@@ -279,11 +426,7 @@ func logsPage(app *core.App, w http.ResponseWriter, r *http.Request, kind financ
 			{Label: "Logs"},
 		},
 		Sidebar: chrome.Sidebar,
-		Main: fragments.LogListPage(fragments.LogListView{
-			Title:      fmt.Sprintf("Audit Logs — %s #%d", kind, id),
-			StorageKey: "finance-invoice-logs-" + string(kind),
-			Rows:       items,
-		}),
+		Main:    fragments.LogListPage(listView),
 	}
 	fragName := fragments.FragDocument
 	if httplib.IsNav(r) {

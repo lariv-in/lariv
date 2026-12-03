@@ -166,6 +166,76 @@ templ DetailPage(v DetailView) {
 				<lariv-field-link label="Journal Entry" href={ v.EntryHref }>Entry #{ v.EntryID }</lariv-field-link>
 			}
 		</lariv-detail>
+		<lariv-table title="Lines" views="list" view="list" storage-key="finance-purchase-detail-lines">
+			@tableColumnPicker(v.LineColumns)
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.LineEnabled, "product") {
+							<span>Product</span>
+						}
+						if colEnabled(v.LineEnabled, "hsn") {
+							<span>HSN/SAC</span>
+						}
+						if colEnabled(v.LineEnabled, "remarks") {
+							<span>Remarks</span>
+						}
+						if colEnabled(v.LineEnabled, "qty") {
+							<span>Qty</span>
+						}
+						if colEnabled(v.LineEnabled, "rate") {
+							<span>Rate</span>
+						}
+						if colEnabled(v.LineEnabled, "taxes") {
+							<span>Taxes</span>
+						}
+						if colEnabled(v.LineEnabled, "pre_tax") {
+							<span>Pre-tax</span>
+						}
+						if colEnabled(v.LineEnabled, "tax") {
+							<span>Tax</span>
+						}
+						if colEnabled(v.LineEnabled, "post_tax") {
+							<span>Post-tax</span>
+						}
+					</lariv-table-row>
+					for _, ln := range v.Lines {
+						<lariv-table-row>
+							if colEnabled(v.LineEnabled, "product") {
+								<span>{ ln.Product }</span>
+							}
+							if colEnabled(v.LineEnabled, "hsn") {
+								<span>{ ln.HSN }</span>
+							}
+							if colEnabled(v.LineEnabled, "remarks") {
+								<span>{ ln.Remarks }</span>
+							}
+							if colEnabled(v.LineEnabled, "qty") {
+								<span>{ ln.Qty }</span>
+							}
+							if colEnabled(v.LineEnabled, "rate") {
+								<span>{ ln.Rate }</span>
+							}
+							if colEnabled(v.LineEnabled, "taxes") {
+								<span>{ ln.Taxes }</span>
+							}
+							if colEnabled(v.LineEnabled, "pre_tax") {
+								<span>{ ln.PreTax }</span>
+							}
+							if colEnabled(v.LineEnabled, "tax") {
+								<span>{ ln.Tax }</span>
+							}
+							if colEnabled(v.LineEnabled, "post_tax") {
+								<span>{ ln.PostTax }</span>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Lines) == 0 {
+					<lariv-field-subtitle>No lines.</lariv-field-subtitle>
+				}
+			</div>
+		</lariv-table>
 	</lariv-container-column>
 }
 

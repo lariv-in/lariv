@@ -77,8 +77,6 @@ type LogRow struct {
 	RowID      string
 	LogKind    string
 	User       string
-	LeftJSON   string
-	RightJSON  string
 }
 
 // DetailView holds all metadata, diff sides, and raw JSON payload for one audit log entry.
