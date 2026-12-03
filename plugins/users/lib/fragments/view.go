@@ -61,6 +61,8 @@ type Row struct {
 	Email         string
 	Phone         string
 	Href          string
+	EditHref      string
+	DeleteAction  string
 	For           string
 	LastLogin     string
 	Picker        bool

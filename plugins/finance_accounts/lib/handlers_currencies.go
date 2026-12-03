@@ -87,12 +87,18 @@ func queryCurrenciesTable(app *core.App, w http.ResponseWriter, r *http.Request,
 			internalError(w, "currencies scan", err)
 			return
 		}
-		tableRows = append(tableRows, fragments.TableRow{
-			IDText: formatID(id),
-			Href:   routePath(app, nameCurrencyDetail, "id", formatID(id)),
+		idStr := formatID(id)
+		row := fragments.TableRow{
+			IDText: idStr,
+			Href:   routePath(app, nameCurrencyDetail, "id", idStr),
 			Title:  fmt.Sprintf("%s (%s)", name, symbol),
 			Cells:  []string{strconv.Itoa(int(code)), name, symbol, strconv.Itoa(int(minor))},
-		})
+		}
+		if !picker {
+			row.EditHref = routePath(app, nameCurrencyEdit, "id", idStr)
+			row.DeleteHref = routePath(app, nameCurrencyDelete, "id", idStr)
+		}
+		tableRows = append(tableRows, row)
 	}
 	headers := []fragments.Column{
 		{Key: "code", Label: "Code"},

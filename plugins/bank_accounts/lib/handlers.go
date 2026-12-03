@@ -154,6 +154,8 @@ func (d deps) buildListView(rows []BankAccount, total int64, q, sort string, pag
 			IFSC:          a.IfscCode,
 			Bank:          a.BankName,
 			Href:          routePath(d.app, nameDetail, itoa64(a.ID)),
+			EditHref:      routePath(d.app, nameEdit, itoa64(a.ID)),
+			DeleteHref:    routePath(d.app, nameDelete, itoa64(a.ID)),
 		})
 	}
 	schema := ""

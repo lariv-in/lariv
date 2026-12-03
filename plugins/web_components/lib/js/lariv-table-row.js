@@ -25,7 +25,7 @@ class LarivTableRow extends HTMLElement {
       // Multi-select rows use a single click to select, so a double click opens the row's detail page.
       if (!this.hasAttribute("multi") || this.hasAttribute("header")) return;
       if (e.target.closest("button, input, select, textarea, summary, a[href]")) return;
-      const rowLink = this.querySelector("a[href]:not([data-lariv-sort])");
+      const rowLink = this.#rowLink();
       if (rowLink) {
         rowLink.click();
         return;
@@ -42,6 +42,8 @@ class LarivTableRow extends HTMLElement {
 :host([multi]) [part="row"] { user-select: none; }
 :host(:not([header]):not([static]):not([data-selected])) [part="row"]:hover { background: var(--lariv-base-200, #f2f2f2); }
 :host(:not([header]):not([static]):not([data-selected])):host-context([data-theme="dark"]) [part="row"]:hover { background: var(--lariv-base-200, #191e24); }
+:host([data-context-active]:not([data-selected])) [part="row"] { background: var(--lariv-base-200, #f2f2f2); }
+:host([data-context-active]:not([data-selected])):host-context([data-theme="dark"]) [part="row"] { background: var(--lariv-base-200, #191e24); }
 :host([data-selected]) [part="row"]:hover { background: #15803d; }
 :host([header]) [part="row"], :host([static]) [part="row"] { cursor: default; }
 :host([header]) ::slotted(*:hover) { background: var(--lariv-base-200, #f2f2f2); cursor: pointer; }
@@ -108,7 +110,7 @@ class LarivTableRow extends HTMLElement {
         this.closest("lariv-modal")?.remove();
         return;
       }
-      const rowLink = this.querySelector("a[href]:not([data-lariv-sort])");
+      const rowLink = this.#rowLink();
       if (rowLink?.hasAttribute("data-lariv-reload")) {
         rowLink.click();
         return;
@@ -130,6 +132,10 @@ class LarivTableRow extends HTMLElement {
 
   disconnectedCallback() {
     document.removeEventListener("lariv-selection-changed", this.#onSelectionChanged);
+  }
+
+  #rowLink() {
+    return [...this.querySelectorAll("a[href]:not([data-lariv-sort])")].find((a) => !a.closest('[slot="context-menu"]'));
   }
 
   #onSelectionChanged = (e) => {

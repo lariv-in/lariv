@@ -111,18 +111,19 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 		"remarks":           "remarks",
 		"total":             "total",
 	}, "id", "desc")
-	cols, enabledCols, _ := webcomponents.ParseColumns(vals.Get("columns"), []webcomponents.ColumnSpec{
-		{Key: "number", Label: "Number"},
-		{Key: "transacting_party", Label: "Transacting party"},
-		{Key: "date", Label: "Date"},
+	purchaseSpecs := []webcomponents.ColumnSpec{
+		{Key: "number", Label: "Number", Default: true},
+		{Key: "transacting_party", Label: "Transacting party", Default: true},
+		{Key: "date", Label: "Date", Default: true},
 		{Key: "delivery_date", Label: "Delivery Date"},
 		{Key: "reference", Label: "Reference"},
 		{Key: "payment_reference", Label: "Payment Ref"},
 		{Key: "bank_account", Label: "Bank Account"},
 		{Key: "vnode", Label: "Attachment"},
 		{Key: "remarks", Label: "Remarks"},
-		{Key: "total", Label: "Total"},
-	})
+		{Key: "total", Label: "Total", Default: true},
+	}
+	cols, enabledCols, _ := webcomponents.ParseColumns(vals.Get("columns"), purchaseSpecs)
 	pageSize := financecommon.ParsePageSize(vals.Get("page_size"))
 	var (
 		total     int64
@@ -160,7 +161,7 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 
 	var rows []fragments.HubRow
 	for _, s := range summaries {
-		var href string
+		var href, editHref, deleteHref string
 		idStr := strconv.FormatInt(s.ID, 10)
 		switch tab {
 		case "posted":
@@ -169,6 +170,8 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 			href = routePath(app, nameCancelledDetail, "id", idStr)
 		default:
 			href = routePath(app, nameDraftDetail, "id", idStr)
+			editHref = routePath(app, nameDraftEdit, "id", idStr)
+			deleteHref = routePath(app, nameDraftDelete, "id", idStr)
 		}
 		delivDate := ""
 		if s.DeliveryDate != nil {
@@ -178,6 +181,8 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 		rows = append(rows, fragments.HubRow{
 			IDText:           idStr,
 			Href:             href,
+			EditHref:         editHref,
+			DeleteHref:       deleteHref,
 			Number:           s.Number,
 			TransactingParty: transactingPartyLabel(app, r, s.TransactingPartyID),
 			Date:             s.Datetime.In(usersLib.Location(app, r.Context())).Format("2006-01-02"),
@@ -205,6 +210,7 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 			Schema:               purchaseSearchSchema(app, tab),
 			Error:                searchErr,
 			EmptyText:            emptyText,
+			DefaultColumns:       webcomponents.DefaultColumns(purchaseSpecs),
 			Columns:              cols,
 			Enabled:              enabledCols,
 			Rows:                 rows,

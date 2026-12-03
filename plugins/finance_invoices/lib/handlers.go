@@ -146,16 +146,16 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 		"total":             "total",
 	}, "id", "desc")
 	hubSpecs := []webcomponents.ColumnSpec{
-		{Key: "number", Label: "Number"},
-		{Key: "transacting_party", Label: "Transacting party"},
-		{Key: "date", Label: "Date"},
+		{Key: "number", Label: "Number", Default: true},
+		{Key: "transacting_party", Label: "Transacting party", Default: true},
+		{Key: "date", Label: "Date", Default: true},
 		{Key: "delivery_date", Label: "Delivery Date"},
 		{Key: "reference", Label: "Reference"},
 		{Key: "eway_bill_number", Label: "E-Way Bill"},
 		{Key: "payment_reference", Label: "Payment Ref"},
 		{Key: "bank_account", Label: "Bank Account"},
 		{Key: "remarks", Label: "Remarks"},
-		{Key: "total", Label: "Total"},
+		{Key: "total", Label: "Total", Default: true},
 	}
 	addons := usableHubAddons(app, hubSpecs)
 	extraColumns := make([]fragments.HubExtraColumn, 0, len(addons))
@@ -202,16 +202,20 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 	var rows []fragments.HubRow
 	for _, s := range summaries {
 		idStr := strconv.FormatInt(s.ID, 10)
-		var href string
+		var href, editHref, deleteHref string
 		switch kind {
 		case KindQuotation:
 			href = routePath(app, nameQuotationDetail, "id", idStr)
+			editHref = routePath(app, nameQuotationEdit, "id", idStr)
+			deleteHref = routePath(app, nameQuotationDelete, "id", idStr)
 		case KindPosted:
 			href = routePath(app, namePostedDetail, "id", idStr)
 		case KindCancelled:
 			href = routePath(app, nameCancelledDetail, "id", idStr)
 		default:
 			href = routePath(app, nameDraftDetail, "id", idStr)
+			editHref = routePath(app, nameDraftEdit, "id", idStr)
+			deleteHref = routePath(app, nameDraftDelete, "id", idStr)
 		}
 		delivDate := ""
 		if s.DeliveryDate != nil {
@@ -220,6 +224,8 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 		rows = append(rows, fragments.HubRow{
 			IDText:           idStr,
 			Href:             href,
+			EditHref:         editHref,
+			DeleteHref:       deleteHref,
 			Number:           s.Number,
 			Customer:         transactingPartyLabel(app, ctx, s.TransactingPartyID),
 			Date:             s.Datetime.In(usersLib.Location(app, ctx)).Format("2006-01-02"),
@@ -248,6 +254,7 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 		Schema:               invoiceSearchSchema(app, tab),
 		Error:                searchErr,
 		EmptyText:            emptyText,
+		DefaultColumns:       webcomponents.DefaultColumns(hubSpecs),
 		Columns:              cols,
 		Enabled:              enabledCols,
 		Rows:                 rows,

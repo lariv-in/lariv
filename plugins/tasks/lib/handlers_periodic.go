@@ -36,14 +36,21 @@ func periodicListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	q := strings.ToLower(strings.TrimSpace(vals.Get("q")))
 	cols, enabled, encoded := webcomponents.ParseColumns(vals.Get("columns"), periodicColumnSpecs)
 	tz := usersLib.Location(app, r.Context()).String()
+	canMutate := actorAllowed(app, allowMutate, actor)
 	viewRows := make([]fragments.PeriodicRow, 0, len(rows))
 	for _, row := range rows {
 		if q != "" && !strings.Contains(strings.ToLower(row.Title), q) && !strings.Contains(strings.ToLower(row.Assignee), q) {
 			continue
 		}
+		var editHref, deleteHref string
+		if canMutate {
+			editHref = routePath(app, namePeriodicEdit, itoa64(row.ID))
+			deleteHref = routePath(app, namePeriodicDelete, itoa64(row.ID))
+		}
 		viewRows = append(viewRows, fragments.PeriodicRow{
 			Title: row.Title, Assignee: row.Assignee, Frequency: formatDuration(row.Frequency),
 			Due: formatInZone(row.Due, tz), Href: routePath(app, namePeriodicDetail, itoa64(row.ID)),
+			EditHref: editHref, DeleteHref: deleteHref,
 		})
 	}
 	action := routePath(app, namePeriodicList)
@@ -115,8 +122,16 @@ func periodicDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if page > pages {
 		page = pages
 	}
+	canMutate := actorAllowed(app, allowMutate, actor)
 	instRows := make([]fragments.TaskTableRow, 0, len(result.Rows))
 	for _, inst := range result.Rows {
+		var editHref, deleteHref string
+		if canMutate {
+			if mayEditTask(actor, inst.AssignedToID) {
+				editHref = routePath(app, namePeriodicInstanceEdit, itoa64(inst.ID))
+			}
+			deleteHref = routePath(app, namePeriodicInstanceDelete, itoa64(inst.ID))
+		}
 		instRows = append(instRows, fragments.TaskTableRow{
 			IDText:      itoa64(inst.ID),
 			Title:       inst.Title,
@@ -126,6 +141,8 @@ func periodicDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Priority:    strconv.FormatInt(int64(inst.Priority), 10),
 			Due:         formatInZone(inst.Due, tz),
 			Href:        routePath(app, namePeriodicInstanceDetail, itoa64(inst.ID)),
+			EditHref:    editHref,
+			DeleteHref:  deleteHref,
 		})
 	}
 	instancesTable := fragments.TaskTableView{

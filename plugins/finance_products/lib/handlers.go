@@ -109,9 +109,10 @@ func queryProductsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 				salesPrice = dec.String()
 			}
 		}
-		tableRows = append(tableRows, fragments.ProductRow{
-			IDText:     formatID(id),
-			Href:       routePath(app, nameDetail, "id", formatID(id)),
+		idStr := formatID(id)
+		row := fragments.ProductRow{
+			IDText:     idStr,
+			Href:       routePath(app, nameDetail, "id", idStr),
 			Name:       name,
 			Kind:       kind,
 			HSNCode:    hsnStr,
@@ -119,7 +120,12 @@ func queryProductsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 			SalesPrice: salesPrice,
 			Variables:  vars,
 			Remarks:    remarks,
-		})
+		}
+		if !picker {
+			row.EditHref = routePath(app, nameEdit, "id", idStr)
+			row.DeleteHref = routePath(app, nameDelete, "id", idStr)
+		}
+		tableRows = append(tableRows, row)
 	}
 
 	if picker {

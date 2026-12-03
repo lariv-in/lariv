@@ -52,6 +52,8 @@ type SidebarView struct {
 type TaxRow struct {
 	IDText     string
 	Href       string
+	EditHref   string
+	DeleteHref string
 	Name       string
 	Percentage string
 	TaxType    string

@@ -317,7 +317,22 @@ func (d deps) sortNodes(ctx context.Context, nodes []Node, sortSpec string) {
 
 // rows builds listing rows for nodes, linking each row to its detail or folder page.
 func (d deps) rows(ctx context.Context, nodes []Node, enabled map[string]bool) ([]fragments.Row, error) {
-	return d.buildRows(ctx, nodes, d.nodeHrefFor, enabled)
+	rows, err := d.buildRows(ctx, nodes, d.nodeHrefFor, enabled)
+	if err != nil {
+		return nil, err
+	}
+	for i, n := range nodes {
+		if AuthorizeChange(n, d.actor) != nil {
+			continue
+		}
+		if rows[i].EditHref, err = d.childRouteFor(nameEdit, n.ID); err != nil {
+			return nil, err
+		}
+		if rows[i].DeleteHref, err = d.childRouteFor(nameDelete, n.ID); err != nil {
+			return nil, err
+		}
+	}
+	return rows, nil
 }
 
 // buildRows formats listing rows for nodes using hrefOf for each row's link.

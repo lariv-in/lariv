@@ -95,6 +95,9 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 	rs, err := pool.Query(ctx, fullSQL, luceneArgs...)
 	var rowsOut [][]string
 	var hrefs []string
+	var editHrefs []string
+	var deleteHrefs []string
+	canMutate := tab == "employees" && actorAllowed(app, AllowEmployeeMutate, actor)
 	loc := usersLib.Location(app, ctx)
 	if err == nil {
 		defer rs.Close()
@@ -108,6 +111,10 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 			}
 			rowsOut = append(rowsOut, cells)
 			hrefs = append(hrefs, rowHrefFor(tab, app, vals))
+			if canMutate {
+				editHrefs = append(editHrefs, rowActionHrefFor(app, nameEmpEdit, vals))
+				deleteHrefs = append(deleteHrefs, rowActionHrefFor(app, nameEmpDelete, vals))
+			}
 		}
 	}
 
@@ -143,7 +150,7 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Crumbs: []fragments.Crumb{{Label: "HR"}, {Label: "People"}},
 		Main: fragments.DataTable(fragments.DataTableView{
 			Title: "People", StorageKey: "hr-people-" + tab, Schema: schema, Query: query, Action: action, Sort: sort,
-			Columns: columns, Enabled: enabled, Rows: rowsOut, Hrefs: hrefs,
+			Columns: columns, Enabled: enabled, Rows: rowsOut, Hrefs: hrefs, EditHrefs: editHrefs, DeleteHrefs: deleteHrefs,
 			Page: page, PageSize: pageSize, Pages: pages, Total: total, PrevHref: prev, NextHref: next, CreateHref: create, Tab: tab,
 		}),
 	})
@@ -223,6 +230,13 @@ func cellString(v any, loc *time.Location) string {
 }
 
 func rowHrefFor(tab string, app *core.App, vals []any) string {
+	if tab == "ex_employees" {
+		return rowActionHrefFor(app, nameExDetail, vals)
+	}
+	return rowActionHrefFor(app, nameEmpDetail, vals)
+}
+
+func rowActionHrefFor(app *core.App, routeName string, vals []any) string {
 	if len(vals) < 1 {
 		return ""
 	}
@@ -232,10 +246,7 @@ func rowHrefFor(tab string, app *core.App, vals []any) string {
 			id = int64(f)
 		}
 	}
-	if tab == "ex_employees" {
-		return routePath(app, nameExDetail, strconv.FormatInt(id, 10))
-	}
-	return routePath(app, nameEmpDetail, strconv.FormatInt(id, 10))
+	return routePath(app, routeName, strconv.FormatInt(id, 10))
 }
 
 func pageURL(action, tab, q, sort string, page, pageSize int) string {

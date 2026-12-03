@@ -102,12 +102,18 @@ func queryJournalsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 			internalError(w, "journals scan", err)
 			return
 		}
-		tableRows = append(tableRows, fragments.TableRow{
-			IDText: formatID(id),
-			Href:   routePath(app, nameJournalDetail, "id", formatID(id)),
+		idStr := formatID(id)
+		row := fragments.TableRow{
+			IDText: idStr,
+			Href:   routePath(app, nameJournalDetail, "id", idStr),
 			Title:  name,
 			Cells:  []string{name, sym, yesNo(active), yesNo(mutable)},
-		})
+		}
+		if !picker {
+			row.EditHref = routePath(app, nameJournalEdit, "id", idStr)
+			row.DeleteHref = routePath(app, nameJournalDelete, "id", idStr)
+		}
+		tableRows = append(tableRows, row)
 	}
 	headers := []fragments.Column{
 		{Key: "name", Label: "Name"},
@@ -228,11 +234,17 @@ func journalDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			internalError(w, "journalDetailPage scan", err)
 			return
 		}
-		entryRows = append(entryRows, fragments.TableRow{
-			IDText: formatID(jeID),
-			Href:   routePath(app, nameJournalEntryDetail, "id", formatID(jeID)),
-			Cells:  []string{formatID(jeID), dt.In(usersLib.Location(app, r.Context())).Format(time.RFC3339), sdType, formatID(sdID)},
-		})
+		jeIDStr := formatID(jeID)
+		row := fragments.TableRow{
+			IDText:   jeIDStr,
+			Href:     routePath(app, nameJournalEntryDetail, "id", jeIDStr),
+			EditHref: routePath(app, nameJournalEntryEdit, "id", jeIDStr),
+			Cells:    []string{jeIDStr, dt.In(usersLib.Location(app, r.Context())).Format(time.RFC3339), sdType, formatID(sdID)},
+		}
+		if j.IsMutable {
+			row.DeleteHref = routePath(app, nameJournalEntryDelete, "id", jeIDStr)
+		}
+		entryRows = append(entryRows, row)
 	}
 
 	idStr := formatID(id)

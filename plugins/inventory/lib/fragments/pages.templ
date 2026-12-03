@@ -42,6 +42,16 @@ templ StockTable(v TableView) {
 						} else {
 							<lariv-table-row href={ row.Href }>
 								@stockCells(v, row)
+								if row.EditHref != "" || row.DeleteHref != "" {
+									<div slot="context-menu">
+										if row.EditHref != "" {
+											<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+										}
+										if row.DeleteHref != "" {
+											<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+										}
+									</div>
+								}
 							</lariv-table-row>
 						}
 					}
@@ -106,6 +116,16 @@ templ MovementTable(v TableView) {
 						} else {
 							<lariv-table-row href={ row.Href }>
 								@movementCells(v, row)
+								if row.EditHref != "" || row.DeleteHref != "" {
+									<div slot="context-menu">
+										if row.EditHref != "" {
+											<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+										}
+										if row.DeleteHref != "" {
+											<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+										}
+									</div>
+								}
 							</lariv-table-row>
 						}
 					}

@@ -90,6 +90,8 @@ type AttendanceRow struct {
 	EntryLocation string
 	ExitLocation  string
 	Href          string
+	EditHref      string
+	DeleteHref    string
 }
 
 type AttendanceListView struct {
@@ -99,10 +101,12 @@ type AttendanceListView struct {
 	Error        string
 	Action       string
 	CreateHref   string
-	PunchInHref  string
-	PunchOutHref string
-	HasOpenPunch bool
-	PunchError   string
+	PunchInHref        string
+	PunchOutHref       string
+	HasOpenPunch       bool
+	OpenPunchStartedAt string
+	AutoTimeoutAt      string
+	PunchError         string
 	Page         int
 	Pages        int
 	PageSize     int
@@ -124,6 +128,9 @@ templ AttendanceList(v AttendanceListView) {
 					@punchForm(v.PunchOutHref, "Punch Out")
 				}
 			</lariv-container-row>
+			if v.HasOpenPunch && v.AutoTimeoutAt != "" {
+				<lariv-field-subtitle>Punched in at { v.OpenPunchStartedAt } · Automatic timeout at { v.AutoTimeoutAt }</lariv-field-subtitle>
+			}
 		}
 		<lariv-form method="QUERY" action={ v.Action }>
 			<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
@@ -144,6 +151,16 @@ templ AttendanceList(v AttendanceListView) {
 						for _, row := range v.Rows {
 							<lariv-table-row href={ row.Href }>
 								<span>{ row.ID }</span><span>{ row.UserName }</span><span>{ row.StartedAt }</span><span>{ row.EndedAt }</span><span>{ row.EntryLocation }</span><span>{ row.ExitLocation }</span>
+								if row.EditHref != "" || row.DeleteHref != "" {
+									<div slot="context-menu">
+										if row.EditHref != "" {
+											<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+										}
+										if row.DeleteHref != "" {
+											<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+										}
+									</div>
+								}
 							</lariv-table-row>
 						}
 					</lariv-table-list-content>

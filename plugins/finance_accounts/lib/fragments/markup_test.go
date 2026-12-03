@@ -128,3 +128,82 @@ func TestPickerPageMinimumMarkup(t *testing.T) {
 		}
 	}
 }
+
+func TestListPageContextMenuAndPickerOmission(t *testing.T) {
+	headers := []fragments.Column{{Key: "code", Label: "Code"}, {Key: "name", Label: "Name"}}
+	enabled := map[string]bool{"code": true, "name": true}
+
+	var listBuf bytes.Buffer
+	err := fragments.ListPage(fragments.ListView{
+		Title:      "Accounts",
+		StorageKey: "finance-accounts-list",
+		Action:     "/dashboard/finance",
+		Schema:     "{}",
+		ColHeaders: headers,
+		Enabled:    enabled,
+		Rows: []fragments.TableRow{
+			{Href: "/dashboard/finance", Title: "..", Cells: []string{"", ".."}},
+			{
+				IDText:     "1",
+				Href:       "/dashboard/finance/accounts/1",
+				EditHref:   "/dashboard/finance/accounts/1/edit",
+				DeleteHref: "/dashboard/finance/accounts/1/delete",
+				Title:      "1000 — Assets",
+				Cells:      []string{"1000", "Assets"},
+			},
+			{
+				IDText:   "2",
+				Href:     "/dashboard/finance/journal-entries/2",
+				EditHref: "/dashboard/finance/journal-entries/2/edit",
+				Cells:    []string{"2", "Immutable entry"},
+			},
+		},
+	}).Render(context.Background(), &listBuf)
+	if err != nil {
+		t.Fatalf("ListPage Render: %v", err)
+	}
+	listHTML := listBuf.String()
+	for _, want := range []string{
+		`<div slot="context-menu">`,
+		`<lariv-button-modal href="/dashboard/finance/accounts/1/edit" label="Edit" variant="plain"></lariv-button-modal>`,
+		`<lariv-button-modal href="/dashboard/finance/accounts/1/delete" label="Delete" variant="error"></lariv-button-modal>`,
+		`<lariv-button-modal href="/dashboard/finance/journal-entries/2/edit" label="Edit" variant="plain"></lariv-button-modal>`,
+	} {
+		if !strings.Contains(listHTML, want) {
+			t.Fatalf("ListPage missing %q in:\n%s", want, listHTML)
+		}
+	}
+	if got := strings.Count(listHTML, `slot="context-menu"`); got != 2 {
+		t.Fatalf("expected 2 context-menu slots (skipping '..' row), got %d in:\n%s", got, listHTML)
+	}
+	if strings.Contains(listHTML, `/journal-entries/2/delete`) {
+		t.Fatalf("unexpected delete link for immutable entry row:\n%s", listHTML)
+	}
+
+	var pickerBuf bytes.Buffer
+	err = fragments.PickerPage(fragments.PickerView{
+		Title:      "Select account",
+		StorageKey: "finance-accounts-picker",
+		Action:     "/dashboard/finance/accounts/select",
+		ForID:      "account_id",
+		Schema:     "{}",
+		ColHeaders: headers,
+		Enabled:    enabled,
+		Rows: []fragments.TableRow{
+			{
+				IDText:     "1",
+				Href:       "/dashboard/finance/accounts/1",
+				EditHref:   "/dashboard/finance/accounts/1/edit",
+				DeleteHref: "/dashboard/finance/accounts/1/delete",
+				Title:      "1000 — Assets",
+				Cells:      []string{"1000", "Assets"},
+			},
+		},
+	}).Render(context.Background(), &pickerBuf)
+	if err != nil {
+		t.Fatalf("PickerPage Render: %v", err)
+	}
+	if strings.Contains(pickerBuf.String(), `slot="context-menu"`) {
+		t.Fatalf("PickerPage must not render context-menu:\n%s", pickerBuf.String())
+	}
+}

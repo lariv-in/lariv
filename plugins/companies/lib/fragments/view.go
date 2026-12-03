@@ -69,6 +69,8 @@ type CompanyRow struct {
 	Phone        string
 	Email        string
 	Href         string
+	EditHref     string
+	DeleteHref   string
 }
 
 // SortHeader describes one sortable column header.

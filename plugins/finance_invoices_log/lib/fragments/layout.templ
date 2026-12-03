@@ -110,7 +110,7 @@ templ LogListPage(v LogListView) {
 								<span>{ row.Table }</span>
 							}
 							if colEnabled(v.Enabled, "kind") {
-								<span>{ row.Kind }</span>
+								@logKindBadge(row.Kind)
 							}
 							if colEnabled(v.Enabled, "user") {
 								<span>{ row.User }</span>
@@ -127,6 +127,15 @@ templ LogListPage(v LogListView) {
 			}
 		</lariv-table>
 	</lariv-form>
+}
+
+templ logKindBadge(kind string) {
+	<span style={ logKindBadgeStyle(kind) }>
+		if dot := logKindDotStyle(kind); dot != "" {
+			<span style={ dot }></span>
+		}
+		<span>{ kind }</span>
+	</span>
 }
 
 templ sortLink(h SortHeader) {

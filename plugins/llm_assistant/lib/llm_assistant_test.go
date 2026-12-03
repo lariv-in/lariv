@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 func TestContextUsageAndFormat(t *testing.T) {
@@ -147,6 +149,23 @@ func TestToolRegistryAndScriptEnv(t *testing.T) {
 		if !ok {
 			t.Fatalf("expected %s in script_env names: %v", k, names)
 		}
+	}
+
+	regCtx, _ := app.GetItem[scriptenv.RegisterContextualFunc]("script_env", "services", "register_contextual")
+	var gotUserID int64
+	regCtx("probe_user", "probe_user() -> int", func(_ scriptenv.Ctx) scriptenv.Binding {
+		return scriptenv.Func(func(c scriptenv.Ctx, _ ...any) (any, error) {
+			if u, ok := usersLib.CurrentUser(c.Context); ok {
+				gotUserID = u.ID
+			}
+			return gotUserID, nil
+		})
+	})
+	if _, err := def.Execute(context.Background(), app, ToolContext{UserID: 42, Role: "admin"}, json.RawMessage(`{"source":"return lariv.probe_user()"}`)); err != nil {
+		t.Fatalf("probe_user failed: %v", err)
+	}
+	if gotUserID != 42 {
+		t.Fatalf("run_script did not propagate actor context: got user_id=%d, want 42", gotUserID)
 	}
 }
 

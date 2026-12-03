@@ -8,6 +8,7 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 func runScriptTool() ToolDefinition {
@@ -39,6 +40,11 @@ func runScriptTool() ToolDefinition {
 			if tc.SessionID > 0 {
 				sid = &tc.SessionID
 			}
+			ctx = usersLib.WithActor(ctx, usersLib.Actor{
+				UserID:    tc.UserID,
+				Role:      tc.Role,
+				Superuser: tc.Superuser,
+			})
 			res, err := runFn(ctx, app, sid, args.Source)
 			if err != nil {
 				return nil, err

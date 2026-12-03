@@ -79,6 +79,8 @@ type Row struct {
 	Owner       string
 	Modified    string
 	IsDirectory bool
+	EditHref    string
+	DeleteHref  string
 }
 
 // SortHeader holds the label, current direction ("asc", "desc", or ""), and toggle URL

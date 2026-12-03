@@ -59,7 +59,7 @@ func TestShellAndBodyMarkupCompliance(t *testing.T) {
 		FilterAction: "/dashboard/website",
 		CreateHref:   "/dashboard/website/create",
 		Rows: []fragments.RouteRow{
-			{IDText: "1", Path: "/", DetailHref: "/dashboard/website/1", PageName: "home.html", ActiveLabel: "Active", ThemeLabel: "Default"},
+			{IDText: "1", Path: "/", DetailHref: "/dashboard/website/1", PageName: "home.html", ActiveLabel: "Active", ThemeLabel: "Default", EditHref: "/dashboard/website/1/edit", DeleteHref: "/dashboard/website/1/delete"},
 		},
 		Page:  1,
 		Pages: 1,
@@ -83,6 +83,15 @@ func TestShellAndBodyMarkupCompliance(t *testing.T) {
 	shellHTML := shellBuf.String()
 	if !strings.Contains(shellHTML, `storage-key="website-routes-list"`) {
 		t.Fatalf("expected storage-key=\"website-routes-list\" in Shell output")
+	}
+	for _, want := range []string{
+		`<div slot="context-menu">`,
+		`<lariv-button-modal href="/dashboard/website/1/edit" label="Edit" variant="plain"></lariv-button-modal>`,
+		`<lariv-button-modal href="/dashboard/website/1/delete" label="Delete" variant="error"></lariv-button-modal>`,
+	} {
+		if !strings.Contains(shellHTML, want) {
+			t.Fatalf("expected %q in Shell output", want)
+		}
 	}
 	if strings.Contains(strings.ToLower(shellHTML), "<svg") {
 		t.Fatalf("unexpected inline <svg> in Shell output")

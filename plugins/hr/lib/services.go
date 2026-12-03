@@ -117,12 +117,14 @@ func EmployeeProfileComplete(e Employee) bool {
 // loadPreferences returns the singleton hr_preferences row, creating it if absent.
 func loadPreferences(ctx context.Context, pool *pgxpool.Pool) (Preferences, error) {
 	var p Preferences
+	var shiftDurationNanos *int64
 	err := pool.QueryRow(ctx, `SELECT id, created_at, updated_at, employee_id_format, id_card_format, id_card_signing_key,
 		attendance_range_meters,
-		ST_Y(attendance_position::geometry), ST_X(attendance_position::geometry)
+		ST_Y(attendance_position::geometry), ST_X(attendance_position::geometry),
+		shift_duration
 		FROM hr.hr_preferences WHERE id = 1`).
 		Scan(&p.ID, &p.CreatedAt, &p.UpdatedAt, &p.EmployeeIDFormat, &p.IDCardFormat, &p.IDCardSigningKey,
-			&p.AttendanceRangeMeters, &p.AttendanceLatitude, &p.AttendanceLongitude)
+			&p.AttendanceRangeMeters, &p.AttendanceLatitude, &p.AttendanceLongitude, &shiftDurationNanos)
 	if errors.Is(err, pgx.ErrNoRows) {
 		_, insErr := pool.Exec(ctx, `INSERT INTO hr.hr_preferences (id, created_at, updated_at) VALUES (1, now(), now()) ON CONFLICT (id) DO NOTHING`)
 		if insErr != nil {
@@ -132,6 +134,10 @@ func loadPreferences(ctx context.Context, pool *pgxpool.Pool) (Preferences, erro
 	}
 	if err != nil {
 		return Preferences{}, err
+	}
+	if shiftDurationNanos != nil {
+		d := time.Duration(*shiftDurationNanos)
+		p.ShiftDuration = &d
 	}
 	return p, nil
 }

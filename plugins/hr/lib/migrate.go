@@ -41,6 +41,18 @@ func installMigration(app *core.App) error {
 			return err
 		},
 	})
+	registry.Add("hr", migration.Migration{
+		Name:    "add_shift_duration_to_hr_preferences",
+		Version: 3,
+		Up: func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `ALTER TABLE hr.hr_preferences ADD COLUMN IF NOT EXISTS shift_duration bigint`)
+			return err
+		},
+		Down: func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `ALTER TABLE hr.hr_preferences DROP COLUMN IF EXISTS shift_duration`)
+			return err
+		},
+	})
 	return nil
 }
 
@@ -296,7 +308,8 @@ var hrStatements = []string{
 		id_card_format text,
 		id_card_signing_key text,
 		attendance_range_meters double precision,
-		attendance_position public.geography(Point,4326)
+		attendance_position public.geography(Point,4326),
+		shift_duration bigint
 	)`,
 	`CREATE INDEX idx_hr_preferences_attendance_position ON hr_preferences USING gist (attendance_position)`,
 }

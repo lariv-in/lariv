@@ -169,14 +169,20 @@ func (d deps) buildLeadTableView(ctx context.Context, title string, baseHref str
 		} else if r.FailedID > 0 {
 			href = routePath(d.app, nameFailedLeadDetail, itoa64(r.FailedID))
 		}
+		var deleteHref string
+		if r.Status == LeadStatusActive {
+			deleteHref = routePath(d.app, nameLeadDelete, itoa64(r.LeadID))
+		}
 		viewRows = append(viewRows, fragments.LeadRow{
-			ID:      r.LeadID,
-			Name:    r.Name,
-			Company: r.Company,
-			Email:   r.Email,
-			Source:  r.Source,
-			Status:  r.Status,
-			Href:    href,
+			ID:         r.LeadID,
+			Name:       r.Name,
+			Company:    r.Company,
+			Email:      r.Email,
+			Source:     r.Source,
+			Status:     r.Status,
+			Href:       href,
+			EditHref:   routePath(d.app, nameLeadEdit, itoa64(r.LeadID)),
+			DeleteHref: deleteHref,
 		})
 	}
 
@@ -1035,11 +1041,13 @@ func leadTagsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	rows := make([]fragments.LeadTagRow, 0, len(tags))
 	for _, t := range tags {
 		rows = append(rows, fragments.LeadTagRow{
-			ID:     t.ID,
-			IDText: itoa64(t.ID),
-			Name:   t.Name,
-			Color:  t.Color,
-			Href:   routePath(app, nameLeadTagDetail, itoa64(t.ID)),
+			ID:         t.ID,
+			IDText:     itoa64(t.ID),
+			Name:       t.Name,
+			Color:      t.Color,
+			Href:       routePath(app, nameLeadTagDetail, itoa64(t.ID)),
+			EditHref:   routePath(app, nameLeadTagEdit, itoa64(t.ID)),
+			DeleteHref: routePath(app, nameLeadTagDelete, itoa64(t.ID)),
 		})
 	}
 	pages := totalPages(total, pageSize)

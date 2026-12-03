@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -20,6 +21,14 @@ func savePreferences(ctx context.Context, pool *pgxpool.Pool, p Preferences) err
 			return &ValidationError{Msg: fmt.Sprintf("range must be %v-%v meters", MinAttendanceRangeMeters, MaxAttendanceRangeMeters)}
 		}
 	}
+	var shiftDurationNanos *int64
+	if p.ShiftDuration != nil {
+		if *p.ShiftDuration <= 0 {
+			return &ValidationError{Msg: "shift duration must be greater than zero"}
+		}
+		v := int64(*p.ShiftDuration)
+		shiftDurationNanos = &v
+	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -33,9 +42,10 @@ func savePreferences(ctx context.Context, pool *pgxpool.Pool, p Preferences) err
 		attendance_range_meters = $2,
 		attendance_position = CASE WHEN $3::double precision IS NULL OR $4::double precision IS NULL THEN NULL
 			ELSE public.ST_SetSRID(public.ST_MakePoint($4, $3), 4326)::public.geography END,
+		shift_duration = $5,
 		updated_at = now()
 		WHERE id = 1`,
-		nullableTrimmed(p.EmployeeIDFormat), p.AttendanceRangeMeters, p.AttendanceLatitude, p.AttendanceLongitude)
+		nullableTrimmed(p.EmployeeIDFormat), p.AttendanceRangeMeters, p.AttendanceLatitude, p.AttendanceLongitude, shiftDurationNanos)
 	if err != nil {
 		return err
 	}
@@ -72,4 +82,34 @@ func parseAttendanceZone(latS, lonS, rangeS string) (*float64, *float64, *float6
 		return nil, nil, nil, &ValidationError{Msg: "range out of bounds"}
 	}
 	return &lat, &lon, &rng, nil
+}
+
+// parseShiftDuration parses a positive Go duration string; empty clears the preference.
+func parseShiftDuration(raw string) (*time.Duration, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return nil, nil
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil {
+		return nil, &ValidationError{Msg: "shift duration must be a valid duration (e.g. 8h, 8h30m)"}
+	}
+	if d <= 0 {
+		return nil, &ValidationError{Msg: "shift duration must be greater than zero"}
+	}
+	return &d, nil
+}
+
+func formatShiftDuration(d *time.Duration) string {
+	if d == nil || *d <= 0 {
+		return ""
+	}
+	s := d.String()
+	if strings.HasSuffix(s, "m0s") {
+		s = strings.TrimSuffix(s, "0s")
+	}
+	if strings.HasSuffix(s, "h0m") {
+		s = strings.TrimSuffix(s, "0m")
+	}
+	return s
 }

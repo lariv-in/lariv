@@ -130,6 +130,16 @@ templ UserRow(row Row) {
 			if row.ShowLastLogin && colEnabled(row.Enabled, "last_login") {
 				<span>{ row.LastLogin }</span>
 			}
+			if row.EditHref != "" || row.DeleteAction != "" {
+				<div slot="context-menu">
+					if row.EditHref != "" {
+						<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+					}
+					if row.DeleteAction != "" {
+						<lariv-button-delete action={ row.DeleteAction } label="Delete"></lariv-button-delete>
+					}
+				</div>
+			}
 		</lariv-table-row>
 	}
 }

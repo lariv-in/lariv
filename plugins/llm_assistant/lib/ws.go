@@ -205,8 +205,9 @@ func handleWS(app *core.App, w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
+		turnBaseCtx := context.WithoutCancel(r.Context())
 		go func(sessionID int64, m WSIncomingMessage) {
-			err := RunTurn(context.Background(), app, pool, nil, TurnRequest{
+			err := RunTurn(turnBaseCtx, app, pool, nil, TurnRequest{
 				SessionID: sessionID,
 				UserID:    actor.UserID,
 				Role:      actor.Role,

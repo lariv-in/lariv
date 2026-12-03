@@ -184,14 +184,20 @@ func queryTaxesTable(app *core.App, w http.ResponseWriter, r *http.Request, pick
 		if len(kind) > 0 {
 			displayKind = strings.ToUpper(kind[:1]) + kind[1:]
 		}
-		tableRows = append(tableRows, fragments.TaxRow{
-			IDText:     formatID(id),
-			Href:       routePath(app, nameDetail, "id", formatID(id)),
+		idStr := formatID(id)
+		row := fragments.TaxRow{
+			IDText:     idStr,
+			Href:       routePath(app, nameDetail, "id", idStr),
 			Name:       name,
 			Percentage: pct.String(),
 			TaxType:    displayKind,
 			Kind:       kind,
-		})
+		}
+		if !picker {
+			row.EditHref = routePath(app, nameEdit, "id", idStr)
+			row.DeleteHref = routePath(app, nameDelete, "id", idStr)
+		}
+		tableRows = append(tableRows, row)
 	}
 	if err := rows.Err(); err != nil {
 		internalError(w, "queryTaxesTable rows", err)

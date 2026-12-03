@@ -30,12 +30,24 @@ func statusListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	vals := requestValues(r)
 	q := strings.ToLower(strings.TrimSpace(vals.Get("q")))
 	cols, enabled, encoded := webcomponents.ParseColumns(vals.Get("columns"), statusColumnSpecs)
+	canMutate := actorAllowed(app, allowMutate, actor)
 	viewRows := make([]fragments.StatusRow, 0, len(rows))
 	for _, row := range rows {
 		if q != "" && !strings.Contains(strings.ToLower(row.Name), q) && !strings.Contains(u24ToHex(uint32(row.Color)), q) {
 			continue
 		}
-		viewRows = append(viewRows, fragments.StatusRow{Name: row.Name, Color: u24ToHex(uint32(row.Color)), Href: routePath(app, nameStatusDetail, itoa64(row.ID))})
+		var editHref, deleteHref string
+		if canMutate {
+			editHref = routePath(app, nameStatusEdit, itoa64(row.ID))
+			deleteHref = routePath(app, nameStatusDelete, itoa64(row.ID))
+		}
+		viewRows = append(viewRows, fragments.StatusRow{
+			Name:       row.Name,
+			Color:      u24ToHex(uint32(row.Color)),
+			Href:       routePath(app, nameStatusDetail, itoa64(row.ID)),
+			EditHref:   editHref,
+			DeleteHref: deleteHref,
+		})
 	}
 	action := routePath(app, nameStatusList)
 	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))

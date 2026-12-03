@@ -52,6 +52,8 @@ type SidebarView struct {
 type ProductRow struct {
 	IDText     string
 	Href       string
+	EditHref   string
+	DeleteHref string
 	Name       string
 	Kind       string
 	HSNCode    string

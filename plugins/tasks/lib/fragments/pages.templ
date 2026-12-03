@@ -88,6 +88,16 @@ templ TaskTable(v TaskTableView) {
 							} else {
 								<lariv-table-row href={ row.Href }>
 									@taskCells(v, row)
+									if row.EditHref != "" || row.DeleteHref != "" {
+										<div slot="context-menu">
+											if row.EditHref != "" {
+												<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+											}
+											if row.DeleteHref != "" {
+												<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+											}
+										</div>
+									}
 								</lariv-table-row>
 							}
 						}
@@ -152,19 +162,19 @@ templ TaskDetail(v TaskDetailView) {
 			<lariv-field-text label="Status">
 				@statusBadge(v.Status, v.StatusColor)
 			</lariv-field-text>
-			<lariv-field-text label="Description" value={ v.Description }></lariv-field-text>
+			<lariv-field-text label="Description">{ v.Description }</lariv-field-text>
 			if v.AssigneeHref != "" {
 				<lariv-field-link label="Assignee" href={ v.AssigneeHref }>{ v.Assignee }</lariv-field-link>
 			} else {
-				<lariv-field-text label="Assignee" value={ v.Assignee }></lariv-field-text>
+				<lariv-field-text label="Assignee">{ v.Assignee }</lariv-field-text>
 			}
 			if v.ParentHref != "" {
 				<lariv-field-link label="Parent" href={ v.ParentHref }>{ v.Parent }</lariv-field-link>
 			} else {
-				<lariv-field-text label="Parent" value={ v.Parent }></lariv-field-text>
+				<lariv-field-text label="Parent">{ v.Parent }</lariv-field-text>
 			}
-			<lariv-field-text label="Priority" value={ v.Priority }></lariv-field-text>
-			<lariv-field-text label="Due" value={ v.Due }></lariv-field-text>
+			<lariv-field-text label="Priority">{ v.Priority }</lariv-field-text>
+			<lariv-field-text label="Due">{ v.Due }</lariv-field-text>
 			@TaskTable(v.Children)
 		</lariv-container-column>
 	</lariv-detail>
@@ -201,6 +211,16 @@ templ StatusTable(v StatusTableView) {
 								}
 								if colEnabled(v.Enabled, "color") {
 									<lariv-field-color value={ row.Color }></lariv-field-color>
+								}
+								if row.EditHref != "" || row.DeleteHref != "" {
+									<div slot="context-menu">
+										if row.EditHref != "" {
+											<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+										}
+										if row.DeleteHref != "" {
+											<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+										}
+									</div>
 								}
 							</lariv-table-row>
 						}
@@ -273,6 +293,16 @@ templ PeriodicTable(v PeriodicTableView) {
 								if colEnabled(v.Enabled, "due") {
 									<span>{ row.Due }</span>
 								}
+								if row.EditHref != "" || row.DeleteHref != "" {
+									<div slot="context-menu">
+										if row.EditHref != "" {
+											<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+										}
+										if row.DeleteHref != "" {
+											<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+										}
+									</div>
+								}
 							</lariv-table-row>
 						}
 					</lariv-table-list-content>
@@ -294,24 +324,24 @@ templ PeriodicDetail(v PeriodicDetailView) {
 					<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="outline" fit></lariv-button-modal>
 				}
 			</lariv-detail-header>
-			<lariv-field-text label="Description" value={ v.Description }></lariv-field-text>
+			<lariv-field-text label="Description">{ v.Description }</lariv-field-text>
 			if v.AssigneeHref != "" {
 				<lariv-field-link label="Assignee" href={ v.AssigneeHref }>{ v.Assignee }</lariv-field-link>
 			} else {
-				<lariv-field-text label="Assignee" value={ v.Assignee }></lariv-field-text>
+				<lariv-field-text label="Assignee">{ v.Assignee }</lariv-field-text>
 			}
 			if v.ParentHref != "" {
 				<lariv-field-link label="Parent" href={ v.ParentHref }>{ v.Parent }</lariv-field-link>
 			} else {
-				<lariv-field-text label="Parent" value={ v.Parent }></lariv-field-text>
+				<lariv-field-text label="Parent">{ v.Parent }</lariv-field-text>
 			}
 			<lariv-field-text label="Status">
 				@statusBadge(v.Status, v.StatusColor)
 			</lariv-field-text>
-			<lariv-field-text label="Priority" value={ v.Priority }></lariv-field-text>
-			<lariv-field-text label="Due" value={ v.Due }></lariv-field-text>
-			<lariv-field-text label="Frequency" value={ v.Frequency }></lariv-field-text>
-			<lariv-field-text label="Last added" value={ v.LastAdded }></lariv-field-text>
+			<lariv-field-text label="Priority">{ v.Priority }</lariv-field-text>
+			<lariv-field-text label="Due">{ v.Due }</lariv-field-text>
+			<lariv-field-text label="Frequency">{ v.Frequency }</lariv-field-text>
+			<lariv-field-text label="Last added">{ v.LastAdded }</lariv-field-text>
 			@TaskTable(v.Instances)
 		</lariv-container-column>
 	</lariv-detail>
@@ -331,24 +361,24 @@ templ PeriodicInstanceDetail(v PeriodicInstanceDetailView) {
 			if v.PeriodicHref != "" {
 				<lariv-field-link label="Periodic task" href={ v.PeriodicHref }>{ v.PeriodicTitle }</lariv-field-link>
 			} else {
-				<lariv-field-text label="Periodic task" value={ v.PeriodicTitle }></lariv-field-text>
+				<lariv-field-text label="Periodic task">{ v.PeriodicTitle }</lariv-field-text>
 			}
 			<lariv-field-text label="Status">
 				@statusBadge(v.Status, v.StatusColor)
 			</lariv-field-text>
-			<lariv-field-text label="Description" value={ v.Description }></lariv-field-text>
+			<lariv-field-text label="Description">{ v.Description }</lariv-field-text>
 			if v.AssigneeHref != "" {
 				<lariv-field-link label="Assignee" href={ v.AssigneeHref }>{ v.Assignee }</lariv-field-link>
 			} else {
-				<lariv-field-text label="Assignee" value={ v.Assignee }></lariv-field-text>
+				<lariv-field-text label="Assignee">{ v.Assignee }</lariv-field-text>
 			}
 			if v.ParentHref != "" {
 				<lariv-field-link label="Parent" href={ v.ParentHref }>{ v.Parent }</lariv-field-link>
 			} else {
-				<lariv-field-text label="Parent" value={ v.Parent }></lariv-field-text>
+				<lariv-field-text label="Parent">{ v.Parent }</lariv-field-text>
 			}
-			<lariv-field-text label="Priority" value={ v.Priority }></lariv-field-text>
-			<lariv-field-text label="Due" value={ v.Due }></lariv-field-text>
+			<lariv-field-text label="Priority">{ v.Priority }</lariv-field-text>
+			<lariv-field-text label="Due">{ v.Due }</lariv-field-text>
 		</lariv-container-column>
 	</lariv-detail>
 }
@@ -385,6 +415,16 @@ templ LogTable(v LogTableView) {
 								if colEnabled(v.Enabled, "description") {
 									<span>{ row.Description }</span>
 								}
+								if row.EditHref != "" || row.DeleteHref != "" {
+									<div slot="context-menu">
+										if row.EditHref != "" {
+											<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+										}
+										if row.DeleteHref != "" {
+											<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+										}
+									</div>
+								}
 							</lariv-table-row>
 						}
 					</lariv-table-list-content>
@@ -406,12 +446,12 @@ templ LogDetail(v LogDetailView) {
 					<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="outline" fit></lariv-button-modal>
 				}
 			</lariv-detail-header>
-			<lariv-field-text label="When" value={ v.When }></lariv-field-text>
-			<lariv-field-text label="Description" value={ v.Description }></lariv-field-text>
+			<lariv-field-text label="When">{ v.When }</lariv-field-text>
+			<lariv-field-text label="Description">{ v.Description }</lariv-field-text>
 			if v.TaskHref != "" {
 				<lariv-field-link label="Task" href={ v.TaskHref }>{ v.Task }</lariv-field-link>
 			} else {
-				<lariv-field-text label="Task" value={ v.Task }></lariv-field-text>
+				<lariv-field-text label="Task">{ v.Task }</lariv-field-text>
 			}
 		</lariv-container-column>
 	</lariv-detail>

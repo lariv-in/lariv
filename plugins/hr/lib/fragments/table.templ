@@ -18,7 +18,9 @@ type DataTableView struct {
 	Enabled    map[string]bool   // which are shown
 	Rows       [][]string        // cells aligned to Columns order, only enabled shown is handled by caller
 	// rowsWithLinks pairs a row href
-	Hrefs      []string
+	Hrefs       []string
+	EditHrefs   []string
+	DeleteHrefs []string
 	Page       int
 	PageSize   int
 	Pages      int
@@ -60,6 +62,16 @@ templ DataTable(v DataTableView) {
 								if i < len(v.Columns) && v.Enabled[v.Columns[i]] {
 									<span>{ cell }</span>
 								}
+							}
+							if rowHref(v.EditHrefs, ri) != "" || rowHref(v.DeleteHrefs, ri) != "" {
+								<div slot="context-menu">
+									if rowHref(v.EditHrefs, ri) != "" {
+										<lariv-button-modal href={ rowHref(v.EditHrefs, ri) } label="Edit" variant="plain"></lariv-button-modal>
+									}
+									if rowHref(v.DeleteHrefs, ri) != "" {
+										<lariv-button-modal href={ rowHref(v.DeleteHrefs, ri) } label="Delete" variant="error"></lariv-button-modal>
+									}
+								</div>
 							}
 						</lariv-table-row>
 					}

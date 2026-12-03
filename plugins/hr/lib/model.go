@@ -193,6 +193,7 @@ type Preferences struct {
 	AttendanceRangeMeters *float64
 	AttendanceLatitude    *float64
 	AttendanceLongitude   *float64
+	ShiftDuration         *time.Duration
 	// leave-calculation preferences are stored in hr_leave_calc_preferences, not here.
 }
 

@@ -15,6 +15,13 @@ export function tableStorageKey(table) {
   return idx > 0 ? `${location.pathname}#${idx}` : location.pathname;
 }
 
+export function tableDefaultColumns(table) {
+  const raw = (table?.getAttribute("default-columns") || "").trim();
+  if (!raw) return null;
+  const cols = raw.split(",").map((s) => s.trim()).filter(Boolean);
+  return cols.length > 0 ? cols : null;
+}
+
 function readStorage(key) {
   try {
     return localStorage.getItem(key);
@@ -24,6 +31,7 @@ function readStorage(key) {
 }
 
 const pendingPageSizeRestore = new Set();
+let activeContextMenuTable = null;
 
 function writeStorage(key, value) {
   try {
@@ -46,14 +54,24 @@ function writeStorage(key, value) {
 
 
 class LarivTable extends HTMLElement {
+  #contextMenuRow = null;
+  #contextMenuSeq = 0;
+  #lastContextMenuEvent = null;
+
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
   }
 
+  get defaultColumns() {
+    return tableDefaultColumns(this) || [];
+  }
+
   connectedCallback() {
-    document.addEventListener("click", this.#closeSearchOnOutsideClick);
-    document.addEventListener("keydown", this.#closeSearchOnEscape);
+    document.addEventListener("click", this.#closeOverlaysOnOutsideClick);
+    document.addEventListener("contextmenu", this.#closeContextMenuOnOutsideContextMenu);
+    document.addEventListener("keydown", this.#closeOverlaysOnEscape);
+    window.addEventListener("resize", this.#closeContextMenuOnResize);
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
 :host { display: block; width: 100%; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
@@ -81,6 +99,10 @@ class LarivTable extends HTMLElement {
 ::slotted([slot="pagination"]) { flex: 1 1 auto; min-width: 0; }
 [part="page-size"] { flex: 0 0 auto; width: 7rem; margin: 0; margin-left: auto; }
 [part="page-size"]::part(label) { display: none; }
+[part="context-menu"] { display: none; position: fixed; z-index: 60; margin: 0; min-width: 12rem; max-width: min(20rem, calc(100vw - 1rem)); max-height: min(24rem, calc(100dvh - 1rem)); overflow: auto; box-sizing: border-box; flex-direction: column; gap: 0.25rem; background: var(--lariv-base-100, #fff); border: 1px solid var(--lariv-base-300, #eeeeee); border-radius: 0.5rem; padding: 0.375rem; color: var(--lariv-base-content, #18181b); box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1); }
+[part="context-menu"][open] { display: flex; }
+:host-context([data-theme="dark"]) [part="context-menu"] { background: var(--lariv-base-100, #1d232a); border-color: var(--lariv-base-300, #15191e); color: var(--lariv-base-content, #a6adbb); }
+::slotted([slot="context-menu-active"]) { display: flex; flex-direction: column; gap: 0.25rem; }
 </style>
 <div part="header">
   <div>
@@ -102,7 +124,8 @@ class LarivTable extends HTMLElement {
     <slot name="pagination"></slot>
     <lariv-input-select part="page-size" aria-label="Page size"></lariv-input-select>
   </div>
-</div>`;
+</div>
+<dialog part="context-menu" role="menu"><slot name="context-menu-active"></slot></dialog>`;
 
     this.shadowRoot.querySelector('[part="title"]').textContent = this.getAttribute("title") || "";
     this.shadowRoot.querySelector('[part="subtitle"]').textContent = this.getAttribute("subtitle") || "";
@@ -269,7 +292,16 @@ class LarivTable extends HTMLElement {
     this.addEventListener("lariv-table-reload", (e) => {
       if (e.detail?.href) this.#reload(e.detail.href);
     });
+    this.addEventListener("contextmenu", (e) => {
+      this.#onContextMenu(e);
+    });
     this.addEventListener("click", (e) => {
+      const inContextMenu = e.target.closest('[slot="context-menu-active"]');
+      if (inContextMenu && this.contains(inContextMenu)) {
+        if (e.target.closest("a[href], button, lariv-button-link, lariv-button-modal, lariv-button-post, lariv-button-submit, lariv-button-delete, lariv-selection-action, [data-close-context-menu]")) {
+          queueMicrotask(() => this.closeContextMenu());
+        }
+      }
       const a = e.target.closest("a[href]");
       if (!a || !this.contains(a)) return;
       if (a.hasAttribute("data-lariv-sort") || a.hasAttribute("data-lariv-reload") || a.closest("lariv-table-pagination")) {
@@ -277,6 +309,118 @@ class LarivTable extends HTMLElement {
         this.#reload(a.getAttribute("href"));
       }
     });
+  }
+
+  openContextMenu(content, clientX, clientY, row = null) {
+    const dialog = this.shadowRoot?.querySelector('[part="context-menu"]');
+    if (!dialog) return;
+    if (activeContextMenuTable && activeContextMenuTable !== this) {
+      activeContextMenuTable.closeContextMenu();
+    }
+    this.#clearContextMenuContent();
+    const host = document.createElement("div");
+    host.setAttribute("slot", "context-menu-active");
+    if (typeof content === "string") {
+      const tpl = document.createElement("template");
+      tpl.innerHTML = content;
+      host.append(tpl.content);
+    } else if (content instanceof Node) {
+      host.append(content);
+    } else if (content && typeof content[Symbol.iterator] === "function") {
+      for (const node of content) {
+        if (node instanceof Node) host.append(node);
+      }
+    }
+    if (!host.hasChildNodes()) return;
+    this.append(host);
+    this.#contextMenuRow = row;
+    this.#contextMenuRow?.setAttribute("data-context-active", "");
+    activeContextMenuTable = this;
+    dialog.style.left = `${Math.round(clientX)}px`;
+    dialog.style.top = `${Math.round(clientY)}px`;
+    if (!dialog.open) dialog.show();
+    const rect = dialog.getBoundingClientRect();
+    const margin = 8;
+    let left = clientX;
+    let top = clientY;
+    if (left + rect.width > window.innerWidth - margin) {
+      left = Math.max(margin, clientX - rect.width);
+    }
+    if (top + rect.height > window.innerHeight - margin) {
+      top = Math.max(margin, clientY - rect.height);
+    }
+    left = Math.min(Math.max(margin, left), Math.max(margin, window.innerWidth - rect.width - margin));
+    top = Math.min(Math.max(margin, top), Math.max(margin, window.innerHeight - rect.height - margin));
+    dialog.style.left = `${Math.round(left)}px`;
+    dialog.style.top = `${Math.round(top)}px`;
+  }
+
+  closeContextMenu() {
+    this.#contextMenuSeq++;
+    const dialog = this.shadowRoot?.querySelector('[part="context-menu"]');
+    if (dialog?.open) dialog.close();
+    this.#clearContextMenuContent();
+    if (activeContextMenuTable === this) activeContextMenuTable = null;
+  }
+
+  #clearContextMenuContent() {
+    this.querySelector(':scope > [slot="context-menu-active"]')?.remove();
+    this.#contextMenuRow?.removeAttribute("data-context-active");
+    this.#contextMenuRow = null;
+  }
+
+  async #onContextMenu(e) {
+    const inActiveMenu = e.target.closest?.('[slot="context-menu-active"]');
+    if (inActiveMenu && this.contains(inActiveMenu)) return;
+    const row = e.target.closest?.("lariv-table-row");
+    if (!row || !this.contains(row) || row.hasAttribute("header")) return;
+
+    const inlineMenu = row.querySelector(':scope > [slot="context-menu"]');
+    const menuHref = (row.getAttribute("context-menu-href") || "").trim();
+    const { clientX, clientY } = e;
+
+    const event = new CustomEvent("lariv-row-contextmenu", {
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+      detail: {
+        row,
+        clientX,
+        clientY,
+        originalEvent: e,
+        open: (content) => this.openContextMenu(content, clientX, clientY, row),
+      },
+    });
+    const proceed = this.dispatchEvent(event);
+    if (!proceed) {
+      e.preventDefault();
+      this.#lastContextMenuEvent = e;
+      return;
+    }
+    if (!inlineMenu && !menuHref) return;
+
+    e.preventDefault();
+    this.#lastContextMenuEvent = e;
+    const seq = ++this.#contextMenuSeq;
+
+    if (inlineMenu) {
+      const frag = document.createDocumentFragment();
+      for (const child of inlineMenu.childNodes) {
+        frag.append(child.cloneNode(true));
+      }
+      this.openContextMenu(frag, clientX, clientY, row);
+      return;
+    }
+
+    const result = await fetchFragment(menuHref, { method: "GET" });
+    if (!result || seq !== this.#contextMenuSeq || !this.isConnected) return;
+    const modal = result.nodes.find((n) => n.nodeType === 1 && n.localName === "lariv-modal");
+    if (modal) {
+      this.closeContextMenu();
+      for (const node of result.nodes) document.body.appendChild(node);
+      return;
+    }
+    this.openContextMenu(result.nodes, clientX, clientY, row);
   }
 
   // The lariv-form whose submit drives this table's paging, or null. A table with the `managed`
@@ -287,17 +431,40 @@ class LarivTable extends HTMLElement {
   }
 
   disconnectedCallback() {
-    document.removeEventListener("click", this.#closeSearchOnOutsideClick);
-    document.removeEventListener("keydown", this.#closeSearchOnEscape);
+    document.removeEventListener("click", this.#closeOverlaysOnOutsideClick);
+    document.removeEventListener("contextmenu", this.#closeContextMenuOnOutsideContextMenu);
+    document.removeEventListener("keydown", this.#closeOverlaysOnEscape);
+    window.removeEventListener("resize", this.#closeContextMenuOnResize);
+    this.closeContextMenu();
   }
 
-  #closeSearchOnOutsideClick = (e) => {
-    const menu = this.shadowRoot?.querySelector('[part="search-menu"]');
-    if (menu?.open && !e.composedPath().includes(menu)) menu.removeAttribute("open");
+  #closeOverlaysOnOutsideClick = (e) => {
+    const searchMenu = this.shadowRoot?.querySelector('[part="search-menu"]');
+    if (searchMenu?.open && !e.composedPath().includes(searchMenu)) searchMenu.removeAttribute("open");
+    const contextMenu = this.shadowRoot?.querySelector('[part="context-menu"]');
+    if (contextMenu?.open && !e.composedPath().includes(contextMenu)) this.closeContextMenu();
   };
 
-  #closeSearchOnEscape = (e) => {
+  #closeContextMenuOnOutsideContextMenu = (e) => {
+    if (e === this.#lastContextMenuEvent) return;
+    const contextMenu = this.shadowRoot?.querySelector('[part="context-menu"]');
+    if (contextMenu?.open && !e.composedPath().includes(contextMenu)) this.closeContextMenu();
+  };
+
+  #closeContextMenuOnResize = () => {
+    const contextMenu = this.shadowRoot?.querySelector('[part="context-menu"]');
+    if (contextMenu?.open) this.closeContextMenu();
+  };
+
+  #closeOverlaysOnEscape = (e) => {
     if (e.key !== "Escape") return;
+    const contextMenu = this.shadowRoot?.querySelector('[part="context-menu"]');
+    if (contextMenu?.open) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.closeContextMenu();
+      return;
+    }
     const menu = this.shadowRoot?.querySelector('[part="search-menu"]');
     if (!menu?.open) return;
     menu.removeAttribute("open");
@@ -317,7 +484,7 @@ class LarivTable extends HTMLElement {
     const content = document.createElement("lariv-table-grid-content");
     const rows = this.querySelectorAll('[slot="displays"]:not([data-view="Grid"]) lariv-table-row:not([header])');
     for (const row of rows) {
-      const link = row.querySelector("a[href]:not([data-lariv-sort])");
+      const link = [...row.querySelectorAll("a[href]:not([data-lariv-sort])")].find((a) => !a.closest('[slot="context-menu"]'));
       const href = row.getAttribute("href") || link?.getAttribute("href");
       const forId = row.getAttribute("for");
       if (!href && !forId) continue;
@@ -330,12 +497,17 @@ class LarivTable extends HTMLElement {
       if (href) card.setAttribute("href", href);
       // The first enabled column is the title. It links to the detail page, like the name link in a list row.
       let titled = false;
-      [...row.children].forEach((cell, index) => {
-        if (cell.hidden) return;
+      let cellIndex = 0;
+      for (const cell of row.children) {
+        if (cell.getAttribute("slot") === "context-menu") continue;
+        const index = cellIndex++;
+        if (cell.hidden) continue;
         const value = cell.textContent.trim();
         card.append(titled ? gridField(labels[index] || "", value) : gridTitle(value, href, link));
         titled = true;
-      });
+      }
+      const inlineMenu = row.querySelector(':scope > [slot="context-menu"]');
+      if (inlineMenu) card.append(inlineMenu.cloneNode(true));
       content.append(card);
     }
     const display = document.createElement("div");
@@ -357,7 +529,7 @@ class LarivTable extends HTMLElement {
     });
     if (!this.dispatchEvent(navigate)) return;
     const url = new URL(href, location.href);
-    const cols = this.querySelector("lariv-table-enabled-columns")?.value;
+    const cols = this.querySelector("lariv-table-enabled-columns")?.value || (tableDefaultColumns(this)?.join(",") ?? "");
     if (cols && !url.searchParams.has("columns")) {
       url.searchParams.set("columns", cols);
     }

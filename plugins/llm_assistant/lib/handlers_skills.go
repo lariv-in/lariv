@@ -149,6 +149,10 @@ func handleSkillsList(app *core.App, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		row.Href = routeHref(app, nameSkillDetail, row.ID)
+		if view.CanMutate {
+			row.EditHref = routeHref(app, nameSkillEditGet, row.ID)
+			row.DeleteHref = routeHref(app, nameSkillDeleteGet, row.ID)
+		}
 		view.Rows = append(view.Rows, row)
 	}
 	view.Page = pageNum

@@ -15,7 +15,7 @@ func TestListAndPickerStorageKeysAndNoSVG(t *testing.T) {
 		Action:     "/dashboard/contacts",
 		CreateHref: "/dashboard/contacts/create",
 		Rows: []ContactRow{
-			{IDText: "1", Name: "Ada", Company: "Acme", Email: "ada@example.com", Href: "/dashboard/contacts/1"},
+			{IDText: "1", Name: "Ada", Company: "Acme", Email: "ada@example.com", Href: "/dashboard/contacts/1", EditHref: "/dashboard/contacts/1/edit", DeleteHref: "/dashboard/contacts/1/delete"},
 		},
 		Page:  1,
 		Pages: 1,
@@ -30,6 +30,15 @@ func TestListAndPickerStorageKeysAndNoSVG(t *testing.T) {
 	if !strings.Contains(listHTML, `<lariv-table-row href="/dashboard/contacts/1">`) {
 		t.Errorf("expected row link to detail page")
 	}
+	for _, want := range []string{
+		`<div slot="context-menu">`,
+		`<lariv-button-modal href="/dashboard/contacts/1/edit" label="Edit" variant="plain"></lariv-button-modal>`,
+		`<lariv-button-modal href="/dashboard/contacts/1/delete" label="Delete" variant="error"></lariv-button-modal>`,
+	} {
+		if !strings.Contains(listHTML, want) {
+			t.Errorf("missing %q in ListPage", want)
+		}
+	}
 	if strings.Contains(listHTML, "<svg") {
 		t.Errorf("unexpected inline <svg> in ListPage")
 	}
@@ -39,7 +48,7 @@ func TestListAndPickerStorageKeysAndNoSVG(t *testing.T) {
 		Action: "/dashboard/contacts/pick",
 		ForID:  "contact_id",
 		Rows: []ContactRow{
-			{IDText: "1", Name: "Ada"},
+			{IDText: "1", Name: "Ada", EditHref: "/dashboard/contacts/1/edit", DeleteHref: "/dashboard/contacts/1/delete"},
 		},
 		Page:  1,
 		Pages: 1,
@@ -50,6 +59,9 @@ func TestListAndPickerStorageKeysAndNoSVG(t *testing.T) {
 	pickerHTML := pickerBuf.String()
 	if !strings.Contains(pickerHTML, `storage-key="contacts-picker"`) {
 		t.Errorf("missing contacts-picker storage-key")
+	}
+	if strings.Contains(pickerHTML, `slot="context-menu"`) {
+		t.Errorf("unexpected context-menu in PickerPage")
 	}
 	if strings.Contains(pickerHTML, "<svg") {
 		t.Errorf("unexpected inline <svg> in PickerPage")
@@ -71,7 +83,7 @@ func TestListPageRendersOnlyEnabledColumns(t *testing.T) {
 		Columns:     cols,
 		Enabled:     enabled,
 		Rows: []ContactRow{
-			{IDText: "1", Name: "Ada", Company: "Acme", Email: "ada@example.com", Href: "/dashboard/contacts/1"},
+			{IDText: "1", Name: "Ada", Company: "Acme", Email: "ada@example.com", Href: "/dashboard/contacts/1", EditHref: "/dashboard/contacts/1/edit", DeleteHref: "/dashboard/contacts/1/delete"},
 		},
 		Page:  1,
 		Pages: 1,

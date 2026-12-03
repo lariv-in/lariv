@@ -140,12 +140,20 @@ func renderStocks(app *core.App, w http.ResponseWriter, r *http.Request, picker 
 		internalError(w, "stocks on hand", err)
 		return
 	}
+	actor, actorOK := actorFromBus(app, r.Context())
+	canMutate := !picker && actorOK && (actor.Superuser || usersLib.Allowed(app, allowMutate, actor.Role))
 	tableRows := make([]fragments.StockRow, 0, len(stocks))
 	for _, row := range stocks {
-		tableRows = append(tableRows, fragments.StockRow{
-			IDText: strconv.FormatInt(row.ID, 10), Href: routePath(app, nameStock, "id", strconv.FormatInt(row.ID, 10)),
+		idText := strconv.FormatInt(row.ID, 10)
+		sr := fragments.StockRow{
+			IDText: idText, Href: routePath(app, nameStock, "id", idText),
 			Name: row.Name, QtyType: typeLabel(row.QtyType), RawQtyType: row.QtyType, QtyUnit: row.QtyUnit, OnHand: onHand[row.ID],
-		})
+		}
+		if canMutate {
+			sr.EditHref = routePath(app, nameStockEdit, "id", idText)
+			sr.DeleteHref = routePath(app, nameStockDelete, "id", idText)
+		}
+		tableRows = append(tableRows, sr)
 	}
 	action := routePath(app, nameStocks)
 	storage := "inventory-stocks"
@@ -675,6 +683,8 @@ func renderMovements(app *core.App, w http.ResponseWriter, r *http.Request, kind
 		create = webcomponents.AppendQuery(create, "for", webcomponents.SanitizeForID(vals.Get("for")))
 	}
 	loc := usersLib.Location(app, r.Context())
+	actor, actorOK := actorFromBus(app, r.Context())
+	canMutate := !picker && actorOK && (actor.Superuser || usersLib.Allowed(app, allowMutate, actor.Role))
 	tableRows := make([]fragments.MovementRow, 0, len(found))
 	for _, item := range found {
 		idText := strconv.FormatInt(item.id, 10)
@@ -694,7 +704,7 @@ func renderMovements(app *core.App, w http.ResponseWriter, r *http.Request, kind
 		if item.createdByID != nil && *item.createdByID > 0 {
 			createdBy = userName(r.Context(), pool, *item.createdByID)
 		}
-		tableRows = append(tableRows, fragments.MovementRow{
+		mr := fragments.MovementRow{
 			IDText:             idText,
 			Href:               routePath(app, nameMovement, "kind", kind, "id", idText),
 			Number:             item.number,
@@ -707,7 +717,12 @@ func renderMovements(app *core.App, w http.ResponseWriter, r *http.Request, kind
 			Driver:             driver,
 			DeliveryChallan:    challan,
 			CreatedBy:          createdBy,
-		})
+		}
+		if canMutate {
+			mr.EditHref = routePath(app, nameMovementEdit, "kind", kind, "id", idText)
+			mr.DeleteHref = routePath(app, nameMovementDelete, "kind", kind, "id", idText)
+		}
+		tableRows = append(tableRows, mr)
 	}
 	prev, next := "", ""
 	extra := url.Values{}

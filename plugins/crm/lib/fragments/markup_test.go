@@ -199,3 +199,62 @@ func TestTagPickerAndLeadDetailMarkup(t *testing.T) {
 		}
 	}
 }
+
+func TestContextMenuMarkup(t *testing.T) {
+	app := newMarkupTestApp(t)
+	leadsHTML := renderDoc(t, app, fragments.LeadsHubPage(fragments.LeadTableView{
+		Title:  "Leads",
+		Action: "/dashboard/crm/leads",
+		Rows: []fragments.LeadRow{
+			{ID: 1, Name: "Active Co", Status: "active", Href: "/dashboard/crm/leads/1", EditHref: "/dashboard/crm/leads/1/edit", DeleteHref: "/dashboard/crm/leads/1/delete"},
+			{ID: 2, Name: "Won Co", Status: "converted", Href: "/dashboard/crm/converted-leads/9", EditHref: "/dashboard/crm/leads/2/edit"},
+		},
+		Page:  1,
+		Pages: 1,
+	}))
+	for _, want := range []string{
+		`<div slot="context-menu">`,
+		`<lariv-button-modal href="/dashboard/crm/leads/1/edit" label="Edit" variant="plain"></lariv-button-modal>`,
+		`<lariv-button-modal href="/dashboard/crm/leads/1/delete" label="Delete" variant="error"></lariv-button-modal>`,
+		`<lariv-button-modal href="/dashboard/crm/leads/2/edit" label="Edit" variant="plain"></lariv-button-modal>`,
+	} {
+		if !strings.Contains(leadsHTML, want) {
+			t.Errorf("leads HTML missing %q", want)
+		}
+	}
+	if strings.Contains(leadsHTML, `/dashboard/crm/leads/2/delete`) {
+		t.Errorf("non-active lead must not render delete action")
+	}
+
+	tagListHTML := renderDoc(t, app, fragments.LeadTagListPage(fragments.LeadTagListView{
+		Title:  "Tags",
+		Action: "/dashboard/crm/lead-tags",
+		Rows: []fragments.LeadTagRow{
+			{ID: 3, IDText: "3", Name: "VIP", Color: "#6366f1", Href: "/dashboard/crm/lead-tags/3", EditHref: "/dashboard/crm/lead-tags/3/edit", DeleteHref: "/dashboard/crm/lead-tags/3/delete"},
+		},
+		Page:  1,
+		Pages: 1,
+	}))
+	for _, want := range []string{
+		`<div slot="context-menu">`,
+		`<lariv-button-modal href="/dashboard/crm/lead-tags/3/edit" label="Edit" variant="plain"></lariv-button-modal>`,
+		`<lariv-button-modal href="/dashboard/crm/lead-tags/3/delete" label="Delete" variant="error"></lariv-button-modal>`,
+	} {
+		if !strings.Contains(tagListHTML, want) {
+			t.Errorf("tag list HTML missing %q", want)
+		}
+	}
+
+	tagPickerHTML := renderDoc(t, app, fragments.LeadTagPickerPage(fragments.LeadTagPickerView{
+		Action: "/dashboard/crm/lead-tags/pick",
+		ForID:  "tags",
+		Rows: []fragments.LeadTagRow{
+			{ID: 3, IDText: "3", Name: "VIP", Color: "#6366f1", EditHref: "/dashboard/crm/lead-tags/3/edit", DeleteHref: "/dashboard/crm/lead-tags/3/delete"},
+		},
+		Page:  1,
+		Pages: 1,
+	}))
+	if strings.Contains(tagPickerHTML, `slot="context-menu"`) {
+		t.Errorf("tag picker must not render context-menu")
+	}
+}

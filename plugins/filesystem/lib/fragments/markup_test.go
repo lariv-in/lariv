@@ -558,3 +558,35 @@ func TestVNodeTablesRenderColumnPicker(t *testing.T) {
 		t.Errorf("picker table missing storage-key: %s", pickerMarkup)
 	}
 }
+
+func TestListContentsContextMenu(t *testing.T) {
+	t.Parallel()
+	markup := renderString(t, ListContents(ListView{
+		FilterAction: "/fs/browse",
+		Rows: []Row{
+			{ID: 1, IDText: "1", Name: "owned.txt", Href: "/fs/1", EditHref: "/fs/1/edit", DeleteHref: "/fs/1/delete"},
+			{ID: 2, IDText: "2", Name: "readonly.txt", Href: "/fs/2"},
+		},
+		Page: 1, Pages: 1,
+	}))
+	for _, want := range []string{
+		`<div slot="context-menu">`,
+		`<lariv-button-modal href="/fs/1/edit" label="Edit" variant="plain"></lariv-button-modal>`,
+		`<lariv-button-modal href="/fs/1/delete" label="Delete" variant="error"></lariv-button-modal>`,
+	} {
+		if !strings.Contains(markup, want) {
+			t.Errorf("list missing %s: %s", want, markup)
+		}
+	}
+	if got := strings.Count(markup, `slot="context-menu"`); got != 1 {
+		t.Errorf("expected 1 context-menu (only for editable row), got %d", got)
+	}
+	pickerMarkup := renderString(t, PickerForm(PickerView{
+		ForID: "file_id", Title: "Choose a file", Action: "/fs/file-select",
+		Rows: []PickRow{{ID: 1, IDText: "1", Name: "owned.txt", Display: "owned.txt", Selectable: true}},
+		Page: 1, Pages: 1,
+	}))
+	if strings.Contains(pickerMarkup, `slot="context-menu"`) {
+		t.Errorf("picker must not render context-menu: %s", pickerMarkup)
+	}
+}

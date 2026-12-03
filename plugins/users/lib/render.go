@@ -451,7 +451,7 @@ func renderListTable(app *core.App, ctx context.Context) templ.Component {
 		return fragments.Fail(err)
 	}
 	_, enabled, _ := webcomponents.ParseColumns(view.Query.Columns, userColumnSpecs(view.ShowLastLogin))
-	rows, err := tableRows(app, view, enabled)
+	rows, err := tableRows(app, ctx, view, enabled)
 	if err != nil {
 		return fragments.Fail(err)
 	}
@@ -578,19 +578,35 @@ func enabledColumnNames(showLastLogin bool, enabled map[string]bool) []string {
 	return names
 }
 
-func tableRows(app *core.App, view listView, enabled map[string]bool) ([]fragments.Row, error) {
+func tableRows(app *core.App, ctx context.Context, view listView, enabled map[string]bool) ([]fragments.Row, error) {
+	session, hasSession := sessionFrom(ctx)
+	canEdit := !view.Picker && hasSession && Allowed(app, nameUserEdit, session.Effective.Role)
+	canDelete := !view.Picker && hasSession && Allowed(app, nameUser, session.Effective.Role)
 	rows := make([]fragments.Row, 0, len(view.Users))
 	for _, user := range view.Users {
+		idStr := strconv.FormatInt(user.ID, 10)
 		href, err := userHref(app, user.ID)
 		if err != nil {
 			return nil, err
 		}
+		var editHref, deleteAction string
+		if canEdit {
+			editHref, err = httplib.Path(app, routeOwner, nameUserEdit, idStr)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if canDelete {
+			deleteAction = href
+		}
 		rows = append(rows, fragments.Row{
-			ID:            strconv.FormatInt(user.ID, 10),
+			ID:            idStr,
 			Name:          user.Name,
 			Email:         emailText(user.Email),
 			Phone:         user.Phone,
 			Href:          href,
+			EditHref:      editHref,
+			DeleteAction:  deleteAction,
 			For:           view.Query.For,
 			LastLogin:     formatWhen(user.LastLoginTime, view.Timezone),
 			Picker:        view.Picker,

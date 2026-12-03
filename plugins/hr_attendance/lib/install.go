@@ -80,6 +80,7 @@ func Install(app *core.App) error {
 		k, _ := httplib.Key(app, routeOwner, "list")
 		(*apps)["p_hr_attendance"] = dashboard.AppTile{Key: "p_hr_attendance", VerboseName: "Attendance", Route: k, Icon: "clock", Type: dashboard.PluginTypeAddon, Roles: []string{}}
 	}
+	installTimeoutWorker(app)
 	return nil
 }
 

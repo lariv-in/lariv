@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
+	"github.com/lariv-in/lariv/plugins/finance_purchases/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	codemirror "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
@@ -82,5 +84,67 @@ func TestPurchaseRoutesAndValidation422(t *testing.T) {
 	r.Handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnprocessableEntity || strings.Contains(rec.Body.String(), "<lariv-modal>") {
 		t.Fatalf("POST invalid status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPurchaseHubDefaultColumns(t *testing.T) {
+	purchaseSpecs := []webcomponents.ColumnSpec{
+		{Key: "number", Label: "Number", Default: true},
+		{Key: "transacting_party", Label: "Transacting party", Default: true},
+		{Key: "date", Label: "Date", Default: true},
+		{Key: "delivery_date", Label: "Delivery Date"},
+		{Key: "reference", Label: "Reference"},
+		{Key: "payment_reference", Label: "Payment Ref"},
+		{Key: "bank_account", Label: "Bank Account"},
+		{Key: "vnode", Label: "Attachment"},
+		{Key: "remarks", Label: "Remarks"},
+		{Key: "total", Label: "Total", Default: true},
+	}
+	cols, enabled, encoded := webcomponents.ParseColumns("", purchaseSpecs)
+	if encoded != "" {
+		t.Fatalf("encoded = %q, want empty", encoded)
+	}
+	defaultCols := webcomponents.DefaultColumns(purchaseSpecs)
+	if defaultCols != "number,transacting_party,date,total" {
+		t.Fatalf("DefaultColumns = %q, want number,transacting_party,date,total", defaultCols)
+	}
+	var buf bytes.Buffer
+	err := fragments.HubPage(fragments.HubView{
+		Title:          "Draft Purchases",
+		StorageKey:     "finance-purchases-draft",
+		Action:         "/dashboard/finance-purchases/drafts",
+		DefaultColumns: defaultCols,
+		Columns:        cols,
+		Enabled:        enabled,
+		Rows: []fragments.HubRow{{
+			Href:             "/dashboard/finance-purchases/i/1",
+			Number:           "PO-1",
+			TransactingParty: "Acme Vendor",
+			Date:             "2026-01-01",
+			Reference:        "REF-HIDDEN",
+			Total:            "250.00",
+		}},
+		Page:     1,
+		Pages:    1,
+		PageSize: 12,
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`default-columns="number,transacting_party,date,total"`,
+		`data-column="reference"`,
+		`<span>PO-1</span>`,
+		`<span>Acme Vendor</span>`,
+		`<span>2026-01-01</span>`,
+		`<span>250.00</span>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("purchase hub missing %q\n%s", want, html)
+		}
+	}
+	if strings.Contains(html, "REF-HIDDEN") {
+		t.Errorf("non-default column rendered by default\n%s", html)
 	}
 }

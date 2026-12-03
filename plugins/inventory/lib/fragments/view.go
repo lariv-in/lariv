@@ -52,6 +52,8 @@ type SidebarView struct {
 type StockRow struct {
 	IDText     string
 	Href       string
+	EditHref   string
+	DeleteHref string
 	Name       string
 	QtyType    string
 	RawQtyType string
@@ -68,6 +70,8 @@ type SortHeader struct {
 type MovementRow struct {
 	IDText             string
 	Href               string
+	EditHref           string
+	DeleteHref         string
 	Number             string
 	Datetime           string
 	VehicleOutDatetime string

@@ -218,30 +218,33 @@ func TestHubAddonColumnCellAndEnabledColumns(t *testing.T) {
 	calls := 0
 	app.SetItem(sitesHubAddon(&calls), "finance_invoices", "hub_addons", "sites")
 
+	// Default columns are number,transacting_party,date,total; addon column is listed in the picker
+	// but disabled by default (so Cells is skipped until enabled).
 	rec = serveRoute(t, app, routes, nameDraftsList, http.MethodGet, list, "")
 	body := rec.Body.String()
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", rec.Code, body)
 	}
-	if calls != 1 {
-		t.Fatalf("Cells called %d times, want once per page", calls)
+	if calls != 0 {
+		t.Fatalf("Cells called %d times, want 0 when addon is disabled by default", calls)
 	}
 	for _, want := range []string{
-		`data-column="sites"`,           // listed in the enabled-columns control
-		`<span>Sites</span>`,            // header
-		`<span>Annex, Foo Tower</span>`, // d1 cell
-		`<span>Bar Plaza</span>`,        // d2 cell
+		`default-columns="number,transacting_party,date,total"`,
+		`data-column="sites"`, // listed in the enabled-columns control
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("hub lacks %q\n%s", want, body)
 		}
+	}
+	if strings.Contains(body, "<span>Sites</span>") || strings.Contains(body, "Annex, Foo Tower") {
+		t.Fatalf("disabled-by-default addon column rendered: %s", body)
 	}
 	if strings.Contains(baseline, "Sites") {
 		t.Fatal("baseline polluted")
 	}
 
 	// Enabled-columns persistence: a columns parameter without "sites" hides the column and skips Cells;
-	// one with it keeps the column.
+	// one with it enables the column and calls Cells once per page.
 	calls = 0
 	rec = serveRoute(t, app, routes, nameDraftsList, http.MethodGet, list+"?columns=number,total", "")
 	body = rec.Body.String()

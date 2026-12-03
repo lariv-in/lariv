@@ -222,6 +222,8 @@ func handleRoutesList(app *core.App, w http.ResponseWriter, r *http.Request) {
 	for _, rt := range res.Routes {
 		idStr := strconv.FormatInt(rt.ID, 10)
 		detailHref, _ := httplib.Path(app, routeOwner, nameRoutesDetail, idStr)
+		editHref, _ := httplib.Path(app, routeOwner, nameRoutesEditGet, idStr)
+		deleteHref, _ := httplib.Path(app, routeOwner, nameRoutesDeleteGet, idStr)
 		var pageName, pageHref, activeLabel, themeLabel, updatedAt string
 		if wantPage {
 			pageIDStr := strconv.FormatInt(rt.PageID, 10)
@@ -256,6 +258,8 @@ func handleRoutesList(app *core.App, w http.ResponseWriter, r *http.Request) {
 			ActiveLabel: activeLabel,
 			ThemeLabel:  themeLabel,
 			UpdatedAt:   updatedAt,
+			EditHref:    editHref,
+			DeleteHref:  deleteHref,
 		})
 	}
 

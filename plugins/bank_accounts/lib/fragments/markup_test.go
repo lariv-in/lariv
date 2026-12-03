@@ -81,6 +81,8 @@ func TestListPageMarkup(t *testing.T) {
 				Name:          "Operating",
 				AccountNumber: "123456",
 				Href:          "/dashboard/bank-accounts/1",
+				EditHref:      "/dashboard/bank-accounts/1/edit",
+				DeleteHref:    "/dashboard/bank-accounts/1/delete",
 			}},
 			Page:  1,
 			Pages: 1,
@@ -94,6 +96,9 @@ func TestListPageMarkup(t *testing.T) {
 		`<lariv-codemirror-singleline`,
 		`<lariv-sidebar-menu`,
 		`href="/dashboard/bank-accounts/1"`,
+		`<div slot="context-menu">`,
+		`<lariv-button-modal href="/dashboard/bank-accounts/1/edit" label="Edit" variant="plain"></lariv-button-modal>`,
+		`<lariv-button-modal href="/dashboard/bank-accounts/1/delete" label="Delete" variant="error"></lariv-button-modal>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("expected %q in rendered HTML", want)
@@ -114,6 +119,12 @@ func TestPickerHasUniqueStorageKeyAndAllColumns(t *testing.T) {
 			{Key: "name", Label: "Name", Enabled: true},
 			{Key: "account_number", Label: "Account Number", Enabled: true},
 		},
+		Rows: []BankAccountRow{{
+			IDText:     "1",
+			Name:       "Operating",
+			EditHref:   "/dashboard/bank-accounts/1/edit",
+			DeleteHref: "/dashboard/bank-accounts/1/delete",
+		}},
 		Page:  1,
 		Pages: 1,
 	}))
@@ -122,6 +133,9 @@ func TestPickerHasUniqueStorageKeyAndAllColumns(t *testing.T) {
 	}
 	if !strings.Contains(pickerHTML, `<lariv-table-enabled-columns`) || !strings.Contains(pickerHTML, `<lariv-codemirror-singleline`) {
 		t.Fatalf("picker missing enabled columns or search bar")
+	}
+	if strings.Contains(pickerHTML, `slot="context-menu"`) {
+		t.Fatalf("picker must not render context-menu")
 	}
 }
 

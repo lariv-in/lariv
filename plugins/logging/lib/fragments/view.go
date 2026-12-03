@@ -2,11 +2,45 @@ package fragments
 
 import (
 	"context"
+	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/a-h/templ"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
+
+func logKindColor(kind string) string {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "create":
+		return "#16a34a"
+	case "update":
+		return "#2563eb"
+	case "delete":
+		return "#dc2626"
+	default:
+		return ""
+	}
+}
+
+func logKindBadgeStyle(kind string) string {
+	hex := logKindColor(kind)
+	if hex == "" {
+		return "display: inline-flex; align-items: center; gap: 0.375rem; width: fit-content; padding: 0.125rem 0.5rem; font-size: 0.8125rem; font-weight: 600;"
+	}
+	return fmt.Sprintf(
+		"display: inline-flex; align-items: center; gap: 0.375rem; width: fit-content; padding: 0.125rem 0.5rem; font-size: 0.8125rem; font-weight: 600; background-color: color-mix(in srgb, %s 18%%, transparent);",
+		hex,
+	)
+}
+
+func logKindDotStyle(kind string) string {
+	hex := logKindColor(kind)
+	if hex == "" {
+		return ""
+	}
+	return fmt.Sprintf("width: 0.5rem; height: 0.5rem; border-radius: 9999px; flex: none; background-color: %s;", hex)
+}
 
 func colEnabled(enabled map[string]bool, key string) bool {
 	return enabled == nil || enabled[key]

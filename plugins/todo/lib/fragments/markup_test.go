@@ -23,7 +23,7 @@ func TestListPageColumnsAndChecklistMarkup(t *testing.T) {
 		TitleHref:  "/dashboard/todo?sort=Title",
 		Columns:    cols,
 		Enabled:    enabled,
-		Rows:       []PageRow{{IDText: "3", Title: "Errands", Href: "/dashboard/todo/3"}},
+		Rows:       []PageRow{{IDText: "3", Title: "Errands", Href: "/dashboard/todo/3", EditHref: "/dashboard/todo/3/edit", DeleteHref: "/dashboard/todo/3/delete"}},
 		Page:       1,
 		Pages:      1,
 	}).Render(context.Background(), &buf)
@@ -39,6 +39,15 @@ func TestListPageColumnsAndChecklistMarkup(t *testing.T) {
 	}
 	if !strings.Contains(html, ">Title<") || !strings.Contains(html, "Errands") {
 		t.Errorf("missing title column: %s", html)
+	}
+	for _, want := range []string{
+		`<div slot="context-menu">`,
+		`<lariv-button-modal href="/dashboard/todo/3/edit" label="Edit" variant="plain"></lariv-button-modal>`,
+		`<lariv-button-modal href="/dashboard/todo/3/delete" label="Delete" variant="error"></lariv-button-modal>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %q in todo ListPage: %s", want, html)
+		}
 	}
 	if strings.Contains(html, "<svg") {
 		t.Errorf("unexpected svg")

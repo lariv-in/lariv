@@ -55,11 +55,13 @@ type Column struct {
 }
 
 type TableRow struct {
-	IDText    string
-	Href      string
-	DrillHref string
-	Cells     []string
-	Title     string
+	IDText     string
+	Href       string
+	DrillHref  string
+	EditHref   string
+	DeleteHref string
+	Cells      []string
+	Title      string
 }
 
 type ListView struct {

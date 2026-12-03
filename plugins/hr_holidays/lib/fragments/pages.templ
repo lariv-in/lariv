@@ -113,7 +113,19 @@ templ HolidayList(app *core.App, rows []HolidayRow, createHref string, importHre
 				<lariv-table-list-content>
 					<lariv-table-row header><span>Title</span><span>Date</span><span>Description</span></lariv-table-row>
 					for _, h := range rows {
-						<lariv-table-row href={ h.Href }><span>{ h.Title }</span><span>{ h.Date }</span><span>{ h.Description }</span></lariv-table-row>
+						<lariv-table-row href={ h.Href }>
+							<span>{ h.Title }</span><span>{ h.Date }</span><span>{ h.Description }</span>
+							if h.EditHref != "" || h.DeleteHref != "" {
+								<div slot="context-menu">
+									if h.EditHref != "" {
+										<lariv-button-modal href={ h.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+									}
+									if h.DeleteHref != "" {
+										<lariv-button-modal href={ h.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+									}
+								</div>
+							}
+						</lariv-table-row>
 					}
 				</lariv-table-list-content>
 				if len(rows) == 0 {
@@ -132,6 +144,8 @@ type HolidayRow struct {
 	Date        string
 	Description string
 	Href        string
+	EditHref    string
+	DeleteHref  string
 }
 
 type HolidayDetailView struct {

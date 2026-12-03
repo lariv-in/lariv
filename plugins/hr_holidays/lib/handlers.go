@@ -151,6 +151,8 @@ func list(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rs.Close()
+	actor, ok := hr.CurrentActor(app, r.Context())
+	canMutate := ok && (actor.Superuser || hr.Allowed(app, AllowMutate, actor.Role))
 	var out []fragments.HolidayRow
 	for rs.Next() {
 		var id int64
@@ -159,7 +161,12 @@ func list(app *core.App, w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		out = append(out, fragments.HolidayRow{Title: t, Description: d, Date: ds, Href: path(app, "detail", id)})
+		row := fragments.HolidayRow{Title: t, Description: d, Date: ds, Href: path(app, "detail", id)}
+		if canMutate {
+			row.EditHref = path(app, "edit", id)
+			row.DeleteHref = path(app, "delete", id)
+		}
+		out = append(out, row)
 	}
 	if err := rs.Err(); err != nil {
 		http.Error(w, err.Error(), 500)

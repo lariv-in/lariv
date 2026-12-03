@@ -18,7 +18,7 @@ func TestListAndPickerStorageKeysAndNoSVG(t *testing.T) {
 			"name": {Label: "Name", Href: "/dashboard/companies?sort=name", Dir: "asc"},
 		},
 		Rows: []CompanyRow{
-			{IDText: "1", Name: "Acme", City: "Bengaluru", Website: "https://acme.example", Href: "/dashboard/companies/1"},
+			{IDText: "1", Name: "Acme", City: "Bengaluru", Website: "https://acme.example", Href: "/dashboard/companies/1", EditHref: "/dashboard/companies/1/edit", DeleteHref: "/dashboard/companies/1/delete"},
 		},
 		Page:  1,
 		Pages: 1,
@@ -39,6 +39,15 @@ func TestListAndPickerStorageKeysAndNoSVG(t *testing.T) {
 	if !strings.Contains(listHTML, `<lariv-table-row href="/dashboard/companies/1">`) {
 		t.Errorf("expected row link to detail page")
 	}
+	for _, want := range []string{
+		`<div slot="context-menu">`,
+		`<lariv-button-modal href="/dashboard/companies/1/edit" label="Edit" variant="plain"></lariv-button-modal>`,
+		`<lariv-button-modal href="/dashboard/companies/1/delete" label="Delete" variant="error"></lariv-button-modal>`,
+	} {
+		if !strings.Contains(listHTML, want) {
+			t.Errorf("missing %q in ListPage", want)
+		}
+	}
 	if strings.Contains(listHTML, "<svg") {
 		t.Errorf("unexpected inline <svg> in ListPage")
 	}
@@ -48,7 +57,7 @@ func TestListAndPickerStorageKeysAndNoSVG(t *testing.T) {
 		Action: "/dashboard/companies/pick",
 		ForID:  "company_id",
 		Rows: []CompanyRow{
-			{IDText: "1", Name: "Acme"},
+			{IDText: "1", Name: "Acme", EditHref: "/dashboard/companies/1/edit", DeleteHref: "/dashboard/companies/1/delete"},
 		},
 		Page:  1,
 		Pages: 1,
@@ -59,6 +68,9 @@ func TestListAndPickerStorageKeysAndNoSVG(t *testing.T) {
 	pickerHTML := pickerBuf.String()
 	if !strings.Contains(pickerHTML, `storage-key="companies-picker"`) {
 		t.Errorf("missing companies-picker storage-key")
+	}
+	if strings.Contains(pickerHTML, `slot="context-menu"`) {
+		t.Errorf("unexpected context-menu in PickerPage")
 	}
 	if strings.Contains(pickerHTML, "<svg") {
 		t.Errorf("unexpected inline <svg> in PickerPage")

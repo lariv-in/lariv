@@ -124,10 +124,11 @@ func renderListWithPunchError(app *core.App, w http.ResponseWriter, r *http.Requ
 	actor, _ := hr.CurrentActor(app, r.Context())
 
 	var hasOpen bool
+	var openStartedAt time.Time
 	if actor.UserID > 0 {
-		var openCount int
-		_ = pool.QueryRow(r.Context(), `SELECT count(*) FROM hr.hr_attendances WHERE user_id = $1 AND ended_at IS NULL`, actor.UserID).Scan(&openCount)
-		hasOpen = openCount > 0
+		if err := pool.QueryRow(r.Context(), `SELECT started_at FROM hr.hr_attendances WHERE user_id = $1 AND ended_at IS NULL ORDER BY started_at DESC LIMIT 1`, actor.UserID).Scan(&openStartedAt); err == nil {
+			hasOpen = true
+		}
 	}
 
 	from := `
@@ -171,6 +172,7 @@ func renderListWithPunchError(app *core.App, w http.ResponseWriter, r *http.Requ
 	}
 	defer rs.Close()
 	loc := usersLib.Location(app, r.Context())
+	canMutate := actor.Superuser || hr.Allowed(app, AllowMutate, actor.Role)
 	var rows []fragments.AttendanceRow
 	for rs.Next() {
 		var id, uid int64
@@ -186,7 +188,7 @@ func renderListWithPunchError(app *core.App, w http.ResponseWriter, r *http.Requ
 		if endedAt != nil {
 			e = endedAt.In(loc).Format("2006-01-02 15:04")
 		}
-		rows = append(rows, fragments.AttendanceRow{
+		row := fragments.AttendanceRow{
 			ID:            id,
 			UserID:        strconv.FormatInt(uid, 10),
 			UserName:      uname,
@@ -195,29 +197,44 @@ func renderListWithPunchError(app *core.App, w http.ResponseWriter, r *http.Requ
 			EntryLocation: formatLocation(entryLat, entryLon),
 			ExitLocation:  formatLocation(exitLat, exitLon),
 			Href:          path(app, "detail", id),
-		})
+		}
+		if canMutate {
+			row.EditHref = path(app, "edit", id)
+			row.DeleteHref = path(app, "delete", id)
+		}
+		rows = append(rows, row)
 	}
 	if err := rs.Err(); err != nil {
 		http.Error(w, err.Error(), 500)
 		return
 	}
 
+	var openPunchStartedAt, autoTimeoutAt string
+	if hasOpen {
+		openPunchStartedAt = openStartedAt.In(loc).Format("2006-01-02 15:04")
+		if shiftDuration := loadShiftDuration(r.Context(), app, pool); shiftDuration > 0 {
+			autoTimeoutAt = openStartedAt.Add(shiftDuration).In(loc).Format("2006-01-02 15:04")
+		}
+	}
+
 	view := fragments.AttendanceListView{
-		Rows:         rows,
-		Query:        q,
-		Schema:       search.Schema,
-		Error:        search.Error,
-		Action:       action,
-		Page:         pg.Page,
-		Pages:        pg.Pages,
-		PageSize:     pg.PageSize,
-		PrevHref:     pg.PrevHref,
-		NextHref:     pg.NextHref,
-		CreateHref:   path(app, "create", 0),
-		PunchInHref:  path(app, "punch_in", 0),
-		PunchOutHref: path(app, "punch_out", 0),
-		HasOpenPunch: hasOpen,
-		PunchError:   punchErr,
+		Rows:               rows,
+		Query:              q,
+		Schema:             search.Schema,
+		Error:              search.Error,
+		Action:             action,
+		Page:               pg.Page,
+		Pages:              pg.Pages,
+		PageSize:           pg.PageSize,
+		PrevHref:           pg.PrevHref,
+		NextHref:           pg.NextHref,
+		CreateHref:         path(app, "create", 0),
+		PunchInHref:        path(app, "punch_in", 0),
+		PunchOutHref:       path(app, "punch_out", 0),
+		HasOpenPunch:       hasOpen,
+		OpenPunchStartedAt: openPunchStartedAt,
+		AutoTimeoutAt:      autoTimeoutAt,
+		PunchError:         punchErr,
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "Attendance",

@@ -81,11 +81,14 @@ func customDocsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			internalError(w, "customDocsListPage scan", err)
 			return
 		}
+		idStr := formatID(id)
 		tableRows = append(tableRows, fragments.TableRow{
-			IDText: formatID(id),
-			Href:   routePath(app, nameCustomDocDetail, "id", formatID(id)),
-			Title:  title,
-			Cells:  []string{title, dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04")},
+			IDText:     idStr,
+			Href:       routePath(app, nameCustomDocDetail, "id", idStr),
+			EditHref:   routePath(app, nameCustomDocEdit, "id", idStr),
+			DeleteHref: routePath(app, nameCustomDocDelete, "id", idStr),
+			Title:      title,
+			Cells:      []string{title, dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04")},
 		})
 	}
 	action := routePath(app, nameCustomDocsList)
@@ -307,6 +310,7 @@ func customDocEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Edit Transaction",
 		Sidebar: accountingSidebar(app, "custom-source-docs"),
+		Modal:   true,
 		Main: fragments.CustomDocForm(fragments.CustomDocFormView{
 			Title:         "Edit Transaction",
 			Action:        routePath(app, nameCustomDocEditSubmit, "id", idStr),
@@ -505,12 +509,18 @@ func queryTemplatesTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 			internalError(w, "templates scan", err)
 			return
 		}
-		tableRows = append(tableRows, fragments.TableRow{
-			IDText: formatID(id),
-			Href:   routePath(app, nameTemplateDetail, "id", formatID(id)),
+		idStr := formatID(id)
+		row := fragments.TableRow{
+			IDText: idStr,
+			Href:   routePath(app, nameTemplateDetail, "id", idStr),
 			Title:  name,
 			Cells:  []string{name, remarks},
-		})
+		}
+		if !picker {
+			row.EditHref = routePath(app, nameTemplateEdit, "id", idStr)
+			row.DeleteHref = routePath(app, nameTemplateDelete, "id", idStr)
+		}
+		tableRows = append(tableRows, row)
 	}
 	headers := []fragments.Column{{Key: "name", Label: "Name"}, {Key: "remarks", Label: "Remarks"}}
 	if picker {

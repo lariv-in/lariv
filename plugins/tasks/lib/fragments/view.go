@@ -79,6 +79,8 @@ type TaskTableRow struct {
 	Due         string
 	Href        string
 	Depth       int
+	EditHref    string
+	DeleteHref  string
 }
 
 // TaskTableView is a searchable task table.
@@ -161,9 +163,11 @@ type TaskFormView struct {
 
 // StatusRow is one status in the catalog table.
 type StatusRow struct {
-	Name  string
-	Color string
-	Href  string
+	Name       string
+	Color      string
+	Href       string
+	EditHref   string
+	DeleteHref string
 }
 
 // StatusTableView lists statuses.
@@ -211,11 +215,13 @@ type StatusDetailView struct {
 
 // PeriodicRow is one periodic template.
 type PeriodicRow struct {
-	Title     string
-	Assignee  string
-	Frequency string
-	Due       string
-	Href      string
+	Title      string
+	Assignee   string
+	Frequency  string
+	Due        string
+	Href       string
+	EditHref   string
+	DeleteHref string
 }
 
 // PeriodicTableView lists periodic templates.
@@ -308,6 +314,8 @@ type LogRow struct {
 	When        string
 	Description string
 	Href        string
+	EditHref    string
+	DeleteHref  string
 }
 
 // LogTableView lists logs for a task.

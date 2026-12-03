@@ -81,11 +81,13 @@ func buildListView(app *core.App, loc *time.Location, model interface{ LuceneSch
 	rowViews := make([]fragments.PageRow, 0, len(rows))
 	for _, row := range rows {
 		rowViews = append(rowViews, fragments.PageRow{
-			IDText:  itoa64(row.ID),
-			Title:   row.Title,
-			Created: formatTime(row.CreatedAt, loc),
-			Updated: formatTime(row.UpdatedAt, loc),
-			Href:    routePath(app, nameDetail, itoa64(row.ID)),
+			IDText:     itoa64(row.ID),
+			Title:      row.Title,
+			Created:    formatTime(row.CreatedAt, loc),
+			Updated:    formatTime(row.UpdatedAt, loc),
+			Href:       routePath(app, nameDetail, itoa64(row.ID)),
+			EditHref:   routePath(app, nameEdit, itoa64(row.ID)),
+			DeleteHref: routePath(app, nameDelete, itoa64(row.ID)),
 		})
 	}
 	schema := ""

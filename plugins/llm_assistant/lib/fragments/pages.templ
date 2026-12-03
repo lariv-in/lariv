@@ -182,6 +182,11 @@ templ historyView(v *HistoryView) {
 							if colEnabled(v.Enabled, "updated") {
 								<div>{ row.UpdatedAt.In(usersLib.LocationFromContext(ctx)).Format("2006-01-02 15:04") }</div>
 							}
+							if row.DeleteURL != "" {
+								<div slot="context-menu">
+									<lariv-button-delete action={ row.DeleteURL } label="Delete"></lariv-button-delete>
+								</div>
+							}
 						</lariv-table-row>
 					}
 				</lariv-table-list-content>
@@ -231,6 +236,16 @@ templ skillsListView(v *SkillsListView) {
 							}
 							if colEnabled(v.Enabled, "description") {
 								<div>{ row.Description }</div>
+							}
+							if row.EditHref != "" || row.DeleteHref != "" {
+								<div slot="context-menu">
+									if row.EditHref != "" {
+										<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+									}
+									if row.DeleteHref != "" {
+										<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+									}
+								</div>
 							}
 						</lariv-table-row>
 					}

@@ -68,9 +68,11 @@ type LeadRow struct {
 	Name    string
 	Company string
 	Email   string
-	Source  string
-	Status  string
-	Href    string
+	Source     string
+	Status     string
+	Href       string
+	EditHref   string
+	DeleteHref string
 }
 
 // LeadTableView holds data for the leads table (status lists & tag detail).
@@ -207,9 +209,11 @@ type DeleteView struct {
 type LeadTagRow struct {
 	ID     int64
 	IDText string
-	Name   string
-	Color  string
-	Href   string
+	Name       string
+	Color      string
+	Href       string
+	EditHref   string
+	DeleteHref string
 }
 
 // LeadTagListView holds data for the lead tags list page.

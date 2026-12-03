@@ -35,6 +35,7 @@ func Install(app *core.App) error {
 	if err := installPush(app); err != nil {
 		return err
 	}
+	installTools(app)
 	installWorker(app)
 	return nil
 }

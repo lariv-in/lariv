@@ -263,6 +263,9 @@ func TestSelectionComponents(t *testing.T) {
 	if !strings.Contains(row, `rowLink?.hasAttribute("data-lariv-reload")`) {
 		t.Fatal("lariv-table-row should not close the modal before clicking a data-lariv-reload link")
 	}
+	if !strings.Contains(row, `data-context-active`) || !strings.Contains(row, `[slot="context-menu"]`) {
+		t.Fatal("lariv-table-row should highlight active context-menu rows and ignore context-menu links")
+	}
 
 	table := reg["lariv-table"].Source
 	if !strings.Contains(table, `if (!href && !forId) continue;`) {
@@ -273,6 +276,19 @@ func TestSelectionComponents(t *testing.T) {
 	}
 	if !strings.Contains(table, `querySelector('[slot="search"]')`) || !strings.Contains(table, `searchMenu.hidden = true`) {
 		t.Fatal("lariv-table should hide search when the table has no search field")
+	}
+	for _, want := range []string{
+		`<dialog part="context-menu"`,
+		`addEventListener("contextmenu"`,
+		`new CustomEvent("lariv-row-contextmenu"`,
+		`getAttribute("context-menu-href")`,
+		`openContextMenu(`,
+		`closeContextMenu()`,
+		`slot="context-menu"`,
+	} {
+		if !strings.Contains(table, want) {
+			t.Errorf("lariv-table missing context menu piece %s", want)
+		}
 	}
 
 	fieldLink := reg["lariv-field-link"].Source
@@ -295,7 +311,9 @@ func TestTablePersistenceInLocalStorage(t *testing.T) {
 	table := reg["lariv-table"].Source
 	for _, want := range []string{
 		`export function tableStorageKey(table)`,
+		`export function tableDefaultColumns(table)`,
 		`getAttribute("storage-key")`,
+		`getAttribute("default-columns")`,
 		`lariv-table-view:${key}`,
 		`localStorage.getItem(key)`,
 		`localStorage.setItem(key, value)`,
@@ -310,13 +328,15 @@ func TestTablePersistenceInLocalStorage(t *testing.T) {
 
 	cols := reg["lariv-table-enabled-columns"].Source
 	for _, want := range []string{
-		`import { tableStorageKey } from "./lariv-table.js"`,
+		`import { tableDefaultColumns, tableStorageKey } from "./lariv-table.js"`,
 		`static formAssociated = true`,
 		`lariv-table-columns:${key}`,
 		`localStorage.getItem(key)`,
 		`localStorage.setItem(key, JSON.stringify(enabled))`,
 		`localStorage.removeItem(key)`,
 		`this.#restore()`,
+		`this.#defaultColumns(inputs)`,
+		`this.#matchesDefault(enabled, inputs)`,
 		`lariv-columns-changed`,
 	} {
 		if !strings.Contains(cols, want) {

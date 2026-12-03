@@ -57,9 +57,11 @@ type SidebarItem struct {
 type PageRow struct {
 	IDText  string
 	Title   string
-	Created string
-	Updated string
-	Href    string
+	Created    string
+	Updated    string
+	Href       string
+	EditHref   string
+	DeleteHref string
 }
 
 // ListView drives ListPage.

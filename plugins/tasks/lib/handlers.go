@@ -102,13 +102,23 @@ func taskTableView(app *core.App, r *http.Request, title, storage string, vals u
 	if page > pages {
 		page = pages
 	}
+	actor, _ := actorFromBus(app, r.Context())
+	canMutate := actorAllowed(app, allowMutate, actor)
 	action := routePath(app, nameTaskList)
 	rows := make([]fragments.TaskTableRow, 0, len(result.Rows))
 	for _, row := range result.Rows {
+		var editHref, deleteHref string
+		if canMutate {
+			if mayEditTask(actor, row.AssignedToID) {
+				editHref = routePath(app, nameTaskEdit, itoa64(row.ID))
+			}
+			deleteHref = routePath(app, nameTaskDelete, itoa64(row.ID))
+		}
 		rows = append(rows, fragments.TaskTableRow{
 			IDText: itoa64(row.ID), Title: row.Title, Status: row.Status, StatusColor: u24ToHex(uint32(row.Color)), Assignee: row.Assignee,
 			Priority: strconv.FormatInt(int64(row.Priority), 10), Due: formatInZone(row.Due, usersLib.Location(app, r.Context()).String()),
 			Href: routePath(app, nameTaskDetail, itoa64(row.ID)), Depth: pathDepth(row.Path),
+			EditHref: editHref, DeleteHref: deleteHref,
 		})
 	}
 	assigneeID := vals.Get("assigned_to")

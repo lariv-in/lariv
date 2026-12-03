@@ -9,6 +9,7 @@ type PreferencesView struct {
 	Latitude         string
 	Longitude        string
 	RangeMeters      string
+	ShiftDuration    string
 
 	Timezone             string
 	CasualAllocated      string
@@ -48,6 +49,10 @@ templ PreferencesForm(v PreferencesView) {
 			default-range="100"
 			locate
 		></lariv-input-location>
+		<lariv-label-newline slot="inputs" title="Attendance shift">
+			<lariv-input-duration name="shift_duration" label="Shift duration" value={ v.ShiftDuration } placeholder="8h"></lariv-input-duration>
+			<p>Automatic timeout duration after punching in (e.g. 8h, 8h30m). Leave blank to disable automatic timeout.</p>
+		</lariv-label-newline>
 		<lariv-label-newline slot="inputs" title="Leave calculation">
 			<lariv-input-text name="leave_timezone" label="Timezone" value={ v.Timezone } placeholder="Asia/Kolkata"></lariv-input-text>
 		</lariv-label-newline>

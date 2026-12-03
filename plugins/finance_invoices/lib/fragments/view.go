@@ -57,6 +57,8 @@ type SidebarView struct {
 type HubRow struct {
 	IDText           string
 	Href             string
+	EditHref         string
+	DeleteHref       string
 	Number           string
 	Customer         string
 	Date             string
@@ -90,6 +92,7 @@ type HubView struct {
 	Schema               string
 	Error                string
 	EmptyText            string
+	DefaultColumns       string
 	Columns              []webcomponents.ColumnOption
 	Enabled              map[string]bool
 	Rows                 []HubRow

@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	imodels "google.golang.org/genai/interactions/models/interactions"
 )
 
@@ -34,6 +35,11 @@ type TurnRequest struct {
 // RunTurn executes a streaming Gemini Interactions API turn with multi-round tool calls,
 // persistence, token usage tracking, and context compaction.
 func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client InteractionsClient, req TurnRequest) error {
+	ctx = usersLib.WithActor(ctx, usersLib.Actor{
+		UserID:    req.UserID,
+		Role:      req.Role,
+		Superuser: req.Superuser,
+	})
 	hub := GetTurnHub(app)
 	turnCtx, cancel := context.WithCancel(ctx)
 	if hub != nil {

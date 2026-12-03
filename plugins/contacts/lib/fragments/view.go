@@ -62,6 +62,8 @@ type ContactRow struct {
 	Phone        string
 	PrimaryLabel string
 	Href         string
+	EditHref     string
+	DeleteHref   string
 }
 
 // ListView drives ListPage.

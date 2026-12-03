@@ -22,14 +22,25 @@ func renderLogTablePage(app *core.App, w http.ResponseWriter, r *http.Request, a
 	q := strings.ToLower(strings.TrimSpace(vals.Get("q")))
 	cols, enabled, encoded := webcomponents.ParseColumns(vals.Get("columns"), logColumnSpecs)
 	tz := usersLib.Location(app, r.Context()).String()
+	canEdit := actorAllowed(app, allowMutate, actor)
 	rows := make([]fragments.LogRow, 0, len(logs))
 	for _, row := range logs {
 		if q != "" && !strings.Contains(strings.ToLower(row.Description), q) {
 			continue
 		}
-		rows = append(rows, fragments.LogRow{When: formatInZone(row.At, tz), Description: row.Description, Href: routePath(app, nameLogDetail, itoa64(row.ID))})
+		var editHref, deleteHref string
+		if canEdit {
+			editHref = routePath(app, nameLogEdit, itoa64(row.ID))
+			deleteHref = routePath(app, nameLogDelete, itoa64(row.ID))
+		}
+		rows = append(rows, fragments.LogRow{
+			When:        formatInZone(row.At, tz),
+			Description: row.Description,
+			Href:        routePath(app, nameLogDetail, itoa64(row.ID)),
+			EditHref:    editHref,
+			DeleteHref:  deleteHref,
+		})
 	}
-	canEdit := actorAllowed(app, allowMutate, actor)
 	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
 	rows, page, pages := slicePage(rows, webcomponents.ParsePage(vals.Get("page")), pageSize)
 	view := fragments.LogTableView{

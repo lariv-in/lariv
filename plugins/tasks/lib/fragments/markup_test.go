@@ -99,6 +99,16 @@ func TestDetailStatusButtons(t *testing.T) {
 	if !strings.Contains(html, `storage-key="tasks-children"`) || !strings.Contains(html, "In Progress") || !strings.Contains(html, "<lariv-button-post") {
 		t.Fatalf("detail markup %s", html)
 	}
+	for _, want := range []string{
+		`<lariv-field-text label="Description">notes</lariv-field-text>`,
+		`<lariv-field-text label="Parent">(none)</lariv-field-text>`,
+		`<lariv-field-text label="Priority">0</lariv-field-text>`,
+		`<lariv-field-text label="Due">2026-01-02 03:04</lariv-field-text>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("detail markup missing %q: %s", want, html)
+		}
+	}
 	if strings.Contains(html, "Back to") {
 		t.Fatal("detail has a back button")
 	}
@@ -135,5 +145,100 @@ func TestTaskPickerMarkup(t *testing.T) {
 	}
 	if strings.Contains(html, `<lariv-table-row href=`) {
 		t.Fatalf("picker rows navigate instead of selecting: %s", html)
+	}
+}
+
+func TestContextMenuMarkup(t *testing.T) {
+	var buf bytes.Buffer
+	err := TaskTable(TaskTableView{
+		Title: "Tasks", Action: "/dashboard/tasks", StorageKey: "tasks-list",
+		Page: 1, Pages: 1,
+		Rows: []TaskTableRow{
+			{IDText: "1", Title: "Mine", Href: "/dashboard/tasks/i/1", EditHref: "/dashboard/tasks/i/1/edit", DeleteHref: "/dashboard/tasks/i/1/delete"},
+			{IDText: "2", Title: "Other", Href: "/dashboard/tasks/i/2", DeleteHref: "/dashboard/tasks/i/2/delete"},
+			{IDText: "3", Title: "ReadOnly", Href: "/dashboard/tasks/i/3"},
+		},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskHTML := buf.String()
+	for _, want := range []string{
+		`<lariv-button-modal href="/dashboard/tasks/i/1/edit" label="Edit" variant="plain"></lariv-button-modal>`,
+		`<lariv-button-modal href="/dashboard/tasks/i/1/delete" label="Delete" variant="error"></lariv-button-modal>`,
+		`<lariv-button-modal href="/dashboard/tasks/i/2/delete" label="Delete" variant="error"></lariv-button-modal>`,
+	} {
+		if !strings.Contains(taskHTML, want) {
+			t.Fatalf("task table missing %s", want)
+		}
+	}
+	if strings.Contains(taskHTML, `/dashboard/tasks/i/2/edit`) {
+		t.Fatalf("uneditable task must not render edit action")
+	}
+	if got := strings.Count(taskHTML, `slot="context-menu"`); got != 2 {
+		t.Fatalf("expected 2 context menus on task table, got %d", got)
+	}
+
+	buf.Reset()
+	err = TaskTable(TaskTableView{
+		Title: "Select task", Action: "/dashboard/tasks/select", StorageKey: "tasks-picker",
+		Picker: true, ForID: "parent", Page: 1, Pages: 1,
+		Rows: []TaskTableRow{
+			{IDText: "1", Title: "Mine", Href: "/dashboard/tasks/i/1", EditHref: "/dashboard/tasks/i/1/edit", DeleteHref: "/dashboard/tasks/i/1/delete"},
+		},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), `slot="context-menu"`) {
+		t.Fatalf("picker task table must not render context-menu")
+	}
+
+	buf.Reset()
+	err = StatusTable(StatusTableView{
+		Action: "/dashboard/tasks/statuses", Page: 1, Pages: 1,
+		Rows: []StatusRow{
+			{Name: "Open", Color: "#00ff00", Href: "/dashboard/tasks/statuses/1", EditHref: "/dashboard/tasks/statuses/1/edit", DeleteHref: "/dashboard/tasks/statuses/1/delete"},
+			{Name: "Closed", Color: "#ff0000", Href: "/dashboard/tasks/statuses/2"},
+		},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statusHTML := buf.String()
+	if !strings.Contains(statusHTML, `href="/dashboard/tasks/statuses/1/edit"`) || !strings.Contains(statusHTML, `href="/dashboard/tasks/statuses/1/delete"`) || strings.Count(statusHTML, `slot="context-menu"`) != 1 {
+		t.Fatalf("unexpected status table context menu: %s", statusHTML)
+	}
+
+	buf.Reset()
+	err = PeriodicTable(PeriodicTableView{
+		Action: "/dashboard/tasks/periodic", Page: 1, Pages: 1,
+		Rows: []PeriodicRow{
+			{Title: "Weekly", Href: "/dashboard/tasks/periodic/1", EditHref: "/dashboard/tasks/periodic/1/edit", DeleteHref: "/dashboard/tasks/periodic/1/delete"},
+			{Title: "ReadOnly", Href: "/dashboard/tasks/periodic/2"},
+		},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	periodicHTML := buf.String()
+	if !strings.Contains(periodicHTML, `href="/dashboard/tasks/periodic/1/edit"`) || !strings.Contains(periodicHTML, `href="/dashboard/tasks/periodic/1/delete"`) || strings.Count(periodicHTML, `slot="context-menu"`) != 1 {
+		t.Fatalf("unexpected periodic table context menu: %s", periodicHTML)
+	}
+
+	buf.Reset()
+	err = LogTable(LogTableView{
+		Action: "/dashboard/tasks/i/1/logs", Page: 1, Pages: 1,
+		Rows: []LogRow{
+			{When: "2026-01-01", Description: "Started", Href: "/dashboard/tasks/logs/1", EditHref: "/dashboard/tasks/logs/1/edit", DeleteHref: "/dashboard/tasks/logs/1/delete"},
+			{When: "2026-01-02", Description: "ReadOnly", Href: "/dashboard/tasks/logs/2"},
+		},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logHTML := buf.String()
+	if !strings.Contains(logHTML, `href="/dashboard/tasks/logs/1/edit"`) || !strings.Contains(logHTML, `href="/dashboard/tasks/logs/1/delete"`) || strings.Count(logHTML, `slot="context-menu"`) != 1 {
+		t.Fatalf("unexpected log table context menu: %s", logHTML)
 	}
 }

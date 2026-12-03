@@ -61,6 +61,8 @@ type BankAccountRow struct {
 	IFSC          string
 	Bank          string
 	Href          string
+	EditHref      string
+	DeleteHref    string
 }
 
 // ListView drives ListPage.

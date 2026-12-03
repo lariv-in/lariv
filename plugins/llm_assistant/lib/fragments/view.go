@@ -144,6 +144,8 @@ type SkillRowView struct {
 	Name        string
 	Description string
 	Href        string
+	EditHref    string
+	DeleteHref  string
 }
 
 // SkillsListView renders the searchable skills table.

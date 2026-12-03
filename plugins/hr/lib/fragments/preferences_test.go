@@ -10,10 +10,11 @@ import (
 func TestPreferencesFormUsesLocationMap(t *testing.T) {
 	var buf bytes.Buffer
 	err := PreferencesForm(PreferencesView{
-		Action:      "/prefs",
-		Latitude:    "12.9716",
-		Longitude:   "77.5946",
-		RangeMeters: "250",
+		Action:        "/prefs",
+		Latitude:      "12.9716",
+		Longitude:     "77.5946",
+		RangeMeters:   "250",
+		ShiftDuration: "8h30m",
 	}).Render(context.Background(), &buf)
 	if err != nil {
 		t.Fatal(err)
@@ -29,6 +30,9 @@ func TestPreferencesFormUsesLocationMap(t *testing.T) {
 		`range-meters="250"`,
 		`label="Attendance location"`,
 		"Clear the location to allow punches from anywhere",
+		`<lariv-input-duration name="shift_duration"`,
+		`label="Shift duration"`,
+		`value="8h30m"`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("missing %q in %s", want, html)

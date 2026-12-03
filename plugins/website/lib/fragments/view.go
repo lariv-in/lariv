@@ -61,6 +61,8 @@ type RouteRow struct {
 	ActiveLabel string
 	ThemeLabel  string
 	UpdatedAt   string
+	EditHref    string
+	DeleteHref  string
 }
 
 // RouteListView holds state for RoutesListPage.

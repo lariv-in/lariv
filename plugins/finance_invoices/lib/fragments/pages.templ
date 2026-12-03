@@ -11,7 +11,7 @@ templ HubPage(v HubView) {
 		if v.Error != "" {
 			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 		}
-		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } page-size={ pageSizeText(v.PageSize) }>
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } default-columns={ v.DefaultColumns } page-size={ pageSizeText(v.PageSize) }>
 			<lariv-input-text slot="search" name="sort" value={ v.Sort } hidden></lariv-input-text>
 			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search invoices, e.g. number:INV-1 AND reference:PO"></lariv-codemirror-singleline>
 			if v.CreateHref != "" {
@@ -97,6 +97,16 @@ templ HubPage(v HubView) {
 									<span>{ row.Extra[x.Key] }</span>
 								}
 							}
+							if row.EditHref != "" || row.DeleteHref != "" {
+								<div slot="context-menu">
+									if row.EditHref != "" {
+										<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+									}
+									if row.DeleteHref != "" {
+										<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+									}
+								</div>
+							}
 						</lariv-table-row>
 					}
 				</lariv-table-list-content>
@@ -170,7 +180,7 @@ templ DetailPage(v DetailView) {
 				}
 			}
 			if v.Remarks != "" {
-				<lariv-field-text label="Remarks" style="white-space: pre-wrap;">{ v.Remarks }</lariv-field-text>
+				<lariv-field-text label="Remarks">{ v.Remarks }</lariv-field-text>
 			}
 			<lariv-field-text label="Date">{ v.Date }</lariv-field-text>
 			if v.DeliveryDate != "" {

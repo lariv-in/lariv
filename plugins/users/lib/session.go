@@ -92,6 +92,19 @@ func withSession(ctx context.Context, session Session) context.Context {
 	return withSessionDefaultTZ(ctx, session, defaultTimezone)
 }
 
+// WithActor attaches an Actor as a Session on ctx when no session is already present,
+// so background turns and Lua scripts carry the acting user into DB audit hooks.
+func WithActor(ctx context.Context, actor Actor) context.Context {
+	if actor.UserID <= 0 {
+		return ctx
+	}
+	if _, ok := CurrentUser(ctx); ok {
+		return ctx
+	}
+	u := User{ID: actor.UserID, Role: actor.Role}
+	return withSession(ctx, Session{Actual: u, Effective: u})
+}
+
 func withSessionDefaultTZ(ctx context.Context, session Session, fallbackTZ string) context.Context {
 	session.Effective.Password = nil
 	session.Effective.PasswordSalt = nil

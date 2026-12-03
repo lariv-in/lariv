@@ -144,7 +144,10 @@ func (d deps) buildListView(rows []ContactWithCompany, total int64, q, sort stri
 	pages := max(int((total+int64(pageSize)-1)/int64(pageSize)), 1)
 	rowViews := make([]fragments.ContactRow, 0, len(rows))
 	for _, c := range rows {
-		rowViews = append(rowViews, contactRowView(d.app, c))
+		row := contactRowView(d.app, c)
+		row.EditHref = routePath(d.app, nameEdit, itoa64(c.ID))
+		row.DeleteHref = routePath(d.app, nameDelete, itoa64(c.ID))
+		rowViews = append(rowViews, row)
 	}
 	schema := ""
 	if s, err := d.model.LuceneSchema(); err == nil {

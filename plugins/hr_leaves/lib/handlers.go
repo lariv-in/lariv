@@ -237,14 +237,19 @@ func renderLeavesList(app *core.App, w http.ResponseWriter, r *http.Request, mod
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		rows = append(rows, fragments.LeaveRow{
+		row := fragments.LeaveRow{
 			ID:        id,
 			UserName:  uname,
 			Date:      d,
 			LeaveType: lt,
 			Status:    st,
 			Href:      path(app, "detail", id),
-		})
+		}
+		if st == "Pending" {
+			row.EditHref = path(app, "edit", id)
+			row.DeleteHref = path(app, "delete", id)
+		}
+		rows = append(rows, row)
 	}
 	if err := rs.Err(); err != nil {
 		http.Error(w, err.Error(), 500)

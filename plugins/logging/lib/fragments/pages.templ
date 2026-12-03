@@ -61,7 +61,7 @@ templ ListPage(v ListView) {
 								<span>{ row.RowID }</span>
 							}
 							if colEnabled(v.Enabled, "kind") {
-								<span>{ row.LogKind }</span>
+								@logKindBadge(row.LogKind)
 							}
 							if colEnabled(v.Enabled, "user") {
 								<span>{ row.User }</span>
@@ -78,6 +78,15 @@ templ ListPage(v ListView) {
 			}
 		</lariv-table>
 	</lariv-form>
+}
+
+templ logKindBadge(kind string) {
+	<span style={ logKindBadgeStyle(kind) }>
+		if dot := logKindDotStyle(kind); dot != "" {
+			<span style={ dot }></span>
+		}
+		<span>{ kind }</span>
+	</span>
 }
 
 templ sortLink(h SortHeader) {

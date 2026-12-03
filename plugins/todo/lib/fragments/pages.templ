@@ -53,6 +53,16 @@ templ ListPage(v ListView) {
 							if colEnabled(v.Enabled, "updated_at") {
 								<span>{ row.Updated }</span>
 							}
+							if row.EditHref != "" || row.DeleteHref != "" {
+								<div slot="context-menu">
+									if row.EditHref != "" {
+										<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+									}
+									if row.DeleteHref != "" {
+										<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+									}
+								</div>
+							}
 						</lariv-table-row>
 					}
 				</lariv-table-list-content>

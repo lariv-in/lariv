@@ -1,5 +1,5 @@
 import "./lariv-icon.js";
-import { tableStorageKey } from "./lariv-table.js";
+import { tableDefaultColumns, tableStorageKey } from "./lariv-table.js";
 
 {
   const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
@@ -13,6 +13,7 @@ import { tableStorageKey } from "./lariv-table.js";
 }
 
 const reopenMenus = new Set();
+const pendingColumnRestore = new Set();
 
 class LarivTableEnabledColumns extends HTMLElement {
   static formAssociated = true;
@@ -85,8 +86,10 @@ class LarivTableEnabledColumns extends HTMLElement {
     this.addEventListener("click", (e) => {
       const reset = e.target.closest("[data-reset]");
       if (!reset || !this.contains(reset)) return;
-      for (const input of this.querySelectorAll("input[data-column]")) {
-        input.checked = true;
+      const inputs = [...this.querySelectorAll("input[data-column]")];
+      const defaults = this.#defaultColumns(inputs);
+      for (const input of inputs) {
+        input.checked = defaults.has(input.dataset.column);
       }
       if (details.open) reopenMenus.add(this.#reopenKey());
       this.#syncFormValue();
@@ -140,42 +143,74 @@ class LarivTableEnabledColumns extends HTMLElement {
     return key ? `lariv-table-columns:${key}` : "";
   }
 
+  #defaultColumns(inputs) {
+    const validKeys = new Set(inputs.map((i) => i.dataset.column).filter(Boolean));
+    const configured = tableDefaultColumns(this.closest("lariv-table"));
+    if (configured) {
+      const matched = new Set(configured.filter((k) => validKeys.has(k)));
+      if (matched.size > 0) return matched;
+    }
+    return validKeys;
+  }
+
+  #matchesDefault(enabled, inputs) {
+    const defaults = this.#defaultColumns(inputs);
+    return enabled.length === defaults.size && enabled.every((k) => defaults.has(k));
+  }
+
   #restore() {
     this.#syncFormValue();
-    const key = this.#storageKey();
-    if (!key) return;
-    let raw = null;
-    try {
-      raw = localStorage.getItem(key);
-    } catch {
-      return;
-    }
-    if (!raw) return;
-    let parsed;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      return;
-    }
-    if (!Array.isArray(parsed) || parsed.length === 0) return;
-
     const inputs = [...this.querySelectorAll("input[data-column]")];
+    if (inputs.length === 0) return;
     const validKeys = new Set(inputs.map((i) => i.dataset.column).filter(Boolean));
-    const saved = new Set(parsed.map((k) => String(k)).filter((k) => validKeys.has(k)));
-    if (saved.size === 0) return;
+    const key = this.#storageKey();
+    const restoredJustNow = key ? pendingColumnRestore.delete(key) : false;
+
+    let target = null;
+    if (key) {
+      let raw = null;
+      try {
+        raw = localStorage.getItem(key);
+      } catch {
+        raw = null;
+      }
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const saved = new Set(parsed.map((k) => String(k)).filter((k) => validKeys.has(k)));
+            if (saved.size > 0) target = saved;
+          }
+        } catch {
+          /* ignore invalid storage */
+        }
+      }
+    }
+
+    let reason = "restore";
+    if (!target) {
+      const configured = tableDefaultColumns(this.closest("lariv-table"));
+      if (!configured) return;
+      if (new URLSearchParams(location.search).has("columns")) return;
+      const defaults = new Set(configured.filter((k) => validKeys.has(k)));
+      if (defaults.size === 0) return;
+      target = defaults;
+      reason = "default";
+    }
 
     let changed = false;
     for (const input of inputs) {
-      const want = saved.has(input.dataset.column);
+      const want = target.has(input.dataset.column);
       if (input.checked !== want) {
         input.checked = want;
         changed = true;
       }
     }
     this.#syncFormValue();
-    if (changed) {
+    if (changed && !restoredJustNow) {
+      if (key) pendingColumnRestore.add(key);
       // Microtask ensures parent lariv-table has attached its listener regardless of upgrade order.
-      queueMicrotask(() => this.#columnsChanged("restore"));
+      queueMicrotask(() => this.#columnsChanged(reason));
     }
   }
 
@@ -185,7 +220,7 @@ class LarivTableEnabledColumns extends HTMLElement {
     const inputs = [...this.querySelectorAll("input[data-column]")];
     const enabled = this.enabledColumns;
     try {
-      if (enabled.length === inputs.length) localStorage.removeItem(key);
+      if (this.#matchesDefault(enabled, inputs)) localStorage.removeItem(key);
       else localStorage.setItem(key, JSON.stringify(enabled));
     } catch {
       /* ignore storage failures */

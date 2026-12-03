@@ -46,6 +46,7 @@ func preferencesViewFromModels(app *core.App, prefs Preferences, leavePrefs [3]L
 		Latitude:             lat,
 		Longitude:            lon,
 		RangeMeters:          rng,
+		ShiftDuration:        formatShiftDuration(prefs.ShiftDuration),
 		Timezone:             leavePrefs[0].Timezone,
 		CasualAllocated:      strconv.FormatInt(leavePrefs[0].LeaveAllocated, 10),
 		CasualScheduleKind:   leavePrefs[0].ScheduleKind,
@@ -120,6 +121,7 @@ func preferencesSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Latitude:             first(vals, "attendance_latitude"),
 			Longitude:            first(vals, "attendance_longitude"),
 			RangeMeters:          first(vals, "attendance_range_meters"),
+			ShiftDuration:        first(vals, "shift_duration"),
 			Timezone:             leaveInput.Timezone,
 			CasualAllocated:      leaveInput.CasualLeaveAllocated,
 			CasualScheduleKind:   leaveInput.CasualScheduleKind,
@@ -146,6 +148,13 @@ func preferencesSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prefs.AttendanceLatitude, prefs.AttendanceLongitude, prefs.AttendanceRangeMeters = lat, lon, rng
+
+	shiftDuration, serr := parseShiftDuration(first(vals, "shift_duration"))
+	if serr != nil {
+		renderErr(serr.Error())
+		return
+	}
+	prefs.ShiftDuration = shiftDuration
 
 	if prefs.EmployeeIDFormat != nil {
 		if err := validateEmployeeIDFormat(*prefs.EmployeeIDFormat); err != nil {

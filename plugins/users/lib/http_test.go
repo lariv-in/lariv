@@ -444,3 +444,54 @@ func TestUsersPickerMarkup(t *testing.T) {
 		t.Fatalf("picker still renders the old Name/Email filter form: %s", html)
 	}
 }
+
+func TestUsersListRowContextMenu(t *testing.T) {
+	app := newTestApp(t)
+	email := "ada@example.com"
+	listPath := pathOf(t, app, nameList)
+	view := listView{
+		Path:  listPath,
+		Total: 1,
+		Query: listQuery{Page: 1, PageSize: webcomponents.ParsePageSize("12")},
+		Users: []User{{ID: 3, Name: "Ada", Email: &email}},
+	}
+
+	// Superuser gets Edit modal and Delete modal actions in the row context menu.
+	superCtx := withSession(withPage(context.Background(), pageState{List: view}), Session{
+		Actual:    User{ID: 1, Role: RoleSuperuser},
+		Effective: User{ID: 1, Role: RoleSuperuser},
+	})
+	html := renderRegistered(t, app, superCtx, fragments.FragListForm)
+	for _, want := range []string{
+		`<div slot="context-menu">`,
+		`<lariv-button-modal href="/users/3/edit" label="Edit" variant="plain"></lariv-button-modal>`,
+		`<lariv-button-delete action="/users/3" label="Delete"></lariv-button-delete>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing %s in %s", want, html)
+		}
+	}
+
+	// A role without edit/delete allowlists gets no context menu.
+	unassignedCtx := withSession(withPage(context.Background(), pageState{List: view}), Session{
+		Actual:    User{ID: 2, Role: RoleUnassigned},
+		Effective: User{ID: 2, Role: RoleUnassigned},
+	})
+	unassignedHTML := renderRegistered(t, app, unassignedCtx, fragments.FragListForm)
+	if strings.Contains(unassignedHTML, `slot="context-menu"`) {
+		t.Fatalf("unexpected context-menu for unpermitted role: %s", unassignedHTML)
+	}
+
+	// Picker rows never render a context menu, even for a superuser.
+	pickerView := view
+	pickerView.Picker = true
+	pickerView.Query.For = "assignee"
+	pickerCtx := withSession(withPage(context.Background(), pageState{List: pickerView}), Session{
+		Actual:    User{ID: 1, Role: RoleSuperuser},
+		Effective: User{ID: 1, Role: RoleSuperuser},
+	})
+	pickerHTML := renderRegistered(t, app, pickerCtx, fragments.FragListForm)
+	if strings.Contains(pickerHTML, `slot="context-menu"`) {
+		t.Fatalf("unexpected context-menu on picker row: %s", pickerHTML)
+	}
+}

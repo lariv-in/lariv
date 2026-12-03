@@ -208,11 +208,14 @@ func accountsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		if isGroup {
 			grp = "Yes"
 		}
+		idStr := formatID(id)
 		tableRows = append(tableRows, fragments.TableRow{
-			IDText: formatID(id),
-			Href:   routePath(app, nameAccountDetail, "id", formatID(id)),
-			Title:  fmt.Sprintf("%d — %s", code, name),
-			Cells:  []string{strconv.Itoa(int(code)), name, btype, grp},
+			IDText:     idStr,
+			Href:       routePath(app, nameAccountDetail, "id", idStr),
+			EditHref:   routePath(app, nameAccountEdit, "id", idStr),
+			DeleteHref: routePath(app, nameAccountDelete, "id", idStr),
+			Title:      fmt.Sprintf("%d — %s", code, name),
+			Cells:      []string{strconv.Itoa(int(code)), name, btype, grp},
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -583,10 +586,13 @@ func accountJournalEntriesPage(app *core.App, w http.ResponseWriter, r *http.Req
 			internalError(w, "accountJournalEntriesPage scan", err)
 			return
 		}
+		jeIDStr := formatID(jeID)
 		tableRows = append(tableRows, fragments.TableRow{
-			IDText: formatID(jeID),
-			Href:   routePath(app, nameJournalEntryDetail, "id", formatID(jeID)),
-			Cells:  []string{formatID(jeID), fmt.Sprintf("%v", dt), jName, sdType},
+			IDText:     jeIDStr,
+			Href:       routePath(app, nameJournalEntryDetail, "id", jeIDStr),
+			EditHref:   routePath(app, nameJournalEntryEdit, "id", jeIDStr),
+			DeleteHref: routePath(app, nameJournalEntryDelete, "id", jeIDStr),
+			Cells:      []string{jeIDStr, fmt.Sprintf("%v", dt), jName, sdType},
 		})
 	}
 	acct, ancestors, err := loadAccountTrail(r.Context(), pool, id)
@@ -1166,11 +1172,14 @@ func renderAccountChildren(app *core.App, w http.ResponseWriter, r *http.Request
 		if cisGroup {
 			grp = "Yes"
 		}
+		cidStr := formatID(cid)
 		childRows = append(childRows, fragments.TableRow{
-			IDText: formatID(cid),
-			Href:   routePath(app, nameAccountDetail, "id", formatID(cid)),
-			Title:  fmt.Sprintf("%d — %s", ccode, cname),
-			Cells:  []string{strconv.Itoa(int(ccode)), cname, cbtype, grp},
+			IDText:     cidStr,
+			Href:       routePath(app, nameAccountDetail, "id", cidStr),
+			EditHref:   routePath(app, nameAccountEdit, "id", cidStr),
+			DeleteHref: routePath(app, nameAccountDelete, "id", cidStr),
+			Title:      fmt.Sprintf("%d — %s", ccode, cname),
+			Cells:      []string{strconv.Itoa(int(ccode)), cname, cbtype, grp},
 		})
 	}
 	if err := cRows.Err(); err != nil {
