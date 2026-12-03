@@ -1,9 +1,12 @@
 package lib
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
 func TestScopeAndPriority(t *testing.T) {
@@ -115,5 +118,22 @@ func TestPageHrefKeepsNonDefaultPageSize(t *testing.T) {
 	}
 	if pageHref("/t", nil, 4, 3, 12) != "" {
 		t.Fatal("out of range page should have no link")
+	}
+}
+
+func TestRouteTableNoServeMuxConflicts(t *testing.T) {
+	mux := http.NewServeMux()
+	noop := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	for _, spec := range routeTable() {
+		mux.Handle(spec.method+" "+spec.path, noop)
+		if spec.raw {
+			continue
+		}
+		if spec.method == http.MethodGet || spec.method == httplib.MethodQuery {
+			mux.Handle(spec.method+" "+httplib.PartialPath(spec.path), noop)
+		}
+		if spec.method == http.MethodGet {
+			mux.Handle(spec.method+" "+httplib.NavPath(spec.path), noop)
+		}
 	}
 }

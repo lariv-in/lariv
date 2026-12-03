@@ -34,15 +34,26 @@ const (
 	nameStatusEditSubmit   = "status_edit_submit"
 	nameStatusDelete       = "status_delete"
 	nameStatusDeleteSubmit = "status_delete_submit"
-	namePeriodicList       = "periodic"
-	namePeriodicListQuery  = "periodic_query"
-	namePeriodicCreate     = "periodic_create"
-	namePeriodicCreatePost = "periodic_create_submit"
-	namePeriodicDetail     = "periodic_detail"
-	namePeriodicEdit       = "periodic_edit"
-	namePeriodicEditSubmit = "periodic_edit_submit"
-	namePeriodicDelete     = "periodic_delete"
-	namePeriodicDeletePost = "periodic_delete_submit"
+	namePeriodicList               = "periodic"
+	namePeriodicListQuery          = "periodic_query"
+	namePeriodicCreate             = "periodic_create"
+	namePeriodicCreatePost         = "periodic_create_submit"
+	namePeriodicDetail             = "periodic_detail"
+	namePeriodicDetailQuery        = "periodic_detail_query"
+	namePeriodicEdit               = "periodic_edit"
+	namePeriodicEditSubmit         = "periodic_edit_submit"
+	namePeriodicDelete             = "periodic_delete"
+	namePeriodicDeletePost         = "periodic_delete_submit"
+	namePeriodicInstanceDetail     = "periodic_instance_detail"
+	namePeriodicInstanceEdit       = "periodic_instance_edit"
+	namePeriodicInstanceEditSubmit = "periodic_instance_edit_submit"
+	namePeriodicInstanceDelete     = "periodic_instance_delete"
+	namePeriodicInstanceDeletePost = "periodic_instance_delete_submit"
+	namePeriodicInstanceStatus     = "periodic_instance_status"
+	namePeriodicInstancePriority   = "periodic_instance_priority"
+	namePeriodicInstanceLogs       = "periodic_instance_logs"
+	namePeriodicInstanceLogsQuery  = "periodic_instance_logs_query"
+	namePeriodicInstanceLogAdd     = "periodic_instance_log_add"
 	nameTaskLogs           = "logs"
 	nameTaskLogsQuery      = "logs_query"
 	nameTaskLogAdd         = "log_add"
@@ -88,7 +99,18 @@ func routeTable() []routeSpec {
 		{namePeriodicListQuery, httplib.MethodQuery, "/dashboard/tasks/periodic", allowView, periodicListPage, false},
 		{namePeriodicCreate, http.MethodGet, "/dashboard/tasks/periodic/create", allowMutate, periodicCreateForm, false},
 		{namePeriodicCreatePost, http.MethodPost, "/dashboard/tasks/periodic/create", allowMutate, periodicCreateSubmit, false},
+		{namePeriodicInstanceLogs, http.MethodGet, "/dashboard/tasks/periodic-instances/{id}/logs", allowView, periodicInstanceLogListPage, false},
+		{namePeriodicInstanceLogsQuery, httplib.MethodQuery, "/dashboard/tasks/periodic-instances/{id}/logs", allowView, periodicInstanceLogListPage, false},
+		{namePeriodicInstanceLogAdd, http.MethodPost, "/dashboard/tasks/periodic-instances/{id}/logs", allowMutate, periodicInstanceLogAddSubmit, false},
+		{namePeriodicInstanceDetail, http.MethodGet, "/dashboard/tasks/periodic-instances/{id}", allowView, periodicInstanceDetailPage, false},
+		{namePeriodicInstanceEdit, http.MethodGet, "/dashboard/tasks/periodic-instances/{id}/edit", allowMutate, periodicInstanceEditForm, false},
+		{namePeriodicInstanceEditSubmit, http.MethodPost, "/dashboard/tasks/periodic-instances/{id}/edit", allowMutate, periodicInstanceEditSubmit, false},
+		{namePeriodicInstanceDelete, http.MethodGet, "/dashboard/tasks/periodic-instances/{id}/delete", allowMutate, periodicInstanceDeleteForm, false},
+		{namePeriodicInstanceDeletePost, http.MethodPost, "/dashboard/tasks/periodic-instances/{id}/delete", allowMutate, periodicInstanceDeleteSubmit, false},
+		{namePeriodicInstanceStatus, http.MethodPost, "/dashboard/tasks/periodic-instances/{id}/status/{slug}", allowView, periodicInstanceStatusSubmit, false},
+		{namePeriodicInstancePriority, http.MethodPost, "/dashboard/tasks/periodic-instances/{id}/priority/{direction}", allowMutate, periodicInstancePrioritySubmit, false},
 		{namePeriodicDetail, http.MethodGet, "/dashboard/tasks/periodic/{id}", allowView, periodicDetailPage, false},
+		{namePeriodicDetailQuery, httplib.MethodQuery, "/dashboard/tasks/periodic/{id}", allowView, periodicDetailPage, false},
 		{namePeriodicEdit, http.MethodGet, "/dashboard/tasks/periodic/{id}/edit", allowMutate, periodicEditForm, false},
 		{namePeriodicEditSubmit, http.MethodPost, "/dashboard/tasks/periodic/{id}/edit", allowMutate, periodicEditSubmit, false},
 		{namePeriodicDelete, http.MethodGet, "/dashboard/tasks/periodic/{id}/delete", allowMutate, periodicDeleteForm, false},

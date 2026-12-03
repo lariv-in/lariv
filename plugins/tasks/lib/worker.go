@@ -82,14 +82,15 @@ func materializePeriodic(ctx context.Context, app *core.App, pool *pgxpool.Pool,
 	if tag.RowsAffected() == 0 {
 		return nil
 	}
-	created, err := insertTaskTx(ctx, tx, taskWrite{
-		Title:        row.Title,
-		Description:  row.Description,
-		AssignedToID: row.AssignedToID,
-		StatusID:     row.StatusID,
-		ParentID:     row.ParentID,
-		Priority:     row.Priority,
-		Due:          row.Due,
+	created, err := insertPeriodicInstanceTx(ctx, tx, periodicInstanceWrite{
+		PeriodicTaskID: row.ID,
+		Title:          row.Title,
+		Description:    row.Description,
+		AssignedToID:   row.AssignedToID,
+		StatusID:       row.StatusID,
+		ParentID:       row.ParentID,
+		Priority:       row.Priority,
+		Due:            row.Due,
 	})
 	if err != nil {
 		return err
@@ -97,7 +98,7 @@ func materializePeriodic(ctx context.Context, app *core.App, pool *pgxpool.Pool,
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	log.Printf("tasks: created task %d from periodic task %d", created.ID, row.ID)
-	notifyTask(ctx, app, pool, created)
+	log.Printf("tasks: created periodic task instance %d from periodic task %d", created.ID, row.ID)
+	notifyPeriodicInstance(ctx, app, pool, created)
 	return nil
 }

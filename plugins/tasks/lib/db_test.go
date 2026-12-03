@@ -51,6 +51,9 @@ func TestDatabaseAssigneeScopeAndPeriodicClaim(t *testing.T) {
 	if err := createTasksUp(ctx, tx); err != nil {
 		t.Fatal(err)
 	}
+	if err := addPeriodicTaskInstancesUp(ctx, tx); err != nil {
+		t.Fatal(err)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -102,8 +105,15 @@ func TestDatabaseAssigneeScopeAndPeriodicClaim(t *testing.T) {
 	if err := materializePeriodic(ctx, app, pool, found, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
+	var spawnedTasks int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM tasks.tasks WHERE title = 'Repeat'`).Scan(&spawnedTasks); err != nil {
+		t.Fatal(err)
+	}
+	if spawnedTasks != 0 {
+		t.Fatalf("expected 0 tasks rows, got %d", spawnedTasks)
+	}
 	var spawned int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM tasks.tasks WHERE title = 'Repeat'`).Scan(&spawned); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM tasks.periodic_task_instances WHERE periodic_task_id = $1 AND title = 'Repeat'`, periodicID).Scan(&spawned); err != nil {
 		t.Fatal(err)
 	}
 	if spawned != 1 {
@@ -112,7 +122,7 @@ func TestDatabaseAssigneeScopeAndPeriodicClaim(t *testing.T) {
 	if err := materializePeriodic(ctx, app, pool, found, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM tasks.tasks WHERE title = 'Repeat'`).Scan(&spawned); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM tasks.periodic_task_instances WHERE periodic_task_id = $1 AND title = 'Repeat'`, periodicID).Scan(&spawned); err != nil {
 		t.Fatal(err)
 	}
 	if spawned != 1 {

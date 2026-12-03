@@ -20,6 +20,12 @@ func installMigration(app *core.App) error {
 		Up:      createTasksUp,
 		Down:    createTasksDown,
 	})
+	registry.Add("tasks", migration.Migration{
+		Name:    "add_periodic_task_instances",
+		Version: 2,
+		Up:      addPeriodicTaskInstancesUp,
+		Down:    addPeriodicTaskInstancesDown,
+	})
 	return nil
 }
 
@@ -117,6 +123,58 @@ func createTasksDown(ctx context.Context, tx pgx.Tx) error {
 		`DROP TABLE IF EXISTS task_logs`,
 		`DROP TABLE IF EXISTS tasks`,
 		`DROP TABLE IF EXISTS task_statuses`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addPeriodicTaskInstancesUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`CREATE TABLE periodic_task_instances (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz,
+			updated_at timestamptz,
+			periodic_task_id bigint NOT NULL REFERENCES periodic_tasks(id) ON DELETE CASCADE ON UPDATE CASCADE,
+			title text NOT NULL,
+			description text NOT NULL DEFAULT '',
+			assigned_to_id bigint NOT NULL REFERENCES users.users(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+			status_id bigint NOT NULL REFERENCES task_statuses(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+			parent_id bigint REFERENCES tasks(id) ON DELETE SET NULL ON UPDATE CASCADE,
+			priority integer NOT NULL DEFAULT 0,
+			due_datetime timestamptz NOT NULL
+		)`,
+		`CREATE INDEX idx_periodic_task_instances_periodic_task_id ON periodic_task_instances (periodic_task_id)`,
+		`CREATE INDEX idx_periodic_task_instances_assigned_to_id ON periodic_task_instances (assigned_to_id)`,
+		`CREATE INDEX idx_periodic_task_instances_status_id ON periodic_task_instances (status_id)`,
+		`CREATE INDEX idx_periodic_task_instances_parent_id ON periodic_task_instances (parent_id)`,
+		`ALTER TABLE task_logs ALTER COLUMN task_id DROP NOT NULL`,
+		`ALTER TABLE task_logs ADD COLUMN periodic_task_instance_id bigint REFERENCES periodic_task_instances(id) ON DELETE CASCADE ON UPDATE CASCADE`,
+		`CREATE INDEX idx_task_logs_periodic_task_instance_id ON task_logs (periodic_task_instance_id)`,
+		`ALTER TABLE task_logs ADD CONSTRAINT chk_task_logs_target CHECK (
+			(task_id IS NOT NULL AND periodic_task_instance_id IS NULL) OR
+			(task_id IS NULL AND periodic_task_instance_id IS NOT NULL)
+		)`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addPeriodicTaskInstancesDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE task_logs DROP CONSTRAINT IF EXISTS chk_task_logs_target`,
+		`DROP INDEX IF EXISTS idx_task_logs_periodic_task_instance_id`,
+		`ALTER TABLE task_logs DROP COLUMN IF EXISTS periodic_task_instance_id`,
+		`DELETE FROM task_logs WHERE task_id IS NULL`,
+		`ALTER TABLE task_logs ALTER COLUMN task_id SET NOT NULL`,
+		`DROP TABLE IF EXISTS periodic_task_instances`,
 	}
 	for _, stmt := range statements {
 		if _, err := tx.Exec(ctx, stmt); err != nil {

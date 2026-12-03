@@ -65,18 +65,20 @@ type PostAction struct {
 	Label   string
 	Action  string
 	Variant string
+	Color   string
 }
 
 // TaskTableRow is one task in a listing, picker, or child table.
 type TaskTableRow struct {
-	IDText   string
-	Title    string
-	Status   string
-	Assignee string
-	Priority string
-	Due      string
-	Href     string
-	Depth    int
+	IDText      string
+	Title       string
+	Status      string
+	StatusColor string
+	Assignee    string
+	Priority    string
+	Due         string
+	Href        string
+	Depth       int
 }
 
 // TaskTableView is a searchable task table.
@@ -119,6 +121,7 @@ type TaskTableView struct {
 type TaskDetailView struct {
 	Title           string
 	Status          string
+	StatusColor     string
 	Description     string
 	Assignee        string
 	AssigneeHref    string
@@ -151,6 +154,8 @@ type TaskFormView struct {
 	ParentID        string
 	ParentDisplay   string
 	ParentHref      string
+	StatusID        string
+	Statuses        []SelectOption
 	Priority        string
 	Due             string
 	DeleteHref      string
@@ -193,7 +198,6 @@ type StatusFormView struct {
 	Error      string
 	Name       string
 	Color      string
-	Colors     []SelectOption
 	DeleteHref string
 }
 
@@ -271,6 +275,7 @@ type PeriodicDetailView struct {
 	Parent       string
 	ParentHref   string
 	Status       string
+	StatusColor  string
 	Priority     string
 	Due          string
 	Frequency    string
@@ -278,6 +283,28 @@ type PeriodicDetailView struct {
 	CanEdit      bool
 	EditHref     string
 	DeleteHref   string
+	Instances    TaskTableView
+}
+
+// PeriodicInstanceDetailView is one materialized periodic task instance.
+type PeriodicInstanceDetailView struct {
+	Title         string
+	PeriodicTitle string
+	PeriodicHref  string
+	Status        string
+	StatusColor   string
+	Description   string
+	Assignee      string
+	AssigneeHref  string
+	Parent        string
+	ParentHref    string
+	Priority      string
+	Due           string
+	CanEdit       bool
+	EditHref      string
+	PriorityUp    string
+	PriorityDown  string
+	StatusActions []PostAction
 }
 
 // LogRow is one activity entry.

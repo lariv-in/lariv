@@ -106,7 +106,7 @@ func taskTableView(app *core.App, r *http.Request, title, storage string, vals u
 	rows := make([]fragments.TaskTableRow, 0, len(result.Rows))
 	for _, row := range result.Rows {
 		rows = append(rows, fragments.TaskTableRow{
-			IDText: itoa64(row.ID), Title: row.Title, Status: row.Status, Assignee: row.Assignee,
+			IDText: itoa64(row.ID), Title: row.Title, Status: row.Status, StatusColor: u24ToHex(uint32(row.Color)), Assignee: row.Assignee,
 			Priority: strconv.FormatInt(int64(row.Priority), 10), Due: formatInZone(row.Due, usersLib.Location(app, r.Context()).String()),
 			Href: routePath(app, nameTaskDetail, itoa64(row.ID)), Depth: pathDepth(row.Path),
 		})
@@ -176,28 +176,43 @@ func taskDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	detail := fragments.TaskDetailView{
-		Title: row.Title, Status: row.Status, Description: row.Description,
+		Title: row.Title, Status: row.Status, StatusColor: u24ToHex(uint32(row.Color)), Description: row.Description,
 		Assignee: row.Assignee, AssigneeHref: userPath(app, row.AssignedToID),
 		Parent: parentTitle, ParentHref: parentHref,
 		Priority: strconv.FormatInt(int64(row.Priority), 10), Due: formatInZone(row.Due, usersLib.Location(app, r.Context()).String()),
 		CanEdit: canEdit, EditHref: routePath(app, nameTaskEdit, itoa64(row.ID)),
 		PriorityUp:    routePath(app, nameTaskPriority, itoa64(row.ID), "up"),
 		PriorityDown:  routePath(app, nameTaskPriority, itoa64(row.ID), "down"),
-		StatusActions: statusActions(app, row), Children: table,
+		StatusActions: statusActions(app, r.Context(), pool, row.Status, row.ID, nameTaskStatus), Children: table,
 	}
 	renderPage(app, w, r, http.StatusOK, shell(app, row.Title, taskCrumbs(app, row.Title, routePath(app, nameTaskDetail, itoa64(row.ID))), "detail", taskMenu(app, row.ID, "detail"), fragments.TaskDetail(detail), false))
 }
 
-func statusActions(app *core.App, row taskRow) []fragments.PostAction {
+func statusColorMap(ctx context.Context, q querier) map[string]string {
+	colors := map[string]string{}
+	if rows, err := listStatuses(ctx, q); err == nil {
+		for _, s := range rows {
+			colors[s.Name] = u24ToHex(uint32(s.Color))
+		}
+	}
+	return colors
+}
+
+func statusActions(app *core.App, ctx context.Context, q querier, currentStatus string, id int64, routeName string) []fragments.PostAction {
+	colors := statusColorMap(ctx, q)
 	var actions []fragments.PostAction
 	for _, name := range builtinStatusNames() {
 		slug, ok := statusSlug(name)
-		if !ok || name == row.Status {
+		if !ok || name == currentStatus {
 			continue
 		}
+		color := colors[name]
+		if color == "" {
+			color = u24ToHex(defaultStatusColor)
+		}
 		actions = append(actions, fragments.PostAction{
-			Label: name, Variant: "outline",
-			Action: routePath(app, nameTaskStatus, itoa64(row.ID), slug),
+			Label: name, Variant: "outline", Color: color,
+			Action: routePath(app, routeName, itoa64(id), slug),
 		})
 	}
 	return actions
@@ -220,12 +235,6 @@ func taskCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderPage(app, w, r, statusFor(err), shell(app, "New task", taskCrumbs(app, "New task", ""), "tasks", fragments.SidebarSection{}, fragments.TaskForm(view), true))
 		return
 	}
-	todo, err := findStatusByName(r.Context(), pool, statusTodo)
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	fields.StatusID = todo.ID
 	row, err := createTask(r.Context(), pool, fields)
 	if err != nil {
 		view.Error = err.Error()
@@ -276,7 +285,6 @@ func taskEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderPage(app, w, r, statusFor(err), shell(app, "Edit task", taskCrumbs(app, existing.Title, ""), "detail", taskMenu(app, existing.ID, "detail"), fragments.TaskForm(view), true))
 		return
 	}
-	fields.StatusID = existing.StatusID
 	saved, err := updateTask(r.Context(), pool, actor, existing.ID, fields)
 	if err != nil {
 		view.Error = err.Error()
@@ -404,9 +412,16 @@ func writeFrom(row taskRow) taskWrite {
 }
 
 func blankTaskForm(app *core.App, r *http.Request, parentID int64) fragments.TaskFormView {
+	var defaultStatusID int64
+	if pool, err := poolFrom(app); err == nil {
+		if todo, err := findStatusByName(r.Context(), pool, statusTodo); err == nil {
+			defaultStatusID = todo.ID
+		}
+	}
 	view := fragments.TaskFormView{
 		Title: "New task", Action: webcomponents.WithFor(routePath(app, nameTaskCreate), r), Submit: "Create",
 		Cancel: routePath(app, nameTaskList), AssigneeHref: userSelectPath(app), ParentHref: webcomponents.AppendQuery(routePath(app, nameTaskSelect), "for", "parent"),
+		StatusID: itoa64(defaultStatusID), Statuses: statusSelect(app, r, defaultStatusID),
 		Priority: "0", Due: time.Now().In(usersLib.Location(app, r.Context())).Format("2006-01-02T15:04"),
 	}
 	if parentID > 0 {
@@ -426,6 +441,8 @@ func taskFormFrom(app *core.App, r *http.Request, row taskRow) fragments.TaskFor
 	view.Description = row.Description
 	view.AssigneeID = itoa64(row.AssignedToID)
 	view.AssigneeDisplay = row.Assignee
+	view.StatusID = itoa64(row.StatusID)
+	view.Statuses = statusSelect(app, r, row.StatusID)
 	view.Priority = strconv.FormatInt(int64(row.Priority), 10)
 	view.Due = row.Due.In(usersLib.Location(app, r.Context())).Format("2006-01-02T15:04")
 	view.Cancel = routePath(app, nameTaskDetail, itoa64(row.ID))
@@ -442,10 +459,12 @@ func taskFormFrom(app *core.App, r *http.Request, row taskRow) fragments.TaskFor
 
 func readTaskForm(app *core.App, r *http.Request, id int64) (taskWrite, fragments.TaskFormView, error) {
 	vals := requestValues(r)
+	statusID, _ := strconv.ParseInt(strings.TrimSpace(vals.Get("status_id")), 10, 64)
 	view := fragments.TaskFormView{
 		Title: "New task", Action: webcomponents.WithFor(routePath(app, nameTaskCreate), r), Submit: "Create", Cancel: routePath(app, nameTaskList),
 		TitleValue: vals.Get("title"), Description: vals.Get("description"),
 		AssigneeID: vals.Get("assigned_to_id"), ParentID: vals.Get("parent_id"),
+		StatusID: vals.Get("status_id"), Statuses: statusSelect(app, r, statusID),
 		Priority: vals.Get("priority"), Due: vals.Get("due_datetime"),
 		AssigneeHref: userSelectPath(app), ParentHref: webcomponents.AppendQuery(routePath(app, nameTaskSelect), "for", "parent"),
 	}
@@ -472,6 +491,10 @@ func readTaskForm(app *core.App, r *http.Request, id int64) (taskWrite, fragment
 		view.Error = "assignee is required"
 		return taskWrite{}, view, ValidationError{Message: view.Error}
 	}
+	if statusID <= 0 {
+		view.Error = "status is required"
+		return taskWrite{}, view, ValidationError{Message: view.Error}
+	}
 	parent, _ := strconv.ParseInt(strings.TrimSpace(vals.Get("parent_id")), 10, 64)
 	priority, err := parsePriority(vals.Get("priority"))
 	if err != nil {
@@ -483,7 +506,7 @@ func readTaskForm(app *core.App, r *http.Request, id int64) (taskWrite, fragment
 		view.Error = err.Error()
 		return taskWrite{}, view, err
 	}
-	return taskWrite{Title: title, Description: vals.Get("description"), AssignedToID: assignee, ParentID: parent, Priority: priority, Due: due}, view, nil
+	return taskWrite{Title: title, Description: vals.Get("description"), AssignedToID: assignee, StatusID: statusID, ParentID: parent, Priority: priority, Due: due}, view, nil
 }
 
 func shell(app *core.App, title string, crumbs []fragments.Crumb, active string, record fragments.SidebarSection, main templ.Component, modal bool) fragments.Page {
@@ -685,11 +708,4 @@ func requestValues(r *http.Request) url.Values {
 	return vals
 }
 
-func colorOptions(selected string) []fragments.SelectOption {
-	opts := make([]fragments.SelectOption, 0, len(statusPalette))
-	for _, color := range statusPalette {
-		hex := u24ToHex(color)
-		opts = append(opts, fragments.SelectOption{Value: hex, Label: hex, Selected: hex == selected})
-	}
-	return opts
-}
+

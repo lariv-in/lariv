@@ -119,27 +119,36 @@ func warnIfDisabled(h *pushHolder) {
 }
 
 func notifyTask(ctx context.Context, app *core.App, pool *pgxpool.Pool, row taskRow) {
+	url := routePath(app, nameTaskDetail, itoa64(row.ID))
+	notifyTarget(ctx, app, pool, row.Title, row.Description, row.Due, row.StatusID, row.AssignedToID, url)
+}
+
+func notifyPeriodicInstance(ctx context.Context, app *core.App, pool *pgxpool.Pool, row periodicInstanceRow) {
+	url := routePath(app, namePeriodicInstanceDetail, itoa64(row.ID))
+	notifyTarget(ctx, app, pool, row.Title, row.Description, row.Due, row.StatusID, row.AssignedToID, url)
+}
+
+func notifyTarget(ctx context.Context, app *core.App, pool *pgxpool.Pool, title, description string, due time.Time, statusID, assignedToID int64, url string) {
 	h := pushState(app)
 	settings := ensureSettings(ctx, pool, h)
 	if !settings.enabled() {
 		return
 	}
-	status, err := findStatus(ctx, pool, row.StatusID)
+	status, err := findStatus(ctx, pool, statusID)
 	if err != nil {
 		log.Printf("tasks: load status for push: %v", err)
 		return
 	}
-	_, tz, err := userExists(ctx, pool, row.AssignedToID)
+	_, tz, err := userExists(ctx, pool, assignedToID)
 	if err != nil {
 		log.Printf("tasks: load assignee for push: %v", err)
 		return
 	}
-	url := routePath(app, nameTaskDetail, itoa64(row.ID))
 	if url == "" {
 		url = "/dashboard/tasks"
 	}
-	payload := notificationPayload(row.Title, row.Description, row.Due, time.Now().UTC(), tz, status.Name, url)
-	rows, err := pool.Query(ctx, `SELECT id, endpoint, p256dh, auth FROM tasks.task_push_subscriptions WHERE user_id = $1`, row.AssignedToID)
+	payload := notificationPayload(title, description, due, time.Now().UTC(), tz, status.Name, url)
+	rows, err := pool.Query(ctx, `SELECT id, endpoint, p256dh, auth FROM tasks.task_push_subscriptions WHERE user_id = $1`, assignedToID)
 	if err != nil {
 		log.Printf("tasks: load push subscriptions: %v", err)
 		return

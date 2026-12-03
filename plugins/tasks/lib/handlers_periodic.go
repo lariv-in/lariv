@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/tasks/lib/fragments"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
@@ -103,21 +104,74 @@ func periodicDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderMissing(app, w, r, err)
 		return
 	}
+	vals := requestValues(r)
+	page := webcomponents.ParsePage(vals.Get("page"))
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
+	cols, enabled, encoded := webcomponents.ParseColumns(vals.Get("columns"), taskColumnSpecs)
+	tz := usersLib.Location(app, r.Context()).String()
+	action := routePath(app, namePeriodicDetail, itoa64(row.ID))
+	result, listErr := listPeriodicInstances(r.Context(), pool, pool, actor, row.ID, vals.Get("q"), vals.Get("sort"), pageSize, (page-1)*pageSize, luceneSearch(app, modelPeriodicTaskInstance))
+	pages := webcomponents.PageCount(int64(result.Total), pageSize)
+	if page > pages {
+		page = pages
+	}
+	instRows := make([]fragments.TaskTableRow, 0, len(result.Rows))
+	for _, inst := range result.Rows {
+		instRows = append(instRows, fragments.TaskTableRow{
+			IDText:      itoa64(inst.ID),
+			Title:       inst.Title,
+			Status:      inst.Status,
+			StatusColor: u24ToHex(uint32(inst.Color)),
+			Assignee:    inst.Assignee,
+			Priority:    strconv.FormatInt(int64(inst.Priority), 10),
+			Due:         formatInZone(inst.Due, tz),
+			Href:        routePath(app, namePeriodicInstanceDetail, itoa64(inst.ID)),
+		})
+	}
+	instancesTable := fragments.TaskTableView{
+		Title:          "Instances",
+		Action:         action,
+		Query:          vals.Get("q"),
+		Schema:         luceneSchema(app, modelPeriodicTaskInstance),
+		StorageKey:     "tasks-periodic-instances",
+		ColumnsEncoded: encoded,
+		Columns:        cols,
+		Enabled:        enabled,
+		Rows:           instRows,
+		Page:           page,
+		Pages:          pages,
+		PageSize:       pageSize,
+		PrevHref:       pageHref(action, vals, page-1, pages, pageSize),
+		NextHref:       pageHref(action, vals, page+1, pages, pageSize),
+		TitleHref:      sortHref(action, vals, "title"),
+		StatusHref:     sortHref(action, vals, "status"),
+		AssigneeHref:   sortHref(action, vals, "assignee"),
+		PriorityHref:   sortHref(action, vals, "priority"),
+		DueHref:        sortHref(action, vals, "due"),
+		Empty:          "No instances yet.",
+	}
+	if listErr != nil {
+		instancesTable.Error = listErr.Error()
+	}
 	parent, parentHref := "(none)", ""
 	if row.ParentID > 0 {
 		parent = row.ParentTitle
 		parentHref = routePath(app, nameTaskDetail, itoa64(row.ParentID))
 	}
 	canEdit := actorAllowed(app, allowMutate, actor)
-	tz := usersLib.Location(app, r.Context()).String()
 	view := fragments.PeriodicDetailView{
 		Title: row.Title, Description: row.Description, Assignee: row.Assignee, AssigneeHref: userPath(app, row.AssignedToID),
-		Parent: parent, ParentHref: parentHref, Status: row.Status,
+		Parent: parent, ParentHref: parentHref, Status: row.Status, StatusColor: u24ToHex(uint32(row.Color)),
 		Priority: strconv.FormatInt(int64(row.Priority), 10), Due: formatInZone(row.Due, tz),
 		Frequency: formatDuration(row.Frequency), LastAdded: formatInZone(row.LastAdded, tz),
 		CanEdit: canEdit, EditHref: routePath(app, namePeriodicEdit, itoa64(row.ID)),
+		Instances: instancesTable,
 	}
-	renderPage(app, w, r, http.StatusOK, shell(app, row.Title, taskCrumbs(app, row.Title, ""), "periodic", periodicMenu(app, row.ID), fragments.PeriodicDetail(view), false))
+	status := http.StatusOK
+	if listErr != nil {
+		status = statusFor(listErr)
+	}
+	renderPage(app, w, r, status, shell(app, row.Title, taskCrumbs(app, row.Title, ""), "periodic", periodicMenu(app, row.ID), fragments.PeriodicDetail(view), false))
 }
 
 func periodicEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -319,4 +373,283 @@ func periodicMenu(app *core.App, id int64) fragments.SidebarSection {
 	return fragments.SidebarSection{Title: "Periodic task", Items: []fragments.SidebarItem{
 		{Title: "Detail", Href: routePath(app, namePeriodicDetail, itoa64(id)), Active: true},
 	}}
+}
+
+func periodicInstanceMenu(app *core.App, id int64, active string) fragments.SidebarSection {
+	return fragments.SidebarSection{Title: "Periodic instance", Items: []fragments.SidebarItem{
+		{Title: "Detail", Href: routePath(app, namePeriodicInstanceDetail, itoa64(id)), Active: active == "detail"},
+		{Title: "Logs", Href: routePath(app, namePeriodicInstanceLogs, itoa64(id)), Active: active == "logs"},
+	}}
+}
+
+func periodicInstanceCrumbs(app *core.App, row periodicInstanceRow, active string) []fragments.Crumb {
+	crumbs := []fragments.Crumb{
+		{Label: "Tasks", Href: routePath(app, nameTaskList)},
+		{Label: "Periodic", Href: routePath(app, namePeriodicList)},
+	}
+	if row.PeriodicTaskID > 0 {
+		label := row.PeriodicTitle
+		if label == "" {
+			label = "#" + itoa64(row.PeriodicTaskID)
+		}
+		crumbs = append(crumbs, fragments.Crumb{Label: label, Href: routePath(app, namePeriodicDetail, itoa64(row.PeriodicTaskID))})
+	}
+	if active != "" {
+		crumbs = append(crumbs, fragments.Crumb{Label: row.Title, Href: routePath(app, namePeriodicInstanceDetail, itoa64(row.ID))})
+		crumbs = append(crumbs, fragments.Crumb{Label: active})
+	} else {
+		crumbs = append(crumbs, fragments.Crumb{Label: row.Title, Href: routePath(app, namePeriodicInstanceDetail, itoa64(row.ID))})
+	}
+	return crumbs
+}
+
+func periodicInstanceDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
+	actor, _ := actorFromBus(app, r.Context())
+	pool, err := poolFrom(app)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	id, err := pathID(r, "id")
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	row, err := loadPeriodicInstanceVisible(r.Context(), pool, actor, id)
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	canEdit := actorAllowed(app, allowMutate, actor) && mayEditTask(actor, row.AssignedToID)
+	parent, parentHref := "(none)", ""
+	if row.ParentID > 0 {
+		parent = row.ParentTitle
+		parentHref = routePath(app, nameTaskDetail, itoa64(row.ParentID))
+	}
+	tz := usersLib.Location(app, r.Context()).String()
+	detail := fragments.PeriodicInstanceDetailView{
+		Title:         row.Title,
+		PeriodicTitle: row.PeriodicTitle,
+		PeriodicHref:  routePath(app, namePeriodicDetail, itoa64(row.PeriodicTaskID)),
+		Status:        row.Status,
+		StatusColor:   u24ToHex(uint32(row.Color)),
+		Description:   row.Description,
+		Assignee:      row.Assignee,
+		AssigneeHref:  userPath(app, row.AssignedToID),
+		Parent:        parent,
+		ParentHref:    parentHref,
+		Priority:      strconv.FormatInt(int64(row.Priority), 10),
+		Due:           formatInZone(row.Due, tz),
+		CanEdit:       canEdit,
+		EditHref:      routePath(app, namePeriodicInstanceEdit, itoa64(row.ID)),
+		PriorityUp:    routePath(app, namePeriodicInstancePriority, itoa64(row.ID), "up"),
+		PriorityDown:  routePath(app, namePeriodicInstancePriority, itoa64(row.ID), "down"),
+		StatusActions: statusActions(app, r.Context(), pool, row.Status, row.ID, namePeriodicInstanceStatus),
+	}
+	renderPage(app, w, r, http.StatusOK, shell(app, row.Title, periodicInstanceCrumbs(app, row, ""), "periodic", periodicInstanceMenu(app, row.ID, "detail"), fragments.PeriodicInstanceDetail(detail), false))
+}
+
+func loadMutablePeriodicInstance(app *core.App, w http.ResponseWriter, r *http.Request, actor usersLib.Actor) (*pgxpool.Pool, periodicInstanceRow, bool) {
+	pool, err := poolFrom(app)
+	if err != nil {
+		serverError(w, err)
+		return nil, periodicInstanceRow{}, false
+	}
+	id, err := pathID(r, "id")
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return nil, periodicInstanceRow{}, false
+	}
+	row, err := loadPeriodicInstanceVisible(r.Context(), pool, actor, id)
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return nil, periodicInstanceRow{}, false
+	}
+	return pool, row, true
+}
+
+func periodicInstanceFormFrom(app *core.App, r *http.Request, row periodicInstanceRow) fragments.TaskFormView {
+	view := blankTaskForm(app, r, row.ParentID)
+	view.Title = "Edit periodic instance"
+	view.Action = routePath(app, namePeriodicInstanceEdit, itoa64(row.ID))
+	view.Submit = "Save"
+	view.Cancel = routePath(app, namePeriodicInstanceDetail, itoa64(row.ID))
+	view.DeleteHref = routePath(app, namePeriodicInstanceDelete, itoa64(row.ID))
+	view.TitleValue = row.Title
+	view.Description = row.Description
+	view.AssigneeID = itoa64(row.AssignedToID)
+	view.AssigneeDisplay = row.Assignee
+	view.StatusID = itoa64(row.StatusID)
+	view.Statuses = statusSelect(app, r, row.StatusID)
+	view.Priority = strconv.FormatInt(int64(row.Priority), 10)
+	view.Due = row.Due.In(usersLib.Location(app, r.Context())).Format("2006-01-02T15:04")
+	if row.ParentID > 0 {
+		view.ParentID = itoa64(row.ParentID)
+		view.ParentDisplay = row.ParentTitle
+	}
+	return view
+}
+
+func periodicInstanceEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	actor, _ := actorFromBus(app, r.Context())
+	_, row, ok := loadMutablePeriodicInstance(app, w, r, actor)
+	if !ok {
+		return
+	}
+	if !mayEditTask(actor, row.AssignedToID) {
+		http.Error(w, "assignees change status from the instance page", http.StatusUnauthorized)
+		return
+	}
+	view := periodicInstanceFormFrom(app, r, row)
+	renderPage(app, w, r, http.StatusOK, shell(app, "Edit periodic instance", periodicInstanceCrumbs(app, row, ""), "periodic", periodicInstanceMenu(app, row.ID, "detail"), fragments.TaskForm(view), true))
+}
+
+func periodicInstanceEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	actor, _ := actorFromBus(app, r.Context())
+	pool, existing, ok := loadMutablePeriodicInstance(app, w, r, actor)
+	if !ok {
+		return
+	}
+	if !mayEditTask(actor, existing.AssignedToID) {
+		http.Error(w, "assignees change status from the instance page", http.StatusUnauthorized)
+		return
+	}
+	fields, view, err := readTaskForm(app, r, existing.ID)
+	view.Title = "Edit periodic instance"
+	view.Action = routePath(app, namePeriodicInstanceEdit, itoa64(existing.ID))
+	view.Submit = "Save"
+	view.Cancel = routePath(app, namePeriodicInstanceDetail, itoa64(existing.ID))
+	view.DeleteHref = routePath(app, namePeriodicInstanceDelete, itoa64(existing.ID))
+	if err != nil {
+		renderPage(app, w, r, statusFor(err), shell(app, "Edit periodic instance", periodicInstanceCrumbs(app, existing, ""), "periodic", periodicInstanceMenu(app, existing.ID, "detail"), fragments.TaskForm(view), true))
+		return
+	}
+	saved, err := updatePeriodicInstance(r.Context(), pool, actor, existing.ID, periodicInstanceWrite{
+		PeriodicTaskID: existing.PeriodicTaskID,
+		Title:          fields.Title,
+		Description:    fields.Description,
+		AssignedToID:   fields.AssignedToID,
+		StatusID:       fields.StatusID,
+		ParentID:       fields.ParentID,
+		Priority:       fields.Priority,
+		Due:            fields.Due,
+	})
+	if err != nil {
+		view.Error = err.Error()
+		renderPage(app, w, r, statusFor(err), shell(app, "Edit periodic instance", periodicInstanceCrumbs(app, existing, ""), "periodic", periodicInstanceMenu(app, existing.ID, "detail"), fragments.TaskForm(view), true))
+		return
+	}
+	if saved.AssignedToID != existing.AssignedToID {
+		notifyPeriodicInstance(r.Context(), app, pool, saved)
+	}
+	seeOther(w, r, routePath(app, namePeriodicInstanceDetail, itoa64(saved.ID)))
+}
+
+func periodicInstanceDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	actor, _ := actorFromBus(app, r.Context())
+	_, row, ok := loadMutablePeriodicInstance(app, w, r, actor)
+	if !ok {
+		return
+	}
+	view := fragments.ConfirmView{
+		Title:   "Delete periodic instance",
+		Action:  routePath(app, namePeriodicInstanceDelete, itoa64(row.ID)),
+		Message: "Delete " + row.Title + "?",
+		Cancel:  routePath(app, namePeriodicInstanceDetail, itoa64(row.ID)),
+	}
+	renderPage(app, w, r, http.StatusOK, shell(app, "Delete periodic instance", periodicInstanceCrumbs(app, row, ""), "periodic", periodicInstanceMenu(app, row.ID, "detail"), fragments.ConfirmDelete(view), true))
+}
+
+func periodicInstanceDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	actor, _ := actorFromBus(app, r.Context())
+	pool, row, ok := loadMutablePeriodicInstance(app, w, r, actor)
+	if !ok {
+		return
+	}
+	if err := deletePeriodicInstance(r.Context(), pool, actor, row.ID); err != nil {
+		view := fragments.ConfirmView{
+			Title:   "Delete periodic instance",
+			Action:  routePath(app, namePeriodicInstanceDelete, itoa64(row.ID)),
+			Message: "Delete " + row.Title + "?",
+			Cancel:  routePath(app, namePeriodicInstanceDetail, itoa64(row.ID)),
+			Error:   err.Error(),
+		}
+		renderPage(app, w, r, statusFor(err), shell(app, "Delete periodic instance", periodicInstanceCrumbs(app, row, ""), "periodic", periodicInstanceMenu(app, row.ID, "detail"), fragments.ConfirmDelete(view), true))
+		return
+	}
+	seeOther(w, r, routePath(app, namePeriodicDetail, itoa64(row.PeriodicTaskID)))
+}
+
+func periodicInstanceStatusSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	actor, _ := actorFromBus(app, r.Context())
+	pool, err := poolFrom(app)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	id, err := pathID(r, "id")
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	row, err := loadPeriodicInstanceVisible(r.Context(), pool, actor, id)
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	if !maySetStatus(actor, row.AssignedToID) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	name, ok := statusNameFromSlug(r.PathValue("slug"))
+	if !ok {
+		http.Error(w, "unknown status", http.StatusNotFound)
+		return
+	}
+	status, err := findStatusByName(r.Context(), pool, name)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if _, err := updatePeriodicInstance(r.Context(), pool, actor, row.ID, periodicInstanceWrite{
+		PeriodicTaskID: row.PeriodicTaskID,
+		Title:          row.Title,
+		Description:    row.Description,
+		AssignedToID:   row.AssignedToID,
+		StatusID:       status.ID,
+		ParentID:       row.ParentID,
+		Priority:       row.Priority,
+		Due:            row.Due,
+	}); err != nil {
+		serverError(w, err)
+		return
+	}
+	seeOther(w, r, routePath(app, namePeriodicInstanceDetail, itoa64(row.ID)))
+}
+
+func periodicInstancePrioritySubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	actor, _ := actorFromBus(app, r.Context())
+	pool, row, ok := loadMutablePeriodicInstance(app, w, r, actor)
+	if !ok {
+		return
+	}
+	next, ok := steppedPriority(row.Priority, r.PathValue("direction"))
+	if !ok {
+		http.Error(w, "unknown direction", http.StatusNotFound)
+		return
+	}
+	if _, err := updatePeriodicInstance(r.Context(), pool, actor, row.ID, periodicInstanceWrite{
+		PeriodicTaskID: row.PeriodicTaskID,
+		Title:          row.Title,
+		Description:    row.Description,
+		AssignedToID:   row.AssignedToID,
+		StatusID:       row.StatusID,
+		ParentID:       row.ParentID,
+		Priority:       next,
+		Due:            row.Due,
+	}); err != nil {
+		serverError(w, err)
+		return
+	}
+	seeOther(w, r, routePath(app, namePeriodicInstanceDetail, itoa64(row.ID)))
 }

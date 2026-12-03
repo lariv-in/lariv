@@ -156,7 +156,6 @@ func statusEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	view.Submit = "Save"
 	view.Name = row.Name
 	view.Color = u24ToHex(uint32(row.Color))
-	view.Colors = colorOptions(view.Color)
 	view.DeleteHref = routePath(app, nameStatusDelete, itoa64(row.ID))
 	view.Cancel = routePath(app, nameStatusDetail, itoa64(row.ID))
 	renderPage(app, w, r, http.StatusOK, shell(app, "Edit status", taskCrumbs(app, row.Name, ""), "statuses", statusMenu(app, row.ID), fragments.StatusForm(view), true))
@@ -232,7 +231,7 @@ func blankStatusForm(app *core.App) fragments.StatusFormView {
 	hex := u24ToHex(defaultStatusColor)
 	return fragments.StatusFormView{
 		Title: "New status", Action: routePath(app, nameStatusCreate), Submit: "Create",
-		Cancel: routePath(app, nameStatusList), Color: hex, Colors: colorOptions(hex),
+		Cancel: routePath(app, nameStatusList), Color: hex,
 	}
 }
 
@@ -241,15 +240,14 @@ func readStatusForm(app *core.App, r *http.Request) (string, int32, fragments.St
 	view := blankStatusForm(app)
 	view.Name = vals.Get("name")
 	view.Color = vals.Get("color")
-	view.Colors = colorOptions(view.Color)
 	name := strings.TrimSpace(view.Name)
 	if name == "" {
 		view.Error = "name is required"
 		return "", 0, view, ValidationError{Message: view.Error}
 	}
 	color, ok := hexToU24(view.Color)
-	if !ok || !paletteColor(color) {
-		view.Error = "color is not in the palette"
+	if !ok {
+		view.Error = "color must be a valid hex color"
 		return "", 0, view, ValidationError{Message: view.Error}
 	}
 	return name, int32(color), view, nil

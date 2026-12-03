@@ -69,10 +69,11 @@ type taskWrite struct {
 }
 
 type logRow struct {
-	ID          int64
-	TaskID      int64
-	Description string
-	At          time.Time
+	ID                     int64
+	TaskID                 int64
+	PeriodicTaskInstanceID int64
+	Description            string
+	At                     time.Time
 }
 
 type periodicRow struct {
@@ -83,12 +84,53 @@ type periodicRow struct {
 	Assignee     string
 	StatusID     int64
 	Status       string
+	Color        int32
 	ParentID     int64
 	ParentTitle  string
 	Priority     int32
 	Due          time.Time
 	Frequency    int64
 	LastAdded    time.Time
+}
+
+type periodicInstanceRow struct {
+	ID             int64
+	PeriodicTaskID int64
+	PeriodicTitle  string
+	Title          string
+	Description    string
+	AssignedToID   int64
+	Assignee       string
+	StatusID       int64
+	Status         string
+	Color          int32
+	ParentID       int64
+	ParentTitle    string
+	Priority       int32
+	Due            time.Time
+}
+
+func (p periodicInstanceRow) snapshot() taskSnapshot {
+	return taskSnapshot{
+		Title: p.Title, Description: p.Description, AssignedToID: p.AssignedToID,
+		StatusID: p.StatusID, ParentID: p.ParentID, Priority: p.Priority, Due: p.Due,
+	}
+}
+
+type periodicInstanceWrite struct {
+	PeriodicTaskID int64
+	Title          string
+	Description    string
+	AssignedToID   int64
+	StatusID       int64
+	ParentID       int64
+	Priority       int32
+	Due            time.Time
+}
+
+type periodicInstanceListPage struct {
+	Rows  []periodicInstanceRow
+	Total int
 }
 
 type listPage struct {
@@ -482,20 +524,20 @@ func moveSubtree(ctx context.Context, q querier, oldPath, newParent string, now 
 	return err
 }
 
-func logTaskUpdate(ctx context.Context, q querier, actor usersLib.Actor, before, after taskRow, now time.Time) error {
+func buildChangeLabels(ctx context.Context, q querier, before, after taskSnapshot) changeLabels {
 	assignedBefore, tzBefore, _ := userExists(ctx, q, before.AssignedToID)
 	assignedAfter, tzAfter, _ := userExists(ctx, q, after.AssignedToID)
 	statusBefore, _ := findStatus(ctx, q, before.StatusID)
 	statusAfter, _ := findStatus(ctx, q, after.StatusID)
 	parentBefore := ""
 	parentAfter := ""
-	if before.parentID() > 0 {
-		if row, err := findTask(ctx, q, before.parentID()); err == nil {
+	if before.ParentID > 0 {
+		if row, err := findTask(ctx, q, before.ParentID); err == nil {
 			parentBefore = row.Title
 		}
 	}
-	if after.parentID() > 0 {
-		if row, err := findTask(ctx, q, after.parentID()); err == nil {
+	if after.ParentID > 0 {
+		if row, err := findTask(ctx, q, after.ParentID); err == nil {
 			parentAfter = row.Title
 		}
 	}
@@ -503,21 +545,34 @@ func logTaskUpdate(ctx context.Context, q querier, actor usersLib.Actor, before,
 	if tz == "" {
 		tz = tzBefore
 	}
-	labels := changeLabels{
+	return changeLabels{
 		AssignedBefore: labelOrID(assignedBefore, before.AssignedToID),
 		AssignedAfter:  labelOrID(assignedAfter, after.AssignedToID),
 		StatusBefore:   labelOrID(statusBefore.Name, before.StatusID),
 		StatusAfter:    labelOrID(statusAfter.Name, after.StatusID),
 		DueBefore:      formatInZone(before.Due, tz),
 		DueAfter:       formatInZone(after.Due, tz),
-		ParentBefore:   parentChangeLabel(parentBefore, before.parentID()),
-		ParentAfter:    parentChangeLabel(parentAfter, after.parentID()),
+		ParentBefore:   parentChangeLabel(parentBefore, before.ParentID),
+		ParentAfter:    parentChangeLabel(parentAfter, after.ParentID),
 	}
-	summary := summarizeTaskChanges(before.snapshot(), after.snapshot(), labels)
+}
+
+func logTaskUpdate(ctx context.Context, q querier, actor usersLib.Actor, before, after taskRow, now time.Time) error {
+	b, a := before.snapshot(), after.snapshot()
+	summary := summarizeTaskChanges(b, a, buildChangeLabels(ctx, q, b, a))
 	if summary == "" {
 		return nil
 	}
 	return appendTaskLog(ctx, q, after.ID, summary, now)
+}
+
+func logPeriodicInstanceUpdate(ctx context.Context, q querier, before, after periodicInstanceRow, now time.Time) error {
+	b, a := before.snapshot(), after.snapshot()
+	summary := summarizeTaskChanges(b, a, buildChangeLabels(ctx, q, b, a))
+	if summary == "" {
+		return nil
+	}
+	return appendPeriodicInstanceLog(ctx, q, after.ID, summary, now)
 }
 
 func formatInZone(at time.Time, tz string) string {
@@ -534,6 +589,13 @@ func appendTaskLog(ctx context.Context, q querier, taskID int64, description str
 	now := time.Now().UTC()
 	_, err := q.Exec(ctx, `INSERT INTO tasks.task_logs (created_at, updated_at, task_id, description, datetime)
 		VALUES ($1, $1, $2, $3, $4)`, now, taskID, description, at)
+	return err
+}
+
+func appendPeriodicInstanceLog(ctx context.Context, q querier, instanceID int64, description string, at time.Time) error {
+	now := time.Now().UTC()
+	_, err := q.Exec(ctx, `INSERT INTO tasks.task_logs (created_at, updated_at, periodic_task_instance_id, description, datetime)
+		VALUES ($1, $1, $2, $3, $4)`, now, instanceID, description, at)
 	return err
 }
 
@@ -565,8 +627,8 @@ func insertStatus(ctx context.Context, q querier, name string, color int32) (sta
 	if name == "" {
 		return statusRow{}, ValidationError{Message: "name is required"}
 	}
-	if !paletteColor(uint32(color)) {
-		return statusRow{}, ValidationError{Message: "color is not in the palette"}
+	if color < 0 || color > colorMask {
+		return statusRow{}, ValidationError{Message: "color is invalid"}
 	}
 	now := time.Now().UTC()
 	var id int64
@@ -586,8 +648,8 @@ func updateStatus(ctx context.Context, q querier, id int64, name string, color i
 	if name == "" {
 		return statusRow{}, ValidationError{Message: "name is required"}
 	}
-	if !paletteColor(uint32(color)) {
-		return statusRow{}, ValidationError{Message: "color is not in the palette"}
+	if color < 0 || color > colorMask {
+		return statusRow{}, ValidationError{Message: "color is invalid"}
 	}
 	tag, err := q.Exec(ctx, `UPDATE tasks.task_statuses SET updated_at = $2, name = $3, color = $4 WHERE id = $1`,
 		id, time.Now().UTC(), name, color)
@@ -617,8 +679,8 @@ func deleteStatus(ctx context.Context, q querier, id int64) error {
 	return nil
 }
 
-func listLogs(ctx context.Context, q querier, taskID int64) ([]logRow, error) {
-	rows, err := q.Query(ctx, `SELECT id, task_id, description, datetime FROM tasks.task_logs WHERE task_id = $1 ORDER BY datetime DESC, id DESC`, taskID)
+func scanLogs(ctx context.Context, q querier, sql string, args ...any) ([]logRow, error) {
+	rows, err := q.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -626,7 +688,7 @@ func listLogs(ctx context.Context, q querier, taskID int64) ([]logRow, error) {
 	var out []logRow
 	for rows.Next() {
 		var row logRow
-		if err := rows.Scan(&row.ID, &row.TaskID, &row.Description, &row.At); err != nil {
+		if err := rows.Scan(&row.ID, &row.TaskID, &row.PeriodicTaskInstanceID, &row.Description, &row.At); err != nil {
 			return nil, err
 		}
 		out = append(out, row)
@@ -634,10 +696,21 @@ func listLogs(ctx context.Context, q querier, taskID int64) ([]logRow, error) {
 	return out, rows.Err()
 }
 
+func listLogs(ctx context.Context, q querier, taskID int64) ([]logRow, error) {
+	return scanLogs(ctx, q, `SELECT id, COALESCE(task_id, 0), COALESCE(periodic_task_instance_id, 0), description, datetime
+		FROM tasks.task_logs WHERE task_id = $1 ORDER BY datetime DESC, id DESC`, taskID)
+}
+
+func listInstanceLogs(ctx context.Context, q querier, instanceID int64) ([]logRow, error) {
+	return scanLogs(ctx, q, `SELECT id, COALESCE(task_id, 0), COALESCE(periodic_task_instance_id, 0), description, datetime
+		FROM tasks.task_logs WHERE periodic_task_instance_id = $1 ORDER BY datetime DESC, id DESC`, instanceID)
+}
+
 func findLog(ctx context.Context, q querier, id int64) (logRow, error) {
 	var row logRow
-	err := q.QueryRow(ctx, `SELECT id, task_id, description, datetime FROM tasks.task_logs WHERE id = $1`, id).
-		Scan(&row.ID, &row.TaskID, &row.Description, &row.At)
+	err := q.QueryRow(ctx, `SELECT id, COALESCE(task_id, 0), COALESCE(periodic_task_instance_id, 0), description, datetime
+		FROM tasks.task_logs WHERE id = $1`, id).
+		Scan(&row.ID, &row.TaskID, &row.PeriodicTaskInstanceID, &row.Description, &row.At)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return logRow{}, NotFoundError{Message: "log not found"}
 	}
@@ -656,6 +729,17 @@ func insertLog(ctx context.Context, q querier, taskID int64, description string,
 		at = time.Now().UTC()
 	}
 	return appendTaskLog(ctx, q, taskID, description, at)
+}
+
+func insertInstanceLog(ctx context.Context, q querier, instanceID int64, description string, at time.Time) error {
+	description = strings.TrimSpace(description)
+	if description == "" {
+		return ValidationError{Message: "description is required"}
+	}
+	if at.IsZero() {
+		at = time.Now().UTC()
+	}
+	return appendPeriodicInstanceLog(ctx, q, instanceID, description, at)
 }
 
 func updateLog(ctx context.Context, q querier, id int64, description string, at time.Time) error {
@@ -687,7 +771,7 @@ func deleteLog(ctx context.Context, q querier, id int64) error {
 
 func listPeriodic(ctx context.Context, q querier, actor usersLib.Actor) ([]periodicRow, error) {
 	sql := `SELECT p.id, p.title, p.description, p.assigned_to_id, COALESCE(u.name, ''),
-		p.status_id, COALESCE(s.name, ''), COALESCE(p.parent_id, 0), COALESCE(t.title, ''),
+		p.status_id, COALESCE(s.name, ''), COALESCE(s.color, 0), COALESCE(p.parent_id, 0), COALESCE(t.title, ''),
 		p.priority, p.due_datetime, p.frequency, p.last_added_at
 		FROM tasks.periodic_tasks p
 		LEFT JOIN users.users u ON u.id = p.assigned_to_id
@@ -708,7 +792,7 @@ func listPeriodic(ctx context.Context, q querier, actor usersLib.Actor) ([]perio
 	for rows.Next() {
 		var row periodicRow
 		if err := rows.Scan(&row.ID, &row.Title, &row.Description, &row.AssignedToID, &row.Assignee,
-			&row.StatusID, &row.Status, &row.ParentID, &row.ParentTitle, &row.Priority, &row.Due, &row.Frequency, &row.LastAdded); err != nil {
+			&row.StatusID, &row.Status, &row.Color, &row.ParentID, &row.ParentTitle, &row.Priority, &row.Due, &row.Frequency, &row.LastAdded); err != nil {
 			return nil, err
 		}
 		out = append(out, row)
@@ -807,6 +891,225 @@ func deletePeriodic(ctx context.Context, q querier, id int64) error {
 		return NotFoundError{Message: "periodic task not found"}
 	}
 	return nil
+}
+
+const selectPeriodicInstanceSQL = `SELECT i.id, i.periodic_task_id, COALESCE(pt.title, ''),
+	i.title, i.description, i.assigned_to_id, COALESCE(u.name, ''),
+	i.status_id, COALESCE(s.name, ''), COALESCE(s.color, 0),
+	COALESCE(i.parent_id, 0), COALESCE(p.title, ''),
+	i.priority, i.due_datetime
+	FROM tasks.periodic_task_instances i
+	LEFT JOIN tasks.periodic_tasks pt ON pt.id = i.periodic_task_id
+	LEFT JOIN users.users u ON u.id = i.assigned_to_id
+	LEFT JOIN tasks.task_statuses s ON s.id = i.status_id
+	LEFT JOIN tasks.tasks p ON p.id = i.parent_id`
+
+func scanPeriodicInstance(row pgx.Row) (periodicInstanceRow, error) {
+	var out periodicInstanceRow
+	err := row.Scan(&out.ID, &out.PeriodicTaskID, &out.PeriodicTitle,
+		&out.Title, &out.Description, &out.AssignedToID, &out.Assignee,
+		&out.StatusID, &out.Status, &out.Color,
+		&out.ParentID, &out.ParentTitle, &out.Priority, &out.Due)
+	return out, err
+}
+
+func findPeriodicInstance(ctx context.Context, q querier, id int64) (periodicInstanceRow, error) {
+	row, err := scanPeriodicInstance(q.QueryRow(ctx, selectPeriodicInstanceSQL+` WHERE i.id = $1`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return periodicInstanceRow{}, NotFoundError{Message: "periodic task instance not found"}
+	}
+	if err != nil {
+		return periodicInstanceRow{}, err
+	}
+	return row, nil
+}
+
+func periodicInstanceVisible(actor usersLib.Actor, row periodicInstanceRow) bool {
+	return seesEveryTask(actor) || actor.UserID == row.AssignedToID
+}
+
+func loadPeriodicInstanceVisible(ctx context.Context, q querier, actor usersLib.Actor, id int64) (periodicInstanceRow, error) {
+	row, err := findPeriodicInstance(ctx, q, id)
+	if err != nil {
+		return periodicInstanceRow{}, err
+	}
+	if !periodicInstanceVisible(actor, row) {
+		return periodicInstanceRow{}, NotFoundError{Message: "periodic task instance not found"}
+	}
+	return row, nil
+}
+
+func listPeriodicInstances(ctx context.Context, q querier, pool *pgxpool.Pool, actor usersLib.Actor, periodicTaskID int64, lucene, sortKey string, limit, offset int, search func(context.Context, *pgxpool.Pool, string) (string, []any, error)) (periodicInstanceListPage, error) {
+	where := make([]string, 0, 3)
+	args := make([]any, 0, 4)
+	next := 1
+	if periodicTaskID > 0 {
+		where = append(where, fmt.Sprintf("i.periodic_task_id = $%d", next))
+		args = append(args, periodicTaskID)
+		next++
+	}
+	if !seesEveryTask(actor) {
+		where = append(where, fmt.Sprintf("i.assigned_to_id = $%d", next))
+		args = append(args, actor.UserID)
+		next++
+	}
+	if strings.TrimSpace(lucene) != "" && search != nil {
+		subSQL, subArgs, err := search(ctx, pool, lucene)
+		if err != nil {
+			return periodicInstanceListPage{}, ValidationError{Message: fmt.Sprintf("invalid search: %v", err)}
+		}
+		where = append(where, "i.id IN ("+shiftPlaceholders(subSQL, next-1)+")")
+		args = append(args, subArgs...)
+		next += len(subArgs)
+	}
+	clause := ""
+	if len(where) > 0 {
+		clause = " WHERE " + strings.Join(where, " AND ")
+	}
+	order := periodicInstanceOrderBy(sortKey)
+	rows, err := q.Query(ctx, selectPeriodicInstanceSQL+clause+order, args...)
+	if err != nil {
+		return periodicInstanceListPage{}, err
+	}
+	defer rows.Close()
+	var matched []periodicInstanceRow
+	for rows.Next() {
+		row, err := scanPeriodicInstance(rows)
+		if err != nil {
+			return periodicInstanceListPage{}, err
+		}
+		matched = append(matched, row)
+	}
+	if err := rows.Err(); err != nil {
+		return periodicInstanceListPage{}, err
+	}
+	total := len(matched)
+	if offset > total {
+		offset = total
+	}
+	end := offset + limit
+	if limit <= 0 || end > total {
+		end = total
+	}
+	return periodicInstanceListPage{Rows: matched[offset:end], Total: total}, nil
+}
+
+func periodicInstanceOrderBy(sortKey string) string {
+	desc := strings.HasPrefix(sortKey, "-")
+	key := strings.TrimPrefix(sortKey, "-")
+	dir := "ASC"
+	if desc {
+		dir = "DESC"
+	}
+	switch key {
+	case "title":
+		return fmt.Sprintf(" ORDER BY LOWER(i.title) %s, i.id %s", dir, dir)
+	case "status":
+		return fmt.Sprintf(" ORDER BY LOWER(COALESCE(s.name, '')) %s, i.id %s", dir, dir)
+	case "assignee":
+		return fmt.Sprintf(" ORDER BY LOWER(COALESCE(u.name, '')) %s, i.id %s", dir, dir)
+	case "priority":
+		return fmt.Sprintf(" ORDER BY i.priority %s, i.id %s", dir, dir)
+	case "due":
+		return fmt.Sprintf(" ORDER BY i.due_datetime %s, i.id %s", dir, dir)
+	default:
+		return " ORDER BY i.due_datetime DESC, i.id DESC"
+	}
+}
+
+func insertPeriodicInstanceTx(ctx context.Context, q querier, fields periodicInstanceWrite) (periodicInstanceRow, error) {
+	if _, _, err := userExists(ctx, q, fields.AssignedToID); err != nil {
+		return periodicInstanceRow{}, err
+	}
+	if _, err := findStatus(ctx, q, fields.StatusID); err != nil {
+		return periodicInstanceRow{}, err
+	}
+	if fields.ParentID > 0 {
+		if _, err := findTask(ctx, q, fields.ParentID); err != nil {
+			if _, ok := errors.AsType[NotFoundError](err); ok {
+				return periodicInstanceRow{}, ValidationError{Message: "parent task not found"}
+			}
+			return periodicInstanceRow{}, err
+		}
+	}
+	var parent any
+	if fields.ParentID > 0 {
+		parent = fields.ParentID
+	}
+	now := time.Now().UTC()
+	var id int64
+	err := q.QueryRow(ctx, `INSERT INTO tasks.periodic_task_instances
+		(created_at, updated_at, periodic_task_id, title, description, assigned_to_id, status_id, parent_id, priority, due_datetime)
+		VALUES ($1, $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+		now, fields.PeriodicTaskID, fields.Title, fields.Description, fields.AssignedToID, fields.StatusID, parent, fields.Priority, fields.Due).Scan(&id)
+	if err != nil {
+		return periodicInstanceRow{}, err
+	}
+	return findPeriodicInstance(ctx, q, id)
+}
+
+func updatePeriodicInstance(ctx context.Context, pool *pgxpool.Pool, actor usersLib.Actor, id int64, fields periodicInstanceWrite) (periodicInstanceRow, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return periodicInstanceRow{}, err
+	}
+	defer tx.Rollback(ctx)
+	existing, err := loadPeriodicInstanceVisible(ctx, tx, actor, id)
+	if err != nil {
+		return periodicInstanceRow{}, err
+	}
+	if _, _, err := userExists(ctx, tx, fields.AssignedToID); err != nil {
+		return periodicInstanceRow{}, err
+	}
+	if _, err := findStatus(ctx, tx, fields.StatusID); err != nil {
+		return periodicInstanceRow{}, err
+	}
+	if fields.ParentID > 0 {
+		if _, err := findTask(ctx, tx, fields.ParentID); err != nil {
+			if _, ok := errors.AsType[NotFoundError](err); ok {
+				return periodicInstanceRow{}, ValidationError{Message: "parent task not found"}
+			}
+			return periodicInstanceRow{}, err
+		}
+	}
+	var parent any
+	if fields.ParentID > 0 {
+		parent = fields.ParentID
+	}
+	now := time.Now().UTC()
+	_, err = tx.Exec(ctx, `UPDATE tasks.periodic_task_instances SET updated_at = $2, title = $3, description = $4,
+		assigned_to_id = $5, status_id = $6, parent_id = $7, priority = $8, due_datetime = $9 WHERE id = $1`,
+		id, now, fields.Title, fields.Description, fields.AssignedToID, fields.StatusID, parent, fields.Priority, fields.Due)
+	if err != nil {
+		return periodicInstanceRow{}, err
+	}
+	saved, err := findPeriodicInstance(ctx, tx, id)
+	if err != nil {
+		return periodicInstanceRow{}, err
+	}
+	if err := logPeriodicInstanceUpdate(ctx, tx, existing, saved, now); err != nil {
+		return periodicInstanceRow{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return periodicInstanceRow{}, err
+	}
+	return saved, nil
+}
+
+func deletePeriodicInstance(ctx context.Context, pool *pgxpool.Pool, actor usersLib.Actor, id int64) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	existing, err := loadPeriodicInstanceVisible(ctx, tx, actor, id)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM tasks.periodic_task_instances WHERE id = $1`, existing.ID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func shiftPlaceholders(sql string, offset int) string {

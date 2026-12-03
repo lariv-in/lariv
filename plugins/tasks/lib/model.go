@@ -10,10 +10,11 @@ import (
 )
 
 const (
-	modelTaskStatus   = "task_status"
-	modelTask         = "task"
-	modelTaskLog      = "task_log"
-	modelPeriodicTask = "periodic_task"
+	modelTaskStatus           = "task_status"
+	modelTask                 = "task"
+	modelTaskLog              = "task_log"
+	modelPeriodicTask         = "periodic_task"
+	modelPeriodicTaskInstance = "periodic_task_instance"
 )
 
 // ValidationError is a form error rendered with HTTP 422.
@@ -77,7 +78,8 @@ func installModels(app *core.App) error {
 			&pgdb.Field[int64]{Column: "id", Required: true, HasDef: true},
 			&pgdb.Field[*time.Time]{Column: "created_at"},
 			&pgdb.Field[*time.Time]{Column: "updated_at"},
-			&pgdb.Field[int64]{Column: "task_id", Required: true},
+			&pgdb.Field[*int64]{Column: "task_id"},
+			&pgdb.Field[*int64]{Column: "periodic_task_instance_id"},
 			&pgdb.Field[string]{Column: "description", Required: true},
 			&pgdb.Field[time.Time]{Column: "datetime", Required: true},
 		},
@@ -102,6 +104,25 @@ func installModels(app *core.App) error {
 			&pgdb.Field[time.Time]{Column: "last_added_at", Required: true},
 		},
 	}, "models", "lariv", modelPeriodicTask)
+
+	app.SetItem(&pgdb.Model{
+		Schema:             "tasks",
+		Table:              "periodic_task_instances",
+		DefaultSearchField: "title",
+		Fields: []pgdb.ModelField{
+			&pgdb.Field[int64]{Column: "id", Required: true, HasDef: true},
+			&pgdb.Field[*time.Time]{Column: "created_at"},
+			&pgdb.Field[*time.Time]{Column: "updated_at"},
+			&pgdb.Field[int64]{Column: "periodic_task_id", Required: true},
+			&pgdb.Field[string]{Column: "title", Required: true},
+			&pgdb.Field[string]{Column: "description", Required: true},
+			&pgdb.Field[int64]{Column: "assigned_to_id", Required: true},
+			&pgdb.Field[int64]{Column: "status_id", Required: true},
+			&pgdb.Field[*int64]{Column: "parent_id"},
+			&pgdb.Field[int32]{Column: "priority", Required: true, HasDef: true},
+			&pgdb.Field[time.Time]{Column: "due_datetime", Required: true},
+		},
+	}, "models", "lariv", modelPeriodicTaskInstance)
 	return nil
 }
 

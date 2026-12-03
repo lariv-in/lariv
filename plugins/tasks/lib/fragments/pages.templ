@@ -102,12 +102,21 @@ templ TaskTable(v TaskTableView) {
 	</lariv-container-column>
 }
 
+templ statusBadge(label string, color string) {
+	<span style={ statusBadgeStyle(color) }>
+		if color != "" {
+			<span style={ statusDotStyle(color) }></span>
+		}
+		<span>{ label }</span>
+	</span>
+}
+
 templ taskCells(v TaskTableView, row TaskTableRow) {
 	if colEnabled(v.Enabled, "title") {
 		<span>{ indent(row.Depth) }{ row.Title }</span>
 	}
 	if colEnabled(v.Enabled, "status") {
-		<span>{ row.Status }</span>
+		@statusBadge(row.Status, row.StatusColor)
 	}
 	if colEnabled(v.Enabled, "assignee") {
 		<span>{ row.Assignee }</span>
@@ -125,13 +134,15 @@ templ TaskDetail(v TaskDetailView) {
 		<lariv-container-column>
 			<lariv-detail-header title={ v.Title }>
 				for _, action := range v.StatusActions {
-					<lariv-button-post slot="actions" action={ action.Action } label={ action.Label } variant={ action.Variant } fit></lariv-button-post>
+					<lariv-button-post slot="actions" action={ action.Action } label={ action.Label } variant={ action.Variant } style={ statusButtonStyle(action.Color) } fit></lariv-button-post>
 				}
 				if v.CanEdit {
 					<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="outline" fit></lariv-button-modal>
 				}
 			</lariv-detail-header>
-			<lariv-field-text label="Status" value={ v.Status }></lariv-field-text>
+			<lariv-field-text label="Status">
+				@statusBadge(v.Status, v.StatusColor)
+			</lariv-field-text>
 			<lariv-field-text label="Description" value={ v.Description }></lariv-field-text>
 			if v.AssigneeHref != "" {
 				<lariv-field-link label="Assignee" href={ v.AssigneeHref }>{ v.Assignee }</lariv-field-link>
@@ -187,10 +198,10 @@ templ StatusTable(v StatusTableView) {
 						for _, row := range v.Rows {
 							<lariv-table-row href={ row.Href }>
 								if colEnabled(v.Enabled, "name") {
-									<span>{ row.Name }</span>
+									@statusBadge(row.Name, row.Color)
 								}
 								if colEnabled(v.Enabled, "color") {
-									<span>{ row.Color }</span>
+									<lariv-field-color value={ row.Color }></lariv-field-color>
 								}
 							</lariv-table-row>
 						}
@@ -213,7 +224,7 @@ templ StatusDetail(v StatusDetailView) {
 					<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="outline" fit></lariv-button-modal>
 				}
 			</lariv-detail-header>
-			<lariv-field-text label="Color" value={ v.Color }></lariv-field-text>
+			<lariv-field-color label="Color" value={ v.Color }></lariv-field-color>
 			@TaskTable(v.Tasks)
 		</lariv-container-column>
 	</lariv-detail>
@@ -295,11 +306,60 @@ templ PeriodicDetail(v PeriodicDetailView) {
 			} else {
 				<lariv-field-text label="Parent" value={ v.Parent }></lariv-field-text>
 			}
-			<lariv-field-text label="Status" value={ v.Status }></lariv-field-text>
+			<lariv-field-text label="Status">
+				@statusBadge(v.Status, v.StatusColor)
+			</lariv-field-text>
 			<lariv-field-text label="Priority" value={ v.Priority }></lariv-field-text>
 			<lariv-field-text label="Due" value={ v.Due }></lariv-field-text>
 			<lariv-field-text label="Frequency" value={ v.Frequency }></lariv-field-text>
 			<lariv-field-text label="Last added" value={ v.LastAdded }></lariv-field-text>
+			@TaskTable(v.Instances)
+		</lariv-container-column>
+	</lariv-detail>
+}
+
+templ PeriodicInstanceDetail(v PeriodicInstanceDetailView) {
+	<lariv-detail>
+		<lariv-container-column>
+			<lariv-detail-header title={ v.Title }>
+				for _, action := range v.StatusActions {
+					<lariv-button-post slot="actions" action={ action.Action } label={ action.Label } variant={ action.Variant } style={ statusButtonStyle(action.Color) } fit></lariv-button-post>
+				}
+				if v.CanEdit {
+					<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="outline" fit></lariv-button-modal>
+				}
+			</lariv-detail-header>
+			if v.PeriodicHref != "" {
+				<lariv-field-link label="Periodic task" href={ v.PeriodicHref }>{ v.PeriodicTitle }</lariv-field-link>
+			} else {
+				<lariv-field-text label="Periodic task" value={ v.PeriodicTitle }></lariv-field-text>
+			}
+			<lariv-field-text label="Status">
+				@statusBadge(v.Status, v.StatusColor)
+			</lariv-field-text>
+			<lariv-field-text label="Description" value={ v.Description }></lariv-field-text>
+			if v.AssigneeHref != "" {
+				<lariv-field-link label="Assignee" href={ v.AssigneeHref }>{ v.Assignee }</lariv-field-link>
+			} else {
+				<lariv-field-text label="Assignee" value={ v.Assignee }></lariv-field-text>
+			}
+			if v.ParentHref != "" {
+				<lariv-field-link label="Parent" href={ v.ParentHref }>{ v.Parent }</lariv-field-link>
+			} else {
+				<lariv-field-text label="Parent" value={ v.Parent }></lariv-field-text>
+			}
+			<lariv-field-text label="Priority" value={ v.Priority }></lariv-field-text>
+			<lariv-field-text label="Due" value={ v.Due }></lariv-field-text>
+			if v.CanEdit {
+				<lariv-container-row>
+					<form method="POST" action={ v.PriorityUp }>
+						<lariv-button-submit label="Higher priority" variant="outline" fit></lariv-button-submit>
+					</form>
+					<form method="POST" action={ v.PriorityDown }>
+						<lariv-button-submit label="Lower priority" variant="outline" fit></lariv-button-submit>
+					</form>
+				</lariv-container-row>
+			}
 		</lariv-container-column>
 	</lariv-detail>
 }
