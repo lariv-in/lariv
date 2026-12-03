@@ -1199,15 +1199,16 @@ func leadTagsSelectedPage(app *core.App, w http.ResponseWriter, r *http.Request)
 		rows = append(rows, webcomponents.SelectedRow{Key: itoa64(t.ID), Cells: []string{t.Name, t.Color}})
 	}
 	webcomponents.WriteSelectedLines(app, w, r, webcomponents.SelectedLinesView{
-		ID:       "tags",
-		Action:   routePath(app, nameLeadTagsSelected),
-		Columns:  leadTagSelectedColumns,
-		Rows:     rows,
-		Sort:     q.Sort,
-		Page:     min(q.Page, totalPages(total, q.PageSize)),
-		PageSize: q.PageSize,
-		Total:    total,
-		Empty:    "No tags selected.",
+		ID:           "tags",
+		Action:       routePath(app, nameLeadTagsSelected),
+		Columns:      leadTagSelectedColumns,
+		ColumnsQuery: q.Columns,
+		Rows:         rows,
+		Sort:         q.Sort,
+		Page:         min(q.Page, totalPages(total, q.PageSize)),
+		PageSize:     q.PageSize,
+		Total:        total,
+		Empty:        "No tags selected.",
 	})
 }
 

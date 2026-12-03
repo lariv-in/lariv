@@ -55,6 +55,8 @@ type SelectedLinesQuery struct {
 	// For is the id of the input that sent the request, or "" when it has none or the id is unsafe.
 	// An endpoint shared by several inputs passes it on as SelectedLinesView.ID.
 	For string
+	// Columns is the raw columns query value (comma-separated enabled column keys).
+	Columns string
 }
 
 // Int64IDs returns the keys that are positive integers, in order.
@@ -113,6 +115,7 @@ func ParseSelectedLinesValues(vals url.Values, columns []SelectedColumn) Selecte
 		Page:     ParsePage(vals.Get("page")),
 		PageSize: ParsePageSize(vals.Get("page_size")),
 		For:      SanitizeForID(vals.Get("for")),
+		Columns:  strings.TrimSpace(vals.Get("columns")),
 	}
 	seen := map[string]struct{}{}
 	for _, raw := range vals["ids"] {
@@ -158,6 +161,8 @@ type SelectedLinesView struct {
 	Total int64
 	// Empty is shown when there are no rows. It defaults to "Nothing selected."
 	Empty string
+	// ColumnsQuery is the raw columns query value (from SelectedLinesQuery.Columns).
+	ColumnsQuery string
 }
 
 // SelectedLinesTable renders v as a <lariv-table managed>.
@@ -196,17 +201,40 @@ func renderSelectedLines(v SelectedLinesView) string {
 	pages := PageCount(v.Total, v.PageSize)
 	page := min(max(v.Page, 1), pages)
 
+	specs := make([]ColumnSpec, len(v.Columns))
+	for i, c := range v.Columns {
+		specs[i] = ColumnSpec{Key: c.Key, Label: c.Label}
+	}
+	colOpts, enabled, encodedCols := ParseColumns(v.ColumnsQuery, specs)
+	colEnabled := func(key string) bool {
+		return len(enabled) == 0 || enabled[key]
+	}
+
 	var b strings.Builder
 	// action is where a page-size change navigates from, so it never falls back to the host page's URL.
 	b.WriteString(`<lariv-table managed views="list" view="list" action="` + html.EscapeString(v.Action) + `" storage-key="`)
 	b.WriteString(html.EscapeString("m2m:" + v.ID))
 	b.WriteString(`" page-size="` + pageSize + `" subtitle="`)
 	b.WriteString(strconv.FormatInt(v.Total, 10) + ` selected">`)
+	if len(colOpts) > 0 {
+		b.WriteString(`<lariv-table-enabled-columns slot="actions">`)
+		for _, opt := range colOpts {
+			b.WriteString(`<label><input type="checkbox" data-column="` + html.EscapeString(opt.Key) + `"`)
+			if opt.Enabled {
+				b.WriteString(` checked`)
+			}
+			b.WriteString(`/> ` + html.EscapeString(opt.Label) + `</label>`)
+		}
+		b.WriteString(`<button type="button" data-reset>Reset</button></lariv-table-enabled-columns>`)
+	}
 	b.WriteString(`<div slot="displays" data-view="list"><lariv-table-list-content>`)
 
 	b.WriteString(`<lariv-table-row header>`)
 	sortKey := strings.TrimPrefix(v.Sort, "-")
 	for _, c := range v.Columns {
+		if !colEnabled(c.Key) {
+			continue
+		}
 		label := html.EscapeString(c.Label)
 		if !c.Sortable {
 			b.WriteString(`<span>` + label + `</span>`)
@@ -222,14 +250,17 @@ func renderSelectedLines(v SelectedLinesView) string {
 				arrow = " \u2191"
 			}
 		}
-		b.WriteString(`<a data-lariv-sort href="` + html.EscapeString(selectedHref(v, next, 1)) + `">` + label + arrow + `</a>`)
+		b.WriteString(`<a data-lariv-sort href="` + html.EscapeString(selectedHref(v, next, 1, encodedCols)) + `">` + label + arrow + `</a>`)
 	}
 	b.WriteString(`<span style="` + selectedRemoveCellStyle + `"></span>`)
 	b.WriteString(`</lariv-table-row>`)
 
 	for _, row := range v.Rows {
 		b.WriteString(`<lariv-table-row static>`)
-		for i := range v.Columns {
+		for i, c := range v.Columns {
+			if !colEnabled(c.Key) {
+				continue
+			}
 			cell := ""
 			if i < len(row.Cells) {
 				cell = row.Cells[i]
@@ -251,17 +282,20 @@ func renderSelectedLines(v SelectedLinesView) string {
 	}
 	b.WriteString(`</div>`)
 
-	_ = PaginationFor(page, pages, func(p int) string { return selectedHref(v, v.Sort, p) }).Render(context.Background(), &b)
+	_ = PaginationFor(page, pages, func(p int) string { return selectedHref(v, v.Sort, p, encodedCols) }).Render(context.Background(), &b)
 	b.WriteString(`</lariv-table>`)
 	return b.String()
 }
 
 // selectedHref links to page of the table with sort. The input reads sort, page and page_size from it
 // and sends them back, with the keys, in its next request.
-func selectedHref(v SelectedLinesView, sort string, page int) string {
+func selectedHref(v SelectedLinesView, sort string, page int, columns string) string {
 	q := url.Values{}
 	if sort != "" {
 		q.Set("sort", sort)
+	}
+	if columns != "" {
+		q.Set("columns", columns)
 	}
 	return PageSizeHref(v.Action, q, page, v.PageSize)
 }

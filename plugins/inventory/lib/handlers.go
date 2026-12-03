@@ -350,11 +350,13 @@ func movementPickPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderMovements(app, w, r, kind, true)
 }
 
-var movementSelectedColumns = []webcomponents.SelectedColumn{
-	{Key: "number", Label: "Number", Sortable: true},
-	{Key: "datetime", Label: "Date", Sortable: true},
-	{Key: "customer", Label: "Customer"},
-	{Key: "vehicle", Label: "Vehicle", Sortable: true},
+func movementSelectedColumns(kind string) []webcomponents.SelectedColumn {
+	specs := movementColsForKind(kind)
+	cols := make([]webcomponents.SelectedColumn, len(specs))
+	for i, s := range specs {
+		cols[i] = webcomponents.SelectedColumn{Key: s.Key, Label: s.Label, Sortable: true}
+	}
+	return cols
 }
 
 // movementSelectedPage renders one page of the in or process movements selected on the out-movement
@@ -369,26 +371,19 @@ func movementSelectedPage(app *core.App, w http.ResponseWriter, r *http.Request)
 		internalError(w, "selected movements pool", err)
 		return
 	}
-	q := webcomponents.ParseSelectedLines(r, movementSelectedColumns)
+	selectedCols := movementSelectedColumns(kind)
+	q := webcomponents.ParseSelectedLines(r, selectedCols)
 	ids := q.Int64IDs()
 
-	vehicle := "coalesce(vehicle_number, '')"
-	if kind == kindProcess {
-		vehicle = "''"
+	sortParam := ""
+	if q.Sort != "" {
+		if strings.HasPrefix(q.Sort, "-") {
+			sortParam = strings.TrimPrefix(q.Sort, "-") + ":desc"
+		} else {
+			sortParam = q.Sort + ":asc"
+		}
 	}
-	dir := "ASC"
-	if strings.HasPrefix(q.Sort, "-") {
-		dir = "DESC"
-	}
-	order := "datetime DESC, id DESC"
-	switch strings.TrimPrefix(q.Sort, "-") {
-	case "number":
-		order = "number " + dir + ", id " + dir
-	case "datetime":
-		order = "datetime " + dir + ", id " + dir
-	case "vehicle":
-		order = "vehicle " + dir + ", id " + dir
-	}
+	_, order, _, _ := parseMovementSort(kind, sortParam)
 	table := movementTable(kind)
 
 	var total int64
@@ -402,27 +397,61 @@ func movementSelectedPage(app *core.App, w http.ResponseWriter, r *http.Request)
 	page := min(q.Page, webcomponents.PageCount(total, q.PageSize))
 	var rows []webcomponents.SelectedRow
 	if total > 0 {
+		selectExpr := `SELECT id, number, datetime, NULL::timestamptz, transacting_party_id, '', '', '', NULL::bigint, NULL::bigint, created_by_id`
+		if kind == kindIn {
+			selectExpr = `SELECT id, number, datetime, vehicle_out_datetime, transacting_party_id, coalesce(vehicle_type, ''), coalesce(vehicle_number, ''), coalesce(eway_bill, ''), driver_id, delivery_challan, created_by_id`
+		}
 		found, err := pool.Query(r.Context(), fmt.Sprintf(
-			`SELECT id, number, datetime, transacting_party_id, %s AS vehicle FROM %s WHERE id = ANY($1) ORDER BY %s LIMIT $2 OFFSET $3`,
-			vehicle, table, order), ids, q.PageSize, (page-1)*q.PageSize)
+			`%s FROM %s WHERE id = ANY($1) ORDER BY %s LIMIT $2 OFFSET $3`,
+			selectExpr, table, order), ids, q.PageSize, (page-1)*q.PageSize)
 		if err != nil {
 			internalError(w, "selected movements query", err)
 			return
 		}
 		defer found.Close()
+		loc := usersLib.Location(app, r.Context())
 		for found.Next() {
 			var (
-				mid, customerID int64
-				number, veh     string
-				datetime        time.Time
+				mid, customerID                 int64
+				number, vehType, vehNum, eway   string
+				datetime                        time.Time
+				vehOut, driverID, challanID, cb *int64
+				vehOutTime                      *time.Time
 			)
-			if err := found.Scan(&mid, &number, &datetime, &customerID, &veh); err != nil {
+			_ = vehOut
+			if err := found.Scan(&mid, &number, &datetime, &vehOutTime, &customerID, &vehType, &vehNum, &eway, &driverID, &challanID, &cb); err != nil {
 				internalError(w, "selected movements scan", err)
 				return
 			}
+			var cells []string
+			if kind == kindProcess {
+				createdBy := ""
+				if cb != nil && *cb > 0 {
+					createdBy = userName(r.Context(), pool, *cb)
+				}
+				cells = []string{number, formatPDFTime(datetime, loc), customerName(r.Context(), app, customerID), createdBy}
+			} else {
+				vehOutStr := ""
+				if vehOutTime != nil {
+					vehOutStr = formatPDFTime(*vehOutTime, loc)
+				}
+				driver := ""
+				if driverID != nil && *driverID > 0 {
+					driver = contactName(r.Context(), app, *driverID)
+				}
+				challan := ""
+				if challanID != nil && *challanID > 0 {
+					challan = nodeName(r.Context(), app, *challanID)
+				}
+				createdBy := ""
+				if cb != nil && *cb > 0 {
+					createdBy = userName(r.Context(), pool, *cb)
+				}
+				cells = []string{number, formatPDFTime(datetime, loc), vehOutStr, customerName(r.Context(), app, customerID), vehType, vehNum, eway, driver, challan, createdBy}
+			}
 			rows = append(rows, webcomponents.SelectedRow{
 				Key:   strconv.FormatInt(mid, 10),
-				Cells: []string{number, formatPDFTime(datetime, usersLib.Location(app, r.Context())), customerName(r.Context(), app, customerID), veh},
+				Cells: cells,
 			})
 		}
 		if err := found.Err(); err != nil {
@@ -431,15 +460,16 @@ func movementSelectedPage(app *core.App, w http.ResponseWriter, r *http.Request)
 		}
 	}
 	webcomponents.WriteSelectedLines(app, w, r, webcomponents.SelectedLinesView{
-		ID:       id,
-		Action:   routePath(app, action),
-		Columns:  movementSelectedColumns,
-		Rows:     rows,
-		Sort:     q.Sort,
-		Page:     page,
-		PageSize: q.PageSize,
-		Total:    total,
-		Empty:    "No " + kindLabelLower(kind) + " movements selected.",
+		ID:           id,
+		Action:       routePath(app, action),
+		Columns:      selectedCols,
+		ColumnsQuery: q.Columns,
+		Rows:         rows,
+		Sort:         q.Sort,
+		Page:         page,
+		PageSize:     q.PageSize,
+		Total:        total,
+		Empty:        "No " + kindLabelLower(kind) + " movements selected.",
 	})
 }
 

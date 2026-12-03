@@ -81,14 +81,15 @@ func fileSelectedPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	webcomponents.WriteSelectedLines(app, w, r, webcomponents.SelectedLinesView{
-		ID:       q.For,
-		Action:   action,
-		Columns:  fileSelectedColumns,
-		Rows:     rows,
-		Sort:     q.Sort,
-		Page:     page,
-		PageSize: q.PageSize,
-		Total:    total,
-		Empty:    "No files selected.",
+		ID:           q.For,
+		Action:       action,
+		Columns:      fileSelectedColumns,
+		ColumnsQuery: q.Columns,
+		Rows:         rows,
+		Sort:         q.Sort,
+		Page:         page,
+		PageSize:     q.PageSize,
+		Total:        total,
+		Empty:        "No files selected.",
 	})
 }

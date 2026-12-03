@@ -47,6 +47,7 @@ class LarivInputManyToMany extends HTMLElement {
   #items;
   // Table mode state, sent with every request to table-href.
   #sort = "";
+  #columns = "";
   #page = 1;
   #pageSize = "";
   // Counts requests, so a slow response cannot replace the result of a newer one.
@@ -192,6 +193,8 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     if (!href) return;
     const params = new URL(href, location.href).searchParams;
     if (params.has("sort")) this.#sort = params.get("sort") || "";
+    if (params.has("columns")) this.#columns = params.get("columns") || "";
+    else if (!params.has("sort") && !params.has("page_size") && !params.has("page")) this.#columns = "";
     if (params.has("page_size")) this.#pageSize = params.get("page_size") || "";
     this.#page = Math.max(Number.parseInt(params.get("page") || "1", 10) || 1, 1);
     this.#refresh();
@@ -300,6 +303,7 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     const body = new URLSearchParams();
     for (const item of this.#items) body.append("ids", String(item.Key ?? item.value));
     if (this.#sort) body.set("sort", this.#sort);
+    if (this.#columns) body.set("columns", this.#columns);
     if (this.id) body.set("for", this.id);
     body.set("page", String(this.#page));
     if (this.#pageSize) body.set("page_size", this.#pageSize);
