@@ -31,12 +31,36 @@ var stockCols = []webcomponents.ColumnSpec{
 	{Key: "on_hand", Label: "On hand"},
 }
 
-var movementCols = []webcomponents.ColumnSpec{
+var inMovementCols = []webcomponents.ColumnSpec{
 	{Key: "number", Label: "Number"},
-	{Key: "kind", Label: "Kind"},
+	{Key: "datetime", Label: "Datetime"},
+	{Key: "vehicle_out_datetime", Label: "Vehicle out"},
+	{Key: "transacting_party", Label: "Transacting party"},
+	{Key: "vehicle_type", Label: "Vehicle type"},
+	{Key: "vehicle_number", Label: "Vehicle number"},
+	{Key: "eway_bill", Label: "E-way bill"},
+	{Key: "driver", Label: "Driver"},
+	{Key: "delivery_challan", Label: "Delivery challan"},
+	{Key: "created_by", Label: "Created by"},
+}
+
+var outMovementCols = []webcomponents.ColumnSpec{
+	{Key: "number", Label: "Number"},
+	{Key: "datetime", Label: "Datetime"},
+	{Key: "vehicle_out_datetime", Label: "Vehicle out"},
+	{Key: "transacting_party", Label: "Transacting party"},
+	{Key: "vehicle_type", Label: "Vehicle type"},
+	{Key: "vehicle_number", Label: "Vehicle number"},
+	{Key: "eway_bill", Label: "E-way bill"},
+	{Key: "driver", Label: "Driver"},
+	{Key: "created_by", Label: "Created by"},
+}
+
+var processMovementCols = []webcomponents.ColumnSpec{
+	{Key: "number", Label: "Number"},
 	{Key: "datetime", Label: "Datetime"},
 	{Key: "transacting_party", Label: "Transacting party"},
-	{Key: "vehicle", Label: "Vehicle"},
+	{Key: "created_by", Label: "Created by"},
 }
 
 var lineCols = []webcomponents.ColumnSpec{
@@ -120,7 +144,7 @@ func renderStocks(app *core.App, w http.ResponseWriter, r *http.Request, picker 
 	for _, row := range stocks {
 		tableRows = append(tableRows, fragments.StockRow{
 			IDText: strconv.FormatInt(row.ID, 10), Href: routePath(app, nameStock, "id", strconv.FormatInt(row.ID, 10)),
-			Name: row.Name, QtyType: typeLabel(row.QtyType), QtyUnit: row.QtyUnit, OnHand: onHand[row.ID],
+			Name: row.Name, QtyType: typeLabel(row.QtyType), RawQtyType: row.QtyType, QtyUnit: row.QtyUnit, OnHand: onHand[row.ID],
 		})
 	}
 	action := routePath(app, nameStocks)
@@ -147,7 +171,7 @@ func renderStocks(app *core.App, w http.ResponseWriter, r *http.Request, picker 
 		CreateHref: webcomponents.AppendQuery(routePath(app, nameStockCreate), "for", webcomponents.SanitizeForID(vals.Get("for"))), Error: filterErr, Columns: cols, Enabled: enabled,
 		Stocks: tableRows, Page: page, PageSize: size, Pages: pages, PrevHref: prev, NextHref: next, Picker: picker, ForID: vals.Get("for"),
 	}
-	pageView := fragments.Page{Title: title, Main: fragments.StockTable(view)}
+	pageView := fragments.Page{Title: title, Main: fragments.StockTable(view), Modal: picker && r.Method == http.MethodGet}
 	if !picker {
 		pageView.Crumbs = moduleCrumbs(app, "Stocks")
 		pageView.Sidebar = fragments.Sidebar(moduleSidebar(app, "stocks"))
@@ -303,7 +327,19 @@ func stockDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 }
 
 func movementsPage(app *core.App, w http.ResponseWriter, r *http.Request) {
-	renderMovements(app, w, r, "")
+	http.Redirect(w, r, routePath(app, nameMovementsIn), http.StatusSeeOther)
+}
+
+func movementsInPage(app *core.App, w http.ResponseWriter, r *http.Request) {
+	renderMovements(app, w, r, kindIn, false)
+}
+
+func movementsOutPage(app *core.App, w http.ResponseWriter, r *http.Request) {
+	renderMovements(app, w, r, kindOut, false)
+}
+
+func movementsProcessPage(app *core.App, w http.ResponseWriter, r *http.Request) {
+	renderMovements(app, w, r, kindProcess, false)
 }
 
 func movementPickPage(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -311,7 +347,7 @@ func movementPickPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if strings.Contains(r.URL.Path, "/process/pick") {
 		kind = kindProcess
 	}
-	renderMovements(app, w, r, kind)
+	renderMovements(app, w, r, kind, true)
 }
 
 var movementSelectedColumns = []webcomponents.SelectedColumn{
@@ -411,64 +447,140 @@ func kindLabelLower(kind string) string {
 	return strings.ToLower(kindLabel(kind))
 }
 
-func renderMovements(app *core.App, w http.ResponseWriter, r *http.Request, onlyKind string) {
+func movementColsForKind(kind string) []webcomponents.ColumnSpec {
+	switch kind {
+	case kindOut:
+		return outMovementCols
+	case kindProcess:
+		return processMovementCols
+	default:
+		return inMovementCols
+	}
+}
+
+func movementListRoute(kind string) string {
+	switch kind {
+	case kindOut:
+		return nameMovementsOut
+	case kindProcess:
+		return nameMovementsProcess
+	default:
+		return nameMovementsIn
+	}
+}
+
+func movementListTitle(kind string) string {
+	switch kind {
+	case kindOut:
+		return "Stock Out"
+	case kindProcess:
+		return "Stock Process"
+	default:
+		return "Stock In"
+	}
+}
+
+func movementSidebarKey(kind string) string {
+	switch kind {
+	case kindOut:
+		return "movements_out"
+	case kindProcess:
+		return "movements_process"
+	default:
+		return "movements_in"
+	}
+}
+
+func movementSortColumns(kind string) map[string]string {
+	cols := map[string]string{
+		"number":            "number",
+		"datetime":          "datetime",
+		"transacting_party": "transacting_party_id",
+		"created_by":        "coalesce(created_by_id, 0)",
+	}
+	if kind != kindProcess {
+		cols["vehicle_out_datetime"] = "vehicle_out_datetime"
+		cols["vehicle_type"] = "coalesce(vehicle_type, '')"
+		cols["vehicle_number"] = "coalesce(vehicle_number, '')"
+		cols["eway_bill"] = "coalesce(eway_bill, '')"
+		cols["driver"] = "coalesce(driver_id, 0)"
+	}
+	if kind == kindIn {
+		cols["delivery_challan"] = "coalesce(delivery_challan, 0)"
+	}
+	return cols
+}
+
+func parseMovementSort(kind, raw string) (key, order, dir, param string) {
+	allowed := movementSortColumns(kind)
+	key, dir = "datetime", "desc"
+	if k, d, ok := strings.Cut(strings.ToLower(strings.TrimSpace(raw)), ":"); ok {
+		if _, exists := allowed[k]; exists {
+			key = k
+			if d == "asc" || d == "desc" {
+				dir = d
+			} else {
+				dir = "asc"
+			}
+		}
+	}
+	sqlDir := strings.ToUpper(dir)
+	order = fmt.Sprintf("%s %s, id %s", allowed[key], sqlDir, sqlDir)
+	return key, order, dir, key + ":" + dir
+}
+
+func buildMovementSortHeaders(basePath string, query url.Values, cols []webcomponents.ColumnOption, activeKey, activeDir string) map[string]fragments.SortHeader {
+	headers := make(map[string]fragments.SortHeader, len(cols))
+	for _, col := range cols {
+		dir := ""
+		nextDir := "asc"
+		if activeKey == col.Key {
+			dir = activeDir
+			if activeDir == "asc" {
+				nextDir = "desc"
+			}
+		}
+		q := url.Values{}
+		for k, vs := range query {
+			if k == "sort" || k == "page" {
+				continue
+			}
+			for _, v := range vs {
+				q.Add(k, v)
+			}
+		}
+		q.Set("sort", col.Key+":"+nextDir)
+		href := basePath
+		if enc := q.Encode(); enc != "" {
+			href += "?" + enc
+		}
+		headers[col.Key] = fragments.SortHeader{Label: col.Label, Dir: dir, Href: href}
+	}
+	return headers
+}
+
+func renderMovements(app *core.App, w http.ResponseWriter, r *http.Request, kind string, picker bool) {
 	pool, err := poolFromBus(app)
 	if err != nil {
 		internalError(w, "movements pool", err)
 		return
 	}
+	model, ok := modelByKind(app, kind)
+	if !ok || model == nil {
+		internalError(w, "movements model", fmt.Errorf("movement model %q not found", kind))
+		return
+	}
 	vals := requestValues(r)
 	q := strings.TrimSpace(vals.Get("q"))
 	page, size := parsePage(vals)
-	cols, enabled, _ := webcomponents.ParseColumns(vals.Get("columns"), movementCols)
-	filterErr := ""
-	var inIDs, outIDs, processIDs []int64
-	filter := q != ""
-	if filter {
-		var ferr string
-		inIDs, ferr = matchingIDs(r.Context(), pool, app, "movement_in", q)
-		if ferr != "" {
-			filterErr = ferr
-		}
-		outIDs, ferr = matchingIDs(r.Context(), pool, app, "movement_out", q)
-		if filterErr == "" {
-			filterErr = ferr
-		}
-		processIDs, ferr = matchingIDs(r.Context(), pool, app, "movement_process", q)
-		if filterErr == "" {
-			filterErr = ferr
-		}
-	}
-	kinds := []string{kindIn, kindOut, kindProcess}
-	if onlyKind != "" {
-		kinds = []string{onlyKind}
-	}
-	args := []any{}
-	var parts []string
-	for _, kind := range kinds {
-		table := movementTable(kind)
-		clause := "TRUE"
-		if filter && filterErr == "" {
-			ids := inIDs
-			if kind == kindOut {
-				ids = outIDs
-			}
-			if kind == kindProcess {
-				ids = processIDs
-			}
-			args = append(args, ids)
-			clause = fmt.Sprintf("id = ANY($%d)", len(args))
-		}
-		vehicle := "''"
-		if kind != kindProcess {
-			vehicle = "coalesce(vehicle_number, '')"
-		}
-		parts = append(parts, fmt.Sprintf(`SELECT id, number, '%s' AS kind, datetime, transacting_party_id, %s AS vehicle FROM %s WHERE %s`, kind, vehicle, table, clause))
-	}
-	union := strings.Join(parts, " UNION ALL ")
+	cols, enabled, _ := webcomponents.ParseColumns(vals.Get("columns"), movementColsForKind(kind))
+	sortKey, order, sortDir, sortParam := parseMovementSort(kind, vals.Get("sort"))
+	where, args, filterErr := luceneWhere(r.Context(), pool, model, q)
+
+	table := movementTable(kind)
 	var total int
 	if filterErr == "" {
-		if err := pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM (`+union+`) t`, args...).Scan(&total); err != nil {
+		if err := pool.QueryRow(r.Context(), fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s`, table, where), args...).Scan(&total); err != nil {
 			internalError(w, "movements count", err)
 			return
 		}
@@ -479,16 +591,28 @@ func renderMovements(app *core.App, w http.ResponseWriter, r *http.Request, only
 	}
 	offset := (page - 1) * size
 	type row struct {
-		id         int64
-		number     string
-		kind       string
-		datetime   time.Time
-		customerID int64
-		vehicle    string
+		id              int64
+		number          string
+		datetime        time.Time
+		vehicleOut      *time.Time
+		customerID      int64
+		vehicleType     string
+		vehicleNumber   string
+		ewayBill        string
+		driverID        *int64
+		deliveryChallan *int64
+		createdByID     *int64
 	}
 	var found []row
 	if filterErr == "" {
-		rows, err := pool.Query(r.Context(), fmt.Sprintf(`SELECT id, number, kind, datetime, transacting_party_id, vehicle FROM (%s) t ORDER BY datetime DESC, id DESC LIMIT $%d OFFSET $%d`, union, len(args)+1, len(args)+2), append(args, size, offset)...)
+		selectExpr := `SELECT id, number, datetime, NULL::timestamptz, transacting_party_id, '', '', '', NULL::bigint, NULL::bigint, created_by_id`
+		if kind == kindOut {
+			selectExpr = `SELECT id, number, datetime, vehicle_out_datetime, transacting_party_id, coalesce(vehicle_type, ''), coalesce(vehicle_number, ''), coalesce(eway_bill, ''), driver_id, NULL::bigint, created_by_id`
+		} else if kind == kindIn {
+			selectExpr = `SELECT id, number, datetime, vehicle_out_datetime, transacting_party_id, coalesce(vehicle_type, ''), coalesce(vehicle_number, ''), coalesce(eway_bill, ''), driver_id, delivery_challan, created_by_id`
+		}
+		rows, err := pool.Query(r.Context(), fmt.Sprintf(`%s FROM %s WHERE %s ORDER BY %s LIMIT $%d OFFSET $%d`,
+			selectExpr, table, where, order, len(args)+1, len(args)+2), append(args, size, offset)...)
 		if err != nil {
 			internalError(w, "movements query", err)
 			return
@@ -496,36 +620,62 @@ func renderMovements(app *core.App, w http.ResponseWriter, r *http.Request, only
 		defer rows.Close()
 		for rows.Next() {
 			var item row
-			if err := rows.Scan(&item.id, &item.number, &item.kind, &item.datetime, &item.customerID, &item.vehicle); err != nil {
+			if err := rows.Scan(&item.id, &item.number, &item.datetime, &item.vehicleOut, &item.customerID, &item.vehicleType, &item.vehicleNumber, &item.ewayBill, &item.driverID, &item.deliveryChallan, &item.createdByID); err != nil {
 				internalError(w, "movements scan", err)
 				return
 			}
 			found = append(found, item)
 		}
 	}
-	action := routePath(app, nameMovements)
-	storage := "inventory-movements"
-	title := "Movements"
-	create := routePath(app, nameMovementCreate, "kind", kindIn)
-	if onlyKind == kindIn {
-		action = routePath(app, nameInPick)
-		storage = "inventory-movement-in-picker"
-		title = "Select in movements"
-		create = webcomponents.AppendQuery(routePath(app, nameMovementCreate, "kind", kindIn), "for", webcomponents.SanitizeForID(vals.Get("for")))
+	action := routePath(app, movementListRoute(kind))
+	storage := "inventory-movements-" + kind
+	title := movementListTitle(kind)
+	create := routePath(app, nameMovementCreate, "kind", kind)
+	if picker {
+		if kind == kindProcess {
+			action = routePath(app, nameProcessPick)
+			storage = "inventory-movement-process-picker"
+			title = "Select process movements"
+		} else {
+			action = routePath(app, nameInPick)
+			storage = "inventory-movement-in-picker"
+			title = "Select in movements"
+		}
+		create = webcomponents.AppendQuery(create, "for", webcomponents.SanitizeForID(vals.Get("for")))
 	}
-	if onlyKind == kindProcess {
-		action = routePath(app, nameProcessPick)
-		storage = "inventory-movement-process-picker"
-		title = "Select process movements"
-		create = webcomponents.AppendQuery(routePath(app, nameMovementCreate, "kind", kindProcess), "for", webcomponents.SanitizeForID(vals.Get("for")))
-	}
+	loc := usersLib.Location(app, r.Context())
 	tableRows := make([]fragments.MovementRow, 0, len(found))
 	for _, item := range found {
 		idText := strconv.FormatInt(item.id, 10)
+		vehOut := ""
+		if item.vehicleOut != nil {
+			vehOut = formatPDFTime(*item.vehicleOut, loc)
+		}
+		driver := ""
+		if item.driverID != nil && *item.driverID > 0 {
+			driver = contactName(r.Context(), app, *item.driverID)
+		}
+		challan := ""
+		if item.deliveryChallan != nil && *item.deliveryChallan > 0 {
+			challan = nodeName(r.Context(), app, *item.deliveryChallan)
+		}
+		createdBy := ""
+		if item.createdByID != nil && *item.createdByID > 0 {
+			createdBy = userName(r.Context(), pool, *item.createdByID)
+		}
 		tableRows = append(tableRows, fragments.MovementRow{
-			IDText: idText, Href: routePath(app, nameMovement, "kind", item.kind, "id", idText),
-			Number: item.number, Kind: kindLabel(item.kind), Datetime: formatPDFTime(item.datetime, usersLib.Location(app, r.Context())),
-			Customer: customerName(r.Context(), app, item.customerID), Vehicle: item.vehicle,
+			IDText:             idText,
+			Href:               routePath(app, nameMovement, "kind", kind, "id", idText),
+			Number:             item.number,
+			Datetime:           formatPDFTime(item.datetime, loc),
+			VehicleOutDatetime: vehOut,
+			TransactingParty:   customerName(r.Context(), app, item.customerID),
+			VehicleType:        item.vehicleType,
+			VehicleNumber:      item.vehicleNumber,
+			EwayBill:           item.ewayBill,
+			Driver:             driver,
+			DeliveryChallan:    challan,
+			CreatedBy:          createdBy,
 		})
 	}
 	prev, next := "", ""
@@ -537,20 +687,37 @@ func renderMovements(app *core.App, w http.ResponseWriter, r *http.Request, only
 		extra.Set("multi", "1")
 	}
 	if page > 1 {
-		prev = pageHref(action, page-1, size, q, "", cols, extra)
+		prev = pageHref(action, page-1, size, q, sortParam, cols, extra)
 	}
 	if page < pages {
-		next = pageHref(action, page+1, size, q, "", cols, extra)
+		next = pageHref(action, page+1, size, q, sortParam, cols, extra)
 	}
 	view := fragments.TableView{
-		Title: title, StorageKey: storage, Action: action, Query: q, Schema: movementSchema(app),
-		CreateHref: create, Error: filterErr, Columns: cols, Enabled: enabled, Movements: tableRows,
-		Page: page, PageSize: size, Pages: pages, PrevHref: prev, NextHref: next, Picker: onlyKind != "", Multi: vals.Get("multi") == "1" || onlyKind != "", ForID: vals.Get("for"),
+		Title:       title,
+		StorageKey:  storage,
+		Action:      action,
+		Query:       q,
+		Schema:      schemaOf(model),
+		Sort:        sortParam,
+		SortHeaders: buildMovementSortHeaders(action, vals, cols, sortKey, sortDir),
+		CreateHref:  create,
+		Error:       filterErr,
+		Columns:     cols,
+		Enabled:     enabled,
+		Movements:   tableRows,
+		Page:        page,
+		PageSize:    size,
+		Pages:       pages,
+		PrevHref:    prev,
+		NextHref:    next,
+		Picker:      picker,
+		Multi:       vals.Get("multi") == "1" || picker,
+		ForID:       vals.Get("for"),
 	}
-	pageView := fragments.Page{Title: title, Main: fragments.MovementTable(view)}
-	if onlyKind == "" {
-		pageView.Crumbs = moduleCrumbs(app, "Movements")
-		pageView.Sidebar = fragments.Sidebar(moduleSidebar(app, "movements"))
+	pageView := fragments.Page{Title: title, Main: fragments.MovementTable(view), Modal: picker && r.Method == http.MethodGet}
+	if !picker {
+		pageView.Crumbs = moduleCrumbs(app, title)
+		pageView.Sidebar = fragments.Sidebar(moduleSidebar(app, movementSidebarKey(kind)))
 	}
 	renderPage(app, w, r, http.StatusOK, pageView)
 }
@@ -584,7 +751,7 @@ func movementDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   header.Number,
-		Crumbs:  append(moduleCrumbs(app, ""), fragments.Crumb{Label: "Movements", Href: routePath(app, nameMovements)}, fragments.Crumb{Label: header.Number}),
+		Crumbs:  append(moduleCrumbs(app, ""), fragments.Crumb{Label: movementListTitle(kind), Href: routePath(app, movementListRoute(kind))}, fragments.Crumb{Label: header.Number}),
 		Sidebar: fragments.Sidebar(detailSidebar(app, "Movement: "+header.Number, routePath(app, nameMovement, "kind", kind, "id", idText))),
 		Main: fragments.DetailPage(fragments.DetailView{
 			Title: header.Number, PDF: pdf,
@@ -714,7 +881,7 @@ func movementDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 		})})
 		return
 	}
-	http.Redirect(w, r, routePath(app, nameMovements), http.StatusSeeOther)
+	http.Redirect(w, r, routePath(app, movementListRoute(kind)), http.StatusSeeOther)
 }
 
 func movementPDFPage(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -763,7 +930,7 @@ func preferencesPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "Inventory preferences", Crumbs: moduleCrumbs(app, "Preferences"), Sidebar: fragments.Sidebar(moduleSidebar(app, "preferences")),
-		Main: fragments.PreferencesForm(preferencesForm(app, prefs, "")),
+		Main: fragments.PreferencesForm(preferencesForm(r.Context(), app, prefs, "")),
 	})
 }
 
@@ -779,7 +946,7 @@ func preferencesSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	prefs := preferencesFromValues(requestValues(r))
 	if err := savePreferences(r.Context(), pool, prefs); err != nil {
-		renderFormError(app, w, r, fragments.Page{Title: "Inventory preferences", Main: fragments.PreferencesForm(preferencesForm(app, prefs, err.Error()))})
+		renderFormError(app, w, r, fragments.Page{Title: "Inventory preferences", Main: fragments.PreferencesForm(preferencesForm(r.Context(), app, prefs, err.Error()))})
 		return
 	}
 	http.Redirect(w, r, routePath(app, namePrefs), http.StatusSeeOther)
@@ -792,7 +959,7 @@ func preferencesPreview(app *core.App, w http.ResponseWriter, r *http.Request) {
 		kind = kindIn
 	}
 	if !kindHasPDF(kind) {
-		renderFormError(app, w, r, fragments.Page{Title: "Preview", Main: fragments.PreferencesForm(preferencesForm(app, preferencesFromValues(vals), "preview is only available for in and out movements"))})
+		renderFormError(app, w, r, fragments.Page{Title: "Preview", Main: fragments.PreferencesForm(preferencesForm(r.Context(), app, preferencesFromValues(vals), "preview is only available for in and out movements"))})
 		return
 	}
 	prefs := preferencesFromValues(vals)
@@ -800,7 +967,7 @@ func preferencesPreview(app *core.App, w http.ResponseWriter, r *http.Request) {
 	applyPrefs(&doc, prefs)
 	source, assets, err := renderTypst(r.Context(), app, templateFor(prefs, kind, ""), doc)
 	if err != nil {
-		renderFormError(app, w, r, fragments.Page{Title: "Preview", Main: fragments.PreferencesForm(preferencesForm(app, prefs, err.Error()))})
+		renderFormError(app, w, r, fragments.Page{Title: "Preview", Main: fragments.PreferencesForm(preferencesForm(r.Context(), app, prefs, err.Error()))})
 		return
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{Title: "Preview", Main: fragments.PDFPage(fragments.PDFView{
@@ -1325,13 +1492,21 @@ func preferencesFromValues(vals map[string][]string) preferences {
 	return p
 }
 
-func preferencesForm(app *core.App, prefs preferences, errText string) fragments.FormView {
+func preferencesForm(ctx context.Context, app *core.App, prefs preferences, errText string) fragments.FormView {
+	var logoDisplay, signatureDisplay string
+	if prefs.LogoVNodeID != nil && *prefs.LogoVNodeID > 0 {
+		logoDisplay = nodeName(ctx, app, *prefs.LogoVNodeID)
+	}
+	if prefs.SignatureVNodeID != nil && *prefs.SignatureVNodeID > 0 {
+		signatureDisplay = nodeName(ctx, app, *prefs.SignatureVNodeID)
+	}
+	fileHref := externalPath(app, "filesystem", "file_select")
 	return fragments.FormView{
 		Title: "Inventory preferences", Action: routePath(app, namePrefsSubmit), Error: errText,
 		NumberFormat: prefs.MovementNumberFormat, CompanyName: prefs.CompanyName, CompanyAddress: prefs.CompanyAddress,
 		CompanyPhone: prefs.CompanyPhone, CompanyEmail: prefs.CompanyEmail, CompanyGSTIN: prefs.CompanyGSTIN, Terms: prefs.Terms,
-		LogoID: idString(prefs.LogoVNodeID), SignatureID: idString(prefs.SignatureVNodeID),
-		FileHref:   externalPath(app, "filesystem", "file_select"),
+		LogoID: idString(prefs.LogoVNodeID), LogoDisplay: logoDisplay, LogoHref: webcomponents.AppendQuery(fileHref, "for", "logo"),
+		SignatureID: idString(prefs.SignatureVNodeID), SignatureDisplay: signatureDisplay, SignatureHref: webcomponents.AppendQuery(fileHref, "for", "signature"),
 		InTemplate: prefs.MovementInTemplate, OutTemplate: prefs.MovementOutTemplate,
 	}
 }
@@ -1343,12 +1518,12 @@ func stockFormView(form fragments.FormView) fragments.FormView {
 }
 
 func movementFormView(app *core.App, form fragments.FormView) fragments.FormView {
-	form.TransactingPartyHref = externalPath(app, "transacting_party", "select")
-	form.DriverHref = externalPath(app, "contacts", "select")
-	form.ChallanHref = externalPath(app, "filesystem", "file_select")
+	form.TransactingPartyHref = webcomponents.AppendQuery(externalPath(app, "transacting_party", "select"), "for", "transacting_party")
+	form.DriverHref = webcomponents.AppendQuery(externalPath(app, "contacts", "select"), "for", "driver")
+	form.ChallanHref = webcomponents.AppendQuery(externalPath(app, "filesystem", "file_select"), "for", "challan")
 	form.StockHref = routePath(app, nameStockPick)
-	form.InHref = routePath(app, nameInPick) + "?multi=1"
-	form.ProcessHref = routePath(app, nameProcessPick) + "?multi=1"
+	form.InHref = webcomponents.AppendQuery(routePath(app, nameInPick)+"?multi=1", "for", "in_sources")
+	form.ProcessHref = webcomponents.AppendQuery(routePath(app, nameProcessPick)+"?multi=1", "for", "process_sources")
 	form.InSelectedHref = routePath(app, nameInSelected)
 	form.ProcessSelectedHref = routePath(app, nameProcessSelected)
 	if form.LinesJSON == "" {
@@ -1414,48 +1589,12 @@ func luceneWhere(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, q s
 	return fmt.Sprintf("id IN (%s)", subSQL), subArgs, ""
 }
 
-func matchingIDs(ctx context.Context, pool *pgxpool.Pool, app *core.App, key, q string) ([]int64, string) {
-	model, ok := app.GetItem[*pgdb.Model]("models", busNamespace, key)
-	if !ok || model == nil {
-		return nil, "movement model not found"
-	}
-	where, args, ferr := luceneWhere(ctx, pool, model, q)
-	if ferr != "" {
-		return nil, ferr
-	}
-	rows, err := pool.Query(ctx, fmt.Sprintf(`SELECT id FROM %s WHERE %s`, model.TableIdent(), where), args...)
-	if err != nil {
-		return nil, err.Error()
-	}
-	defer rows.Close()
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err.Error()
-		}
-		ids = append(ids, id)
-	}
-	if ids == nil {
-		ids = []int64{}
-	}
-	return ids, ""
-}
-
 func schemaOf(model *pgdb.Model) string {
 	schema, err := model.LuceneSchema()
 	if err != nil {
 		return ""
 	}
 	return schema
-}
-
-func movementSchema(app *core.App) string {
-	model, ok := app.GetItem[*pgdb.Model]("models", busNamespace, "movement_in")
-	if !ok || model == nil {
-		return ""
-	}
-	return schemaOf(model)
 }
 
 func moduleCrumbs(app *core.App, current string) []fragments.Crumb {
@@ -1475,7 +1614,15 @@ func moduleSidebar(app *core.App, active string) fragments.SidebarView {
 		Title: "Inventory",
 		Items: []fragments.SidebarItem{
 			{Title: "Stocks", Href: routePath(app, nameStocks), Active: active == "stocks"},
-			{Title: "Movements", Href: routePath(app, nameMovements), Active: active == "movements"},
+			{
+				Title: "Stock Movements",
+				Open:  active == "movements_in" || active == "movements_out" || active == "movements_process",
+				Children: []fragments.SidebarItem{
+					{Title: "Stock In", Href: routePath(app, nameMovementsIn), Active: active == "movements_in"},
+					{Title: "Stock Out", Href: routePath(app, nameMovementsOut), Active: active == "movements_out"},
+					{Title: "Stock Process", Href: routePath(app, nameMovementsProcess), Active: active == "movements_process"},
+				},
+			},
 			{Title: "Preferences", Href: routePath(app, namePrefs), Active: active == "preferences"},
 		},
 	}}}

@@ -123,7 +123,7 @@ func createUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	if webcomponents.RespondFkeyCreated(w, webcomponents.ForID(r), strconv.FormatInt(id, 10), form.Name, nil) {
+	if webcomponents.RespondFkeyCreatedRequest(w, r, strconv.FormatInt(id, 10), form.Name, nil) {
 		return
 	}
 	created, err := userHref(app, id)

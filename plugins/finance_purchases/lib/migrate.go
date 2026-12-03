@@ -32,6 +32,12 @@ func installMigration(app *core.App) error {
 		Up:      purchaseLineHSNCodeUp,
 		Down:    purchaseLineHSNCodeDown,
 	})
+	registry.Add(busNamespace, migration.Migration{
+		Name:    "purchase_vnode",
+		Version: 4,
+		Up:      purchaseVNodeUp,
+		Down:    purchaseVNodeDown,
+	})
 	return nil
 }
 
@@ -92,6 +98,34 @@ func purchaseLineHSNCodeDown(ctx context.Context, tx pgx.Tx) error {
 		`ALTER TABLE draft_purchase_lines DROP COLUMN IF EXISTS hsn_code`,
 		`ALTER TABLE posted_purchase_lines DROP COLUMN IF EXISTS hsn_code`,
 		`ALTER TABLE cancelled_purchase_lines DROP COLUMN IF EXISTS hsn_code`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func purchaseVNodeUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE draft_purchases ADD COLUMN IF NOT EXISTS vnode_id bigint REFERENCES filesystem.filesystem_nodes(id) ON UPDATE CASCADE ON DELETE SET NULL`,
+		`ALTER TABLE posted_purchases ADD COLUMN IF NOT EXISTS vnode_id bigint REFERENCES filesystem.filesystem_nodes(id) ON UPDATE CASCADE ON DELETE SET NULL`,
+		`ALTER TABLE cancelled_purchases ADD COLUMN IF NOT EXISTS vnode_id bigint REFERENCES filesystem.filesystem_nodes(id) ON UPDATE CASCADE ON DELETE SET NULL`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func purchaseVNodeDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE draft_purchases DROP COLUMN IF EXISTS vnode_id`,
+		`ALTER TABLE posted_purchases DROP COLUMN IF EXISTS vnode_id`,
+		`ALTER TABLE cancelled_purchases DROP COLUMN IF EXISTS vnode_id`,
 	}
 	for _, stmt := range statements {
 		if _, err := tx.Exec(ctx, stmt); err != nil {

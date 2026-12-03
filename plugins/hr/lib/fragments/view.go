@@ -12,12 +12,14 @@ type Crumb struct {
 	Href  string
 }
 
-// SidebarItemView is one sidebar link.
+// SidebarItemView is one sidebar link or dropdown group.
 type SidebarItemView struct {
-	Title  string
-	Href   string
-	Icon   string
-	Active bool
+	Title    string
+	Href     string
+	Icon     string
+	Active   bool
+	Open     bool
+	Children []SidebarItemView
 }
 
 // SidebarSection groups sidebar links.

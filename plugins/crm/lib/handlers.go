@@ -265,15 +265,15 @@ func (d deps) customerPickerHref() string {
 	if err != nil {
 		return ""
 	}
-	return p
+	return webcomponents.AppendQuery(p, "for", "transacting_party")
 }
 
-func (d deps) userPickerHref() string {
+func (d deps) userPickerHref(forID string) string {
 	p, err := httplib.Path(d.app, "users", "select")
 	if err != nil {
 		return ""
 	}
-	return p
+	return webcomponents.AppendQuery(p, "for", forID)
 }
 
 func (d deps) tagPickerHref() string {
@@ -281,7 +281,7 @@ func (d deps) tagPickerHref() string {
 	if p == "" {
 		return ""
 	}
-	return p + "?multi=1"
+	return p + "?multi=1&for=tags"
 }
 
 // tagSelectedHref is the endpoint that renders the tags selected on the lead form as a table.
@@ -322,7 +322,7 @@ func leadCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		TagsHref:             d.tagPickerHref(),
 		TagsSelectedHref:     d.tagSelectedHref(),
 		TagsJSON:             "[]",
-		SalespersonHref:      d.userPickerHref(),
+		SalespersonHref:      d.userPickerHref("assigned_to"),
 		SourceChoices:        leadSourceOptions(""),
 	}
 	crumbs := []fragments.Crumb{
@@ -410,7 +410,7 @@ func (d deps) parseLeadForm(ctx context.Context, vals url.Values, leadID int64, 
 		TagsSelectedHref:        d.tagSelectedHref(),
 		SalespersonID:           itoa64IfPos(assignedToID),
 		SalespersonDisplay:      assignedDisplay,
-		SalespersonHref:         d.userPickerHref(),
+		SalespersonHref:         d.userPickerHref("assigned_to"),
 		OrderExpectedDate:       expectedRaw,
 		Notes:                   notesRaw,
 		Reason:                  reasonRaw,
@@ -729,7 +729,7 @@ func leadEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		TagsSelectedHref:        d.tagSelectedHref(),
 		SalespersonID:           assignedID,
 		SalespersonDisplay:      rec.AssignedToName,
-		SalespersonHref:         d.userPickerHref(),
+		SalespersonHref:         d.userPickerHref("assigned_to"),
 		OrderExpectedDate:       expected,
 		Notes:                   notes,
 		Reason:                  rec.FailedReason,
@@ -1172,7 +1172,7 @@ func leadTagsSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		NextHref:   nextHref,
 	}
 	crumbs := []fragments.Crumb{{Label: "Select tags"}}
-	renderPage(app, w, r, http.StatusOK, d.page("Select tags", crumbs, d.crmSidebar("tags"), fragments.LeadTagPickerPage(v), false))
+	renderPage(app, w, r, http.StatusOK, d.page("Select tags", crumbs, d.crmSidebar("tags"), fragments.LeadTagPickerPage(v), true))
 }
 
 // leadTagSelectedColumns are the columns of the selected-tags table on the lead form.
@@ -1549,7 +1549,7 @@ func leadUpdateEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		DeleteHref:       routePath(app, nameLeadUpdateDelete, itoa64(u.ID)),
 		CreatedByID:      itoa64(u.CreatedByID),
 		CreatedByDisplay: names[u.CreatedByID],
-		CreatedByHref:    d.userPickerHref(),
+		CreatedByHref:    d.userPickerHref("created_by"),
 		Datetime:         u.Datetime.In(usersLib.Location(app, r.Context())).Format("2006-01-02T15:04"),
 		Description:      u.Description,
 	}
@@ -1619,7 +1619,7 @@ func leadUpdateEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 			DeleteHref:       routePath(app, nameLeadUpdateDelete, itoa64(id)),
 			CreatedByID:      itoa64(createdByID),
 			CreatedByDisplay: names[createdByID],
-			CreatedByHref:    d.userPickerHref(),
+			CreatedByHref:    d.userPickerHref("created_by"),
 			Datetime:         dtRaw,
 			Description:      desc,
 			Error:            formErr.Error(),

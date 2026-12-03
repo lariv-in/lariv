@@ -47,6 +47,7 @@ func purchaseModel(key string) *pgdb.Model {
 		&pgdb.Field[*string]{Column: "reference"},
 		&pgdb.Field[*string]{Column: "payment_reference"},
 		&pgdb.Field[*int64]{Column: "bank_account_id"},
+		&pgdb.Field[*int64]{Column: "vnode_id"},
 		&pgdb.Field[*string]{Column: "remarks"},
 	)
 	switch key {

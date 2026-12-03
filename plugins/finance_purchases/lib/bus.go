@@ -65,6 +65,7 @@ type DraftPurchaseInput struct {
 	Reference          string
 	PaymentReference   string
 	BankAccountID      *int64
+	VNodeID            *int64
 	Remarks            string
 	TaxIDs             []int64
 	Lines              []LineInput
@@ -81,6 +82,7 @@ type PurchaseSummary struct {
 	PaymentReference   string
 	BankAccountID      *int64
 	BankAccount        string
+	VNodeID            *int64
 	Remarks            string
 	Total              formula.Decimal
 }

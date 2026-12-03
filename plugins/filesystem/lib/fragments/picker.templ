@@ -47,6 +47,9 @@ templ PickerForm(v PickerView) {
 				@tableColumnPicker(v.Columns)
 				if v.CanCreate {
 					<lariv-button-modal slot="actions" href={ v.CreateHref } icon="folder-plus" aria-label="New folder or file" shape="square" size="sm" variant="plain"></lariv-button-modal>
+					if v.UploadHref != "" {
+						<lariv-button-modal slot="actions" href={ v.UploadHref } icon="upload" aria-label="Upload files" shape="square" size="sm" variant="plain"></lariv-button-modal>
+					}
 				}
 				<div slot="displays" data-view="list">
 					<lariv-table-list-content>

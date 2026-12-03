@@ -22,7 +22,12 @@ const (
 	namePrefsSubmit       = "preferences_submit"
 	namePrefsPreview      = "preferences_preview"
 	nameMovements         = "movements"
-	nameMovementsQuery    = "movements_query"
+	nameMovementsIn       = "movements_in"
+	nameMovementsInQuery  = "movements_in_query"
+	nameMovementsOut      = "movements_out"
+	nameMovementsOutQuery = "movements_out_query"
+	nameMovementsProcess  = "movements_process"
+	nameMovementsProcQ    = "movements_process_query"
 	nameInPick            = "movement_in_pick"
 	nameInPickQuery       = "movement_in_pick_query"
 	nameProcessPick       = "movement_process_pick"
@@ -70,7 +75,12 @@ func routeTable() []routeSpec {
 		{namePrefsSubmit, http.MethodPost, "/dashboard/inventory/preferences", preferencesSubmit, true},
 		{namePrefsPreview, http.MethodPost, "/dashboard/inventory/preferences/preview", preferencesPreview, true},
 		{nameMovements, http.MethodGet, "/dashboard/inventory/movements", movementsPage, false},
-		{nameMovementsQuery, httplib.MethodQuery, "/dashboard/inventory/movements", movementsPage, false},
+		{nameMovementsIn, http.MethodGet, "/dashboard/inventory/movements/in", movementsInPage, false},
+		{nameMovementsInQuery, httplib.MethodQuery, "/dashboard/inventory/movements/in", movementsInPage, false},
+		{nameMovementsOut, http.MethodGet, "/dashboard/inventory/movements/out", movementsOutPage, false},
+		{nameMovementsOutQuery, httplib.MethodQuery, "/dashboard/inventory/movements/out", movementsOutPage, false},
+		{nameMovementsProcess, http.MethodGet, "/dashboard/inventory/movements/process", movementsProcessPage, false},
+		{nameMovementsProcQ, httplib.MethodQuery, "/dashboard/inventory/movements/process", movementsProcessPage, false},
 		{nameInPick, http.MethodGet, "/dashboard/inventory/movements/in/pick", movementPickPage, false},
 		{nameInPickQuery, httplib.MethodQuery, "/dashboard/inventory/movements/in/pick", movementPickPage, false},
 		{nameProcessPick, http.MethodGet, "/dashboard/inventory/movements/process/pick", movementPickPage, false},

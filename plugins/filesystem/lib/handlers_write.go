@@ -299,6 +299,11 @@ func (d deps) renderUploadForm(w http.ResponseWriter, r *http.Request, parent *N
 		d.fail(w, r, err)
 		return
 	}
+	if forID := webcomponents.ForID(r); forID != "" {
+		action = webcomponents.AppendQuery(action, "for", forID)
+	} else if r.URL.Query().Get("picker") == "1" {
+		action = webcomponents.AppendQuery(action, "picker", "1")
+	}
 	view := fragments.FormView{
 		Title:        "Upload files",
 		Action:       action,
@@ -352,13 +357,27 @@ func uploadSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		d.renderUploadForm(w, r, parent, "Choose at least one file.")
 		return
 	}
+	uploaded := make([]Node, 0, len(headers))
 	for _, header := range headers {
-		if err := d.storeUpload(ctx, parent, header); err != nil {
+		node, err := d.storeUpload(ctx, parent, header)
+		if err != nil {
 			d.renderUploadForm(w, r, parent, fmt.Sprintf("%s: %s", header.Filename, reportError("upload "+header.Filename, err)))
 			return
 		}
+		uploaded = append(uploaded, node)
 	}
 	notifyNodeChange(app, ctx, NodeChangeEvent{NodeID: parentIDOf(parent), Subtree: true})
+	if webcomponents.ForID(r) != "" && len(uploaded) == 1 {
+		webcomponents.FinishFkeyOrRedirect(w, r, itoa64(uploaded[0].ID), uploaded[0].Name(), "", nil)
+		return
+	}
+	if (webcomponents.ForID(r) != "" || r.URL.Query().Get("picker") == "1") && httplib.IsPartial(r) {
+		renderPage(app, w, r, http.StatusOK, fragments.Page{
+			Title: "Upload files",
+			Main:  fragments.PickerRefresh(),
+		})
+		return
+	}
 	target, err := d.browseURL(parent)
 	if err != nil {
 		d.fail(w, r, err)
@@ -368,22 +387,21 @@ func uploadSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 }
 
 // storeUpload creates one file from an uploaded part.
-func (d deps) storeUpload(ctx context.Context, parent *Node, header *multipart.FileHeader) error {
+func (d deps) storeUpload(ctx context.Context, parent *Node, header *multipart.FileHeader) (Node, error) {
 	file, err := header.Open()
 	if err != nil {
-		return err
+		return Node{}, err
 	}
 	defer file.Close()
 	if err := d.authorizeCreate(ctx, parent); err != nil {
-		return err
+		return Node{}, err
 	}
-	_, err = Create(ctx, d.model, d.pool, d.store, parent, NewNode{
+	return Create(ctx, d.model, d.pool, d.store, parent, NewNode{
 		Filename:    header.Filename,
 		File:        file,
 		Owner:       d.ownerFor(),
 		Permissions: ForFile(),
 	})
-	return err
 }
 
 // editForm shows the rename form, with a file replacement for files.

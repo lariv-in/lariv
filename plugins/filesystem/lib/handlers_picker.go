@@ -334,11 +334,18 @@ func (d deps) renderPicker(w http.ResponseWriter, r *http.Request, kind pickKind
 			d.fail(w, r, err)
 			return
 		}
+		uploadHref, err := d.childRoute(nameUpload, nameUploadIn, parentIDOf(scope))
+		if err != nil {
+			d.fail(w, r, err)
+			return
+		}
 		view.CanCreate = true
 		if id := webcomponents.SanitizeForID(params.forID); id != "" {
 			view.CreateHref = webcomponents.AppendQuery(createHref, "for", id)
+			view.UploadHref = webcomponents.AppendQuery(uploadHref, "for", id)
 		} else {
 			view.CreateHref = createHref + "?picker=1"
+			view.UploadHref = uploadHref + "?picker=1"
 		}
 	}
 	if page > 1 {

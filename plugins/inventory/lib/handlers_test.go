@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -11,7 +12,9 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	filesystem "github.com/lariv-in/lariv/plugins/filesystem/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	"github.com/lariv-in/lariv/plugins/inventory/lib/fragments"
 	codemirror "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
@@ -203,5 +206,107 @@ func TestParsePageAndPageHrefUsePageSize(t *testing.T) {
 	}
 	if h := pageHref("/x", 2, 12, "", "", nil, nil); strings.Contains(h, "page_size") {
 		t.Fatalf("href %q should omit default page_size", h)
+	}
+}
+
+func TestPreferencesFormResolvesFileNamesAndForIDs(t *testing.T) {
+	app := newTestApp(t)
+	if _, err := httplib.Mount(app, "filesystem", "file_select", http.MethodGet, "/dashboard/filesystem/file-select", func(*core.App) (http.Handler, error) {
+		return http.NotFoundHandler(), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	app.SetItem(filesystem.GetNodeFunc(func(_ context.Context, id int64) (filesystem.NodeInfo, bool, error) {
+		switch id {
+		case 11:
+			return filesystem.NodeInfo{ID: 11, Name: "acme-logo.png"}, true, nil
+		case 22:
+			return filesystem.NodeInfo{ID: 22, Name: "director-sig.png"}, true, nil
+		default:
+			return filesystem.NodeInfo{}, false, nil
+		}
+	}), "filesystem", "services", "get_node")
+
+	logoID, sigID := int64(11), int64(22)
+	view := preferencesForm(context.Background(), app, preferences{
+		LogoVNodeID:      &logoID,
+		SignatureVNodeID: &sigID,
+	}, "")
+	if view.LogoDisplay != "acme-logo.png" || view.SignatureDisplay != "director-sig.png" {
+		t.Fatalf("displays = (%q, %q)", view.LogoDisplay, view.SignatureDisplay)
+	}
+	if view.LogoHref != "/dashboard/filesystem/file-select?for=logo" {
+		t.Fatalf("LogoHref = %q", view.LogoHref)
+	}
+	if view.SignatureHref != "/dashboard/filesystem/file-select?for=signature" {
+		t.Fatalf("SignatureHref = %q", view.SignatureHref)
+	}
+}
+
+func TestModuleSidebarHasStockMovementsDropdown(t *testing.T) {
+	app := newTestApp(t)
+	var buf bytes.Buffer
+	if err := fragments.Sidebar(moduleSidebar(app, "movements_out")).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`<lariv-sidebar-menu-dropdown title="Stock Movements" open>`,
+		`href="/dashboard/inventory/movements/in"`,
+		`href="/dashboard/inventory/movements/out" active`,
+		`href="/dashboard/inventory/movements/process"`,
+		">Stock In<",
+		">Stock Out<",
+		">Stock Process<",
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("sidebar missing %q:\n%s", want, html)
+		}
+	}
+}
+
+func TestMovementKindsHaveAllColumnSortFilterAndCreate(t *testing.T) {
+	app := newTestApp(t)
+	for _, kind := range []string{kindIn, kindOut, kindProcess} {
+		spec := movementColsForKind(kind)
+		cols, enabled, _ := webcomponents.ParseColumns("", spec)
+		action := routePath(app, movementListRoute(kind))
+		for _, col := range spec {
+			key, order, _, param := parseMovementSort(kind, col.Key+":asc")
+			if key != col.Key || param != col.Key+":asc" || !strings.Contains(order, "ASC") {
+				t.Fatalf("kind %s col %s sort = (%q, %q, %q)", kind, col.Key, key, order, param)
+			}
+		}
+		sortKey, _, sortDir, sortParam := parseMovementSort(kind, "")
+		headers := buildMovementSortHeaders(action, url.Values{}, cols, sortKey, sortDir)
+		var buf bytes.Buffer
+		err := fragments.MovementTable(fragments.TableView{
+			Title:       movementListTitle(kind),
+			StorageKey:  "inventory-movements-" + kind,
+			Action:      action,
+			Sort:        sortParam,
+			SortHeaders: headers,
+			CreateHref:  routePath(app, nameMovementCreate, "kind", kind),
+			Columns:     cols,
+			Enabled:     enabled,
+		}).Render(context.Background(), &buf)
+		if err != nil {
+			t.Fatalf("render %s: %v", kind, err)
+		}
+		html := buf.String()
+		if !strings.Contains(html, "<lariv-table-enabled-columns") {
+			t.Fatalf("%s missing enabled columns picker", kind)
+		}
+		if !strings.Contains(html, `href="/dashboard/inventory/movements/`+kind+`/create"`) {
+			t.Fatalf("%s missing create modal button:\n%s", kind, html)
+		}
+		for _, col := range spec {
+			if !strings.Contains(html, `data-column="`+col.Key+`"`) {
+				t.Fatalf("%s missing column option %q", kind, col.Key)
+			}
+			if !strings.Contains(html, `data-lariv-sort`) || !strings.Contains(html, `sort=`+col.Key) {
+				t.Fatalf("%s missing sort link for %q", kind, col.Key)
+			}
+		}
 	}
 }

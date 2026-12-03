@@ -85,6 +85,8 @@ class LarivTableRow extends HTMLElement {
           ["hsn-code", "hsn_code"],
           ["sales-price", "sales_price"],
           ["remarks", "remarks"],
+          ["qty-unit", "qty_unit"],
+          ["qty-type", "qty_type"],
         ]) {
           const attrVal = this.getAttribute(attr);
           if (attrVal != null) detail[key] = attrVal;

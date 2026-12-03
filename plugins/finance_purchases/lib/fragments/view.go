@@ -63,6 +63,7 @@ type HubRow struct {
 	Reference        string
 	PaymentReference string
 	BankAccount      string
+	VNode            string
 	Remarks          string
 	Total            string
 }
@@ -93,6 +94,7 @@ type HubView struct {
 	SortReference        financecommon.SortHeader
 	SortPaymentReference financecommon.SortHeader
 	SortBankAccount      financecommon.SortHeader
+	SortVNode            financecommon.SortHeader
 	SortRemarks          financecommon.SortHeader
 	SortTotal            financecommon.SortHeader
 }
@@ -103,6 +105,8 @@ type DetailView struct {
 	TransactingParty string
 	Date             string
 	Reference        string
+	VNode            string
+	VNodeHref        string
 	Remarks          string
 	Total            string
 	PDFHref          string
@@ -125,6 +129,9 @@ type DraftFormView struct {
 	TransactingPartyPicker string
 	BankAccountID          string
 	BankAccountDisplay     string
+	VNodeID                string
+	VNodeDisplay           string
+	VNodePicker            string
 	Number                 string
 	Reference              string
 	Datetime               string

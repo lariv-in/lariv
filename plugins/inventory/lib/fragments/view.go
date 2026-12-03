@@ -50,22 +50,34 @@ type SidebarView struct {
 }
 
 type StockRow struct {
-	IDText  string
-	Href    string
-	Name    string
-	QtyType string
-	QtyUnit string
-	OnHand  string
+	IDText     string
+	Href       string
+	Name       string
+	QtyType    string
+	RawQtyType string
+	QtyUnit    string
+	OnHand     string
+}
+
+type SortHeader struct {
+	Label string
+	Href  string
+	Dir   string
 }
 
 type MovementRow struct {
-	IDText   string
-	Href     string
-	Number   string
-	Kind     string
-	Datetime string
-	Customer string
-	Vehicle  string
+	IDText             string
+	Href               string
+	Number             string
+	Datetime           string
+	VehicleOutDatetime string
+	TransactingParty   string
+	VehicleType        string
+	VehicleNumber      string
+	EwayBill           string
+	Driver             string
+	DeliveryChallan    string
+	CreatedBy          string
 }
 
 type LineRow struct {
@@ -83,10 +95,11 @@ type TableView struct {
 	Title      string
 	StorageKey string
 	Action     string
-	Query      string
-	Schema     string
-	Sort       string
-	CreateHref string
+	Query       string
+	Schema      string
+	Sort        string
+	SortHeaders map[string]SortHeader
+	CreateHref  string
 	Error      string
 	Columns    []webcomponents.ColumnOption
 	Enabled    map[string]bool
@@ -165,9 +178,10 @@ type FormView struct {
 	Terms                   string
 	LogoID                  string
 	LogoDisplay             string
+	LogoHref                string
 	SignatureID             string
 	SignatureDisplay        string
-	FileHref                string
+	SignatureHref           string
 	PreviewAction           string
 	InTemplate              string
 	OutTemplate             string

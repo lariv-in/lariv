@@ -756,7 +756,7 @@ func accountCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			BalanceType:   string(BalanceDebit),
 			ParentID:      parentIDStr,
 			ParentDisplay: parentDisplay,
-			ParentPicker:  routePath(app, nameAccountSelect) + "?group=1",
+			ParentPicker:  routePath(app, nameAccountSelect) + "?group=1&for=parent_account",
 		}),
 	})
 }
@@ -784,7 +784,7 @@ func accountCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 				IsGroup:      isGroup,
 				BalanceType:  btype,
 				ParentID:     vals.Get("parent_id"),
-				ParentPicker: routePath(app, nameAccountSelect) + "?group=1",
+				ParentPicker: routePath(app, nameAccountSelect) + "?group=1&for=parent_account",
 			}),
 		})
 	}
@@ -878,7 +878,7 @@ func accountEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			BalanceType:   btype,
 			ParentID:      parentIDStr,
 			ParentDisplay: parentDisplay,
-			ParentPicker:  routePath(app, nameAccountSelect) + "?group=1&exclude=" + idStr,
+			ParentPicker:  routePath(app, nameAccountSelect) + "?group=1&for=parent_account&exclude=" + idStr,
 		}),
 	})
 }
@@ -913,7 +913,7 @@ func accountEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				IsGroup:      isGroup,
 				BalanceType:  btype,
 				ParentID:     vals.Get("parent_id"),
-				ParentPicker: routePath(app, nameAccountSelect) + "?group=1&exclude=" + idStr,
+				ParentPicker: routePath(app, nameAccountSelect) + "?group=1&for=parent_account&exclude=" + idStr,
 			}),
 		})
 	}

@@ -276,7 +276,7 @@ func companyPickerHref(app *core.App) string {
 	if err != nil {
 		return ""
 	}
-	return p
+	return webcomponents.AppendQuery(p, "for", "company")
 }
 
 func contactPickerHref(app *core.App) string {
@@ -284,7 +284,7 @@ func contactPickerHref(app *core.App) string {
 	if err != nil {
 		return ""
 	}
-	return p
+	return webcomponents.AppendQuery(p, "for", "individual")
 }
 
 func parseOptionalID(raw string) int64 {

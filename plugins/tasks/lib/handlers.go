@@ -233,7 +233,7 @@ func taskCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	notifyTask(r.Context(), app, pool, row)
-	if webcomponents.RespondFkeyCreated(w, webcomponents.ForID(r), itoa64(row.ID), row.Title, nil) {
+	if webcomponents.RespondFkeyCreatedRequest(w, r, itoa64(row.ID), row.Title, nil) {
 		return
 	}
 	seeOther(w, r, routePath(app, nameTaskDetail, itoa64(row.ID)))
@@ -406,7 +406,7 @@ func writeFrom(row taskRow) taskWrite {
 func blankTaskForm(app *core.App, r *http.Request, parentID int64) fragments.TaskFormView {
 	view := fragments.TaskFormView{
 		Title: "New task", Action: webcomponents.WithFor(routePath(app, nameTaskCreate), r), Submit: "Create",
-		Cancel: routePath(app, nameTaskList), AssigneeHref: userSelectPath(app), ParentHref: routePath(app, nameTaskSelect),
+		Cancel: routePath(app, nameTaskList), AssigneeHref: userSelectPath(app), ParentHref: webcomponents.AppendQuery(routePath(app, nameTaskSelect), "for", "parent"),
 		Priority: "0", Due: time.Now().In(usersLib.Location(app, r.Context())).Format("2006-01-02T15:04"),
 	}
 	if parentID > 0 {
@@ -447,7 +447,7 @@ func readTaskForm(app *core.App, r *http.Request, id int64) (taskWrite, fragment
 		TitleValue: vals.Get("title"), Description: vals.Get("description"),
 		AssigneeID: vals.Get("assigned_to_id"), ParentID: vals.Get("parent_id"),
 		Priority: vals.Get("priority"), Due: vals.Get("due_datetime"),
-		AssigneeHref: userSelectPath(app), ParentHref: routePath(app, nameTaskSelect),
+		AssigneeHref: userSelectPath(app), ParentHref: webcomponents.AppendQuery(routePath(app, nameTaskSelect), "for", "parent"),
 	}
 	if id > 0 {
 		view.Cancel = routePath(app, nameTaskDetail, itoa64(id))
@@ -629,7 +629,7 @@ func userSelectPath(app *core.App) string {
 	if err != nil {
 		return ""
 	}
-	return p
+	return webcomponents.AppendQuery(p, "for", "assigned_to")
 }
 
 func userPath(app *core.App, id int64) string {

@@ -72,26 +72,17 @@ templ Breadcrumbs(crumbs []Crumb) {
 templ Sidebar(sections []SidebarSection) {
 	for _, section := range sections {
 		<lariv-sidebar-menu title={ section.Title }>
-			if section.Title == "Leaves" || section.Title == "Overtime" {
-				<lariv-sidebar-menu-dropdown title={ section.Title } open?={ sectionHasActive(section.Items) }>
-					for _, item := range section.Items {
-						<lariv-sidebar-menu-item href={ item.Href } active?={ item.Active }>{ item.Title }</lariv-sidebar-menu-item>
-					}
-				</lariv-sidebar-menu-dropdown>
-			} else {
-				for _, item := range section.Items {
+			for _, item := range section.Items {
+				if len(item.Children) > 0 {
+					<lariv-sidebar-menu-dropdown title={ item.Title } open?={ item.Open }>
+						for _, child := range item.Children {
+							<lariv-sidebar-menu-item href={ child.Href } active?={ child.Active }>{ child.Title }</lariv-sidebar-menu-item>
+						}
+					</lariv-sidebar-menu-dropdown>
+				} else {
 					<lariv-sidebar-menu-item href={ item.Href } active?={ item.Active }>{ item.Title }</lariv-sidebar-menu-item>
 				}
 			}
 		</lariv-sidebar-menu>
 	}
-}
-
-func sectionHasActive(items []SidebarItemView) bool {
-	for _, item := range items {
-		if item.Active {
-			return true
-		}
-	}
-	return false
 }

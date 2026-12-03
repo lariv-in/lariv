@@ -218,9 +218,9 @@ func customDocCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request
 				Content:       content,
 				Datetime:      dtStr,
 				JournalID:     vals.Get("journal_id"),
-				JournalPicker: routePath(app, nameJournalSelect),
+				JournalPicker: routePath(app, nameJournalSelect) + "?for=journal",
 				VNodeID:       vals.Get("attached_vnode_id"),
-				VNodePicker:   "/dashboard/filesystem/pick",
+				VNodePicker:   "/dashboard/filesystem/pick?for=vnode",
 				LinesJSON:     linesRaw,
 				AccountPicker: routePath(app, nameAccountSelect) + "?leaf=1",
 			}),
@@ -315,8 +315,8 @@ func customDocEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			DocTitle:      doc.Title,
 			Content:       doc.Content,
 			VNodeID:       vnStr,
-			VNodePicker:   "/dashboard/filesystem/pick",
-			JournalPicker: routePath(app, nameJournalSelect),
+			VNodePicker:   "/dashboard/filesystem/pick?for=vnode",
+			JournalPicker: routePath(app, nameJournalSelect) + "?for=journal",
 		}),
 	})
 }
@@ -619,7 +619,7 @@ func templateCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Cancel:        routePath(app, nameTemplatesList),
 			VariablesJSON: "{}",
 			LinesJSON:     "[]",
-			VNodePicker:   "/dashboard/filesystem/pick",
+			VNodePicker:   "/dashboard/filesystem/pick?for=vnode",
 			AccountPicker: routePath(app, nameAccountSelect) + "?leaf=1",
 		}),
 	})
@@ -653,7 +653,7 @@ func templateCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 				VariablesJSON: varsRaw,
 				LinesJSON:     linesRaw,
 				VNodeID:       vals.Get("attached_vnode_id"),
-				VNodePicker:   "/dashboard/filesystem/pick",
+				VNodePicker:   "/dashboard/filesystem/pick?for=vnode",
 				AccountPicker: routePath(app, nameAccountSelect) + "?leaf=1",
 			}),
 		})
@@ -776,7 +776,7 @@ func templateEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			VariablesJSON: vars,
 			LinesJSON:     string(linesBytes),
 			VNodeID:       vnStr,
-			VNodePicker:   "/dashboard/filesystem/pick",
+			VNodePicker:   "/dashboard/filesystem/pick?for=vnode",
 			AccountPicker: routePath(app, nameAccountSelect) + "?leaf=1",
 		}),
 	})
@@ -812,7 +812,7 @@ func templateEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				VariablesJSON: varsRaw,
 				LinesJSON:     linesRaw,
 				VNodeID:       vals.Get("attached_vnode_id"),
-				VNodePicker:   "/dashboard/filesystem/pick",
+				VNodePicker:   "/dashboard/filesystem/pick?for=vnode",
 				AccountPicker: routePath(app, nameAccountSelect) + "?leaf=1",
 			}),
 		})

@@ -12,9 +12,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/lariv-in/lariv/core"
+	filesystem "github.com/lariv-in/lariv/plugins/filesystem/lib"
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	"github.com/lariv-in/lariv/plugins/finance_purchases/lib/fragments"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	party "github.com/lariv-in/lariv/plugins/transacting_party/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
@@ -28,6 +30,28 @@ func transactingPartyLabel(app *core.App, r *http.Request, id int64) string {
 		}
 	}
 	return fmt.Sprintf("Transacting party #%d", id)
+}
+
+func vnodeLabelAndHref(ctx context.Context, app *core.App, id *int64) (string, string) {
+	if id == nil || *id <= 0 {
+		return "", ""
+	}
+	name := fmt.Sprintf("#%d", *id)
+	if fn, ok := app.GetItem[filesystem.GetNodeFunc]("filesystem", "services", "get_node"); ok && fn != nil {
+		if info, found, err := fn(ctx, *id); err == nil && found && info.Name != "" {
+			name = info.Name
+		}
+	}
+	href, _ := httplib.Path(app, "filesystem", "node", strconv.FormatInt(*id, 10))
+	return name, href
+}
+
+func vnodePickerHref(app *core.App) string {
+	p, err := httplib.Path(app, "filesystem", "file_select")
+	if err != nil || p == "" {
+		return "/dashboard/filesystem/file-select?for=vnode"
+	}
+	return webcomponents.AppendQuery(p, "for", "vnode")
 }
 
 func draftsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -81,6 +105,7 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 		"reference":         "reference",
 		"payment_reference": "payment_reference",
 		"bank_account":      "bank_account",
+		"vnode":             "vnode",
 		"remarks":           "remarks",
 		"total":             "total",
 	}, "id", "desc")
@@ -92,6 +117,7 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 		{Key: "reference", Label: "Reference"},
 		{Key: "payment_reference", Label: "Payment Ref"},
 		{Key: "bank_account", Label: "Bank Account"},
+		{Key: "vnode", Label: "Attachment"},
 		{Key: "remarks", Label: "Remarks"},
 		{Key: "total", Label: "Total"},
 	})
@@ -146,6 +172,7 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 		if s.DeliveryDate != nil {
 			delivDate = s.DeliveryDate.Format("2006-01-02")
 		}
+		vnodeName, _ := vnodeLabelAndHref(r.Context(), app, s.VNodeID)
 		rows = append(rows, fragments.HubRow{
 			IDText:           idStr,
 			Href:             href,
@@ -156,6 +183,7 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 			Reference:        s.Reference,
 			PaymentReference: s.PaymentReference,
 			BankAccount:      s.BankAccount,
+			VNode:            vnodeName,
 			Remarks:          s.Remarks,
 			Total:            s.Total.FormatFixed(2),
 		})
@@ -190,6 +218,7 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 			SortReference:        financecommon.BuildSortHeader(action, vals, "Reference", "reference", sortKey, sortDir),
 			SortPaymentReference: financecommon.BuildSortHeader(action, vals, "Payment Ref", "payment_reference", sortKey, sortDir),
 			SortBankAccount:      financecommon.BuildSortHeader(action, vals, "Bank Account", "bank_account", sortKey, sortDir),
+			SortVNode:            financecommon.BuildSortHeader(action, vals, "Attachment", "vnode", sortKey, sortDir),
 			SortRemarks:          financecommon.BuildSortHeader(action, vals, "Remarks", "remarks", sortKey, sortDir),
 			SortTotal:            financecommon.BuildSortHeader(action, vals, "Total", "total", sortKey, sortDir),
 		}),
@@ -229,6 +258,7 @@ func draftCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
 			BankAccountID:          baID,
 			BankAccountDisplay:     baDisp,
+			VNodePicker:            vnodePickerHref(app),
 			Datetime:               financecommon.FormatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())),
 			LinesJSON:              "[]",
 		}),
@@ -252,6 +282,8 @@ func draftCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				Error:                  msg,
 				TransactingPartyID:     r.FormValue("transacting_party_id"),
 				TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
+				VNodeID:                r.FormValue("vnode_id"),
+				VNodePicker:            vnodePickerHref(app),
 				Number:                 r.FormValue("number"),
 				Reference:              r.FormValue("reference"),
 				Datetime:               dtStr,
@@ -280,9 +312,11 @@ func draftCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	baID := parsePositiveInt64(r.FormValue("bank_account_id"))
+	vnodeID := parsePositiveInt64(r.FormValue("vnode_id"))
 	id, err := createDraftPurchase(r.Context(), app, pool, DraftPurchaseInput{
 		TransactingPartyID: vid,
 		BankAccountID:      optInt64Ptr(baID),
+		VNodeID:            optInt64Ptr(vnodeID),
 		Datetime:           dt,
 		Number:             r.FormValue("number"),
 		Reference:          r.FormValue("reference"),
@@ -305,11 +339,12 @@ func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	id := parsePositiveInt64(r.PathValue("id"))
 	var num, ref, rem string
 	var vid int64
+	var vnodeID *int64
 	var dt time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT COALESCE(d.number, '#' || d.id::text), COALESCE(d.reference, ''), COALESCE(d.remarks, ''), d.transacting_party_id, d.datetime
+		SELECT COALESCE(d.number, '#' || d.id::text), COALESCE(d.reference, ''), COALESCE(d.remarks, ''), d.transacting_party_id, d.vnode_id, d.datetime
 		FROM finance_purchases.draft_purchases d WHERE d.id = $1`, id).
-		Scan(&num, &ref, &rem, &vid, &dt)
+		Scan(&num, &ref, &rem, &vid, &vnodeID, &dt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -328,6 +363,7 @@ func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "draftDetailPage total", err)
 		return
 	}
+	vnodeName, vnodeHref := vnodeLabelAndHref(r.Context(), app, vnodeID)
 	idStr := strconv.FormatInt(id, 10)
 	renderPage(app, w, r, fragments.Page{
 		Title:   num,
@@ -339,6 +375,8 @@ func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			TransactingParty: transactingPartyLabel(app, r, vid),
 			Date:             dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
 			Reference:        ref,
+			VNode:            vnodeName,
+			VNodeHref:        vnodeHref,
 			Remarks:          rem,
 			Total:            total.FormatFixed(2),
 			PDFHref:          routePath(app, nameDraftPDFModal, "id", idStr),
@@ -357,11 +395,11 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	id := parsePositiveInt64(r.PathValue("id"))
 	var num, ref, rem string
 	var vid int64
-	var bankAcctID *int64
+	var bankAcctID, vnodeID *int64
 	var dt time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT COALESCE(number, ''), COALESCE(reference, ''), COALESCE(remarks, ''), transacting_party_id, bank_account_id, datetime
-		FROM finance_purchases.draft_purchases WHERE id = $1`, id).Scan(&num, &ref, &rem, &vid, &bankAcctID, &dt)
+		SELECT COALESCE(number, ''), COALESCE(reference, ''), COALESCE(remarks, ''), transacting_party_id, bank_account_id, vnode_id, datetime
+		FROM finance_purchases.draft_purchases WHERE id = $1`, id).Scan(&num, &ref, &rem, &vid, &bankAcctID, &vnodeID, &dt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -393,6 +431,11 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		baIDStr = strconv.FormatInt(*bankAcctID, 10)
 		baDisp = financecommon.BankAccountLabel(r.Context(), pool, *bankAcctID)
 	}
+	var vnodeIDStr, vnodeDisp string
+	if vnodeID != nil && *vnodeID > 0 {
+		vnodeIDStr = strconv.FormatInt(*vnodeID, 10)
+		vnodeDisp, _ = vnodeLabelAndHref(r.Context(), app, vnodeID)
+	}
 	idStr := strconv.FormatInt(id, 10)
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Edit Draft Purchase",
@@ -407,6 +450,9 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
 			BankAccountID:          baIDStr,
 			BankAccountDisplay:     baDisp,
+			VNodeID:                vnodeIDStr,
+			VNodeDisplay:           vnodeDisp,
+			VNodePicker:            vnodePickerHref(app),
 			Number:                 num,
 			Reference:              ref,
 			Datetime:               financecommon.FormatDatetimeLocal(dt, usersLib.Location(app, r.Context())),
@@ -435,6 +481,8 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				Error:                  msg,
 				TransactingPartyID:     r.FormValue("transacting_party_id"),
 				TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
+				VNodeID:                r.FormValue("vnode_id"),
+				VNodePicker:            vnodePickerHref(app),
 				Number:                 r.FormValue("number"),
 				Reference:              r.FormValue("reference"),
 				Datetime:               dtStr,
@@ -463,9 +511,11 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	baID := parsePositiveInt64(r.FormValue("bank_account_id"))
+	vnodeID := parsePositiveInt64(r.FormValue("vnode_id"))
 	if err := updateDraftPurchase(r.Context(), app, pool, id, DraftPurchaseInput{
 		TransactingPartyID: vid,
 		BankAccountID:      optInt64Ptr(baID),
+		VNodeID:            optInt64Ptr(vnodeID),
 		Datetime:           dt,
 		Number:             r.FormValue("number"),
 		Reference:          r.FormValue("reference"),
@@ -631,11 +681,12 @@ func postedDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	id := parsePositiveInt64(r.PathValue("id"))
 	var num, ref, rem string
 	var vid, jeID int64
+	var vnodeID *int64
 	var dt time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT p.number, COALESCE(p.reference, ''), COALESCE(p.remarks, ''), p.transacting_party_id, p.datetime, p.journal_entry_id
+		SELECT p.number, COALESCE(p.reference, ''), COALESCE(p.remarks, ''), p.transacting_party_id, p.vnode_id, p.datetime, p.journal_entry_id
 		FROM finance_purchases.posted_purchases p WHERE p.id = $1`, id).
-		Scan(&num, &ref, &rem, &vid, &dt, &jeID)
+		Scan(&num, &ref, &rem, &vid, &vnodeID, &dt, &jeID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -654,6 +705,7 @@ func postedDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "postedDetailPage total", err)
 		return
 	}
+	vnodeName, vnodeHref := vnodeLabelAndHref(r.Context(), app, vnodeID)
 	idStr := strconv.FormatInt(id, 10)
 	renderPage(app, w, r, fragments.Page{
 		Title:   num,
@@ -665,6 +717,8 @@ func postedDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			TransactingParty: transactingPartyLabel(app, r, vid),
 			Date:             dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
 			Reference:        ref,
+			VNode:            vnodeName,
+			VNodeHref:        vnodeHref,
 			Remarks:          rem,
 			Total:            total.FormatFixed(2),
 			PDFHref:          routePath(app, namePostedPDFModal, "id", idStr),
@@ -734,11 +788,12 @@ func cancelledDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 	id := parsePositiveInt64(r.PathValue("id"))
 	var num, ref, rem string
 	var vid, revID int64
+	var vnodeID *int64
 	var dt time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT c.number, COALESCE(c.reference, ''), COALESCE(c.reason, ''), c.transacting_party_id, c.datetime, c.reversed_journal_entry_id
+		SELECT c.number, COALESCE(c.reference, ''), COALESCE(c.reason, ''), c.transacting_party_id, c.vnode_id, c.datetime, c.reversed_journal_entry_id
 		FROM finance_purchases.cancelled_purchases c WHERE c.id = $1`, id).
-		Scan(&num, &ref, &rem, &vid, &dt, &revID)
+		Scan(&num, &ref, &rem, &vid, &vnodeID, &dt, &revID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -757,6 +812,7 @@ func cancelledDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 		internalError(w, "cancelledDetailPage total", err)
 		return
 	}
+	vnodeName, vnodeHref := vnodeLabelAndHref(r.Context(), app, vnodeID)
 	idStr := strconv.FormatInt(id, 10)
 	renderPage(app, w, r, fragments.Page{
 		Title:   num + " (Cancelled)",
@@ -768,6 +824,8 @@ func cancelledDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 			TransactingParty: transactingPartyLabel(app, r, vid),
 			Date:             dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
 			Reference:        ref,
+			VNode:            vnodeName,
+			VNodeHref:        vnodeHref,
 			Remarks:          rem,
 			Total:            total.FormatFixed(2),
 			PDFHref:          routePath(app, nameCancelledPDFMod, "id", idStr),

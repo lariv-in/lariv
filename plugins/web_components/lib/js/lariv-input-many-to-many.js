@@ -327,7 +327,9 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
   async #openPicker() {
     const href = this.getAttribute("href");
     if (!href) return;
-    const result = await fetchFragment(href, { method: "GET" });
+    const url = new URL(href, location.href);
+    if (this.id) url.searchParams.set("for", this.id);
+    const result = await fetchFragment(url.toString(), { method: "GET" });
     if (!result) return;
     for (const node of result.nodes) {
       if (node.nodeType === 1) {

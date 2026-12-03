@@ -1,12 +1,17 @@
 package lib
 
 import (
+	"context"
 	"encoding/json"
 	"html"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/a-h/templ"
+	"github.com/lariv-in/lariv/core"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
 // forIDPattern matches a foreign-key widget id safe to echo into HTML and a query string.
@@ -98,6 +103,25 @@ func WithFor(rawURL string, r *http.Request) string {
 // RespondFkeyCreated writes the picker success element. It returns false, and writes
 // nothing, when forID is not a safe widget id — the caller then redirects.
 func RespondFkeyCreated(w http.ResponseWriter, forID, value, display string, extra map[string]string) bool {
+	return respondFkeyCreated(w, nil, nil, forID, value, display, extra)
+}
+
+// RespondFkeyCreatedRequest writes the picker success element, including the lariv-fk-created
+// module script tag when r carries the app on its context. It returns false, and writes nothing,
+// when ForID(r) is not a safe widget id.
+func RespondFkeyCreatedRequest(w http.ResponseWriter, r *http.Request, value, display string, extra map[string]string) bool {
+	var app *core.App
+	var ctx context.Context
+	if r != nil {
+		ctx = r.Context()
+		if a, ok := httplib.AppFromContext(ctx); ok {
+			app = a
+		}
+	}
+	return respondFkeyCreated(w, app, ctx, ForID(r), value, display, extra)
+}
+
+func respondFkeyCreated(w http.ResponseWriter, app *core.App, ctx context.Context, forID, value, display string, extra map[string]string) bool {
 	forID = SanitizeForID(forID)
 	if forID == "" {
 		return false
@@ -111,16 +135,27 @@ func RespondFkeyCreated(w http.ResponseWriter, forID, value, display string, ext
 		writeAttr(&b, "extras", encoded)
 	}
 	b.WriteString("></lariv-fk-created>")
+	body := []byte(b.String())
+	if app != nil {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		if reg, err := FromApp(app); err == nil {
+			if enriched, err := fillSlot(app, ctx, body, reg, templ.GetNonce(ctx)); err == nil {
+				body = enriched
+			}
+		}
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(b.String()))
+	_, _ = w.Write(body)
 	return true
 }
 
 // FinishFkeyOrRedirect fills the picker field when r carries a target, and otherwise
 // redirects to detailURL.
 func FinishFkeyOrRedirect(w http.ResponseWriter, r *http.Request, value, display, detailURL string, extra map[string]string) {
-	if RespondFkeyCreated(w, ForID(r), value, display, extra) {
+	if RespondFkeyCreatedRequest(w, r, value, display, extra) {
 		return
 	}
 	http.Redirect(w, r, detailURL, http.StatusSeeOther)

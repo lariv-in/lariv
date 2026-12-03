@@ -218,7 +218,7 @@ func blankPeriodicForm(app *core.App, r *http.Request) fragments.PeriodicFormVie
 	statuses := statusSelect(app, r, 0)
 	return fragments.PeriodicFormView{
 		Title: "New periodic task", Action: routePath(app, namePeriodicCreate), Submit: "Create",
-		Cancel: routePath(app, namePeriodicList), AssigneeHref: userSelectPath(app), ParentHref: routePath(app, nameTaskSelect),
+		Cancel: routePath(app, namePeriodicList), AssigneeHref: userSelectPath(app), ParentHref: webcomponents.AppendQuery(routePath(app, nameTaskSelect), "for", "parent"),
 		Statuses: statuses, Priority: "0", Due: time.Now().In(usersLib.Location(app, r.Context())).Format("2006-01-02T15:04"), Frequency: "1 day",
 	}
 }

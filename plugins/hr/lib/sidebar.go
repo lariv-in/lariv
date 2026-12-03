@@ -105,21 +105,51 @@ func recordLabel(id int64, name string) string {
 
 func hrSections(app *core.App, ctx context.Context, activeKey string) []fragments.SidebarSection {
 	var items []fragments.SidebarItemView
+	dropdownIndex := make(map[string]int)
 	for _, it := range SidebarItems(app) {
 		if !itemShown(app, ctx, it) {
 			continue
 		}
-		items = append(items, fragments.SidebarItemView{
+		view := fragments.SidebarItemView{
 			Title:  it.Label,
 			Href:   itemHref(app, ctx, it),
 			Icon:   it.Icon,
 			Active: it.Key == activeKey,
-		})
+		}
+		if title := dropdownSectionTitle(it.Section); title != "" {
+			if idx, ok := dropdownIndex[it.Section]; ok {
+				items[idx].Children = append(items[idx].Children, view)
+				if view.Active {
+					items[idx].Open = true
+				}
+			} else {
+				dropdownIndex[it.Section] = len(items)
+				items = append(items, fragments.SidebarItemView{
+					Title:    title,
+					Icon:     it.Icon,
+					Open:     view.Active,
+					Children: []fragments.SidebarItemView{view},
+				})
+			}
+			continue
+		}
+		items = append(items, view)
 	}
 	if len(items) == 0 {
 		return nil
 	}
 	return []fragments.SidebarSection{{Title: "HR", Items: items}}
+}
+
+func dropdownSectionTitle(section string) string {
+	switch section {
+	case "leaves":
+		return "Leaves"
+	case "overtime":
+		return "Overtime"
+	default:
+		return ""
+	}
 }
 
 func itemShown(app *core.App, ctx context.Context, it SidebarItem) bool {

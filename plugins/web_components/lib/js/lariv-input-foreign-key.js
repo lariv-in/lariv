@@ -140,6 +140,8 @@ class LarivInputForeignKey extends LarivInputSearchableSelect {
           ["hsn-code", "hsn_code"],
           ["sales-price", "sales_price"],
           ["remarks", "remarks"],
+          ["qty-unit", "qty_unit"],
+          ["qty-type", "qty_type"],
         ]) {
           const attrVal = row.getAttribute(attr);
           if (attrVal != null) detail[key] = attrVal;
@@ -209,7 +211,9 @@ class LarivInputForeignKey extends LarivInputSearchableSelect {
   async #openPicker() {
     const href = this.getAttribute("href");
     if (!href) return;
-    const result = await fetchFragment(href, { method: "GET" });
+    const url = new URL(href, location.href);
+    if (this.id) url.searchParams.set("for", this.id);
+    const result = await fetchFragment(url.toString(), { method: "GET" });
     if (!result) return;
     for (const node of result.nodes) {
       if (node.nodeType === 1) {

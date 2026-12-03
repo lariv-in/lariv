@@ -36,7 +36,7 @@ templ StockTable(v TableView) {
 					</lariv-table-row>
 					for _, row := range v.Stocks {
 						if v.Picker {
-							<lariv-table-row for={ v.ForID } value={ row.IDText } display={ row.Name }>
+							<lariv-table-row for={ v.ForID } value={ row.IDText } display={ row.Name } qty-unit={ row.QtyUnit } qty-type={ row.RawQtyType }>
 								@stockCells(v, row)
 							</lariv-table-row>
 						} else {
@@ -92,20 +92,10 @@ templ MovementTable(v TableView) {
 			<div slot="displays" data-view="list">
 				<lariv-table-list-content>
 					<lariv-table-row header>
-						if colEnabled(v.Enabled, "number") {
-							<span>Number</span>
-						}
-						if colEnabled(v.Enabled, "kind") {
-							<span>Kind</span>
-						}
-						if colEnabled(v.Enabled, "datetime") {
-							<span>Datetime</span>
-						}
-						if colEnabled(v.Enabled, "transacting_party") {
-							<span>Customer</span>
-						}
-						if colEnabled(v.Enabled, "vehicle") {
-							<span>Vehicle</span>
+						for _, col := range v.Columns {
+							if colEnabled(v.Enabled, col.Key) {
+								@sortLink(v.SortHeaders[col.Key])
+							}
 						}
 					</lariv-table-row>
 					for _, row := range v.Movements {
@@ -129,21 +119,42 @@ templ MovementTable(v TableView) {
 	</lariv-form>
 }
 
+templ sortLink(h SortHeader) {
+	if h.Dir == "desc" {
+		<a data-lariv-sort data-sort="desc" aria-sort="descending" href={ h.Href }>{ h.Label }<lariv-icon name="arrow-down"></lariv-icon></a>
+	} else if h.Dir == "asc" {
+		<a data-lariv-sort data-sort="asc" aria-sort="ascending" href={ h.Href }>{ h.Label }<lariv-icon name="arrow-up"></lariv-icon></a>
+	} else {
+		<a data-lariv-sort href={ h.Href }>{ h.Label }</a>
+	}
+}
+
 templ movementCells(v TableView, row MovementRow) {
-	if colEnabled(v.Enabled, "number") {
-		<span>{ row.Number }</span>
-	}
-	if colEnabled(v.Enabled, "kind") {
-		<span>{ row.Kind }</span>
-	}
-	if colEnabled(v.Enabled, "datetime") {
-		<span>{ row.Datetime }</span>
-	}
-	if colEnabled(v.Enabled, "transacting_party") {
-		<span>{ row.Customer }</span>
-	}
-	if colEnabled(v.Enabled, "vehicle") {
-		<span>{ row.Vehicle }</span>
+	for _, col := range v.Columns {
+		if colEnabled(v.Enabled, col.Key) {
+			switch col.Key {
+				case "number":
+					<span>{ row.Number }</span>
+				case "datetime":
+					<span>{ row.Datetime }</span>
+				case "vehicle_out_datetime":
+					<span>{ row.VehicleOutDatetime }</span>
+				case "transacting_party":
+					<span>{ row.TransactingParty }</span>
+				case "vehicle_type":
+					<span>{ row.VehicleType }</span>
+				case "vehicle_number":
+					<span>{ row.VehicleNumber }</span>
+				case "eway_bill":
+					<span>{ row.EwayBill }</span>
+				case "driver":
+					<span>{ row.Driver }</span>
+				case "delivery_challan":
+					<span>{ row.DeliveryChallan }</span>
+				case "created_by":
+					<span>{ row.CreatedBy }</span>
+			}
+		}
 	}
 }
 

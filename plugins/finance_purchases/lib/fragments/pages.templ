@@ -42,6 +42,9 @@ templ HubPage(v HubView) {
 						if colEnabled(v.Enabled, "bank_account") {
 							@sortLink(v.SortBankAccount, "Bank Account")
 						}
+						if colEnabled(v.Enabled, "vnode") {
+							@sortLink(v.SortVNode, "Attachment")
+						}
 						if colEnabled(v.Enabled, "remarks") {
 							@sortLink(v.SortRemarks, "Remarks")
 						}
@@ -71,6 +74,9 @@ templ HubPage(v HubView) {
 							}
 							if colEnabled(v.Enabled, "bank_account") {
 								<span>{ row.BankAccount }</span>
+							}
+							if colEnabled(v.Enabled, "vnode") {
+								<span>{ row.VNode }</span>
 							}
 							if colEnabled(v.Enabled, "remarks") {
 								<span>{ row.Remarks }</span>
@@ -145,6 +151,13 @@ templ DetailPage(v DetailView) {
 			if v.Reference != "" {
 				<lariv-field-text label="Reference">{ v.Reference }</lariv-field-text>
 			}
+			if v.VNode != "" {
+				if v.VNodeHref != "" {
+					<lariv-field-link label="Attachment" href={ v.VNodeHref }>{ v.VNode }</lariv-field-link>
+				} else {
+					<lariv-field-text label="Attachment">{ v.VNode }</lariv-field-text>
+				}
+			}
 			if v.Remarks != "" {
 				<lariv-field-text label="Remarks" style="white-space: pre-wrap;">{ v.Remarks }</lariv-field-text>
 			}
@@ -162,6 +175,7 @@ templ DraftForm(v DraftFormView) {
 			<lariv-container-error message={ v.Error }></lariv-container-error>
 			<lariv-input-foreign-key id="transacting_party" name="transacting_party_id" label="Transacting party" value={ v.TransactingPartyID } href={ v.TransactingPartyPicker } placeholder="Select transacting party…"></lariv-input-foreign-key>
 			<lariv-input-foreign-key id="bank_account" name="bank_account_id" label="Bank Account" value={ v.BankAccountID } display={ v.BankAccountDisplay } href="/dashboard/bank-accounts/pick?for=bank_account" placeholder="Select bank account…"></lariv-input-foreign-key>
+			<lariv-input-foreign-key id="vnode" name="vnode_id" label="Attachment" value={ v.VNodeID } display={ v.VNodeDisplay } href={ v.VNodePicker } placeholder="Select file…"></lariv-input-foreign-key>
 			<lariv-input-datetime name="datetime" label="Date & Time" value={ v.Datetime } required></lariv-input-datetime>
 			<lariv-input-text name="number" label="Number (optional)" value={ v.Number }></lariv-input-text>
 			<lariv-input-text name="reference" label="Reference" value={ v.Reference }></lariv-input-text>

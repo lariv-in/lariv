@@ -38,6 +38,8 @@ func TestAccountantSidebar(t *testing.T) {
 		`href="/dashboard/hr/attendances"`,
 		`href="/dashboard/hr/leaves/applications"`,
 		`href="/dashboard/hr/overtime/applications"`,
+		`<lariv-sidebar-menu-dropdown title="Leaves">`,
+		`<lariv-sidebar-menu-dropdown title="Overtime">`,
 		"Holidays",
 		"Attendance",
 		"Leaves",
@@ -98,6 +100,8 @@ func TestManagerSeesApprovalLinks(t *testing.T) {
 	}), hr.Namespace, "services", "user_is_leave_manager")
 	html := renderRoleSidebar(t, hr.Menu(app, "leaves_approved"))
 	for _, want := range []string{
+		`<lariv-sidebar-menu-dropdown title="Leaves" open>`,
+		`<lariv-sidebar-menu-dropdown title="Overtime">`,
 		`href="/dashboard/hr/leaves/applications"`,
 		`href="/dashboard/hr/leaves/approved" active`,
 		`href="/dashboard/hr/leaves/rejected"`,

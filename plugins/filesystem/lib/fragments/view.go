@@ -271,6 +271,7 @@ type PickerView struct {
 	SelectCurrentLabel string
 	CanCreate          bool
 	CreateHref         string
+	UploadHref         string
 	Columns            []webcomponents.ColumnOption
 	Enabled            map[string]bool
 	Rows               []PickRow

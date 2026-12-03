@@ -607,7 +607,9 @@ func withCompanyPickers(app *core.App, v fragments.FormView) fragments.FormView 
 	if href := pluginPath(app, "filesystem", "file_select"); href != "" {
 		v.LogoHref = webcomponents.AppendQuery(href, "for", "logo")
 	}
-	v.BankAccountHref = pluginPath(app, "bank_accounts", "select")
+	if href := pluginPath(app, "bank_accounts", "select"); href != "" {
+		v.BankAccountHref = webcomponents.AppendQuery(href, "for", "bank_account")
+	}
 	return v
 }
 
