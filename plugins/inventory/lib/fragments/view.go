@@ -159,10 +159,12 @@ type FormView struct {
 	InItems                 string
 	InDisplays              string
 	InHref                  string
+	InCreateHref            string
 	InSelectedHref          string
 	ProcessItems            string
 	ProcessDisplays         string
 	ProcessHref             string
+	ProcessCreateHref       string
 	ProcessSelectedHref     string
 	LinesJSON               string
 	InputsJSON              string

@@ -24,7 +24,6 @@ const (
 	nameTaskDelete         = "delete"
 	nameTaskDeleteSubmit   = "delete_submit"
 	nameTaskStatus         = "status"
-	nameTaskPriority       = "priority"
 	nameStatusList         = "statuses"
 	nameStatusListQuery    = "statuses_query"
 	nameStatusCreate       = "status_create"
@@ -50,7 +49,6 @@ const (
 	namePeriodicInstanceDelete     = "periodic_instance_delete"
 	namePeriodicInstanceDeletePost = "periodic_instance_delete_submit"
 	namePeriodicInstanceStatus     = "periodic_instance_status"
-	namePeriodicInstancePriority   = "periodic_instance_priority"
 	namePeriodicInstanceLogs       = "periodic_instance_logs"
 	namePeriodicInstanceLogsQuery  = "periodic_instance_logs_query"
 	namePeriodicInstanceLogAdd     = "periodic_instance_log_add"
@@ -108,7 +106,6 @@ func routeTable() []routeSpec {
 		{namePeriodicInstanceDelete, http.MethodGet, "/dashboard/tasks/periodic-instances/{id}/delete", allowMutate, periodicInstanceDeleteForm, false},
 		{namePeriodicInstanceDeletePost, http.MethodPost, "/dashboard/tasks/periodic-instances/{id}/delete", allowMutate, periodicInstanceDeleteSubmit, false},
 		{namePeriodicInstanceStatus, http.MethodPost, "/dashboard/tasks/periodic-instances/{id}/status/{slug}", allowView, periodicInstanceStatusSubmit, false},
-		{namePeriodicInstancePriority, http.MethodPost, "/dashboard/tasks/periodic-instances/{id}/priority/{direction}", allowMutate, periodicInstancePrioritySubmit, false},
 		{namePeriodicDetail, http.MethodGet, "/dashboard/tasks/periodic/{id}", allowView, periodicDetailPage, false},
 		{namePeriodicDetailQuery, httplib.MethodQuery, "/dashboard/tasks/periodic/{id}", allowView, periodicDetailPage, false},
 		{namePeriodicEdit, http.MethodGet, "/dashboard/tasks/periodic/{id}/edit", allowMutate, periodicEditForm, false},
@@ -129,7 +126,6 @@ func routeTable() []routeSpec {
 		{nameTaskDelete, http.MethodGet, "/dashboard/tasks/i/{id}/delete", allowMutate, taskDeleteForm, false},
 		{nameTaskDeleteSubmit, http.MethodPost, "/dashboard/tasks/i/{id}/delete", allowMutate, taskDeleteSubmit, false},
 		{nameTaskStatus, http.MethodPost, "/dashboard/tasks/i/{id}/status/{slug}", allowView, taskStatusSubmit, false},
-		{nameTaskPriority, http.MethodPost, "/dashboard/tasks/i/{id}/priority/{direction}", allowMutate, taskPrioritySubmit, false},
 		{namePushVAPID, http.MethodGet, "/dashboard/tasks/push/vapid", allowView, pushVAPID, true},
 		{namePushSubscribe, http.MethodPost, "/dashboard/tasks/push/subscribe", allowView, pushSubscribe, true},
 		{namePushUnsubscribe, http.MethodPost, "/dashboard/tasks/push/unsubscribe", allowView, pushUnsubscribe, true},

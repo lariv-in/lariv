@@ -181,8 +181,6 @@ func taskDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Parent: parentTitle, ParentHref: parentHref,
 		Priority: strconv.FormatInt(int64(row.Priority), 10), Due: formatInZone(row.Due, usersLib.Location(app, r.Context()).String()),
 		CanEdit: canEdit, EditHref: routePath(app, nameTaskEdit, itoa64(row.ID)),
-		PriorityUp:    routePath(app, nameTaskPriority, itoa64(row.ID), "up"),
-		PriorityDown:  routePath(app, nameTaskPriority, itoa64(row.ID), "down"),
 		StatusActions: statusActions(app, r.Context(), pool, row.StatusID, row.ID, nameTaskStatus), Children: table,
 	}
 	renderPage(app, w, r, http.StatusOK, shell(app, row.Title, taskCrumbs(app, row.Title, routePath(app, nameTaskDetail, itoa64(row.ID))), "detail", taskMenu(app, row.ID, "detail"), fragments.TaskDetail(detail), false))
@@ -358,30 +356,6 @@ func taskStatusSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	seeOther(w, r, routePath(app, nameTaskDetail, itoa64(row.ID)))
-}
-
-func taskPrioritySubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
-	actor, _ := actorFromBus(app, r.Context())
-	pool, row, ok := loadMutableTask(app, w, r, actor)
-	if !ok {
-		return
-	}
-	next, ok := steppedPriority(row.Priority, r.PathValue("direction"))
-	if !ok {
-		http.Error(w, "unknown direction", http.StatusNotFound)
-		return
-	}
-	fields := writeFrom(row)
-	fields.Priority = next
-	if _, err := updateTask(r.Context(), pool, actor, row.ID, fields); err != nil {
-		serverError(w, err)
-		return
-	}
-	target := routePath(app, nameTaskList)
-	if requestValues(r).Get("view") == "children" {
-		target = routePath(app, nameTaskDetail, itoa64(row.ID))
-	}
-	seeOther(w, r, target)
 }
 
 func loadMutableTask(app *core.App, w http.ResponseWriter, r *http.Request, actor usersLib.Actor) (*pgxpool.Pool, taskRow, bool) {

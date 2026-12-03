@@ -81,7 +81,7 @@ func queryProductsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 	}
 	offset := (page - 1) * size
 	rows, err := pool.Query(r.Context(),
-		fmt.Sprintf(`SELECT id, name, product_kind::text, hsn_code, sales_price_formula, COALESCE(remarks, '') FROM %s WHERE %s ORDER BY name ASC, id ASC LIMIT $%d OFFSET $%d`, m.TableIdent(), whereSQL, len(args)+1, len(args)+2),
+		fmt.Sprintf(`SELECT id, name, product_kind::text, hsn_code, sales_price_formula, COALESCE(variables, '{}'), COALESCE(remarks, '') FROM %s WHERE %s ORDER BY name ASC, id ASC LIMIT $%d OFFSET $%d`, m.TableIdent(), whereSQL, len(args)+1, len(args)+2),
 		append(args, size, offset)...,
 	)
 	if err != nil {
@@ -93,9 +93,9 @@ func queryProductsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 	var tableRows []fragments.ProductRow
 	for rows.Next() {
 		var id int64
-		var name, kind, pf, remarks string
+		var name, kind, pf, vars, remarks string
 		var hsn *int64
-		if err := rows.Scan(&id, &name, &kind, &hsn, &pf, &remarks); err != nil {
+		if err := rows.Scan(&id, &name, &kind, &hsn, &pf, &vars, &remarks); err != nil {
 			internalError(w, "queryProductsTable scan", err)
 			return
 		}
@@ -117,6 +117,7 @@ func queryProductsTable(app *core.App, w http.ResponseWriter, r *http.Request, p
 			HSNCode:    hsnStr,
 			Formula:    pf,
 			SalesPrice: salesPrice,
+			Variables:  vars,
 			Remarks:    remarks,
 		})
 	}
@@ -549,6 +550,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	if pf != "" {
 		extra["has_formula"] = "1"
+		extra["sales_price_formula"] = pf
 		if dec, err := formula.ParseDecimal(pf); err == nil {
 			extra["sales_price"] = dec.String()
 		}
@@ -838,4 +840,55 @@ func deleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
+}
+
+func priceLineEndpoint(app *core.App, w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ProductID      int64           `json:"product_id"`
+		Quantity       formula.Decimal `json:"quantity"`
+		Rate           formula.Decimal `json:"rate"`
+		VariableValues string          `json:"variable_values"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid request body"})
+		return
+	}
+	pool, err := poolFromBus(app)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+	m, err := loadProductsByIDs(r.Context(), pool, []int64{body.ProductID})
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+	p, ok := m[body.ProductID]
+	if !ok {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "product not found"})
+		return
+	}
+	vars := strings.TrimSpace(body.VariableValues)
+	if vars == "" {
+		vars = "{}"
+	}
+	unitRate, preTax, err := priceProductLine(p, body.Quantity, body.Rate, vars)
+	w.Header().Set("Content-Type", "application/json")
+	if err != nil {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"rate":    unitRate.String(),
+		"pre_tax": preTax.String(),
+	})
 }

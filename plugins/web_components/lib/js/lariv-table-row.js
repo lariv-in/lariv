@@ -84,6 +84,8 @@ class LarivTableRow extends HTMLElement {
         for (const [attr, key] of [
           ["hsn-code", "hsn_code"],
           ["sales-price", "sales_price"],
+          ["sales-price-formula", "sales_price_formula"],
+          ["variables", "variables"],
           ["remarks", "remarks"],
           ["qty-unit", "qty_unit"],
           ["qty-type", "qty_type"],

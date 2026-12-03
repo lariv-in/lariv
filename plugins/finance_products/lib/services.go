@@ -143,7 +143,15 @@ func priceProductLine(p Product, qty, rate formula.Decimal, varsJSON string) (fo
 		if err != nil {
 			return formula.Zero, formula.Zero, err
 		}
-		computed, err := formula.EvalFormula(p.SalesPriceFormula, schema, vals)
+		fullSchema := maps.Clone(schema)
+		if fullSchema == nil {
+			fullSchema = formula.VariableSchema{}
+		}
+		if _, exists := fullSchema["quantity"]; !exists {
+			fullSchema["quantity"] = formula.VariableDef{Type: formula.TypeDecimal, AcceptedUnit: "None"}
+			vals["quantity"] = formula.Measure{Kind: formula.TypeDecimal, Value: qty, Unit: "None"}
+		}
+		computed, err := formula.EvalFormula(p.SalesPriceFormula, fullSchema, vals)
 		if err != nil {
 			return formula.Zero, formula.Zero, err
 		}

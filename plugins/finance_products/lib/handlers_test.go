@@ -14,6 +14,7 @@ import (
 	"github.com/lariv-in/lariv/plugins/finance_products/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	codemirror "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
+	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
@@ -183,4 +184,33 @@ func TestDetailPageRendersVariableAndJournalTables(t *testing.T) {
 			t.Fatalf("detail html missing %q", want)
 		}
 	}
+}
+
+func TestPriceProductLineWithVariablesAndQuantity(t *testing.T) {
+	p := Product{
+		ID:                1,
+		Name:              "Steel Plate",
+		Variables:         `{"weight":{"type":"weight","accepted_unit":"kg"}}`,
+		SalesPriceFormula: `weight * 10 + quantity`,
+	}
+	qty := mustTestDecimal(t, "3")
+	rate, preTax, err := priceProductLine(p, qty, formula.Zero, `{"weight":{"kind":"weight","value":"2500","unit":"g"}}`)
+	if err != nil {
+		t.Fatalf("priceProductLine: %v", err)
+	}
+	if rate.String() != "28" {
+		t.Fatalf("rate = %s, want 28", rate.String())
+	}
+	if preTax.String() != "84" {
+		t.Fatalf("preTax = %s, want 84", preTax.String())
+	}
+}
+
+func mustTestDecimal(t *testing.T, s string) formula.Decimal {
+	t.Helper()
+	d, err := formula.ParseDecimal(s)
+	if err != nil {
+		t.Fatalf("ParseDecimal(%q): %v", s, err)
+	}
+	return d
 }

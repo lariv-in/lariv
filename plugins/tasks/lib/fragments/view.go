@@ -133,8 +133,6 @@ type TaskDetailView struct {
 	EditHref        string
 	DeleteHref      string
 	CreateChildHref string
-	PriorityUp      string
-	PriorityDown    string
 	StatusActions   []PostAction
 	Children        TaskTableView
 }
@@ -302,8 +300,6 @@ type PeriodicInstanceDetailView struct {
 	Due           string
 	CanEdit       bool
 	EditHref      string
-	PriorityUp    string
-	PriorityDown  string
 	StatusActions []PostAction
 }
 

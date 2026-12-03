@@ -121,17 +121,13 @@ templ RouteDetailPage(v RouteDetailView) {
 			<lariv-field-text label="Updated">{ v.UpdatedAt }</lariv-field-text>
 			<lariv-field-text label="Created">{ v.CreatedAt }</lariv-field-text>
 			if len(v.References) > 0 {
-				<lariv-label-newline title="Reference Files">
-					<lariv-container-column>
-						for _, ref := range v.References {
-							if ref.Href != "" {
-								<lariv-field-link href={ ref.Href }>{ ref.Path }</lariv-field-link>
-							} else {
-								<lariv-field-text>{ ref.Path }</lariv-field-text>
-							}
-						}
-					</lariv-container-column>
-				</lariv-label-newline>
+				<lariv-field-many-to-many
+					id="references"
+					label="Reference Files"
+					items={ v.RefsJSON }
+					table-href={ v.RefsTableHref }
+					placeholder="None"
+				></lariv-field-many-to-many>
 			} else {
 				<lariv-field-text label="Reference Files">None</lariv-field-text>
 			}

@@ -289,6 +289,10 @@ func (d deps) tagSelectedHref() string {
 	return routePath(d.app, nameLeadTagsSelected)
 }
 
+func (d deps) tagCreateHref() string {
+	return routePath(d.app, nameLeadTagCreate)
+}
+
 func encodeManyToManyItems(tags []LeadTag) string {
 	type m2mItem struct {
 		Key   string `json:"Key"`
@@ -320,6 +324,7 @@ func leadCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Cancel:               routePath(app, nameLeadsList),
 		TransactingPartyHref: d.customerPickerHref(),
 		TagsHref:             d.tagPickerHref(),
+		TagsCreateHref:       d.tagCreateHref(),
 		TagsSelectedHref:     d.tagSelectedHref(),
 		TagsJSON:             "[]",
 		SalespersonHref:      d.userPickerHref("assigned_to"),
@@ -407,6 +412,7 @@ func (d deps) parseLeadForm(ctx context.Context, vals url.Values, leadID int64, 
 		SourceChoices:           leadSourceOptions(sourceRaw),
 		TagsJSON:                encodeManyToManyItems(tags),
 		TagsHref:                d.tagPickerHref(),
+		TagsCreateHref:          d.tagCreateHref(),
 		TagsSelectedHref:        d.tagSelectedHref(),
 		SalespersonID:           itoa64IfPos(assignedToID),
 		SalespersonDisplay:      assignedDisplay,
@@ -548,6 +554,8 @@ func (d deps) buildLeadDetailView(ctx context.Context, rec LeadRecord) (fragment
 		FailedAt:             failedAt,
 		FailedReason:         rec.FailedReason,
 		Tags:                 tagChips,
+		TagsJSON:             encodeManyToManyItems(rec.Tags),
+		TagsSelectedHref:     d.tagSelectedHref(),
 		Updates:              updateViews,
 		Timelines:            timelineViews,
 		QuickUpdateAction:    routePath(d.app, nameLeadUpdateAdd, itoa64(rec.ID)),
@@ -717,6 +725,7 @@ func leadEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		SourceChoices:           leadSourceOptions(src),
 		TagsJSON:                encodeManyToManyItems(rec.Tags),
 		TagsHref:                d.tagPickerHref(),
+		TagsCreateHref:          d.tagCreateHref(),
 		TagsSelectedHref:        d.tagSelectedHref(),
 		SalespersonID:           assignedID,
 		SalespersonDisplay:      rec.AssignedToName,
@@ -1200,6 +1209,7 @@ func leadTagsSelectedPage(app *core.App, w http.ResponseWriter, r *http.Request)
 		PageSize:     q.PageSize,
 		Total:        total,
 		Empty:        "No tags selected.",
+		ReadOnly:     q.ReadOnly,
 	})
 }
 

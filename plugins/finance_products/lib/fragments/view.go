@@ -57,6 +57,7 @@ type ProductRow struct {
 	HSNCode    string
 	Formula    string
 	SalesPrice string
+	Variables  string
 	Remarks    string
 }
 

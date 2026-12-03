@@ -379,6 +379,7 @@ func TestManyToManySelectedLinesTable(t *testing.T) {
 	m2m := reg["lariv-input-many-to-many"].Source
 	for _, want := range []string{
 		`"table-href"`,
+		`"create-href"`,
 		`method: "QUERY"`,
 		`addEventListener("lariv-table-navigate"`,
 		`e.preventDefault();`,
@@ -388,6 +389,20 @@ func TestManyToManySelectedLinesTable(t *testing.T) {
 	} {
 		if !strings.Contains(m2m, want) {
 			t.Errorf("lariv-input-many-to-many missing %s", want)
+		}
+	}
+
+	fieldM2m := reg["lariv-field-many-to-many"].Source
+	for _, want := range []string{
+		`"table-href"`,
+		`"create-href"`,
+		`"readonly"`,
+		`data-lariv-sort`,
+		`lariv-table-enabled-columns`,
+		`addEventListener("lariv-table-navigate"`,
+	} {
+		if !strings.Contains(fieldM2m, want) {
+			t.Errorf("lariv-field-many-to-many missing %s", want)
 		}
 	}
 

@@ -370,20 +370,23 @@ func handleRouteDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		liveHref = route.Path
 	}
 
+	refsTable, _ := httplib.Path(app, "filesystem", "file_selected")
 	view := fragments.RouteDetailView{
-		IDText:      idStr,
-		Path:        route.Path,
-		LiveHref:    liveHref,
-		BuilderHref: builderHref,
-		EditHref:    editHref,
-		DeleteHref:  deleteHref,
-		PageName:    pageName,
-		PageHref:    pageHref,
-		ActiveLabel: activeLabel,
-		ThemeLabel:  routeThemeLabel(app, route.Theme),
-		UpdatedAt:   formatTS(route.UpdatedAt, usersLib.Location(app, r.Context())),
-		CreatedAt:   formatTS(route.CreatedAt, usersLib.Location(app, r.Context())),
-		References:  refs,
+		IDText:        idStr,
+		Path:          route.Path,
+		LiveHref:      liveHref,
+		BuilderHref:   builderHref,
+		EditHref:      editHref,
+		DeleteHref:    deleteHref,
+		PageName:      pageName,
+		PageHref:      pageHref,
+		ActiveLabel:   activeLabel,
+		ThemeLabel:    routeThemeLabel(app, route.Theme),
+		UpdatedAt:     formatTS(route.UpdatedAt, usersLib.Location(app, r.Context())),
+		CreatedAt:     formatTS(route.CreatedAt, usersLib.Location(app, r.Context())),
+		References:    refs,
+		RefsTableHref: refsTable,
+		RefsJSON:      refItemsJSON(r.Context(), app, refIDs),
 	}
 
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
@@ -427,6 +430,7 @@ func buildRouteFormView(ctx context.Context, app *core.App, route *DBRoute, path
 		refsPicker = pickerBase + "?for=references&multi=1"
 	}
 	refsTable, _ := httplib.Path(app, "filesystem", "file_selected")
+	refsCreate, _ := httplib.Path(app, "filesystem", "upload")
 	listHref, _ := httplib.Path(app, routeOwner, nameRoutesList)
 
 	var action, title, cancelHref, deleteHref string
@@ -457,8 +461,9 @@ func buildRouteFormView(ctx context.Context, app *core.App, route *DBRoute, path
 		PageSource:    pageSource,
 		Page:          resolveNodeFK(ctx, app, pageID, pagePicker),
 		NewPageName:   newPageName,
-		RefsHref:      refsPicker,
-		RefsTableHref: refsTable,
+		RefsHref:       refsPicker,
+		RefsCreateHref: refsCreate,
+		RefsTableHref:  refsTable,
 		RefsJSON:      refItemsJSON(ctx, app, refIDs),
 		IsActive:      isActive,
 		Theme:         theme,

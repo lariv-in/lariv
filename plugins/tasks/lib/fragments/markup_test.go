@@ -88,7 +88,7 @@ func TestDetailStatusButtons(t *testing.T) {
 	err := TaskDetail(TaskDetailView{
 		Title: "Write", Status: "To Do", Description: "notes", Assignee: "Ada", AssigneeHref: "/users/1",
 		Parent: "(none)", Priority: "0", Due: "2026-01-02 03:04", CanEdit: true,
-		EditHref: "/edit", DeleteHref: "/delete", PriorityUp: "/up", PriorityDown: "/down",
+		EditHref: "/edit", DeleteHref: "/delete",
 		StatusActions: []PostAction{{Label: "In Progress", Action: "/status/in-progress", Variant: "outline"}, {Label: "Done", Action: "/status/done", Variant: "outline"}},
 		Children:      TaskTableView{Title: "Subtasks", Action: "/dashboard/tasks/1", StorageKey: "tasks-children", Page: 1, Pages: 1, Empty: "No tasks yet."},
 	}).Render(context.Background(), &buf)

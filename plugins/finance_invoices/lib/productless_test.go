@@ -234,3 +234,38 @@ func TestInsertInvoiceLinesHSNSourceOfTruth(t *testing.T) {
 		t.Fatalf("error = %v, want HSN/SAC validation error", err)
 	}
 }
+
+func TestInsertInvoiceDocLinesUsesProductFormula(t *testing.T) {
+	pool := setupInvoiceLineTestDB(t)
+	ctx := context.Background()
+
+	priceFn := func(_ context.Context, productID int64, qty, _ formula.Decimal, varsJSON string) (formula.Decimal, formula.Decimal, error) {
+		if productID != 7 || varsJSON != `{"weight":{"value":"2","unit":"kg"}}` {
+			t.Fatalf("unexpected priceFn args: id=%d vars=%s", productID, varsJSON)
+		}
+		unit := invoiceLineTestDecimal(t, "20")
+		return unit, qty.Mul(unit), nil
+	}
+	err := runInvoiceLineTx(ctx, pool, func(tx pgx.Tx) error {
+		return insertInvoiceDocLines(ctx, tx, "draft", 1, InvoiceInput{Lines: []LineInput{
+			{
+				ProductID:      7,
+				ProductDisplay: "Plate",
+				Quantity:       invoiceLineTestDecimal(t, "3"),
+				Rate:           formula.Zero,
+				VariableValues: `{"weight":{"value":"2","unit":"kg"}}`,
+			},
+		}}, nil, priceFn)
+	})
+	if err != nil {
+		t.Fatalf("insertInvoiceDocLines: %v", err)
+	}
+	var rate, pre formula.Decimal
+	var vars string
+	if err := pool.QueryRow(ctx, `SELECT rate, pre_tax_amount, variable_values FROM finance_invoices.draft_invoice_lines WHERE draft_invoice_id = 1 ORDER BY id DESC LIMIT 1`).Scan(&rate, &pre, &vars); err != nil {
+		t.Fatalf("query line: %v", err)
+	}
+	if rate.String() != "20" || pre.String() != "60" || vars != `{"weight":{"value":"2","unit":"kg"}}` {
+		t.Fatalf("got rate=%s pre=%s vars=%s, want 20 / 60 / weight=2kg", rate.String(), pre.String(), vars)
+	}
+}

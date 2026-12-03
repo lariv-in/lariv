@@ -49,8 +49,8 @@ templ MovementForm(v FormView) {
 				<lariv-input-foreign-key id="challan" name="delivery_challan" label="Delivery challan" value={ v.ChallanID } display={ v.ChallanDisplay } href={ v.ChallanHref } placeholder="Select a file…"></lariv-input-foreign-key>
 			}
 			if v.Kind == "out" {
-				<lariv-input-many-to-many id="in_sources" name="in_ids" label="In movements" items={ v.InItems } href={ v.InHref } table-href={ v.InSelectedHref } placeholder="Select in movements…"></lariv-input-many-to-many>
-				<lariv-input-many-to-many id="process_sources" name="process_ids" label="Process movements" items={ v.ProcessItems } href={ v.ProcessHref } table-href={ v.ProcessSelectedHref } placeholder="Select process movements…"></lariv-input-many-to-many>
+				<lariv-input-many-to-many id="in_sources" name="in_ids" label="In movements" items={ v.InItems } href={ v.InHref } create-href={ v.InCreateHref } table-href={ v.InSelectedHref } placeholder="Select in movements…"></lariv-input-many-to-many>
+				<lariv-input-many-to-many id="process_sources" name="process_ids" label="Process movements" items={ v.ProcessItems } href={ v.ProcessHref } create-href={ v.ProcessCreateHref } table-href={ v.ProcessSelectedHref } placeholder="Select process movements…"></lariv-input-many-to-many>
 			}
 			if v.Kind == "process" {
 				<lariv-input-movement-lines name="inputs" label="Inputs" value={ v.InputsJSON } stock-href={ v.StockHref }></lariv-input-movement-lines>

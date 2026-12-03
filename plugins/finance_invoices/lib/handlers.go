@@ -740,7 +740,7 @@ func loadInvoiceEditLines(ctx context.Context, pool interface {
 			"finance_invoices.quotation_invoice_line_taxes", "quotation_invoice_line_id"
 	}
 	rows, err := pool.Query(ctx, fmt.Sprintf(`
-		SELECT l.id, COALESCE(l.product_id, 0), COALESCE(NULLIF(p.name, ''), l.product_name, ''), COALESCE(l.product_name, ''), l.hsn_code, l.rate, l.quantity, l.qty_kind, l.qty_unit, l.variable_values, COALESCE(l.remarks, '')
+		SELECT l.id, COALESCE(l.product_id, 0), COALESCE(NULLIF(p.name, ''), l.product_name, ''), COALESCE(l.product_name, ''), l.hsn_code, l.rate, l.quantity, l.qty_kind, l.qty_unit, l.variable_values, COALESCE(NULLIF(p.variables, ''), l.variable_types, '{}'), COALESCE(NULLIF(p.sales_price_formula, ''), l.sales_price_formula, ''), COALESCE(l.remarks, '')
 		FROM %s l
 		LEFT JOIN finance_products.products p ON p.id = l.product_id
 		WHERE l.%s = $1 ORDER BY l.id`, lineTable, lineFK), docID)
@@ -753,7 +753,7 @@ func loadInvoiceEditLines(ctx context.Context, pool interface {
 	for rows.Next() {
 		var id int64
 		var l LineInput
-		if err := rows.Scan(&id, &l.ProductID, &l.ProductDisplay, &l.ProductName, &l.HSNCode, &l.Rate, &l.Quantity, &l.QtyKind, &l.QtyUnit, &l.VariableValues, &l.Remarks); err != nil {
+		if err := rows.Scan(&id, &l.ProductID, &l.ProductDisplay, &l.ProductName, &l.HSNCode, &l.Rate, &l.Quantity, &l.QtyKind, &l.QtyUnit, &l.VariableValues, &l.VariableTypes, &l.SalesPriceFormula, &l.Remarks); err != nil {
 			return nil, err
 		}
 		settleLineProduct(&l)
@@ -1208,6 +1208,7 @@ func postedPayForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Amount:         amtStr,
 			Datetime:       financecommon.FormatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())),
 			TaxPicker:      "/dashboard/finance-taxes/multi-select?multi=1&for=pay_taxes",
+			TaxCreate:      "/dashboard/finance-taxes/create",
 			TaxSelected:    "/dashboard/finance-taxes/selected",
 			JournalID:      jidStr,
 			JournalDisplay: jDisp,
@@ -1252,6 +1253,7 @@ func postedPaySubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				Datetime:      dtStr,
 				TaxIDs:        taxIDsRaw,
 				TaxPicker:     "/dashboard/finance-taxes/multi-select?multi=1&for=pay_taxes",
+				TaxCreate:     "/dashboard/finance-taxes/create",
 				TaxSelected:   "/dashboard/finance-taxes/selected",
 				JournalID:     jidStr,
 				JournalPicker: "/dashboard/finance/journals/select?for=pay_journal",

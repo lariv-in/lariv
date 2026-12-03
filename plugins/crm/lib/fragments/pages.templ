@@ -137,17 +137,13 @@ templ LeadDetailPage(v LeadDetailView) {
 				<lariv-field-text-area label="Notes">{ v.Notes }</lariv-field-text-area>
 			}
 			if len(v.Tags) > 0 {
-				<lariv-label-newline title="Tags">
-					<lariv-container-row>
-						for _, tag := range v.Tags {
-							if tag.Color != "" {
-								<lariv-button-link href={ tag.Href } label={ tag.Name } variant="outline" style={ "--lariv-primary: " + tag.Color + ";" } fit></lariv-button-link>
-							} else {
-								<lariv-button-link href={ tag.Href } label={ tag.Name } variant="outline" fit></lariv-button-link>
-							}
-						}
-					</lariv-container-row>
-				</lariv-label-newline>
+				<lariv-field-many-to-many
+					id="tags"
+					label="Tags"
+					items={ v.TagsJSON }
+					table-href={ v.TagsSelectedHref }
+					placeholder="No tags."
+				></lariv-field-many-to-many>
 			}
 			<lariv-label-newline title="Add update">
 				<lariv-form method="POST" action={ v.QuickUpdateAction }>

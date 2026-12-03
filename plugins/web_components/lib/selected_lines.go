@@ -57,6 +57,8 @@ type SelectedLinesQuery struct {
 	For string
 	// Columns is the raw columns query value (comma-separated enabled column keys).
 	Columns string
+	// ReadOnly omits the remove-row column when true (used by lariv-field-many-to-many).
+	ReadOnly bool
 }
 
 // Int64IDs returns the keys that are positive integers, in order.
@@ -116,6 +118,7 @@ func ParseSelectedLinesValues(vals url.Values, columns []SelectedColumn) Selecte
 		PageSize: ParsePageSize(vals.Get("page_size")),
 		For:      SanitizeForID(vals.Get("for")),
 		Columns:  strings.TrimSpace(vals.Get("columns")),
+		ReadOnly: vals.Get("readonly") == "1" || strings.EqualFold(vals.Get("readonly"), "true"),
 	}
 	seen := map[string]struct{}{}
 	for _, raw := range vals["ids"] {
@@ -163,6 +166,8 @@ type SelectedLinesView struct {
 	Empty string
 	// ColumnsQuery is the raw columns query value (from SelectedLinesQuery.Columns).
 	ColumnsQuery string
+	// ReadOnly omits the remove-row column when true.
+	ReadOnly bool
 }
 
 // SelectedLinesTable renders v as a <lariv-table managed>.
@@ -210,12 +215,20 @@ func renderSelectedLines(v SelectedLinesView) string {
 		return len(enabled) == 0 || enabled[key]
 	}
 
+	storageID := v.ID
+	if storageID == "" {
+		storageID = v.Action
+	}
+
 	var b strings.Builder
 	// action is where a page-size change navigates from, so it never falls back to the host page's URL.
 	b.WriteString(`<lariv-table managed views="list" view="list" action="` + html.EscapeString(v.Action) + `" storage-key="`)
-	b.WriteString(html.EscapeString("m2m:" + v.ID))
-	b.WriteString(`" page-size="` + pageSize + `" subtitle="`)
-	b.WriteString(strconv.FormatInt(v.Total, 10) + ` selected">`)
+	b.WriteString(html.EscapeString("m2m:" + storageID))
+	b.WriteString(`" page-size="` + pageSize + `"`)
+	if !v.ReadOnly {
+		b.WriteString(` subtitle="` + strconv.FormatInt(v.Total, 10) + ` selected"`)
+	}
+	b.WriteString(`>`)
 	if len(colOpts) > 0 {
 		b.WriteString(`<lariv-table-enabled-columns slot="actions">`)
 		for _, opt := range colOpts {
@@ -252,7 +265,9 @@ func renderSelectedLines(v SelectedLinesView) string {
 		}
 		b.WriteString(`<a data-lariv-sort href="` + html.EscapeString(selectedHref(v, next, 1, encodedCols)) + `">` + label + arrow + `</a>`)
 	}
-	b.WriteString(`<span style="` + selectedRemoveCellStyle + `"></span>`)
+	if !v.ReadOnly {
+		b.WriteString(`<span style="` + selectedRemoveCellStyle + `"></span>`)
+	}
 	b.WriteString(`</lariv-table-row>`)
 
 	for _, row := range v.Rows {
@@ -267,10 +282,13 @@ func renderSelectedLines(v SelectedLinesView) string {
 			}
 			b.WriteString(`<span>` + html.EscapeString(cell) + `</span>`)
 		}
-		b.WriteString(`<span style="` + selectedRemoveCellStyle + `">`)
-		b.WriteString(`<button type="button" data-m2m-remove value="` + html.EscapeString(row.Key) + `" aria-label="Remove" title="Remove" `)
-		b.WriteString(`style="width:2rem;height:2rem;padding:0;border:0;border-radius:0.5rem;background:transparent;color:inherit;font:inherit;font-size:1.125rem;cursor:pointer">&times;</button>`)
-		b.WriteString(`</span></lariv-table-row>`)
+		if !v.ReadOnly {
+			b.WriteString(`<span style="` + selectedRemoveCellStyle + `">`)
+			b.WriteString(`<button type="button" data-m2m-remove value="` + html.EscapeString(row.Key) + `" aria-label="Remove" title="Remove" `)
+			b.WriteString(`style="width:2rem;height:2rem;padding:0;border:0;border-radius:0.5rem;background:transparent;color:inherit;font:inherit;font-size:1.125rem;cursor:pointer">&times;</button>`)
+			b.WriteString(`</span>`)
+		}
+		b.WriteString(`</lariv-table-row>`)
 	}
 	b.WriteString(`</lariv-table-list-content>`)
 	if len(v.Rows) == 0 {

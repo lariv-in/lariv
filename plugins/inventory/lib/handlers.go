@@ -470,6 +470,7 @@ func movementSelectedPage(app *core.App, w http.ResponseWriter, r *http.Request)
 		PageSize:     q.PageSize,
 		Total:        total,
 		Empty:        "No " + kindLabelLower(kind) + " movements selected.",
+		ReadOnly:     q.ReadOnly,
 	})
 }
 
@@ -1554,6 +1555,8 @@ func movementFormView(app *core.App, form fragments.FormView) fragments.FormView
 	form.StockHref = routePath(app, nameStockPick)
 	form.InHref = webcomponents.AppendQuery(routePath(app, nameInPick)+"?multi=1", "for", "in_sources")
 	form.ProcessHref = webcomponents.AppendQuery(routePath(app, nameProcessPick)+"?multi=1", "for", "process_sources")
+	form.InCreateHref = routePath(app, nameMovementCreate, "kind", kindIn)
+	form.ProcessCreateHref = routePath(app, nameMovementCreate, "kind", kindProcess)
 	form.InSelectedHref = routePath(app, nameInSelected)
 	form.ProcessSelectedHref = routePath(app, nameProcessSelected)
 	if form.LinesJSON == "" {

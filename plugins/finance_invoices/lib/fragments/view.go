@@ -218,6 +218,7 @@ type PayFormView struct {
 	TaxIDs      string
 	TaxDisplays string
 	TaxPicker   string
+	TaxCreate   string
 	// TaxSelected renders the selected taxes as a table.
 	TaxSelected    string
 	JournalID      string

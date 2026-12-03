@@ -25,6 +25,7 @@ templ LeadForm(v LeadFormView) {
 				label="Tags"
 				items={ v.TagsJSON }
 				href={ v.TagsHref }
+				create-href={ v.TagsCreateHref }
 				table-href={ v.TagsSelectedHref }
 				placeholder="Select tags…"
 			></lariv-input-many-to-many>

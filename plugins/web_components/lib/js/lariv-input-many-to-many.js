@@ -1,4 +1,5 @@
 import "./lariv-modal.js";
+import "./lariv-table-enabled-columns.js";
 import { fetchFragment } from "./lariv-runtime.js";
 import { tableFromFragment } from "./lariv-table.js";
 
@@ -24,6 +25,8 @@ const DEFAULT_PAGE_SIZE = 12;
  *   items       JSON [{Key, Value, Color?}] of the initial selection. `value` (comma separated keys)
  *               with an optional `displays` (comma separated names) is read when `items` is absent.
  *   href        the picker modal. Its rows send lariv-toggle / lariv-select back to this element.
+ *   create-href optional. When set, shows a "+ Create" button that opens the create modal with
+ *               `for` set to this element's id so created items are selected automatically.
  *   table-href  optional. The selected-lines endpoint. When set, the selection is shown as a table of
  *               the selected records, one row per record, with a header, sortable columns, paging and a
  *               remove button on every row. Without it the selection is shown as removable chips.
@@ -104,24 +107,39 @@ class LarivInputManyToMany extends HTMLElement {
 :host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
 label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; color: color-mix(in srgb, var(--lariv-base-content, #1f2937) 70%, transparent); }
 :host-context([data-theme="dark"]) label[part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 70%, transparent); }
-[part="display"] { width: 100%; cursor: pointer; flex-wrap: wrap; gap: 0.5rem; box-sizing: border-box; min-height: 3rem; padding: 0.75rem; display: flex; align-items: center; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); border-radius: 0.5rem; background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #1f2937); height: auto; }
+[part="display"] { width: 100%; cursor: pointer; flex-wrap: wrap; gap: 0.375rem; box-sizing: border-box; min-height: 2.5rem; padding: 0.375rem 0.75rem; display: flex; align-items: center; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); border-radius: 0.25rem; background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #1f2937); height: auto; }
 :host-context([data-theme="dark"]) [part="display"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
-[part="chip"] { display: flex; align-items: center; gap: 0.25rem; max-width: 100%; padding: 0.25rem 0.5rem; background: var(--lariv-base-200, #f2f2f2); color: var(--lariv-base-content, #1f2937); border-radius: 0.5rem; }
+[part="chip"] { display: flex; align-items: center; gap: 0.25rem; max-width: 100%; padding: 0.125rem 0.5rem; background: var(--lariv-base-200, #f2f2f2); color: var(--lariv-base-content, #1f2937); border-radius: 0.375rem; }
 :host-context([data-theme="dark"]) [part="chip"] { background: var(--lariv-base-200, #191e24); color: var(--lariv-base-content, #a6adbb); }
 [part="add"], [part="remove"], [part="clear"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.5rem; border: 1px solid transparent; background: transparent; color: var(--lariv-base-content, #1f2937); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
 :host-context([data-theme="dark"]) [part="add"], :host-context([data-theme="dark"]) [part="remove"], :host-context([data-theme="dark"]) [part="clear"] { color: var(--lariv-base-content, #a6adbb); }
 [part="add"]:hover, [part="remove"]:hover, [part="clear"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, transparent); }
 :host-context([data-theme="dark"]) [part="add"]:hover, :host-context([data-theme="dark"]) [part="remove"]:hover, :host-context([data-theme="dark"]) [part="clear"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 10%, transparent); }
 [part="clear"] { width: 2rem; padding: 0; }
-[part="chip"] [part="remove"] { width: 2rem; padding: 0; }
+[part="chip"] [part="remove"] { width: 1.5rem; height: 1.5rem; padding: 0; }
 [part="placeholder"] { opacity: 0.5; }
+[part="label-row"] { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%; }
+[part="create"] { display: inline-flex; align-items: center; justify-content: center; height: 1.375rem; padding-inline: 0.45rem; border-radius: 0.25rem; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); background: transparent; color: var(--lariv-base-content, #1f2937); font: inherit; font-weight: 600; font-size: 0.75rem; cursor: pointer; line-height: 1; }
+:host-context([data-theme="dark"]) [part="create"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); color: var(--lariv-base-content, #a6adbb); }
+[part="create"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, transparent); }
+:host-context([data-theme="dark"]) [part="create"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 10%, transparent); }
+[part="create"][hidden] { display: none; }
 </style>
 <label part="label">
-  <span part="label-text"></span>
+  <div part="label-row">
+    <span part="label-text"></span>
+    <button part="create" type="button" hidden>+ Create</button>
+  </div>
   <div part="display"></div>
 </label>`;
 
     this.shadowRoot.querySelector('[part="label-text"]').textContent = this.getAttribute("label") || "";
+    const createBtn = this.shadowRoot.querySelector('[part="create"]');
+    createBtn.hidden = !this.getAttribute("create-href");
+    createBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.#openCreate();
+    });
     this.#render();
 
     this.shadowRoot.querySelector('[part="display"]').addEventListener("click", (e) => {
@@ -139,12 +157,12 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
 [part="label"]:empty { display: none; }
 [part="toolbar"] { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-block: 0.25rem; }
 [part="actions"] { display: flex; align-items: center; gap: 0.25rem; margin-left: auto; }
-[part="add"], [part="clear"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.5rem; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); background: transparent; color: var(--lariv-base-content, #1f2937); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
-:host-context([data-theme="dark"]) [part="add"], :host-context([data-theme="dark"]) [part="clear"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); color: var(--lariv-base-content, #a6adbb); }
-[part="add"]:hover, [part="clear"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, transparent); }
-:host-context([data-theme="dark"]) [part="add"]:hover, :host-context([data-theme="dark"]) [part="clear"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 10%, transparent); }
+[part="add"], [part="create"], [part="clear"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.5rem; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); background: transparent; color: var(--lariv-base-content, #1f2937); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+:host-context([data-theme="dark"]) [part="add"], :host-context([data-theme="dark"]) [part="create"], :host-context([data-theme="dark"]) [part="clear"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); color: var(--lariv-base-content, #a6adbb); }
+[part="add"]:hover, [part="create"]:hover, [part="clear"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, transparent); }
+:host-context([data-theme="dark"]) [part="add"]:hover, :host-context([data-theme="dark"]) [part="create"]:hover, :host-context([data-theme="dark"]) [part="clear"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 10%, transparent); }
 [part="clear"] { border-color: transparent; }
-[part="clear"][hidden] { display: none; }
+[part="clear"][hidden], [part="create"][hidden] { display: none; }
 [part="empty"] { box-sizing: border-box; min-height: 3rem; padding: 0.75rem; display: flex; align-items: center; border: 1px dashed color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); border-radius: 0.5rem; opacity: 0.6; cursor: pointer; }
 :host-context([data-theme="dark"]) [part="empty"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); }
 [part="empty"][hidden], [part="status"][hidden] { display: none; }
@@ -154,6 +172,7 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
   <span part="label"></span>
   <div part="actions">
     <button part="clear" type="button" aria-label="Remove all" hidden>Clear</button>
+    <button part="create" type="button" hidden>+ Create</button>
     <button part="add" type="button">+ Add</button>
   </div>
 </div>
@@ -164,6 +183,9 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     const root = this.shadowRoot;
     root.querySelector('[part="label"]').textContent = this.getAttribute("label") || "";
     root.querySelector('[part="empty"]').textContent = this.getAttribute("placeholder") || "Nothing selected.";
+    const createBtn = root.querySelector('[part="create"]');
+    createBtn.hidden = !this.getAttribute("create-href");
+    createBtn.addEventListener("click", () => this.#openCreate());
     root.querySelector('[part="add"]').addEventListener("click", () => this.#openPicker());
     root.querySelector('[part="empty"]').addEventListener("click", () => this.#openPicker());
     root.querySelector('[part="clear"]').addEventListener("click", () => {
@@ -326,6 +348,21 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     const current = table();
     if (current) current.replaceWith(next);
     else this.append(next);
+  }
+
+  async #openCreate() {
+    const href = this.getAttribute("create-href");
+    if (!href) return;
+    const url = new URL(href, location.href);
+    if (this.id) url.searchParams.set("for", this.id);
+    const result = await fetchFragment(url.toString(), { method: "GET" });
+    if (!result) return;
+    for (const node of result.nodes) {
+      if (node.nodeType === 1) {
+        if (this.id) node.setAttribute("for", this.id);
+        document.body.appendChild(node);
+      }
+    }
   }
 
   async #openPicker() {

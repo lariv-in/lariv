@@ -106,8 +106,10 @@ type RouteDetailView struct {
 	ActiveLabel string
 	ThemeLabel  string
 	UpdatedAt   string
-	CreatedAt   string
-	References  []RefNodeItem
+	CreatedAt     string
+	References    []RefNodeItem
+	RefsTableHref string
+	RefsJSON      string
 }
 
 // FKValue represents a foreign-key selector field value and picker URL.
@@ -146,6 +148,7 @@ type RouteFormView struct {
 	Page        FKValue
 	NewPageName string
 	RefsHref    string
+	RefsCreateHref string
 	// RefsTableHref renders the selected reference files as a table.
 	RefsTableHref string
 	RefsJSON      string

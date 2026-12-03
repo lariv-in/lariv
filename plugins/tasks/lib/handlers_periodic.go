@@ -442,8 +442,6 @@ func periodicInstanceDetailPage(app *core.App, w http.ResponseWriter, r *http.Re
 		Due:           formatInZone(row.Due, tz),
 		CanEdit:       canEdit,
 		EditHref:      routePath(app, namePeriodicInstanceEdit, itoa64(row.ID)),
-		PriorityUp:    routePath(app, namePeriodicInstancePriority, itoa64(row.ID), "up"),
-		PriorityDown:  routePath(app, namePeriodicInstancePriority, itoa64(row.ID), "down"),
 		StatusActions: statusActions(app, r.Context(), pool, row.StatusID, row.ID, namePeriodicInstanceStatus),
 	}
 	renderPage(app, w, r, http.StatusOK, shell(app, row.Title, periodicInstanceCrumbs(app, row, ""), "periodic", periodicInstanceMenu(app, row.ID, "detail"), fragments.PeriodicInstanceDetail(detail), false))
@@ -618,33 +616,6 @@ func periodicInstanceStatusSubmit(app *core.App, w http.ResponseWriter, r *http.
 		StatusID:       status.ID,
 		ParentID:       row.ParentID,
 		Priority:       row.Priority,
-		Due:            row.Due,
-	}); err != nil {
-		serverError(w, err)
-		return
-	}
-	seeOther(w, r, routePath(app, namePeriodicInstanceDetail, itoa64(row.ID)))
-}
-
-func periodicInstancePrioritySubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
-	actor, _ := actorFromBus(app, r.Context())
-	pool, row, ok := loadMutablePeriodicInstance(app, w, r, actor)
-	if !ok {
-		return
-	}
-	next, ok := steppedPriority(row.Priority, r.PathValue("direction"))
-	if !ok {
-		http.Error(w, "unknown direction", http.StatusNotFound)
-		return
-	}
-	if _, err := updatePeriodicInstance(r.Context(), pool, actor, row.ID, periodicInstanceWrite{
-		PeriodicTaskID: row.PeriodicTaskID,
-		Title:          row.Title,
-		Description:    row.Description,
-		AssignedToID:   row.AssignedToID,
-		StatusID:       row.StatusID,
-		ParentID:       row.ParentID,
-		Priority:       next,
 		Due:            row.Due,
 	}); err != nil {
 		serverError(w, err)

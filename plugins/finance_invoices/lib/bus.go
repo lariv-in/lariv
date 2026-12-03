@@ -278,9 +278,11 @@ type LineInput struct {
 	// QtyKind is the measure kind of Quantity (length, weight, quantity, ...). Empty means quantity.
 	QtyKind string `json:"qty_kind"`
 	// QtyUnit is the unit of Quantity for QtyKind. Empty means that kind's default unit.
-	QtyUnit        string  `json:"qty_unit"`
-	VariableValues string  `json:"variable_values"`
-	Remarks        string  `json:"remarks"`
+	QtyUnit           string  `json:"qty_unit"`
+	VariableValues    string  `json:"variable_values"`
+	VariableTypes     string  `json:"variable_types,omitempty"`
+	SalesPriceFormula string  `json:"sales_price_formula,omitempty"`
+	Remarks           string  `json:"remarks"`
 	TaxIDs         []int64 `json:"tax_ids"`
 	// TaxLabels names each id in TaxIDs for the line editor, as the tax picker shows it.
 	// It is never stored.

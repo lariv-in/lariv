@@ -46,6 +46,7 @@ templ RouteForm(v RouteFormView) {
 				label="Reference Files"
 				items={ v.RefsJSON }
 				href={ v.RefsHref }
+				create-href={ v.RefsCreateHref }
 				table-href={ v.RefsTableHref }
 				placeholder="Select reference files..."
 			></lariv-input-many-to-many>

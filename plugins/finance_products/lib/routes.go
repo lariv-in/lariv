@@ -27,6 +27,7 @@ const (
 	nameDeleteSubmit = "delete_submit"
 	nameSelect       = "select"
 	nameSelectQuery  = "select_query"
+	namePriceLine    = "price_line"
 )
 
 type handlerFunc func(app *core.App, w http.ResponseWriter, r *http.Request)
@@ -50,6 +51,7 @@ var routeTable = []routeSpec{
 	{nameDeleteSubmit, http.MethodPost, "/dashboard/finance-products/p/{id}/delete", deleteSubmit},
 	{nameSelect, http.MethodGet, "/dashboard/finance-products/pick-product", selectPage},
 	{nameSelectQuery, httplib.MethodQuery, "/dashboard/finance-products/pick-product", selectPage},
+	{namePriceLine, http.MethodPost, "/dashboard/finance-products/price-line", priceLineEndpoint},
 }
 
 func installRoutes(app *core.App) error {

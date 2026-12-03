@@ -110,6 +110,7 @@ func selectedPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		PageSize:     q.PageSize,
 		Total:        total,
 		Empty:        "No taxes selected.",
+		ReadOnly:     q.ReadOnly,
 	})
 }
 

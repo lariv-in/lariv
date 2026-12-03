@@ -138,6 +138,8 @@ type LeadDetailView struct {
 	FailedAt             string
 	FailedReason         string
 	Tags                 []LeadTagChipView
+	TagsJSON             string
+	TagsSelectedHref     string
 	Updates              []LeadUpdateItemView
 	Timelines            []LeadTimelineItemView
 	QuickUpdateAction    string
@@ -164,6 +166,7 @@ type LeadFormView struct {
 	SourceChoices           []SelectOption
 	TagsJSON                string
 	TagsHref                string
+	TagsCreateHref          string
 	TagsSelectedHref        string
 	SalespersonID           string
 	SalespersonDisplay      string

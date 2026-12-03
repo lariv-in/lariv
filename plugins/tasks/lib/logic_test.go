@@ -21,17 +21,6 @@ func TestScopeAndPriority(t *testing.T) {
 	if !mayEditTask(super, 7) {
 		t.Fatal("superuser can edit a task assigned to someone else")
 	}
-	next, ok := steppedPriority(1, "up")
-	if !ok || next != 2 {
-		t.Fatalf("up = %d %v", next, ok)
-	}
-	next, ok = steppedPriority(1, "down")
-	if !ok || next != 0 {
-		t.Fatalf("down = %d %v", next, ok)
-	}
-	if _, ok := steppedPriority(1, "sideways"); ok {
-		t.Fatal("unknown direction accepted")
-	}
 }
 
 func TestPathsForestAndDelete(t *testing.T) {

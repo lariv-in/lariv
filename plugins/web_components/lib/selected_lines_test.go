@@ -180,3 +180,24 @@ func TestWriteSelectedLines(t *testing.T) {
 		t.Errorf("response has no table:\n%s", body)
 	}
 }
+
+func TestSelectedLinesTableReadOnly(t *testing.T) {
+	q := ParseSelectedLinesValues(url.Values{"readonly": {"1"}}, testSelectedColumns)
+	if !q.ReadOnly {
+		t.Fatal("expected ReadOnly=true")
+	}
+	out := renderSelected(t, SelectedLinesView{
+		Action:   "/s",
+		Columns:  testSelectedColumns,
+		Rows:     []SelectedRow{{Key: "1", Cells: []string{"Alpha", "10%"}}},
+		PageSize: 12,
+		Total:    1,
+		ReadOnly: true,
+	})
+	if strings.Contains(out, "data-m2m-remove") {
+		t.Errorf("readonly table must not render remove buttons:\n%s", out)
+	}
+	if strings.Contains(out, "selected\"") {
+		t.Errorf("readonly table must not render N selected subtitle:\n%s", out)
+	}
+}

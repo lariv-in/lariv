@@ -111,12 +111,21 @@ templ statusBadge(label string, color string) {
 	</span>
 }
 
+templ statusTableBadge(label string, color string) {
+	<span style={ statusTableBadgeStyle(color) }>
+		if color != "" {
+			<span style={ statusDotStyle(color) }></span>
+		}
+		<span>{ label }</span>
+	</span>
+}
+
 templ taskCells(v TaskTableView, row TaskTableRow) {
 	if colEnabled(v.Enabled, "title") {
 		<span>{ indent(row.Depth) }{ row.Title }</span>
 	}
 	if colEnabled(v.Enabled, "status") {
-		@statusBadge(row.Status, row.StatusColor)
+		@statusTableBadge(row.Status, row.StatusColor)
 	}
 	if colEnabled(v.Enabled, "assignee") {
 		<span>{ row.Assignee }</span>
@@ -156,16 +165,6 @@ templ TaskDetail(v TaskDetailView) {
 			}
 			<lariv-field-text label="Priority" value={ v.Priority }></lariv-field-text>
 			<lariv-field-text label="Due" value={ v.Due }></lariv-field-text>
-			if v.CanEdit {
-				<lariv-container-row>
-					<form method="POST" action={ v.PriorityUp }>
-						<lariv-button-submit label="Higher priority" variant="outline" fit></lariv-button-submit>
-					</form>
-					<form method="POST" action={ v.PriorityDown }>
-						<lariv-button-submit label="Lower priority" variant="outline" fit></lariv-button-submit>
-					</form>
-				</lariv-container-row>
-			}
 			@TaskTable(v.Children)
 		</lariv-container-column>
 	</lariv-detail>
@@ -198,7 +197,7 @@ templ StatusTable(v StatusTableView) {
 						for _, row := range v.Rows {
 							<lariv-table-row href={ row.Href }>
 								if colEnabled(v.Enabled, "name") {
-									@statusBadge(row.Name, row.Color)
+									@statusTableBadge(row.Name, row.Color)
 								}
 								if colEnabled(v.Enabled, "color") {
 									<lariv-field-color value={ row.Color }></lariv-field-color>
@@ -350,16 +349,6 @@ templ PeriodicInstanceDetail(v PeriodicInstanceDetailView) {
 			}
 			<lariv-field-text label="Priority" value={ v.Priority }></lariv-field-text>
 			<lariv-field-text label="Due" value={ v.Due }></lariv-field-text>
-			if v.CanEdit {
-				<lariv-container-row>
-					<form method="POST" action={ v.PriorityUp }>
-						<lariv-button-submit label="Higher priority" variant="outline" fit></lariv-button-submit>
-					</form>
-					<form method="POST" action={ v.PriorityDown }>
-						<lariv-button-submit label="Lower priority" variant="outline" fit></lariv-button-submit>
-					</form>
-				</lariv-container-row>
-			}
 		</lariv-container-column>
 	</lariv-detail>
 }

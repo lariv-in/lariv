@@ -27,7 +27,7 @@ class LarivInputInvoiceLines extends HTMLElement {
 label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; padding: 0; margin-bottom: 0.25rem; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }
 :host-context([data-theme="dark"]) label[part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
 [part="rows"] { display: flex; flex-direction: column; gap: 0.75rem; }
-::slotted([data-row]) { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; padding: 0.5rem; border: 1px solid color-mix(in srgb, currentColor 15%, transparent); border-radius: 0.375rem; }
+::slotted([data-row]) { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem; border: 1px solid color-mix(in srgb, currentColor 15%, transparent); border-radius: 0.375rem; }
 [part="footer"] { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.5rem; }
 [part="add"] { display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; height: 2rem; padding-inline: 0.75rem; border-radius: 0.25rem; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 20%, transparent); background: transparent; color: var(--lariv-base-content, #18181b); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
 :host-context([data-theme="dark"]) [part="add"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); color: var(--lariv-base-content, #a6adbb); }
@@ -54,7 +54,13 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
       this.#measures = [];
     }
 
-    const syncHandler = () => this.#sync();
+    const syncHandler = (e) => {
+      const targetRow = e.target?.closest?.("[data-row]");
+      if (targetRow && (e.target.closest('[data-field="quantity"]') || e.target.closest('[data-field="variables"]'))) {
+        this.#schedulePrice(targetRow);
+      }
+      this.#sync();
+    };
     this.addEventListener("input", syncHandler);
     this.addEventListener("change", syncHandler);
     this.addEventListener("lariv-selection-changed", syncHandler);
@@ -90,12 +96,14 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
       const remEl = row.querySelector('[data-field="remarks"]');
       const nameEl = row.querySelector('[data-field="product_name"]');
       const hsnEl = row.querySelector('[data-field="hsn_code"]');
+      const varsWrap = row.querySelector('[data-field="variables"]');
       const rawProd = (prodEl?.value || "").trim();
       const rawName = (nameEl?.value || "").trim();
       const rawHsn = (hsnEl?.value || "").trim();
       const hsnVal = /^[1-9]\d*$/.test(rawHsn) ? Number.parseInt(rawHsn, 10) : null;
       const qty = (qtyEl?.value || "1").trim() || "1";
       const rate = (rateEl?.value || "0").trim() || "0";
+      const varValues = this.#readVarValues(row);
       // A row needs a product, or a typed name for a line without one.
       if (!rawProd && !rawName) continue;
       const productId = Number.parseInt(rawProd, 10);
@@ -127,7 +135,9 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
           ? { qty_kind: kindEl?.value || "quantity", qty_unit: unitEl?.value || "" }
           : {}),
         rate,
-        variable_values: "{}",
+        variable_values: JSON.stringify(varValues),
+        ...(row._varSchema && Object.keys(row._varSchema).length ? { variable_types: JSON.stringify(row._varSchema) } : {}),
+        ...(row._salesPriceFormula ? { sales_price_formula: row._salesPriceFormula } : {}),
         tax_ids: taxIds,
         ...(Object.keys(taxLabels).length ? { tax_labels: taxLabels } : {}),
         ...(Object.keys(taxRates).length ? { tax_rates: taxRates } : {}),
@@ -147,6 +157,9 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
 
     const row = document.createElement("div");
     row.setAttribute("data-row", "");
+    row._varSchema = this.#parseSchema(item?.variable_types);
+    row._salesPriceFormula = String(item?.sales_price_formula || "");
+    const initialVars = this.#parseValues(item?.variable_values);
 
     const prod = document.createElement("lariv-input-foreign-key");
     prod.id = prodId;
@@ -189,9 +202,19 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
         const rateEl = row.querySelector('[data-field="rate"]');
         if (rateEl) rateEl.value = String(detail.sales_price).trim();
       }
+      if (Object.prototype.hasOwnProperty.call(detail, "sales_price_formula")) {
+        row._salesPriceFormula = String(detail.sales_price_formula || "");
+      }
+      if (Object.prototype.hasOwnProperty.call(detail, "variables")) {
+        row._varSchema = this.#parseSchema(detail.variables);
+        this.#renderVariables(row, {});
+      }
       if (Object.prototype.hasOwnProperty.call(detail, "remarks")) {
         const remEl = row.querySelector('[data-field="remarks"]');
         if (remEl) remEl.value = detail.remarks == null ? "" : String(detail.remarks);
+      }
+      if (row._salesPriceFormula) {
+        this.#schedulePrice(row);
       }
     });
 
@@ -226,7 +249,8 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
         return measure.units.includes(wanted) ? wanted : measure.default;
       };
       unit.setAttribute("value", setUnits(startMeasure, item?.qty_unit));
-      unit.style.flex = "0 1 6rem";
+      unit.style.flex = "0 1 7.5rem";
+      unit.style.minWidth = "6.5rem";
 
       kind.addEventListener("lariv-selection-changed", (e) => {
         const measure = unitsFor(e.detail?.value);
@@ -250,6 +274,7 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     taxes.setAttribute("label", "Taxes");
     taxes.setAttribute("placeholder", "Select taxes…");
     taxes.setAttribute("href", `${taxHref}${taxHref.includes("?") ? "&" : "?"}for=${encodeURIComponent(taxId)}`);
+    taxes.setAttribute("create-href", "/dashboard/finance-taxes/create");
     if (Array.isArray(item?.tax_ids) && item.tax_ids.length > 0) {
       const chips = item.tax_ids.map((id) => {
         const rate = item.tax_rates && item.tax_rates[id];
@@ -290,7 +315,7 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     const remove = document.createElement("button");
     remove.type = "button";
     remove.setAttribute("aria-label", "Remove line");
-    remove.style.cssText = "display:inline-flex;align-items:center;justify-content:center;flex:none;width:2.5rem;height:2.5rem;margin-block:0.25rem;padding:0;border-radius:0.25rem;border:1px solid color-mix(in srgb, currentColor 20%, transparent);background:transparent;color:inherit;cursor:pointer;";
+    remove.style.cssText = "display:inline-flex;align-items:center;justify-content:center;flex:none;width:2.5rem;height:2.5rem;margin-left:auto;padding:0;border-radius:0.25rem;border:1px solid color-mix(in srgb, currentColor 20%, transparent);background:transparent;color:inherit;cursor:pointer;";
     const icon = document.createElement("lariv-icon");
     icon.setAttribute("name", "x");
     icon.style.cssText = "width:1.25rem;height:1.25rem;";
@@ -303,8 +328,132 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
       this.#sync();
     });
 
-    row.append(prod, name, hsn, qty, ...measureEls, rate, taxes, ...amounts, remarks, remove);
+    const topRow = document.createElement("div");
+    topRow.setAttribute("data-line-top", "");
+    topRow.style.cssText = "display:flex;flex-wrap:wrap;gap:0.5rem;align-items:flex-end;width:100%;";
+    topRow.append(prod, name, hsn, qty, ...measureEls, remove);
+
+    const varsWrap = document.createElement("div");
+    varsWrap.setAttribute("data-field", "variables");
+    varsWrap.style.cssText = "display:flex;flex-wrap:wrap;gap:0.5rem;align-items:flex-end;width:100%;";
+
+    const bottomRow = document.createElement("div");
+    bottomRow.setAttribute("data-line-bottom", "");
+    bottomRow.style.cssText = "display:flex;flex-wrap:wrap;gap:0.5rem;align-items:flex-end;width:100%;";
+    bottomRow.append(rate, taxes, ...amounts, remarks);
+
+    row.append(topRow, varsWrap, bottomRow);
     this.appendChild(row);
+    this.#renderVariables(row, initialVars);
+  }
+
+  #parseSchema(raw) {
+    if (!raw) return {};
+    if (typeof raw === "object") return raw;
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  #parseValues(raw) {
+    if (!raw) return {};
+    if (typeof raw === "object") return raw;
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  #renderVariables(row, values) {
+    const wrap = row.querySelector('[data-field="variables"]');
+    if (!wrap) return;
+    wrap.innerHTML = "";
+    const schema = row._varSchema || {};
+    const names = Object.keys(schema).sort();
+    wrap.hidden = names.length === 0;
+    for (const vName of names) {
+      const def = schema[vName] || {};
+      const existing = values[vName];
+      const valInput = document.createElement("lariv-input-number");
+      valInput.setAttribute("data-var-name", vName);
+      valInput.setAttribute("label", vName);
+      valInput.setAttribute("step", "any");
+      if (existing?.value != null && String(existing.value).trim() !== "") {
+        valInput.setAttribute("value", String(existing.value).trim());
+      }
+      valInput.style.flex = "0 1 7.5rem";
+      wrap.append(valInput);
+
+      const measure = this.#measures.find((m) => m.kind === def.type);
+      if (measure && Array.isArray(measure.units) && measure.units.length > 1) {
+        const unitSel = document.createElement("lariv-input-select");
+        unitSel.setAttribute("data-var-unit", vName);
+        unitSel.setAttribute("label", `${vName} unit`);
+        unitSel.setAttribute("choices", JSON.stringify(measure.units.map((u) => [u, u])));
+        const wantedUnit = existing?.unit || def.accepted_unit || measure.default;
+        unitSel.setAttribute("value", measure.units.includes(wantedUnit) ? wantedUnit : measure.default);
+        unitSel.style.flex = "0 1 7.5rem";
+        unitSel.style.minWidth = "6.5rem";
+        wrap.append(unitSel);
+      }
+    }
+  }
+
+  #readVarValues(row) {
+    const varsWrap = row.querySelector('[data-field="variables"]');
+    const varValues = {};
+    if (!varsWrap) return varValues;
+    for (const inp of varsWrap.querySelectorAll("[data-var-name]")) {
+      const vName = inp.getAttribute("data-var-name");
+      const vVal = String(inp.value ?? "").trim();
+      if (!vName || vVal === "") continue;
+      const def = row._varSchema?.[vName] || {};
+      const unitEl = varsWrap.querySelector(`[data-var-unit="${CSS.escape(vName)}"]`);
+      const unit = unitEl?.value || def.accepted_unit || "None";
+      varValues[vName] = { kind: def.type || "decimal", value: vVal, unit };
+    }
+    return varValues;
+  }
+
+  #schedulePrice(row) {
+    if (!row?._salesPriceFormula) return;
+    if (row._priceTimer) clearTimeout(row._priceTimer);
+    row._priceTimer = setTimeout(() => this.#refreshRowPrice(row), 120);
+  }
+
+  async #refreshRowPrice(row) {
+    const prodId = Number.parseInt((row.querySelector('[data-field="product"]')?.value || "").trim(), 10);
+    if (!Number.isFinite(prodId) || prodId <= 0) return;
+    const qty = (row.querySelector('[data-field="quantity"]')?.value || "1").trim() || "1";
+    const rateEl = row.querySelector('[data-field="rate"]');
+    const rate = (rateEl?.value || "0").trim() || "0";
+    const varValues = this.#readVarValues(row);
+    const priceHref = this.getAttribute("price-href") || "/dashboard/finance-products/price-line";
+    try {
+      const res = await fetch(priceHref, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          product_id: prodId,
+          quantity: qty,
+          rate,
+          variable_values: JSON.stringify(varValues),
+        }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.rate != null && rateEl) {
+        rateEl.value = String(data.rate);
+        this.#sync();
+      }
+    } catch {
+      /* ignore preview errors while typing */
+    }
   }
 
   #sync() {

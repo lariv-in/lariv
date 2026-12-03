@@ -17,6 +17,16 @@ func statusBadgeStyle(hex string) string {
 	)
 }
 
+func statusTableBadgeStyle(hex string) string {
+	if hex == "" {
+		return "display: inline-flex; align-items: center; gap: 0.375rem; width: fit-content; padding: 0.125rem 0.5rem; font-size: 0.8125rem; font-weight: 600;"
+	}
+	return fmt.Sprintf(
+		"display: inline-flex; align-items: center; gap: 0.375rem; width: fit-content; padding: 0.125rem 0.5rem; font-size: 0.8125rem; font-weight: 600; background-color: color-mix(in srgb, %s 18%%, transparent);",
+		hex,
+	)
+}
+
 func statusDotStyle(hex string) string {
 	if hex == "" {
 		return "width: 0.5rem; height: 0.5rem; border-radius: 9999px; flex: none;"
