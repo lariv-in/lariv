@@ -106,46 +106,45 @@ templ LeadDetailPage(v LeadDetailView) {
 				}
 				<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="outline" fit></lariv-button-modal>
 			</lariv-detail-header>
-			<lariv-field-text label="Status" value={ v.Status }></lariv-field-text>
+			<lariv-field-text label="Status">{ v.Status }</lariv-field-text>
 			if v.ConvertedAt != "" {
-				<lariv-field-text label="Converted at" value={ v.ConvertedAt }></lariv-field-text>
+				<lariv-field-text label="Converted at">{ v.ConvertedAt }</lariv-field-text>
 			}
 			if v.FailedAt != "" {
-				<lariv-field-text label="Failed at" value={ v.FailedAt }></lariv-field-text>
+				<lariv-field-text label="Failed at">{ v.FailedAt }</lariv-field-text>
 			}
 			if v.FailedReason != "" {
-				<lariv-field-text label="Failure reason" value={ v.FailedReason }></lariv-field-text>
+				<lariv-field-text label="Failure reason">{ v.FailedReason }</lariv-field-text>
 			}
 			if v.TransactingPartyHref != "" {
 				<lariv-field-link label="Transacting party" href={ v.TransactingPartyHref }>{ v.DisplayName }</lariv-field-link>
 			} else {
-				<lariv-field-text label="Transacting party" value={ v.DisplayName }></lariv-field-text>
-			}
-			if v.CompanyHref != "" {
-				<lariv-field-link label="Company" href={ v.CompanyHref }>{ v.CompanyName }</lariv-field-link>
-			} else if v.CompanyName != "" {
-				<lariv-field-text label="Company" value={ v.CompanyName }></lariv-field-text>
+				<lariv-field-text label="Transacting party">{ v.DisplayName }</lariv-field-text>
 			}
 			if v.Email != "" {
-				<lariv-field-text label="Email" value={ v.Email }></lariv-field-text>
+				<lariv-field-text label="Email">{ v.Email }</lariv-field-text>
 			}
 			if v.Source != "" {
-				<lariv-field-text label="Source" value={ v.Source }></lariv-field-text>
+				<lariv-field-text label="Source">{ v.Source }</lariv-field-text>
 			}
 			if v.Salesperson != "" {
-				<lariv-field-text label="Salesperson" value={ v.Salesperson }></lariv-field-text>
+				<lariv-field-text label="Salesperson">{ v.Salesperson }</lariv-field-text>
 			}
 			if v.OrderExpectedDate != "" {
-				<lariv-field-text label="Order expected date" value={ v.OrderExpectedDate }></lariv-field-text>
+				<lariv-field-text label="Order expected date">{ v.OrderExpectedDate }</lariv-field-text>
 			}
 			if v.Notes != "" {
-				<lariv-field-text-area label="Notes" value={ v.Notes }></lariv-field-text-area>
+				<lariv-field-text-area label="Notes">{ v.Notes }</lariv-field-text-area>
 			}
 			if len(v.Tags) > 0 {
 				<lariv-label-newline title="Tags">
 					<lariv-container-row>
 						for _, tag := range v.Tags {
-							<lariv-button-link href={ tag.Href } label={ tag.Name } variant="outline" fit></lariv-button-link>
+							if tag.Color != "" {
+								<lariv-button-link href={ tag.Href } label={ tag.Name } variant="outline" style={ "--lariv-primary: " + tag.Color + ";" } fit></lariv-button-link>
+							} else {
+								<lariv-button-link href={ tag.Href } label={ tag.Name } variant="outline" fit></lariv-button-link>
+							}
 						}
 					</lariv-container-row>
 				</lariv-label-newline>
@@ -165,7 +164,7 @@ templ LeadDetailPage(v LeadDetailView) {
 				if len(v.Updates) == 0 {
 					<lariv-field-subtitle>No updates yet.</lariv-field-subtitle>
 				} else {
-					<lariv-container-column>
+					<lariv-timeline>
 						for _, u := range v.Updates {
 							<lariv-container-column>
 								<lariv-field-link label={ u.Datetime } href={ u.DetailHref }>{ u.Description }</lariv-field-link>
@@ -174,16 +173,16 @@ templ LeadDetailPage(v LeadDetailView) {
 								}
 							</lariv-container-column>
 						}
-					</lariv-container-column>
+					</lariv-timeline>
 				}
 			</lariv-label-newline>
 			if len(v.Timelines) > 0 {
 				<lariv-label-newline title="Timeline">
-					<lariv-container-column>
+					<lariv-timeline>
 						for _, tl := range v.Timelines {
-							<lariv-field-text label={ tl.CreatedAt } value={ tl.Content }></lariv-field-text>
+							<lariv-field-text label={ tl.CreatedAt }>{ tl.Content }</lariv-field-text>
 						}
-					</lariv-container-column>
+					</lariv-timeline>
 				</lariv-label-newline>
 			}
 		</lariv-container-column>
@@ -307,7 +306,7 @@ templ LeadTagDetailPage(v LeadTagDetailView) {
 			<lariv-detail-header title={ v.Name }>
 				<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="outline" fit></lariv-button-modal>
 			</lariv-detail-header>
-			<lariv-field-text label="Color" value={ v.Color }></lariv-field-text>
+			<lariv-field-color label="Color" value={ v.Color }></lariv-field-color>
 			@LeadTableSection(v.Leads, "crm-tag-leads-list", false)
 		</lariv-container-column>
 	</lariv-detail>
@@ -320,9 +319,9 @@ templ LeadUpdateDetailPage(v LeadUpdateDetailView) {
 				<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="outline" fit></lariv-button-modal>
 			</lariv-detail-header>
 			<lariv-field-link label="Lead" href={ v.LeadHref }>{ v.LeadName }</lariv-field-link>
-			<lariv-field-text label="Created by" value={ v.CreatedBy }></lariv-field-text>
-			<lariv-field-text label="Date & time" value={ v.Datetime }></lariv-field-text>
-			<lariv-field-text-area label="Description" value={ v.Description }></lariv-field-text-area>
+			<lariv-field-text label="Created by">{ v.CreatedBy }</lariv-field-text>
+			<lariv-field-text label="Date & time">{ v.Datetime }</lariv-field-text>
+			<lariv-field-text-area label="Description">{ v.Description }</lariv-field-text-area>
 		</lariv-container-column>
 	</lariv-detail>
 }

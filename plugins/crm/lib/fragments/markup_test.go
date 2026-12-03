@@ -169,8 +169,13 @@ func TestTagPickerAndLeadDetailMarkup(t *testing.T) {
 		Status:               "active",
 		DisplayName:          "Acme Corp",
 		TransactingPartyHref: "/dashboard/companies/1",
-		CompanyName:          "Acme Corp",
-		CompanyHref:          "/dashboard/companies/1",
+		Email:                "hi@acme.com",
+		Source:               "Referral",
+		Salesperson:          "Ada",
+		OrderExpectedDate:    "2026-12-31",
+		Notes:                "Follow up next week",
+		Updates:              []fragments.LeadUpdateItemView{{ID: 1, Datetime: "2026-12-03 11:00 UTC", Author: "Ada", Description: "Called client", DetailHref: "/dashboard/crm/lead-updates/1"}},
+		Timelines:            []fragments.LeadTimelineItemView{{CreatedAt: "2026-12-03 10:00 UTC", Content: "Lead created"}},
 		QuickUpdateAction:    "/dashboard/crm/leads/1/updates",
 		ConvertHref:          "/dashboard/crm/leads/1/convert",
 		FailHref:             "/dashboard/crm/leads/1/fail",
@@ -179,8 +184,15 @@ func TestTagPickerAndLeadDetailMarkup(t *testing.T) {
 	}))
 	for _, want := range []string{
 		`<lariv-detail-header title="Acme Corp">`,
+		`<lariv-field-text label="Status">active</lariv-field-text>`,
 		`<lariv-field-link label="Transacting party" href="/dashboard/companies/1">`,
-		`<lariv-field-link label="Company" href="/dashboard/companies/1">`,
+		`<lariv-field-text label="Email">hi@acme.com</lariv-field-text>`,
+		`<lariv-field-text label="Source">Referral</lariv-field-text>`,
+		`<lariv-field-text label="Salesperson">Ada</lariv-field-text>`,
+		`<lariv-field-text label="Order expected date">2026-12-31</lariv-field-text>`,
+		`<lariv-field-text-area label="Notes">Follow up next week</lariv-field-text-area>`,
+		`<lariv-timeline><lariv-field-text label="2026-12-03 10:00 UTC">Lead created</lariv-field-text></lariv-timeline>`,
+		`<lariv-timeline><lariv-container-column><lariv-field-link label="2026-12-03 11:00 UTC" href="/dashboard/crm/lead-updates/1">`,
 	} {
 		if !strings.Contains(detailHTML, want) {
 			t.Errorf("detail HTML missing %q", want)

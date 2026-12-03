@@ -506,13 +506,6 @@ func (d deps) buildLeadDetailView(ctx context.Context, rec LeadRecord) (fragment
 		})
 	}
 
-	var companyHref string
-	if rec.CompanyID > 0 {
-		if p, err := httplib.Path(d.app, "companies", "detail", itoa64(rec.CompanyID)); err == nil {
-			companyHref = p
-		}
-	}
-
 	var sourceLabel, notes, expectedDate string
 	if rec.Source != nil {
 		sourceLabel = LeadSourceLabel(*rec.Source)
@@ -546,8 +539,6 @@ func (d deps) buildLeadDetailView(ctx context.Context, rec LeadRecord) (fragment
 		Status:               rec.Status,
 		DisplayName:          rec.DisplayName,
 		TransactingPartyHref: rec.TransactingPartyHref,
-		CompanyName:          rec.CompanyName,
-		CompanyHref:          companyHref,
 		Email:                rec.Email,
 		Source:               sourceLabel,
 		Salesperson:          rec.AssignedToName,

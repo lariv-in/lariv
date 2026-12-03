@@ -129,8 +129,6 @@ type LeadDetailView struct {
 	Status               string
 	DisplayName          string
 	TransactingPartyHref string
-	CompanyName          string
-	CompanyHref          string
 	Email                string
 	Source               string
 	Salesperson          string
