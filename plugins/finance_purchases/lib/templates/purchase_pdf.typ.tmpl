@@ -215,8 +215,10 @@
   [
     *Purchase No.:* {{ if .Number }}{{ typst .Number }}{{ else }}Draft \#{{ .ID }}{{ end }} \
     *Dated:* {{ .DatetimeDisplay }} \
-    *Delivery Date:* {{ if .DeliveryDate }}{{ .DeliveryDate }}{{ else }}—{{ end }} \
-    *Reference:* {{ if .Reference }}{{ typst .Reference }}{{ end }}
+    *Delivery Date:* {{ if .DeliveryDate }}{{ .DeliveryDate }}{{ else }}—{{ end }}
+    {{ range .References }}\
+    *{{ typst (index . 0) }}:* {{ typst (index . 1) }}
+    {{ end }}
     {{ if .Sites }} \
     *Sites:* {{ range $i, $site := .Sites }}{{ if $i }}, {{ end }}{{ typst $site.Name }}{{ end }}
     {{ end }}

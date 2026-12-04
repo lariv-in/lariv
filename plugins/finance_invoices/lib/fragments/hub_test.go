@@ -16,7 +16,7 @@ func TestHubPageHasTableControls(t *testing.T) {
 		{Key: "number", Label: "Number", Default: true},
 		{Key: "transacting_party", Label: "Transacting party", Default: true},
 		{Key: "date", Label: "Date", Default: true},
-		{Key: "reference", Label: "Reference"},
+		{Key: "references", Label: "References"},
 		{Key: "total", Label: "Total", Default: true},
 	}
 	cols, enabled, _ := webcomponents.ParseColumns("", specs)
@@ -29,13 +29,13 @@ func TestHubPageHasTableControls(t *testing.T) {
 		DefaultColumns: webcomponents.DefaultColumns(specs),
 		Columns:        cols,
 		Enabled:        enabled,
-		Rows:           []HubRow{{Href: "/i/1", Number: "INV-1", Customer: "Acme", Date: "2026-01-01", Reference: "REF-1", Total: "10.00"}},
+		Rows:           []HubRow{{Href: "/i/1", Number: "INV-1", Customer: "Acme", Date: "2026-01-01", References: "Reference: REF-1", Total: "10.00"}},
 		Page:           1,
 		Pages:          3,
 		PageSize:       12,
 		NextHref:       action + "?page=2",
 		SortNumber:     financecommon.SortHeader{Label: "Number", Href: action + "?sort=number:asc"},
-		SortReference:  financecommon.SortHeader{Label: "Reference", Href: action + "?sort=reference:asc"},
+		SortReferences: financecommon.SortHeader{Label: "References", Href: action + "?sort=references:asc"},
 		SortTotal:      financecommon.SortHeader{Label: "Total", Href: action + "?sort=total:asc"},
 	}).Render(context.Background(), &buf)
 	if err != nil {
@@ -48,7 +48,7 @@ func TestHubPageHasTableControls(t *testing.T) {
 		`default-columns="number,transacting_party,date,total"`,
 		`slot="search"`,
 		`lariv-table-enabled-columns`,
-		`data-column="reference"`,
+		`data-column="references"`,
 		`data-lariv-sort href="` + action + `?sort=number:asc"`,
 		`lariv-table-pagination`,
 	} {

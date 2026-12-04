@@ -13,7 +13,7 @@ templ HubPage(v HubView) {
 		}
 		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } default-columns={ v.DefaultColumns } page-size={ pageSizeText(v.PageSize) }>
 			<lariv-input-text slot="search" name="sort" value={ v.Sort } hidden></lariv-input-text>
-			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search invoices, e.g. number:INV-1 AND reference:PO"></lariv-codemirror-singleline>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search invoices, e.g. number:INV-1 AND references:PO"></lariv-codemirror-singleline>
 			if v.CreateHref != "" {
 				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label={ v.CreateLabel } shape="square" size="sm" variant="plain"></lariv-button-modal>
 			}
@@ -36,11 +36,8 @@ templ HubPage(v HubView) {
 						if lineColEnabled(v.Enabled, "delivery_date") {
 							@sortLink(v.SortDeliveryDate, "Delivery Date")
 						}
-						if lineColEnabled(v.Enabled, "reference") {
-							@sortLink(v.SortReference, "Reference")
-						}
-						if lineColEnabled(v.Enabled, "eway_bill_number") {
-							@sortLink(v.SortEWayBillNumber, "E-Way Bill")
+						if lineColEnabled(v.Enabled, "references") {
+							@sortLink(v.SortReferences, "References")
 						}
 						if lineColEnabled(v.Enabled, "payment_reference") {
 							@sortLink(v.SortPaymentReference, "Payment Ref")
@@ -74,11 +71,8 @@ templ HubPage(v HubView) {
 							if lineColEnabled(v.Enabled, "delivery_date") {
 								<span>{ row.DeliveryDate }</span>
 							}
-							if lineColEnabled(v.Enabled, "reference") {
-								<span>{ row.Reference }</span>
-							}
-							if lineColEnabled(v.Enabled, "eway_bill_number") {
-								<span>{ row.EWayBillNumber }</span>
+							if lineColEnabled(v.Enabled, "references") {
+								<span>{ row.References }</span>
 							}
 							if lineColEnabled(v.Enabled, "payment_reference") {
 								<span>{ row.PaymentReference }</span>
@@ -163,11 +157,8 @@ templ DetailPage(v DetailView) {
 		</lariv-detail-header>
 		<lariv-detail>
 			<lariv-field-text label="Number">{ v.Number }</lariv-field-text>
-			if v.Reference != "" {
-				<lariv-field-text label="Reference">{ v.Reference }</lariv-field-text>
-			}
-			if v.EWayBillNumber != "" {
-				<lariv-field-text label="E-Way bill number">{ v.EWayBillNumber }</lariv-field-text>
+			for _, ref := range v.References {
+				<lariv-field-text label={ ref[0] }>{ ref[1] }</lariv-field-text>
 			}
 			if v.PaymentReference != "" {
 				<lariv-field-text label="Payment reference">{ v.PaymentReference }</lariv-field-text>
@@ -283,7 +274,7 @@ templ InvoiceForm(v InvoiceFormView) {
 			<lariv-input-foreign-key id="bank_account" name="bank_account_id" label="Bank Account" value={ v.BankAccountID } display={ v.BankAccountDisplay } href="/dashboard/bank-accounts/pick?for=bank_account" placeholder="Select bank account…"></lariv-input-foreign-key>
 			<lariv-input-datetime name="datetime" label="Date & Time" value={ v.Datetime } required></lariv-input-datetime>
 			<lariv-input-text name="number" label="Number (optional)" value={ v.Number }></lariv-input-text>
-			<lariv-input-text name="reference" label="Reference" value={ v.Reference }></lariv-input-text>
+			<lariv-input-key-value name="references" label="References" value={ v.ReferencesJSON }></lariv-input-key-value>
 			<lariv-input-textarea name="remarks" label="Remarks" value={ v.Remarks }></lariv-input-textarea>
 			<lariv-input-invoice-lines id="lines" name="lines" label="Line Items" value={ v.LinesJSON } qty-measures={ qtyMeasuresJSON() }></lariv-input-invoice-lines>
 			if len(v.Addons) > 0 {

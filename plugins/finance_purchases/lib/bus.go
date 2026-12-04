@@ -62,7 +62,7 @@ type DraftPurchaseInput struct {
 	Datetime           time.Time
 	DeliveryDate       *time.Time
 	Number             string
-	Reference          string
+	References         [][2]string
 	PaymentReference   string
 	BankAccountID      *int64
 	VNodeID            *int64
@@ -78,7 +78,7 @@ type PurchaseSummary struct {
 	TransactingPartyID int64
 	Datetime           time.Time
 	DeliveryDate       *time.Time
-	Reference          string
+	References         [][2]string
 	PaymentReference   string
 	BankAccountID      *int64
 	BankAccount        string

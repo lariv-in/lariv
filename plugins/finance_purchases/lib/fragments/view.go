@@ -62,7 +62,7 @@ type HubRow struct {
 	TransactingParty string
 	Date             string
 	DeliveryDate     string
-	Reference        string
+	References       string
 	PaymentReference string
 	BankAccount      string
 	VNode            string
@@ -94,7 +94,7 @@ type HubView struct {
 	SortTransactingParty financecommon.SortHeader
 	SortDate             financecommon.SortHeader
 	SortDeliveryDate     financecommon.SortHeader
-	SortReference        financecommon.SortHeader
+	SortReferences       financecommon.SortHeader
 	SortPaymentReference financecommon.SortHeader
 	SortBankAccount      financecommon.SortHeader
 	SortVNode            financecommon.SortHeader
@@ -119,7 +119,7 @@ type DetailView struct {
 	Number           string
 	TransactingParty string
 	Date             string
-	Reference        string
+	References       [][2]string
 	VNode            string
 	VNodeHref        string
 	Remarks          string
@@ -151,7 +151,7 @@ type DraftFormView struct {
 	VNodeDisplay           string
 	VNodePicker            string
 	Number                 string
-	Reference              string
+	ReferencesJSON         string
 	Datetime               string
 	Remarks                string
 	LinesJSON              string

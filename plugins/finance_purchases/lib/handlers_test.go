@@ -93,7 +93,7 @@ func TestPurchaseHubDefaultColumns(t *testing.T) {
 		{Key: "transacting_party", Label: "Transacting party", Default: true},
 		{Key: "date", Label: "Date", Default: true},
 		{Key: "delivery_date", Label: "Delivery Date"},
-		{Key: "reference", Label: "Reference"},
+		{Key: "references", Label: "References"},
 		{Key: "payment_reference", Label: "Payment Ref"},
 		{Key: "bank_account", Label: "Bank Account"},
 		{Key: "vnode", Label: "Attachment"},
@@ -121,7 +121,7 @@ func TestPurchaseHubDefaultColumns(t *testing.T) {
 			Number:           "PO-1",
 			TransactingParty: "Acme Vendor",
 			Date:             "2026-01-01",
-			Reference:        "REF-HIDDEN",
+			References:       "Reference: REF-HIDDEN",
 			Total:            "250.00",
 		}},
 		Page:     1,
@@ -134,7 +134,7 @@ func TestPurchaseHubDefaultColumns(t *testing.T) {
 	html := buf.String()
 	for _, want := range []string{
 		`default-columns="number,transacting_party,date,total"`,
-		`data-column="reference"`,
+		`data-column="references"`,
 		`<span>PO-1</span>`,
 		`<span>Acme Vendor</span>`,
 		`<span>2026-01-01</span>`,

@@ -72,8 +72,7 @@ func buildInvoiceModel(app *core.App, key string) *pgdb.Model {
 	}
 	fields = append(fields,
 		&pgdb.Field[*string]{Column: "number"},
-		&pgdb.Field[*string]{Column: "reference"},
-		&pgdb.Field[*string]{Column: "eway_bill_number"},
+		&pgdb.Field[[][2]string]{Column: "references", Type: "jsonb", JSONSchema: []string{"[any][0]", "[any][1]"}},
 		&pgdb.Field[*string]{Column: "payment_reference"},
 		bankAccountID,
 		&pgdb.Field[*string]{Column: "remarks"},

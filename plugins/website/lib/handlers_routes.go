@@ -117,10 +117,10 @@ func validRouteTheme(app *core.App, themeID string) bool {
 }
 
 var routeColumnSpecs = []webcomponents.ColumnSpec{
-	{Key: "path", Label: "Path"},
-	{Key: "page", Label: "Page"},
-	{Key: "status", Label: "Status"},
-	{Key: "theme", Label: "Theme"},
+	{Key: "path", Label: "Path", Default: true},
+	{Key: "page", Label: "Page", Default: true},
+	{Key: "status", Label: "Status", Default: true},
+	{Key: "theme", Label: "Theme", Default: true},
 	{Key: "updated", Label: "Updated"},
 }
 

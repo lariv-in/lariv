@@ -26,6 +26,18 @@ func installMigration(app *core.App) error {
 		Up:      invoicePreferencesCompanyUp,
 		Down:    invoicePreferencesCompanyDown,
 	})
+	registry.Add(busNamespace, migration.Migration{
+		Name:    "invoice_references_jsonb",
+		Version: 3,
+		Up:      invoiceReferencesJSONBUp,
+		Down:    invoiceReferencesJSONBDown,
+	})
+	registry.Add(busNamespace, migration.Migration{
+		Name:    "invoice_eway_to_references",
+		Version: 4,
+		Up:      invoiceEwayToReferencesUp,
+		Down:    invoiceEwayToReferencesDown,
+	})
 	return nil
 }
 
@@ -51,6 +63,66 @@ func invoicePreferencesCompanyDown(ctx context.Context, tx pgx.Tx) error {
 	}
 	for _, stmt := range statements {
 		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func invoiceReferencesJSONBUp(ctx context.Context, tx pgx.Tx) error {
+	tables := []string{"quotation_invoices", "draft_invoices", "posted_invoices", "cancelled_invoices"}
+	for _, table := range tables {
+		statements := []string{
+			`ALTER TABLE ` + table + ` ADD COLUMN IF NOT EXISTS "references" jsonb NOT NULL DEFAULT '[]'::jsonb`,
+			`UPDATE ` + table + ` SET "references" = jsonb_build_array(jsonb_build_array('Reference', reference)) WHERE NULLIF(BTRIM(reference), '') IS NOT NULL`,
+			`ALTER TABLE ` + table + ` DROP COLUMN IF EXISTS reference`,
+		}
+		for _, stmt := range statements {
+			if _, err := tx.Exec(ctx, stmt); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func invoiceReferencesJSONBDown(ctx context.Context, tx pgx.Tx) error {
+	tables := []string{"quotation_invoices", "draft_invoices", "posted_invoices", "cancelled_invoices"}
+	for _, table := range tables {
+		statements := []string{
+			`ALTER TABLE ` + table + ` ADD COLUMN IF NOT EXISTS reference text`,
+			`UPDATE ` + table + ` SET reference = NULLIF("references"->0->>1, '') WHERE jsonb_typeof("references") = 'array' AND jsonb_array_length("references") > 0`,
+			`ALTER TABLE ` + table + ` DROP COLUMN IF EXISTS "references"`,
+		}
+		for _, stmt := range statements {
+			if _, err := tx.Exec(ctx, stmt); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func invoiceEwayToReferencesUp(ctx context.Context, tx pgx.Tx) error {
+	tables := []string{"quotation_invoices", "draft_invoices", "posted_invoices", "cancelled_invoices"}
+	for _, table := range tables {
+		statements := []string{
+			`UPDATE ` + table + ` SET "references" = "references" || jsonb_build_array(jsonb_build_array('E-Way Bill No.', BTRIM(eway_bill_number))) WHERE NULLIF(BTRIM(eway_bill_number), '') IS NOT NULL`,
+			`ALTER TABLE ` + table + ` DROP COLUMN IF EXISTS eway_bill_number`,
+		}
+		for _, stmt := range statements {
+			if _, err := tx.Exec(ctx, stmt); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func invoiceEwayToReferencesDown(ctx context.Context, tx pgx.Tx) error {
+	tables := []string{"quotation_invoices", "draft_invoices", "posted_invoices", "cancelled_invoices"}
+	for _, table := range tables {
+		if _, err := tx.Exec(ctx, `ALTER TABLE `+table+` ADD COLUMN IF NOT EXISTS eway_bill_number text`); err != nil {
 			return err
 		}
 	}

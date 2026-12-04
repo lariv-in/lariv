@@ -324,6 +324,50 @@ func TestEvaluateLuceneJSONPath(t *testing.T) {
 	}
 }
 
+func TestEvaluateLuceneJSONArrayAndSchema(t *testing.T) {
+	refs := &Field[[][2]string]{
+		Column:     "references",
+		Type:       "jsonb",
+		JSONSchema: []string{"[any][0]", "[any][1]"},
+	}
+	meta := newField("meta", withSqlType("jsonb"))
+	invoices := &Model{Table: "invoices", Fields: []ModelField{refs, meta}}
+
+	cases := []struct {
+		query string
+		col   string
+		want  string
+	}{
+		{`references[any][1]:"sdf"`, `"references"`, `$[*][1] ? (@ like_regex "sdf" flag "i")`},
+		{`references[*][0]:"Reference"`, `"references"`, `$[*][0] ? (@ like_regex "Reference" flag "i")`},
+		{`references[0][1]:"PO-123"`, `"references"`, `$[0][1] ? (@ like_regex "PO-123" flag "i")`},
+		{`meta.items[any].name:widget`, `"meta"`, `$.items[*].name ? (@ like_regex "widget" flag "i")`},
+		{`references:PO`, `"references"`, `$.** ? (@ like_regex "PO" flag "i")`},
+		{`references:123`, `"references"`, `$.** ? (@ like_regex "123" flag "i")`},
+		{`meta.count:[1 TO 10]`, `"meta"`, `$.count ? (@ >= 1 && @ <= 10)`},
+	}
+	for _, tc := range cases {
+		sql, args := mustSQL(t, invoices.Select(refs).Where(mustLucene(t, invoices, tc.query)))
+		wantSQL := `SELECT "invoices"."references" FROM "invoices" WHERE "invoices".` + tc.col + ` @? $1::jsonpath`
+		if sql != wantSQL {
+			t.Fatalf("%s: sql\n got: %s\nwant: %s", tc.query, sql, wantSQL)
+		}
+		if len(args) != 1 || args[0] != tc.want {
+			t.Fatalf("%s: args = %#v, want %q", tc.query, args, tc.want)
+		}
+	}
+
+	schema, err := invoices.LuceneSchema()
+	if err != nil {
+		t.Fatalf("LuceneSchema: %v", err)
+	}
+	for _, want := range []string{`"references"`, `"references[any][0]"`, `"references[any][1]"`} {
+		if !strings.Contains(schema, want) {
+			t.Fatalf("LuceneSchema missing %s in %s", want, schema)
+		}
+	}
+}
+
 func TestEvaluateLuceneManyToOne(t *testing.T) {
 	userID := newField("id", required())
 	userName := newField("name", required())

@@ -17,10 +17,10 @@ import (
 // tags are the names templates use; they match the Rust purchase `PdfRoot`.
 // Free text is not escaped here: templates pass it through `typst` / `typstStr`.
 type pdfRoot struct {
-	ID               int64  `json:"ID"`
-	Number           string `json:"Number"`
-	Reference        string `json:"Reference"`
-	PaymentReference string `json:"PaymentReference"`
+	ID               int64       `json:"ID"`
+	Number           string      `json:"Number"`
+	References       [][2]string `json:"References"`
+	PaymentReference string      `json:"PaymentReference"`
 	BankAccount      string `json:"BankAccount"`
 	Remarks          string `json:"Remarks"`
 
@@ -125,15 +125,16 @@ type purchasePDF struct {
 func loadPurchasePDF(ctx context.Context, pool *pgxpool.Pool, tab string, id int64) (purchasePDF, error) {
 	t := purchaseTablesFor(tab)
 
-	var number, ref, payRef, remarks string
+	var number, payRef, remarks string
+	var refs [][2]string
 	var bankAcctID, termID *int64
 	var dt time.Time
 	var delivDate *time.Time
 	var partyID int64
 	err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT COALESCE(number, ''), datetime, delivery_date, transacting_party_id,
-		COALESCE(reference, ''), COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, ''), %s
+		COALESCE("references", '[]'::jsonb), COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, ''), %s
 		FROM %s WHERE id = $1`, t.TermColumn, t.Header), id).
-		Scan(&number, &dt, &delivDate, &partyID, &ref, &payRef, &bankAcctID, &remarks, &termID)
+		Scan(&number, &dt, &delivDate, &partyID, &refs, &payRef, &bankAcctID, &remarks, &termID)
 	if err != nil {
 		return purchasePDF{}, fmt.Errorf("load %s %d: %w", t.Header, id, err)
 	}
@@ -150,7 +151,7 @@ func loadPurchasePDF(ctx context.Context, pool *pgxpool.Pool, tab string, id int
 	root := pdfRoot{
 		ID:               id,
 		Number:           number,
-		Reference:        ref,
+		References:       refs,
 		PaymentReference: payRef,
 		Remarks:          remarks,
 		Datetime:         dtInLoc.Format(time.RFC3339),

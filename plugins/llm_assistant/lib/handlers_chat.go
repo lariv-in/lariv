@@ -321,7 +321,7 @@ func handleChatUpload(app *core.App, w http.ResponseWriter, r *http.Request) {
 }
 
 var historyColumnSpecs = []webcomponents.ColumnSpec{
-	{Key: "title", Label: "Title"},
+	{Key: "title", Label: "Title", Default: true},
 	{Key: "updated", Label: "Updated"},
 }
 

@@ -156,7 +156,7 @@ templ historyView(v *HistoryView) {
 			<lariv-table-enabled-columns slot="actions">
 				if len(v.Columns) == 0 {
 					<label><input type="checkbox" data-column="title" checked/> Title</label>
-					<label><input type="checkbox" data-column="updated" checked/> Updated</label>
+					<label><input type="checkbox" data-column="updated"/> Updated</label>
 				} else {
 					for _, col := range v.Columns {
 						<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>

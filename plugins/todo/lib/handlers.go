@@ -23,8 +23,8 @@ import (
 const defaultPageSize = 12
 
 var pageColumnSpecs = []webcomponents.ColumnSpec{
-	{Key: "id", Label: "ID"},
-	{Key: "title", Label: "Title"},
+	{Key: "id", Label: "ID", Default: true},
+	{Key: "title", Label: "Title", Default: true},
 	{Key: "created_at", Label: "Created"},
 	{Key: "updated_at", Label: "Updated"},
 }

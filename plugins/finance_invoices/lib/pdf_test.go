@@ -16,8 +16,7 @@ func sampleInvoicePDF() invoicePDF {
 	root := pdfRoot{
 		ID:               7,
 		Number:           "INV-2026-0001",
-		Reference:        "PO-123",
-		EWayBillNumber:   "EWB-999",
+		References:       [][2]string{{"Reference", "PO-123"}, {"Docket", "DOC-456"}},
 		PaymentReference: "NEFT-456",
 		BankAccount:      "HDFC 000123",
 		Remarks:          "Thank you for your business",
@@ -76,6 +75,8 @@ func TestRenderInvoicePDFParity(t *testing.T) {
 	}
 	for _, want := range []string{
 		"INV-2026-0001",
+		"*Reference:* PO-123",
+		"*Docket:* DOC-456",
 		`Acme Corp \<test\@acme.com\>`,
 		`Consulting Service \<img src=x onerror=alert(1)\>`,
 		"Rupees Two Thousand Three Hundred Sixty Only",

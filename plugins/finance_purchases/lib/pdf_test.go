@@ -16,7 +16,7 @@ func samplePurchasePDF() purchasePDF {
 	root := pdfRoot{
 		ID:               4,
 		Number:           "PUR-2026-0001",
-		Reference:        "BILL-789",
+		References:       [][2]string{{"Reference", "BILL-789"}, {"Docket", "DOC-101"}},
 		PaymentReference: "NEFT-1",
 		BankAccount:      "HDFC 000123",
 		Remarks:          "Received in good condition",
@@ -63,6 +63,8 @@ func TestRenderPurchasePDFParity(t *testing.T) {
 	}
 	for _, want := range []string{
 		"PUR-2026-0001",
+		"*Reference:* BILL-789",
+		"*Docket:* DOC-101",
 		`Supplier \<Ltd\>`,
 		"Cloud Server",
 		"Rupees Five Thousand Nine Hundred Only",

@@ -58,7 +58,7 @@ func setupInvoiceAddonsDB(t *testing.T) *pgxpool.Pool {
 		`CREATE TABLE bank_accounts.banks (ifsc text PRIMARY KEY, bank_name text)`,
 		`CREATE TABLE finance_invoices.test_sites (id bigserial PRIMARY KEY, invoice_id bigint NOT NULL, name text NOT NULL)`,
 	}
-	common := `number text, reference text, eway_bill_number text, payment_reference text, bank_account_id bigint, remarks text,
+	common := `number text, "references" jsonb NOT NULL DEFAULT '[]'::jsonb, payment_reference text, bank_account_id bigint, remarks text,
 		datetime timestamptz NOT NULL, delivery_date date, transacting_party_id bigint NOT NULL`
 	stmts = append(stmts,
 		`CREATE TABLE finance_invoices.draft_invoices (id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz, `+common+`, draft_payment_term_id bigint)`,

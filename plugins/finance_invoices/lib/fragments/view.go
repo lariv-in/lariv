@@ -63,8 +63,7 @@ type HubRow struct {
 	Customer         string
 	Date             string
 	DeliveryDate     string
-	Reference        string
-	EWayBillNumber   string
+	References       string
 	PaymentReference string
 	BankAccount      string
 	BankAccountHref  string
@@ -106,8 +105,7 @@ type HubView struct {
 	SortTransactingParty financecommon.SortHeader
 	SortDate             financecommon.SortHeader
 	SortDeliveryDate     financecommon.SortHeader
-	SortReference        financecommon.SortHeader
-	SortEWayBillNumber   financecommon.SortHeader
+	SortReferences       financecommon.SortHeader
 	SortPaymentReference financecommon.SortHeader
 	SortBankAccount      financecommon.SortHeader
 	SortRemarks          financecommon.SortHeader
@@ -140,8 +138,7 @@ type DetailView struct {
 	TransactingPartyHref string
 	Date                 string
 	DeliveryDate         string
-	Reference            string
-	EWayBillNumber       string
+	References           [][2]string
 	PaymentReference     string
 	BankAccount          string
 	BankAccountHref      string
@@ -179,7 +176,7 @@ type InvoiceFormView struct {
 	BankAccountID           string
 	BankAccountDisplay      string
 	Number                  string
-	Reference               string
+	ReferencesJSON          string
 	Datetime                string
 	Remarks                 string
 	LinesJSON               string

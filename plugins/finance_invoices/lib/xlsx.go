@@ -19,8 +19,7 @@ type exportInvoiceRow struct {
 	Customer         string
 	Date             string
 	DeliveryDate     string
-	Reference        string
-	EWayBillNumber   string
+	References       string
 	PaymentReference string
 	BankAccount      string
 	Remarks          string
@@ -59,9 +58,9 @@ func writePostedInvoicesWorkbook(invoices []exportInvoiceRow, lines []exportLine
 	defer func() { _ = f.Close() }()
 	_ = f.SetSheetName("Sheet1", "Invoices")
 	writeExportSheet(f, "Invoices",
-		[]string{"Number", "Transacting party", "Date", "Delivery Date", "Reference", "E-Way Bill", "Payment Ref", "Bank Account", "Remarks", "Total"},
+		[]string{"Number", "Transacting party", "Date", "Delivery Date", "References", "Payment Ref", "Bank Account", "Remarks", "Total"},
 		func(r exportInvoiceRow) []string {
-			return []string{r.Number, r.Customer, r.Date, r.DeliveryDate, r.Reference, r.EWayBillNumber, r.PaymentReference, r.BankAccount, r.Remarks, r.Total}
+			return []string{r.Number, r.Customer, r.Date, r.DeliveryDate, r.References, r.PaymentReference, r.BankAccount, r.Remarks, r.Total}
 		}, invoices)
 
 	f.NewSheet("Lines")
@@ -97,7 +96,7 @@ func loadPostedInvoicesForExport(ctx context.Context, app *core.App, pool *pgxpo
 		"finance_invoices.posted_invoice_line_taxes", "posted_invoice_line_id",
 		"finance_invoices.posted_invoice_taxes", "posted_invoice_id")
 	q := fmt.Sprintf(`SELECT p.id, p.number, p.transacting_party_id, p.datetime, p.delivery_date,
-		COALESCE(p.reference, ''), COALESCE(p.eway_bill_number, ''), COALESCE(p.payment_reference, ''),
+		COALESCE(p."references", '[]'::jsonb), COALESCE(p.payment_reference, ''),
 		MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(bk.bank_name, '')),
 		COALESCE(p.remarks, ''), %s
 		FROM finance_invoices.posted_invoices p
@@ -113,11 +112,12 @@ func loadPostedInvoicesForExport(ctx context.Context, app *core.App, pool *pgxpo
 	var out []exportInvoiceRow
 	for rows.Next() {
 		var id, cid int64
-		var number, ref, eway, payRef, remarks, total string
+		var number, payRef, remarks, total string
+		var refs [][2]string
 		var dt time.Time
 		var deliveryDate *time.Time
 		var baName, baNum, baBank string
-		if err := rows.Scan(&id, &number, &cid, &dt, &deliveryDate, &ref, &eway, &payRef, &baName, &baNum, &baBank, &remarks, &total); err != nil {
+		if err := rows.Scan(&id, &number, &cid, &dt, &deliveryDate, &refs, &payRef, &baName, &baNum, &baBank, &remarks, &total); err != nil {
 			return nil, err
 		}
 		deliveryStr := ""
@@ -129,8 +129,7 @@ func loadPostedInvoicesForExport(ctx context.Context, app *core.App, pool *pgxpo
 			Customer:         transactingPartyLabelCtx(app, ctx, cid),
 			Date:             dt.In(usersLib.Location(app, ctx)).Format("2006-01-02"),
 			DeliveryDate:     deliveryStr,
-			Reference:        ref,
-			EWayBillNumber:   eway,
+			References:       financecommon.FormatReferences(refs),
 			PaymentReference: payRef,
 			BankAccount:      financecommon.FormatBankAccountLabel(baName, baNum, baBank),
 			Remarks:          remarks,

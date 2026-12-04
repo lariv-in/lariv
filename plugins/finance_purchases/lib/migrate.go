@@ -38,6 +38,12 @@ func installMigration(app *core.App) error {
 		Up:      purchaseVNodeUp,
 		Down:    purchaseVNodeDown,
 	})
+	registry.Add(busNamespace, migration.Migration{
+		Name:    "purchase_references_jsonb",
+		Version: 5,
+		Up:      purchaseReferencesJSONBUp,
+		Down:    purchaseReferencesJSONBDown,
+	})
 	return nil
 }
 
@@ -72,6 +78,44 @@ func optionalDraftPurchaseLineProductDown(ctx context.Context, tx pgx.Tx) error 
 		}
 	}
 	return nil
+}
+
+func purchaseReferencesJSONBUp(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, `DROP INDEX IF EXISTS draft_purchases_reference_trgm_idx`); err != nil {
+		return err
+	}
+	tables := []string{"draft_purchases", "posted_purchases", "cancelled_purchases"}
+	for _, table := range tables {
+		statements := []string{
+			`ALTER TABLE ` + table + ` ADD COLUMN IF NOT EXISTS "references" jsonb NOT NULL DEFAULT '[]'::jsonb`,
+			`UPDATE ` + table + ` SET "references" = jsonb_build_array(jsonb_build_array('Reference', reference)) WHERE NULLIF(BTRIM(reference), '') IS NOT NULL`,
+			`ALTER TABLE ` + table + ` DROP COLUMN IF EXISTS reference`,
+		}
+		for _, stmt := range statements {
+			if _, err := tx.Exec(ctx, stmt); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func purchaseReferencesJSONBDown(ctx context.Context, tx pgx.Tx) error {
+	tables := []string{"draft_purchases", "posted_purchases", "cancelled_purchases"}
+	for _, table := range tables {
+		statements := []string{
+			`ALTER TABLE ` + table + ` ADD COLUMN IF NOT EXISTS reference text`,
+			`UPDATE ` + table + ` SET reference = NULLIF("references"->0->>1, '') WHERE jsonb_typeof("references") = 'array' AND jsonb_array_length("references") > 0`,
+			`ALTER TABLE ` + table + ` DROP COLUMN IF EXISTS "references"`,
+		}
+		for _, stmt := range statements {
+			if _, err := tx.Exec(ctx, stmt); err != nil {
+				return err
+			}
+		}
+	}
+	_, err := tx.Exec(ctx, `CREATE INDEX IF NOT EXISTS draft_purchases_reference_trgm_idx ON draft_purchases USING gin (lower(reference) public.gin_trgm_ops)`)
+	return err
 }
 
 // purchaseLineHSNCodeUp adds hsn_code to all purchase line tables and backfills it from products

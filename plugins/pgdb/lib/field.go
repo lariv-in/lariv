@@ -45,6 +45,18 @@ type Field[T any] struct {
 	// ILIKE too. Use it for codes and identifiers, where fuzzy matching returns near misses.
 	// ~ and ~1 stay exact equality.
 	SubstringSearch bool
+
+	// JSONSchema lists sub-paths (such as "[any][0]", "[any][1]", or "address.city")
+	// exposed in Model.LuceneSchema for autocomplete on json/jsonb fields.
+	JSONSchema []string
+}
+
+// jsonSchemaPaths returns the configured JSON sub-paths for Lucene autocomplete.
+func (f *Field[T]) jsonSchemaPaths() []string {
+	if f == nil {
+		return nil
+	}
+	return f.JSONSchema
 }
 
 // usesSubstringSearch reports whether Lucene matches the field with ILIKE rather than trigrams.

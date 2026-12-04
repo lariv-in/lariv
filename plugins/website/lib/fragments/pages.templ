@@ -98,7 +98,7 @@ templ routeColumnPicker(columns []webcomponents.ColumnOption) {
 			<label><input type="checkbox" data-column="page" checked/> Page</label>
 			<label><input type="checkbox" data-column="status" checked/> Status</label>
 			<label><input type="checkbox" data-column="theme" checked/> Theme</label>
-			<label><input type="checkbox" data-column="updated" checked/> Updated</label>
+			<label><input type="checkbox" data-column="updated"/> Updated</label>
 		} else {
 			for _, col := range columns {
 				<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>

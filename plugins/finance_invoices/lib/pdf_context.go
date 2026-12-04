@@ -20,10 +20,9 @@ import (
 // same fields. Free text is NOT escaped here: templates pass it through the
 // `typst` / `typstStr` functions where it lands in markup or a string.
 type pdfRoot struct {
-	ID               int64  `json:"ID"`
-	Number           string `json:"Number"`
-	Reference        string `json:"Reference"`
-	EWayBillNumber   string `json:"EWayBillNumber"`
+	ID               int64       `json:"ID"`
+	Number           string      `json:"Number"`
+	References       [][2]string `json:"References"`
 	PaymentReference string `json:"PaymentReference"`
 	BankAccount      string `json:"BankAccount"`
 	Remarks          string `json:"Remarks"`
@@ -145,15 +144,16 @@ type invoicePDF struct {
 func loadInvoicePDF(ctx context.Context, app *core.App, pool *pgxpool.Pool, tab string, id int64) (invoicePDF, error) {
 	t := invoiceTablesFor(tab)
 
-	var number, ref, eway, payRef, remarks string
+	var number, payRef, remarks string
+	var refs [][2]string
 	var bankAcctID, termID *int64
 	var dt time.Time
 	var delivDate *time.Time
 	var partyID int64
-	err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT %s, datetime, transacting_party_id, COALESCE(reference, ''),
-		COALESCE(eway_bill_number, ''), COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, ''),
+	err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT %s, datetime, transacting_party_id, COALESCE("references", '[]'::jsonb),
+		COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, ''),
 		delivery_date, %s FROM %s WHERE id = $1`, t.NumberSQL, t.TermColumn, t.Header), id).
-		Scan(&number, &dt, &partyID, &ref, &eway, &payRef, &bankAcctID, &remarks, &delivDate, &termID)
+		Scan(&number, &dt, &partyID, &refs, &payRef, &bankAcctID, &remarks, &delivDate, &termID)
 	if err != nil {
 		return invoicePDF{}, fmt.Errorf("load %s %d: %w", t.Header, id, err)
 	}
@@ -171,8 +171,7 @@ func loadInvoicePDF(ctx context.Context, app *core.App, pool *pgxpool.Pool, tab 
 	root := pdfRoot{
 		ID:               id,
 		Number:           number,
-		Reference:        ref,
-		EWayBillNumber:   eway,
+		References:       refs,
 		PaymentReference: payRef,
 		Remarks:          remarks,
 		Datetime:         dtInLoc.Format(time.RFC3339),

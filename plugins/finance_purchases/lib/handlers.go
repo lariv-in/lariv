@@ -104,7 +104,7 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 		"transacting_party": "transacting_party",
 		"date":              "date",
 		"delivery_date":     "delivery_date",
-		"reference":         "reference",
+		"references":        "references",
 		"payment_reference": "payment_reference",
 		"bank_account":      "bank_account",
 		"vnode":             "vnode",
@@ -116,7 +116,7 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 		{Key: "transacting_party", Label: "Transacting party", Default: true},
 		{Key: "date", Label: "Date", Default: true},
 		{Key: "delivery_date", Label: "Delivery Date"},
-		{Key: "reference", Label: "Reference"},
+		{Key: "references", Label: "References"},
 		{Key: "payment_reference", Label: "Payment Ref"},
 		{Key: "bank_account", Label: "Bank Account"},
 		{Key: "vnode", Label: "Attachment"},
@@ -187,7 +187,7 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 			TransactingParty: transactingPartyLabel(app, r, s.TransactingPartyID),
 			Date:             s.Datetime.In(usersLib.Location(app, r.Context())).Format("2006-01-02"),
 			DeliveryDate:     delivDate,
-			Reference:        s.Reference,
+			References:       financecommon.FormatReferences(s.References),
 			PaymentReference: s.PaymentReference,
 			BankAccount:      s.BankAccount,
 			VNode:            vnodeName,
@@ -223,7 +223,7 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 			SortTransactingParty: financecommon.BuildSortHeader(action, vals, "Transacting party", "transacting_party", sortKey, sortDir),
 			SortDate:             financecommon.BuildSortHeader(action, vals, "Date", "date", sortKey, sortDir),
 			SortDeliveryDate:     financecommon.BuildSortHeader(action, vals, "Delivery Date", "delivery_date", sortKey, sortDir),
-			SortReference:        financecommon.BuildSortHeader(action, vals, "Reference", "reference", sortKey, sortDir),
+			SortReferences:       financecommon.BuildSortHeader(action, vals, "References", "references", sortKey, sortDir),
 			SortPaymentReference: financecommon.BuildSortHeader(action, vals, "Payment Ref", "payment_reference", sortKey, sortDir),
 			SortBankAccount:      financecommon.BuildSortHeader(action, vals, "Bank Account", "bank_account", sortKey, sortDir),
 			SortVNode:            financecommon.BuildSortHeader(action, vals, "Attachment", "vnode", sortKey, sortDir),
@@ -293,7 +293,7 @@ func draftCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				VNodeID:                r.FormValue("vnode_id"),
 				VNodePicker:            vnodePickerHref(app),
 				Number:                 r.FormValue("number"),
-				Reference:              r.FormValue("reference"),
+				ReferencesJSON:         r.FormValue("references"),
 				Datetime:               dtStr,
 				Remarks:                r.FormValue("remarks"),
 				LinesJSON:              linesRaw,
@@ -314,6 +314,11 @@ func draftCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderErr("At least one valid purchase line JSON is required.")
 		return
 	}
+	refs, err := financecommon.ParseReferencesJSON(r.FormValue("references"))
+	if err != nil {
+		renderErr("References must be valid JSON.")
+		return
+	}
 	pool, err := poolFromBus(app)
 	if err != nil {
 		internalError(w, "draftCreateSubmit pool", err)
@@ -327,7 +332,7 @@ func draftCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		VNodeID:            optInt64Ptr(vnodeID),
 		Datetime:           dt,
 		Number:             r.FormValue("number"),
-		Reference:          r.FormValue("reference"),
+		References:         refs,
 		Remarks:            r.FormValue("remarks"),
 		Lines:              lines,
 	})
@@ -345,14 +350,15 @@ func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := parsePositiveInt64(r.PathValue("id"))
-	var num, ref, rem string
+	var num, rem string
+	var refs [][2]string
 	var vid int64
 	var vnodeID *int64
 	var dt time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT COALESCE(d.number, '#' || d.id::text), COALESCE(d.reference, ''), COALESCE(d.remarks, ''), d.transacting_party_id, d.vnode_id, d.datetime
+		SELECT COALESCE(d.number, '#' || d.id::text), COALESCE(d."references", '[]'::jsonb), COALESCE(d.remarks, ''), d.transacting_party_id, d.vnode_id, d.datetime
 		FROM finance_purchases.draft_purchases d WHERE d.id = $1`, id).
-		Scan(&num, &ref, &rem, &vid, &vnodeID, &dt)
+		Scan(&num, &refs, &rem, &vid, &vnodeID, &dt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -388,7 +394,7 @@ func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Number:           num,
 			TransactingParty: transactingPartyLabel(app, r, vid),
 			Date:             dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
-			Reference:        ref,
+			References:       refs,
 			VNode:            vnodeName,
 			VNodeHref:        vnodeHref,
 			Remarks:          rem,
@@ -410,13 +416,14 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := parsePositiveInt64(r.PathValue("id"))
-	var num, ref, rem string
+	var num, rem string
+	var refs [][2]string
 	var vid int64
 	var bankAcctID, vnodeID *int64
 	var dt time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT COALESCE(number, ''), COALESCE(reference, ''), COALESCE(remarks, ''), transacting_party_id, bank_account_id, vnode_id, datetime
-		FROM finance_purchases.draft_purchases WHERE id = $1`, id).Scan(&num, &ref, &rem, &vid, &bankAcctID, &vnodeID, &dt)
+		SELECT COALESCE(number, ''), COALESCE("references", '[]'::jsonb), COALESCE(remarks, ''), transacting_party_id, bank_account_id, vnode_id, datetime
+		FROM finance_purchases.draft_purchases WHERE id = $1`, id).Scan(&num, &refs, &rem, &vid, &bankAcctID, &vnodeID, &dt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -471,7 +478,7 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			VNodeDisplay:           vnodeDisp,
 			VNodePicker:            vnodePickerHref(app),
 			Number:                 num,
-			Reference:              ref,
+			ReferencesJSON:         financecommon.MarshalReferencesJSON(refs),
 			Datetime:               financecommon.FormatDatetimeLocal(dt, usersLib.Location(app, r.Context())),
 			Remarks:                rem,
 			LinesJSON:              string(lb),
@@ -501,7 +508,7 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				VNodeID:                r.FormValue("vnode_id"),
 				VNodePicker:            vnodePickerHref(app),
 				Number:                 r.FormValue("number"),
-				Reference:              r.FormValue("reference"),
+				ReferencesJSON:         r.FormValue("references"),
 				Datetime:               dtStr,
 				Remarks:                r.FormValue("remarks"),
 				LinesJSON:              linesRaw,
@@ -522,6 +529,11 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderErr("At least one valid purchase line JSON is required.")
 		return
 	}
+	refs, err := financecommon.ParseReferencesJSON(r.FormValue("references"))
+	if err != nil {
+		renderErr("References must be valid JSON.")
+		return
+	}
 	pool, err := poolFromBus(app)
 	if err != nil {
 		internalError(w, "draftEditSubmit pool", err)
@@ -535,7 +547,7 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		VNodeID:            optInt64Ptr(vnodeID),
 		Datetime:           dt,
 		Number:             r.FormValue("number"),
-		Reference:          r.FormValue("reference"),
+		References:         refs,
 		Remarks:            r.FormValue("remarks"),
 		Lines:              lines,
 	}); err != nil {
@@ -696,14 +708,15 @@ func postedDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := parsePositiveInt64(r.PathValue("id"))
-	var num, ref, rem string
+	var num, rem string
+	var refs [][2]string
 	var vid, jeID int64
 	var vnodeID *int64
 	var dt time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT p.number, COALESCE(p.reference, ''), COALESCE(p.remarks, ''), p.transacting_party_id, p.vnode_id, p.datetime, p.journal_entry_id
+		SELECT p.number, COALESCE(p."references", '[]'::jsonb), COALESCE(p.remarks, ''), p.transacting_party_id, p.vnode_id, p.datetime, p.journal_entry_id
 		FROM finance_purchases.posted_purchases p WHERE p.id = $1`, id).
-		Scan(&num, &ref, &rem, &vid, &vnodeID, &dt, &jeID)
+		Scan(&num, &refs, &rem, &vid, &vnodeID, &dt, &jeID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -739,7 +752,7 @@ func postedDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Number:           num,
 			TransactingParty: transactingPartyLabel(app, r, vid),
 			Date:             dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
-			Reference:        ref,
+			References:       refs,
 			VNode:            vnodeName,
 			VNodeHref:        vnodeHref,
 			Remarks:          rem,
@@ -812,14 +825,15 @@ func cancelledDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	id := parsePositiveInt64(r.PathValue("id"))
-	var num, ref, rem string
+	var num, rem string
+	var refs [][2]string
 	var vid, revID int64
 	var vnodeID *int64
 	var dt time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT c.number, COALESCE(c.reference, ''), COALESCE(c.reason, ''), c.transacting_party_id, c.vnode_id, c.datetime, c.reversed_journal_entry_id
+		SELECT c.number, COALESCE(c."references", '[]'::jsonb), COALESCE(c.reason, ''), c.transacting_party_id, c.vnode_id, c.datetime, c.reversed_journal_entry_id
 		FROM finance_purchases.cancelled_purchases c WHERE c.id = $1`, id).
-		Scan(&num, &ref, &rem, &vid, &vnodeID, &dt, &revID)
+		Scan(&num, &refs, &rem, &vid, &vnodeID, &dt, &revID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -855,7 +869,7 @@ func cancelledDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 			Number:           num,
 			TransactingParty: transactingPartyLabel(app, r, vid),
 			Date:             dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
-			Reference:        ref,
+			References:       refs,
 			VNode:            vnodeName,
 			VNodeHref:        vnodeHref,
 			Remarks:          rem,

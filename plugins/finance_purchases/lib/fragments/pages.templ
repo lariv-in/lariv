@@ -13,7 +13,7 @@ templ HubPage(v HubView) {
 		}
 		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } default-columns={ v.DefaultColumns } page-size={ pageSizeText(v.PageSize) }>
 			<lariv-input-text slot="search" name="sort" value={ v.Sort } hidden></lariv-input-text>
-			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search purchases, e.g. number:PUR-1 AND reference:PO"></lariv-codemirror-singleline>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search purchases, e.g. number:PUR-1 AND references:PO"></lariv-codemirror-singleline>
 			if v.CreateHref != "" {
 				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label={ v.CreateLabel } shape="square" size="sm" variant="plain"></lariv-button-modal>
 			}
@@ -33,8 +33,8 @@ templ HubPage(v HubView) {
 						if colEnabled(v.Enabled, "delivery_date") {
 							@sortLink(v.SortDeliveryDate, "Delivery Date")
 						}
-						if colEnabled(v.Enabled, "reference") {
-							@sortLink(v.SortReference, "Reference")
+						if colEnabled(v.Enabled, "references") {
+							@sortLink(v.SortReferences, "References")
 						}
 						if colEnabled(v.Enabled, "payment_reference") {
 							@sortLink(v.SortPaymentReference, "Payment Ref")
@@ -66,8 +66,8 @@ templ HubPage(v HubView) {
 							if colEnabled(v.Enabled, "delivery_date") {
 								<span>{ row.DeliveryDate }</span>
 							}
-							if colEnabled(v.Enabled, "reference") {
-								<span>{ row.Reference }</span>
+							if colEnabled(v.Enabled, "references") {
+								<span>{ row.References }</span>
 							}
 							if colEnabled(v.Enabled, "payment_reference") {
 								<span>{ row.PaymentReference }</span>
@@ -158,8 +158,8 @@ templ DetailPage(v DetailView) {
 			<lariv-field-text label="Number">{ v.Number }</lariv-field-text>
 			<lariv-field-text label="Transacting party">{ v.TransactingParty }</lariv-field-text>
 			<lariv-field-text label="Date">{ v.Date }</lariv-field-text>
-			if v.Reference != "" {
-				<lariv-field-text label="Reference">{ v.Reference }</lariv-field-text>
+			for _, ref := range v.References {
+				<lariv-field-text label={ ref[0] }>{ ref[1] }</lariv-field-text>
 			}
 			if v.VNode != "" {
 				if v.VNodeHref != "" {
@@ -258,7 +258,7 @@ templ DraftForm(v DraftFormView) {
 			<lariv-input-foreign-key id="vnode" name="vnode_id" label="Attachment" value={ v.VNodeID } display={ v.VNodeDisplay } href={ v.VNodePicker } placeholder="Select file…"></lariv-input-foreign-key>
 			<lariv-input-datetime name="datetime" label="Date & Time" value={ v.Datetime } required></lariv-input-datetime>
 			<lariv-input-text name="number" label="Number (optional)" value={ v.Number }></lariv-input-text>
-			<lariv-input-text name="reference" label="Reference" value={ v.Reference }></lariv-input-text>
+			<lariv-input-key-value name="references" label="References" value={ v.ReferencesJSON }></lariv-input-key-value>
 			<lariv-input-textarea name="remarks" label="Remarks" value={ v.Remarks }></lariv-input-textarea>
 			<lariv-input-invoice-lines id="lines" name="lines" label="Line Items" value={ v.LinesJSON }></lariv-input-invoice-lines>
 		</lariv-container-column>

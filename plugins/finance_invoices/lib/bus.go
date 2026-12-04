@@ -93,8 +93,8 @@ func SeedExtensions(app *core.App) {
 // Column: the column is appended after the built-in columns, with Key as its column key (the
 // value of data-column and of the "columns" query parameter, so the table's enabled-columns
 // control and its persistence cover it) and Title as its header and picker label. An addon whose
-// Key equals a built-in column key (number, transacting_party, date, delivery_date, reference,
-// eway_bill_number, payment_reference, bank_account, remarks, total) or an earlier addon's Key
+// Key equals a built-in column key (number, transacting_party, date, delivery_date, references,
+// payment_reference, bank_account, remarks, total) or an earlier addon's Key
 // is ignored. The column is not sortable. Cells is called once per rendered table, after the
 // page of invoices is chosen, with the kind of the table (KindQuotation, KindDraft, KindPosted
 // or KindCancelled) and the ids of that page's rows. It returns the text of each id's cell; a
@@ -303,8 +303,7 @@ type InvoiceInput struct {
 	Datetime           time.Time
 	DeliveryDate       *time.Time
 	Number             string
-	Reference          string
-	EwayBillNumber     string
+	References         [][2]string
 	PaymentReference   string
 	BankAccountID      *int64
 	Remarks            string
@@ -319,8 +318,7 @@ type InvoiceSummary struct {
 	TransactingPartyID int64
 	Datetime           time.Time
 	DeliveryDate       *time.Time
-	Reference          string
-	EWayBillNumber     string
+	References         [][2]string
 	PaymentReference   string
 	BankAccountID      *int64
 	BankAccount        string

@@ -113,6 +113,18 @@ func (view *Model) schemaNames(prefix string, depth int, seen map[*Model]bool) (
 			continue
 		}
 		names = append(names, prefix+f.Name())
+		if jp, ok := f.(interface{ jsonSchemaPaths() []string }); ok {
+			for _, sub := range jp.jsonSchemaPaths() {
+				sub = strings.TrimSpace(sub)
+				if sub == "" {
+					continue
+				}
+				if !strings.HasPrefix(sub, "[") && !strings.HasPrefix(sub, ".") {
+					sub = "." + sub
+				}
+				names = append(names, prefix+f.Name()+sub)
+			}
+		}
 	}
 	if depth >= maxSchemaRelationDepth {
 		return names, nil

@@ -63,7 +63,11 @@ func (m *Model) evaluateLucene(env *luceneEnv, query string) (Expr, error) {
 	if len(jsonCols) > 0 {
 		opts = append(opts, lucene.WithJSONFields(jsonCols...))
 	}
-	ast, err := lucene.Parse(query, opts...)
+	normalized, err := normalizeJSONBrackets(query)
+	if err != nil {
+		return nil, err
+	}
+	ast, err := lucene.Parse(normalized, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -249,6 +253,11 @@ func (m *Model) compare(env *luceneEnv, e *expr.Expression) (Expr, error) {
 	case targetColumn:
 		if target.field.IsComputed() {
 			return computedCompare(env, target.field, e)
+		}
+		if isJSON, err := isJSONField(target.field); err != nil {
+			return nil, err
+		} else if isJSON {
+			return jsonCompare(target.field, nil, e)
 		}
 		return plainCompare(target.field, e)
 	case targetJSON:
@@ -747,6 +756,20 @@ func jsonTerm(field ModelField, path []string, op expr.Operator, t term) (Expr, 
 		}
 		return Not(jsonProbe(field, jsonPath(path, ""))), nil
 	}
+	if len(path) == 0 && op == expr.Equals && t.kind == expr.Literal {
+		if _, isBool := t.val.(bool); !isBool {
+			s, isStr := t.val.(string)
+			if !isStr {
+				var err error
+				s, err = formatJSONValue(t)
+				if err != nil {
+					return nil, err
+				}
+			}
+			filter := "@ like_regex " + jsonQuote(regexp.QuoteMeta(s)) + ` flag "i"`
+			return jsonProbe(field, jsonPath(path, filter)), nil
+		}
+	}
 	filter, err := jsonFilter(op, t)
 	if err != nil {
 		return nil, err
@@ -1025,7 +1048,25 @@ func cmpSymbol(op expr.Operator) (string, error) {
 func jsonPath(segs []string, filter string) string {
 	var b strings.Builder
 	b.WriteByte('$')
+	if len(segs) == 0 {
+		if filter != "" {
+			b.WriteString(".** ? (")
+			b.WriteString(filter)
+			b.WriteByte(')')
+		}
+		return b.String()
+	}
 	for _, seg := range segs {
+		if seg == "__arr_any" {
+			b.WriteString("[*]")
+			continue
+		}
+		if idx, ok := strings.CutPrefix(seg, "__arr_"); ok {
+			b.WriteByte('[')
+			b.WriteString(idx)
+			b.WriteByte(']')
+			continue
+		}
 		b.WriteByte('.')
 		if jsonIdent.MatchString(seg) {
 			b.WriteString(seg)
@@ -1041,6 +1082,98 @@ func jsonPath(segs []string, filter string) string {
 		b.WriteByte(')')
 	}
 	return b.String()
+}
+
+func isJSONIdentChar(b byte) bool {
+	return (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '_'
+}
+
+func isAllDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// normalizeJSONBrackets rewrites bracketed array segments on field names (such as
+// references[any][1]:"sdf" or meta.items[0].name:foo) into internal dotted segments before
+// go-lucene parses the query, leaving value-side range brackets [a TO b] untouched.
+func normalizeJSONBrackets(query string) (string, error) {
+	var out strings.Builder
+	out.Grow(len(query))
+	for i := 0; i < len(query); {
+		ch := query[i]
+		if ch == '"' || ch == '/' {
+			quote := ch
+			out.WriteByte(ch)
+			i++
+			for i < len(query) {
+				c := query[i]
+				out.WriteByte(c)
+				i++
+				if c == '\\' && i < len(query) {
+					out.WriteByte(query[i])
+					i++
+					continue
+				}
+				if c == quote {
+					break
+				}
+			}
+			continue
+		}
+		if ch == '[' && i > 0 && isJSONIdentChar(query[i-1]) {
+			// Scan contiguous [seg] and .ident parts until ':'.
+			j := i
+			var segs strings.Builder
+			validChain := true
+			for j < len(query) {
+				if query[j] == '[' {
+					closeIdx := strings.IndexByte(query[j+1:], ']')
+					if closeIdx < 0 {
+						validChain = false
+						break
+					}
+					seg := strings.TrimSpace(query[j+1 : j+1+closeIdx])
+					if seg == "any" || seg == "*" {
+						segs.WriteString(".__arr_any")
+					} else if isAllDigits(seg) {
+						segs.WriteString(".__arr_")
+						segs.WriteString(seg)
+					} else {
+						return "", fmt.Errorf("pgdb: invalid json array segment %q", seg)
+					}
+					j += closeIdx + 2
+				} else if query[j] == '.' {
+					k := j + 1
+					for k < len(query) && isJSONIdentChar(query[k]) {
+						k++
+					}
+					if k == j+1 {
+						validChain = false
+						break
+					}
+					segs.WriteString(query[j:k])
+					j = k
+				} else {
+					break
+				}
+			}
+			if validChain && j < len(query) && query[j] == ':' {
+				out.WriteString(segs.String())
+				i = j
+				continue
+			}
+		}
+		out.WriteByte(ch)
+		i++
+	}
+	return out.String(), nil
 }
 
 func jsonQuote(s string) string {
