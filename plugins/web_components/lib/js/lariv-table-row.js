@@ -20,6 +20,7 @@ class LarivTableRow extends HTMLElement {
 
   connectedCallback() {
     document.addEventListener("lariv-selection-changed", this.#onSelectionChanged);
+    this.#syncInitialSelection();
     if (this.shadowRoot.childElementCount > 0) return;
     this.addEventListener("dblclick", (e) => {
       // Multi-select rows use a single click to select, so a double click opens the row's detail page.
@@ -70,7 +71,7 @@ class LarivTableRow extends HTMLElement {
       if (this.hasAttribute("header") || this.hasAttribute("static")) return;
       if (e.target.closest("button, input, select, textarea, summary, a[href]")) return;
       const multi = this.hasAttribute("multi");
-      const forId = this.getAttribute("for") || this.closest("lariv-modal")?.getAttribute("for");
+      const forId = this.#forId();
       const value = this.getAttribute("value");
       const display = this.getAttribute("display") || this.textContent.trim();
       const target = forId ? document.getElementById(forId) : null;
@@ -138,10 +139,31 @@ class LarivTableRow extends HTMLElement {
     return [...this.querySelectorAll("a[href]:not([data-lariv-sort])")].find((a) => !a.closest('[slot="context-menu"]'));
   }
 
+  #forId() {
+    return this.getAttribute("for") || this.closest("lariv-modal")?.getAttribute("for") || "";
+  }
+
+  #syncInitialSelection() {
+    if (!this.hasAttribute("multi") || this.hasAttribute("header") || this.hasAttribute("static")) return;
+    if (!this.hasAttribute("value")) return;
+    const forId = this.#forId();
+    const target = forId ? document.getElementById(forId) : null;
+    if (!target) return;
+    const rowVal = String(this.getAttribute("value"));
+    if (Array.isArray(target.items)) {
+      this.toggleAttribute("data-selected", target.items.some((i) => String(i.Key ?? i.value) === rowVal));
+    } else if (Array.isArray(target.value)) {
+      this.toggleAttribute("data-selected", target.value.some((v) => String(v) === rowVal));
+    }
+  }
+
   #onSelectionChanged = (e) => {
-    const name = this.getAttribute("selection-name") || this.getAttribute("for");
-    if (!name || e.detail?.name !== name) return;
-    const items = e.detail.items;
+    const selectionName = this.getAttribute("selection-name");
+    const forId = this.#forId();
+    const matches = (selectionName && e.detail?.name === selectionName) ||
+      (forId && (e.target?.id === forId || e.detail?.name === forId));
+    if (!matches) return;
+    const items = e.detail?.items;
     if (items) {
       const selected = items.some((i) => String(i.Key ?? i.value) === String(this.getAttribute("value")));
       this.toggleAttribute("data-selected", selected);

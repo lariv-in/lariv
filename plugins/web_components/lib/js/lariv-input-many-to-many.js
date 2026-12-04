@@ -105,8 +105,8 @@ class LarivInputManyToMany extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>
 :host { display: block; position: relative; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
 :host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
-label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; color: color-mix(in srgb, var(--lariv-base-content, #1f2937) 70%, transparent); }
-:host-context([data-theme="dark"]) label[part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 70%, transparent); }
+[part="field"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; color: color-mix(in srgb, var(--lariv-base-content, #1f2937) 70%, transparent); }
+:host-context([data-theme="dark"]) [part="field"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 70%, transparent); }
 [part="display"] { width: 100%; cursor: pointer; flex-wrap: wrap; gap: 0.375rem; box-sizing: border-box; min-height: 2.5rem; padding: 0.375rem 0.75rem; display: flex; align-items: center; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); border-radius: 0.25rem; background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #1f2937); height: auto; }
 :host-context([data-theme="dark"]) [part="display"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
 [part="chip"] { display: flex; align-items: center; gap: 0.25rem; max-width: 100%; padding: 0.125rem 0.5rem; background: var(--lariv-base-200, #f2f2f2); color: var(--lariv-base-content, #1f2937); border-radius: 0.375rem; }
@@ -125,15 +125,15 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
 :host-context([data-theme="dark"]) [part="create"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 10%, transparent); }
 [part="create"][hidden] { display: none; }
 </style>
-<label part="label">
+<div part="field">
   <div part="label-row">
-    <span part="label-text"></span>
+    <label part="label"></label>
     <button part="create" type="button" hidden>+ Create</button>
   </div>
   <div part="display"></div>
-</label>`;
+</div>`;
 
-    this.shadowRoot.querySelector('[part="label-text"]').textContent = this.getAttribute("label") || "";
+    this.shadowRoot.querySelector('[part="label"]').textContent = this.getAttribute("label") || "";
     const createBtn = this.shadowRoot.querySelector('[part="create"]');
     createBtn.hidden = !this.getAttribute("create-href");
     createBtn.addEventListener("click", (e) => {
