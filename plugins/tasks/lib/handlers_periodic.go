@@ -91,6 +91,11 @@ func periodicCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 		renderPage(app, w, r, statusFor(err), shell(app, "New periodic task", taskCrumbs(app, "New periodic task", ""), "periodic", fragments.SidebarSection{}, fragments.PeriodicForm(view), true))
 		return
 	}
+	if err := catchUpPeriodic(r.Context(), app, pool, id, time.Now().UTC()); err != nil {
+		view.Error = err.Error()
+		renderPage(app, w, r, statusFor(err), shell(app, "New periodic task", taskCrumbs(app, "New periodic task", ""), "periodic", fragments.SidebarSection{}, fragments.PeriodicForm(view), true))
+		return
+	}
 	seeOther(w, r, routePath(app, namePeriodicDetail, itoa64(id)))
 }
 
@@ -238,6 +243,11 @@ func periodicEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := savePeriodic(r.Context(), pool, id, fields); err != nil {
+		view.Error = err.Error()
+		renderPage(app, w, r, statusFor(err), shell(app, "Edit periodic task", taskCrumbs(app, existing.Title, ""), "periodic", periodicMenu(app, id), fragments.PeriodicForm(view), true))
+		return
+	}
+	if err := catchUpPeriodic(r.Context(), app, pool, id, time.Now().UTC()); err != nil {
 		view.Error = err.Error()
 		renderPage(app, w, r, statusFor(err), shell(app, "Edit periodic task", taskCrumbs(app, existing.Title, ""), "periodic", periodicMenu(app, id), fragments.PeriodicForm(view), true))
 		return

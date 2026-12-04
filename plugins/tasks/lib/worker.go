@@ -2,6 +2,7 @@ package lib
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"sync/atomic"
 	"time"
@@ -12,7 +13,10 @@ import (
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
-const pollInterval = 30 * time.Second
+const (
+	pollInterval       = 30 * time.Second
+	maxPeriodicCatchUp = 1000
+)
 
 var workerStarted atomic.Bool
 
@@ -48,12 +52,89 @@ func pollPeriodic(ctx context.Context, app *core.App, pool *pgxpool.Pool) error 
 	}
 	now := time.Now().UTC()
 	for _, row := range rows {
-		if !isDue(row.LastAdded, row.Frequency, now) {
+		if row.Due.After(now) && !isDue(row.LastAdded, row.Frequency, now) {
 			continue
 		}
-		if err := materializePeriodic(ctx, app, pool, row, now); err != nil {
+		if err := catchUpPeriodic(ctx, app, pool, row.ID, now); err != nil {
 			log.Printf("tasks: periodic task %d: %v", row.ID, err)
 		}
+	}
+	return nil
+}
+
+func catchUpPeriodic(ctx context.Context, app *core.App, pool *pgxpool.Pool, id int64, now time.Time) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var row periodicRow
+	var parentID *int64
+	err = tx.QueryRow(ctx, `SELECT id, title, description, assigned_to_id, status_id, parent_id, priority, due_datetime, frequency, last_added_at
+		FROM tasks.periodic_tasks WHERE id = $1 FOR UPDATE`, id).
+		Scan(&row.ID, &row.Title, &row.Description, &row.AssignedToID, &row.StatusID, &parentID, &row.Priority, &row.Due, &row.Frequency, &row.LastAdded)
+	if err != nil {
+		return err
+	}
+	if parentID != nil {
+		row.ParentID = *parentID
+	}
+	if row.Frequency <= 0 {
+		return nil
+	}
+
+	var created []periodicInstanceRow
+	for !row.Due.After(now) || isDue(row.LastAdded, row.Frequency, now) {
+		if len(created) >= maxPeriodicCatchUp {
+			return ValidationError{Message: fmt.Sprintf("periodic catch-up exceeds %d instances", maxPeriodicCatchUp)}
+		}
+		nextDue, ok := addFrequency(row.Due, row.Frequency)
+		if !ok {
+			log.Printf("tasks: periodic task %d frequency does not fit on the due datetime", row.ID)
+			break
+		}
+		var nextLast time.Time
+		if !row.Due.After(now) {
+			nextLast = row.Due
+		} else {
+			nextLast, ok = addFrequency(row.LastAdded, row.Frequency)
+			if !ok {
+				break
+			}
+		}
+		inst, err := insertPeriodicInstanceTx(ctx, tx, periodicInstanceWrite{
+			PeriodicTaskID: row.ID,
+			Title:          row.Title,
+			Description:    row.Description,
+			AssignedToID:   row.AssignedToID,
+			StatusID:       row.StatusID,
+			ParentID:       row.ParentID,
+			Priority:       row.Priority,
+			Due:            row.Due,
+		})
+		if err != nil {
+			return err
+		}
+		created = append(created, inst)
+		row.Due = nextDue
+		row.LastAdded = nextLast
+	}
+
+	if len(created) == 0 {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `UPDATE tasks.periodic_tasks
+		SET last_added_at = $2, due_datetime = $3, updated_at = $4
+		WHERE id = $1`, row.ID, row.LastAdded, row.Due, now); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	for _, inst := range created {
+		log.Printf("tasks: created periodic task instance %d from periodic task %d", inst.ID, row.ID)
+		notifyPeriodicInstance(ctx, app, pool, inst)
 	}
 	return nil
 }

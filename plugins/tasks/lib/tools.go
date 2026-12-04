@@ -543,6 +543,9 @@ func periodicCreateTool() llmassistant.ToolDefinition {
 			if err != nil {
 				return nil, err
 			}
+			if err := catchUpPeriodic(ctx, app, pool, id, time.Now().UTC()); err != nil {
+				return nil, err
+			}
 			row, err := findPeriodic(ctx, pool, actor, id)
 			if err != nil {
 				return nil, err
@@ -652,6 +655,9 @@ func periodicUpdateTool() llmassistant.ToolDefinition {
 				}
 			}
 			if _, err := savePeriodic(ctx, pool, args.ID, w); err != nil {
+				return nil, err
+			}
+			if err := catchUpPeriodic(ctx, app, pool, args.ID, time.Now().UTC()); err != nil {
 				return nil, err
 			}
 			updated, err := findPeriodic(ctx, pool, actor, args.ID)
