@@ -3,6 +3,7 @@ package lib
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -146,5 +147,31 @@ func TestPurchaseHubDefaultColumns(t *testing.T) {
 	}
 	if strings.Contains(html, "REF-HIDDEN") {
 		t.Errorf("non-default column rendered by default\n%s", html)
+	}
+}
+
+func TestLineInputTaxesJSONRoundTrip(t *testing.T) {
+	lines := []LineInput{{
+		ProductName: "Consulting",
+		TaxIDs:      []int64{3, 4},
+		TaxLabels:   map[int64]string{3: "GST (18%)", 4: "Cess (1%)"},
+		TaxRates: map[int64]LineTaxRate{
+			3: {Percentage: "18", TaxType: "levied"},
+			4: {Percentage: "1", TaxType: "withholding"},
+		},
+	}}
+	raw, err := json.Marshal(lines)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	var got []LineInput
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if len(got) != 1 || len(got[0].TaxIDs) != 2 || got[0].TaxIDs[0] != 3 || got[0].TaxIDs[1] != 4 {
+		t.Fatalf("TaxIDs round-trip = %+v", got)
+	}
+	if got[0].TaxLabels[3] != "GST (18%)" || got[0].TaxRates[4].TaxType != "withholding" {
+		t.Fatalf("TaxLabels/TaxRates round-trip = %+v", got[0])
 	}
 }

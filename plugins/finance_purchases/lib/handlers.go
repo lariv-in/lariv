@@ -409,6 +409,76 @@ func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func loadPurchaseEditLines(ctx context.Context, pool *pgxpool.Pool, draftID int64) ([]LineInput, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT l.id, COALESCE(l.product_id, 0), COALESCE(NULLIF(p.name, ''), l.product_name, ''), COALESCE(l.product_name, ''), l.hsn_code, l.rate, l.quantity, l.variable_values, COALESCE(l.remarks, '')
+		FROM finance_purchases.draft_purchase_lines l
+		LEFT JOIN finance_products.products p ON p.id = l.product_id
+		WHERE l.draft_purchase_id = $1 ORDER BY l.id`, draftID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var lines []LineInput
+	var lineIDs []int64
+	for rows.Next() {
+		var id int64
+		var l LineInput
+		if err := rows.Scan(&id, &l.ProductID, &l.ProductDisplay, &l.ProductName, &l.HSNCode, &l.Rate, &l.Quantity, &l.VariableValues, &l.Remarks); err != nil {
+			return nil, err
+		}
+		settleLineProduct(&l)
+		lines = append(lines, l)
+		lineIDs = append(lineIDs, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	if len(lineIDs) == 0 {
+		return lines, nil
+	}
+	taxRows, err := pool.Query(ctx, `
+		SELECT lt.draft_purchase_line_id, t.id, t.name, t.percentage, t.tax_type::text
+		FROM finance_purchases.draft_purchase_line_taxes lt
+		JOIN finance_taxes.taxes t ON t.id = lt.tax_id
+		WHERE lt.draft_purchase_line_id = ANY($1)
+		ORDER BY t.id`, lineIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer taxRows.Close()
+	indexOf := make(map[int64]int, len(lineIDs))
+	for i, id := range lineIDs {
+		indexOf[id] = i
+	}
+	for taxRows.Next() {
+		var lineID, taxID int64
+		var name, taxType string
+		var pct formula.Decimal
+		if err := taxRows.Scan(&lineID, &taxID, &name, &pct, &taxType); err != nil {
+			return nil, err
+		}
+		i, ok := indexOf[lineID]
+		if !ok {
+			continue
+		}
+		lines[i].TaxIDs = append(lines[i].TaxIDs, taxID)
+		if lines[i].TaxLabels == nil {
+			lines[i].TaxLabels = map[int64]string{}
+		}
+		lines[i].TaxLabels[taxID] = fmt.Sprintf("%s (%s%%)", name, pct.String())
+		if lines[i].TaxRates == nil {
+			lines[i].TaxRates = map[int64]LineTaxRate{}
+		}
+		lines[i].TaxRates[taxID] = LineTaxRate{Percentage: pct.String(), TaxType: taxType}
+	}
+	if err := taxRows.Err(); err != nil {
+		return nil, err
+	}
+	return lines, nil
+}
+
 func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, err := poolFromBus(app)
 	if err != nil {
@@ -432,20 +502,11 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "draftEditForm query", err)
 		return
 	}
-	rows, _ := pool.Query(r.Context(), `
-		SELECT COALESCE(l.product_id, 0), COALESCE(NULLIF(p.name, ''), l.product_name, ''), COALESCE(l.product_name, ''), l.hsn_code, l.rate, l.quantity, l.variable_values, COALESCE(l.remarks, '')
-		FROM finance_purchases.draft_purchase_lines l
-		LEFT JOIN finance_products.products p ON p.id = l.product_id
-		WHERE l.draft_purchase_id = $1 ORDER BY l.id`, id)
-	var lines []LineInput
-	for rows.Next() {
-		var l LineInput
-		if err := rows.Scan(&l.ProductID, &l.ProductDisplay, &l.ProductName, &l.HSNCode, &l.Rate, &l.Quantity, &l.VariableValues, &l.Remarks); err == nil {
-			settleLineProduct(&l)
-			lines = append(lines, l)
-		}
+	lines, err := loadPurchaseEditLines(r.Context(), pool, id)
+	if err != nil {
+		internalError(w, "draftEditForm lines", err)
+		return
 	}
-	rows.Close()
 	lb, _ := json.Marshal(lines)
 	if len(lines) == 0 {
 		lb = []byte("[]")
