@@ -230,6 +230,13 @@ func deleteUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	redirect(w, links.Users)
 }
 
+func userUsername(u User) string {
+	if u.Email != nil && *u.Email != "" {
+		return *u.Email
+	}
+	return ""
+}
+
 func passwordPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	changePassword(app, w, r, false)
 }
@@ -284,7 +291,7 @@ func changePassword(app *core.App, w http.ResponseWriter, r *http.Request, self 
 			redirect(w, back)
 			return
 		}
-		state := passwordState(action, nil)
+		state := passwordState(action, userUsername(target), nil)
 		state.Inner = fragments.FragPasswordForm
 		renderPage(app, w, r, http.StatusOK, fragments.FragModal, state)
 		return
@@ -296,7 +303,7 @@ func changePassword(app *core.App, w http.ResponseWriter, r *http.Request, self 
 	}
 	errs := validatePasswordForm(values.Get("new_password"), values.Get("confirm_password"))
 	if len(errs) > 0 {
-		formResponse(app, w, r, http.StatusUnprocessableEntity, "Change password", passwordState(action, errs).withCrumbs(crumbs))
+		formResponse(app, w, r, http.StatusUnprocessableEntity, "Change password", passwordState(action, userUsername(target), errs).withCrumbs(crumbs))
 		return
 	}
 	hash, salt, err := newPassword(values.Get("new_password"))

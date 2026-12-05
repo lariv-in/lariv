@@ -109,10 +109,10 @@ func statusDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	scope := ""
 	args := []any{row.ID}
 	if !seesEveryTask(actor) {
-		scope = " AND t.assigned_to_id = $2"
+		scope = " AND (t.assigned_to_id = $2 OR t.created_by_id = $2)"
 		args = append(args, actor.UserID)
 	}
-	matched, err := scanTasks(r.Context(), pool, `SELECT t.id, t.title, t.description, t.assigned_to_id, COALESCE(u.name, ''),
+	matched, err := scanTasks(r.Context(), pool, `SELECT t.id, t.title, t.description, COALESCE(t.created_by_id, 0), t.assigned_to_id, COALESCE(u.name, ''),
 		t.status_id, COALESCE(s.name, ''), COALESCE(s.color, 0), t.priority, t.due_datetime, t.path::text
 		FROM tasks.tasks t
 		LEFT JOIN users.users u ON u.id = t.assigned_to_id

@@ -162,8 +162,14 @@ templ DetailPage(v DetailView) {
 			} else {
 				<lariv-field-text label="Variables">—</lariv-field-text>
 			}
-			if v.Taxes != "" {
-				<lariv-field-text label="Taxes">{ v.Taxes }</lariv-field-text>
+			if v.TaxIDs != "" {
+				<lariv-field-many-to-many
+					id="taxes"
+					label="Taxes"
+					value={ v.TaxIDs }
+					table-href={ v.TaxSelected }
+					placeholder="No taxes."
+				></lariv-field-many-to-many>
 			}
 			if v.JournalHref != "" {
 				<lariv-field-link label="Journal" href={ v.JournalHref }>{ v.JournalName }</lariv-field-link>
@@ -205,16 +211,17 @@ templ ProductForm(v FormView) {
 			<lariv-input-textarea name="remarks" label="Remarks" value={ v.Remarks }></lariv-input-textarea>
 			<lariv-input-text name="sales_price_formula" label="Sales Price Formula" value={ v.SalesPriceFormula } required></lariv-input-text>
 			<lariv-input-variables-schema name="variables" label="Variables" value={ v.VariablesJSON }></lariv-input-variables-schema>
-			<lariv-input-foreign-key
+			<lariv-input-many-to-many
 				id="taxes"
 				name="tax_ids"
 				label="Taxes"
 				value={ v.TaxIDs }
-				display={ v.TaxDisplay }
+				displays={ v.TaxDisplays }
 				href={ v.TaxPicker }
-				multi
+				create-href={ v.TaxCreate }
+				table-href={ v.TaxSelected }
 				placeholder="Select taxes…"
-			></lariv-input-foreign-key>
+			></lariv-input-many-to-many>
 			<lariv-input-foreign-key
 				id="journal"
 				name="journal_id"

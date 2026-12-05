@@ -145,7 +145,7 @@ func tasksListTool() llmassistant.ToolDefinition {
 			}
 			parentPath := ""
 			if args.ParentID > 0 {
-				parent, err := findTask(ctx, pool, args.ParentID)
+				parent, err := loadTaskVisible(ctx, pool, actor, args.ParentID)
 				if err != nil {
 					return nil, err
 				}
@@ -194,6 +194,7 @@ func tasksGetTool() llmassistant.ToolDefinition {
 			if err != nil {
 				return nil, err
 			}
+			notifyTask(ctx, app, pool, row)
 			return taskToMap(row), nil
 		},
 	}
@@ -258,6 +259,7 @@ func tasksCreateTool() llmassistant.ToolDefinition {
 			row, err := createTask(ctx, pool, taskWrite{
 				Title:        args.Title,
 				Description:  args.Description,
+				CreatedByID:  tc.UserID,
 				AssignedToID: args.AssignedToID,
 				StatusID:     args.StatusID,
 				ParentID:     args.ParentID,
@@ -267,6 +269,7 @@ func tasksCreateTool() llmassistant.ToolDefinition {
 			if err != nil {
 				return nil, err
 			}
+			notifyTask(ctx, app, pool, row)
 			return taskToMap(row), nil
 		},
 	}
@@ -353,6 +356,9 @@ func tasksUpdateTool() llmassistant.ToolDefinition {
 			updated, err := updateTask(ctx, pool, actor, args.ID, w)
 			if err != nil {
 				return nil, err
+			}
+			if updated.AssignedToID != cur.AssignedToID {
+				notifyTask(ctx, app, pool, updated)
 			}
 			return taskToMap(updated), nil
 		},

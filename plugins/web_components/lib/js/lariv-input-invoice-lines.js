@@ -56,7 +56,7 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
 
     const syncHandler = (e) => {
       const targetRow = e.target?.closest?.("[data-row]");
-      if (targetRow && (e.target.closest('[data-field="quantity"]') || e.target.closest('[data-field="variables"]'))) {
+      if (targetRow && e.target.closest('[data-field="variables"]')) {
         this.#schedulePrice(targetRow);
       }
       this.#sync();

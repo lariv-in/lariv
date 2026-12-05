@@ -19,9 +19,14 @@ templ FieldInput(field Field) {
 				if field.Slot != "" {
 					slot={ field.Slot }
 				}
+				hidden?={ field.Hidden }
+				readonly?={ field.Readonly }
 				name={ field.Name }
 				label={ field.Label }
 				value={ field.Value }
+				if field.Autocomplete != "" {
+					autocomplete={ field.Autocomplete }
+				}
 				required?={ field.Required }
 			></lariv-input-text>
 		case "lariv-input-email":
@@ -32,6 +37,9 @@ templ FieldInput(field Field) {
 				name={ field.Name }
 				label={ field.Label }
 				value={ field.Value }
+				if field.Autocomplete != "" {
+					autocomplete={ field.Autocomplete }
+				}
 				required?={ field.Required }
 			></lariv-input-email>
 		case "lariv-input-phone":
@@ -42,6 +50,9 @@ templ FieldInput(field Field) {
 				name={ field.Name }
 				label={ field.Label }
 				value={ field.Value }
+				if field.Autocomplete != "" {
+					autocomplete={ field.Autocomplete }
+				}
 				required?={ field.Required }
 			></lariv-input-phone>
 		case "lariv-input-password":
@@ -52,6 +63,9 @@ templ FieldInput(field Field) {
 				name={ field.Name }
 				label={ field.Label }
 				value={ field.Value }
+				if field.Autocomplete != "" {
+					autocomplete={ field.Autocomplete }
+				}
 				required?={ field.Required }
 			></lariv-input-password>
 		default:
@@ -144,9 +158,9 @@ templ UserForm(app *core.App, ctx context.Context, method string, action string,
 templ LoginForm(app *core.App, ctx context.Context, action string, email string, formError string, emailError string, passwordError string, links []string) {
 	<lariv-form method="POST" action={ action } title="Log in">
 		<div slot="inputs">
-			@Child(app, WithField(ctx, Field{Tag: "lariv-input-email", Name: "email", Label: "Email", Value: email, Required: true}), FragField)
+			@Child(app, WithField(ctx, Field{Tag: "lariv-input-email", Name: "email", Label: "Email", Value: email, Autocomplete: "username", Required: true}), FragField)
 			@Child(app, WithError(ctx, emailError), FragErrorText)
-			@Child(app, WithField(ctx, Field{Tag: "lariv-input-password", Name: "password", Label: "Password", Required: true}), FragField)
+			@Child(app, WithField(ctx, Field{Tag: "lariv-input-password", Name: "password", Label: "Password", Autocomplete: "current-password", Required: true}), FragField)
 			@Child(app, WithError(ctx, passwordError), FragErrorText)
 			@Child(app, WithError(ctx, formError), FragErrorText)
 		</div>
@@ -159,14 +173,28 @@ templ LoginForm(app *core.App, ctx context.Context, action string, email string,
 	</lariv-form>
 }
 
-templ PasswordForm(app *core.App, ctx context.Context, action string, formError string, passwordError string, confirmError string) {
-	<lariv-form method="PUT" action={ action } title="Change password">
+templ PasswordForm(app *core.App, ctx context.Context, action string, username string, formError string, passwordError string, confirmError string) {
+	<lariv-form method="PUT" action={ action } title="Change password" aria-label="Change password">
 		<div slot="inputs">
 			@Child(app, WithError(ctx, formError), FragErrorText)
-			@Child(app, WithField(ctx, Field{Tag: "lariv-input-password", Name: "new_password", Label: "New password", Required: true}), FragField)
-			@Child(app, WithError(ctx, passwordError), FragErrorText)
-			@Child(app, WithField(ctx, Field{Tag: "lariv-input-password", Name: "confirm_password", Label: "Confirm new password", Required: true}), FragField)
-			@Child(app, WithError(ctx, confirmError), FragErrorText)
+			if username != "" {
+				<input
+					type="text"
+					name="username"
+					value={ username }
+					autocomplete="username"
+					readonly
+					aria-hidden="true"
+					tabindex="-1"
+					style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;"
+				/>
+			}
+			<div role="group" aria-label="Set password">
+				@Child(app, WithField(ctx, Field{Tag: "lariv-input-password", Name: "new_password", Label: "New password", Autocomplete: "new-password", Required: true}), FragField)
+				@Child(app, WithError(ctx, passwordError), FragErrorText)
+				@Child(app, WithField(ctx, Field{Tag: "lariv-input-password", Name: "confirm_password", Label: "Confirm new password", Autocomplete: "new-password", Required: true}), FragField)
+				@Child(app, WithError(ctx, confirmError), FragErrorText)
+			</div>
 		</div>
 		<lariv-button-submit slot="actions" label="Change password"></lariv-button-submit>
 	</lariv-form>

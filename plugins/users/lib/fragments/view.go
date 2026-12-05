@@ -2,12 +2,15 @@ package fragments
 
 // Field is one custom-element input.
 type Field struct {
-	Tag      string
-	Name     string
-	Label    string
-	Value    string
-	Slot     string
-	Required bool
+	Tag          string
+	Name         string
+	Label        string
+	Value        string
+	Slot         string
+	Autocomplete string
+	Required     bool
+	Readonly     bool
+	Hidden       bool
 }
 
 // Option is one option inside a select.

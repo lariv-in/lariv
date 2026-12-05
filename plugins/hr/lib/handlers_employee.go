@@ -1,11 +1,14 @@
 package lib
 
 import (
+	"context"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/hr/lib/fragments"
 )
@@ -154,37 +157,109 @@ func employeeEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	profile := profileFromVals(vals)
-	if err := applyEmployeeUploads(ctx, app, id, existing.UserID, files, &profile, &existing); err != nil {
+	if err := saveEmployeeProfile(ctx, app, pool, existing, person, profile, files, actorCanEditAdmin(app, r)); err != nil {
 		renderEmployeeFormError(app, w, r, "Edit employee", routePath(app, nameEmpEditSub, strconv.FormatInt(id, 10)), vals, err.Error(), false)
 		return
 	}
-	// update core + profile
-	tx, err := pool.Begin(ctx)
+	seeOther(w, r, routePath(app, nameEmpDetail, strconv.FormatInt(id, 10)))
+}
+
+func employeeSelfEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	actor, _ := currentActor(app, ctx)
+	pool, err := poolOf(app)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `UPDATE hr.hr_employees SET name=$2, mobile=$3, email=$4, updated_at=now() WHERE id=$1`, id, nullable(person.Name), nullable(person.Mobile), nullable(person.Email)); err != nil {
-		renderEmployeeFormError(app, w, r, "Edit employee", routePath(app, nameEmpEditSub, strconv.FormatInt(id, 10)), vals, err.Error(), false)
-		return
-	}
-	if err := applyProfile(ctx, tx, id, profile); err != nil {
-		renderEmployeeFormError(app, w, r, "Edit employee", routePath(app, nameEmpEditSub, strconv.FormatInt(id, 10)), vals, err.Error(), false)
-		return
-	}
-	// admin-only fields (only for admins editing others); self-edit cannot escalate
-	if actorCanEditAdmin(app, r) {
-		if err := applyAdminEmployment(ctx, tx, id, profile); err != nil {
-			renderEmployeeFormError(app, w, r, "Edit employee", routePath(app, nameEmpEditSub, strconv.FormatInt(id, 10)), vals, err.Error(), false)
-			return
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
+	emp, found, err := employeeForUser(ctx, pool, actor.UserID)
+	if err != nil {
 		serverError(w, err)
 		return
 	}
-	seeOther(w, r, routePath(app, nameEmpDetail, strconv.FormatInt(id, 10)))
+	if !found {
+		seeOther(w, r, selfProfilePath(app))
+		return
+	}
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title: "Edit employee details",
+		Modal: true,
+		Main:  employeeFormMain(app, "Edit employee details", routePath(app, nameSelfEmpSub), employeeValuesFromModel(emp), "", false, false),
+	})
+}
+
+func employeeSelfEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	actor, _ := currentActor(app, ctx)
+	pool, err := poolOf(app)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	existing, found, err := employeeForUser(ctx, pool, actor.UserID)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if !found {
+		seeOther(w, r, selfProfilePath(app))
+		return
+	}
+	vals, files := requestForm(r)
+	person := personInput{Name: first(vals, "name"), Mobile: first(vals, "mobile"), Email: first(vals, "email")}
+	if err := validatePerson(person.Name, person.Mobile, person.Email); err != nil {
+		v := employeeValuesFromVals(vals)
+		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
+			Title: "Edit employee details",
+			Modal: true,
+			Main:  employeeFormMain(app, "Edit employee details", routePath(app, nameSelfEmpSub), v, err.Error(), false, false),
+		})
+		return
+	}
+	profile := profileFromVals(vals)
+	// Strip admin-exclusive fields on self-service updates.
+	profile.Verified = false
+	profile.ManagerID = nil
+	profile.EmployeeCode = ""
+	profile.DateOfJoining = ""
+	profile.ProbationEndDate = ""
+	profile.WorkStart = ""
+	profile.WorkEnd = ""
+	profile.BaseSalary = ""
+	profile.HourlyWage = ""
+	if err := saveEmployeeProfile(ctx, app, pool, existing, person, profile, files, false); err != nil {
+		v := employeeValuesFromVals(vals)
+		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
+			Title: "Edit employee details",
+			Modal: true,
+			Main:  employeeFormMain(app, "Edit employee details", routePath(app, nameSelfEmpSub), v, err.Error(), false, false),
+		})
+		return
+	}
+	seeOther(w, r, selfProfilePath(app))
+}
+
+func saveEmployeeProfile(ctx context.Context, app *core.App, pool *pgxpool.Pool, existing Employee, person personInput, profile employeeProfileInput, files map[string]*multipart.FileHeader, applyAdmin bool) error {
+	if err := applyEmployeeUploads(ctx, app, existing.ID, existing.UserID, files, &profile, &existing); err != nil {
+		return err
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `UPDATE hr.hr_employees SET name=$2, mobile=$3, email=$4, updated_at=now() WHERE id=$1`, existing.ID, nullable(person.Name), nullable(person.Mobile), nullable(person.Email)); err != nil {
+		return err
+	}
+	if err := applyProfile(ctx, tx, existing.ID, profile); err != nil {
+		return err
+	}
+	if applyAdmin {
+		if err := applyAdminEmployment(ctx, tx, existing.ID, profile); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 func employeeDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {

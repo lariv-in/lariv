@@ -175,6 +175,35 @@ templ TaskDetail(v TaskDetailView) {
 			}
 			<lariv-field-text label="Priority">{ v.Priority }</lariv-field-text>
 			<lariv-field-text label="Due">{ v.Due }</lariv-field-text>
+			if v.CanAddUpdate {
+				<lariv-label-newline title="Add update">
+					<lariv-form method="POST" action={ v.QuickUpdateAction }>
+						<lariv-container-column slot="inputs">
+							<lariv-input-datetime name="datetime" label="Date & time" value={ v.DefaultDatetime } required?={ true }></lariv-input-datetime>
+							<lariv-input-textarea name="description" label="Description" required?={ true }></lariv-input-textarea>
+						</lariv-container-column>
+						<lariv-container-row slot="actions">
+							<lariv-button-submit fit label="Add update"></lariv-button-submit>
+						</lariv-container-row>
+					</lariv-form>
+				</lariv-label-newline>
+			}
+			<lariv-label-newline title="Updates">
+				if len(v.Updates) == 0 {
+					<lariv-field-subtitle>No updates yet.</lariv-field-subtitle>
+				} else {
+					<lariv-timeline>
+						for _, u := range v.Updates {
+							<lariv-container-column>
+								<lariv-field-link label={ u.Datetime } href={ u.DetailHref }>{ u.Description }</lariv-field-link>
+								if u.Author != "" {
+									<lariv-field-subtitle>By { u.Author }</lariv-field-subtitle>
+								}
+							</lariv-container-column>
+						}
+					</lariv-timeline>
+				}
+			</lariv-label-newline>
 			@TaskTable(v.Children)
 		</lariv-container-column>
 	</lariv-detail>
@@ -453,6 +482,22 @@ templ LogDetail(v LogDetailView) {
 			} else {
 				<lariv-field-text label="Task">{ v.Task }</lariv-field-text>
 			}
+		</lariv-container-column>
+	</lariv-detail>
+}
+
+templ TaskUpdateDetail(v TaskUpdateDetailView) {
+	<lariv-detail>
+		<lariv-container-column>
+			<lariv-detail-header title="Task update">
+				if v.CanEdit {
+					<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="outline" fit></lariv-button-modal>
+				}
+			</lariv-detail-header>
+			<lariv-field-link label="Task" href={ v.TaskHref }>{ v.TaskTitle }</lariv-field-link>
+			<lariv-field-text label="Created by">{ v.CreatedBy }</lariv-field-text>
+			<lariv-field-text label="Date & time">{ v.Datetime }</lariv-field-text>
+			<lariv-field-text-area label="Description">{ v.Description }</lariv-field-text-area>
 		</lariv-container-column>
 	</lariv-detail>
 }

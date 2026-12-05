@@ -121,22 +121,64 @@ type TaskTableView struct {
 
 // TaskDetailView is one task.
 type TaskDetailView struct {
-	Title           string
-	Status          string
-	StatusColor     string
-	Description     string
-	Assignee        string
-	AssigneeHref    string
-	Parent          string
-	ParentHref      string
-	Priority        string
-	Due             string
-	CanEdit         bool
-	EditHref        string
-	DeleteHref      string
-	CreateChildHref string
-	StatusActions   []PostAction
-	Children        TaskTableView
+	Title             string
+	Status            string
+	StatusColor       string
+	Description       string
+	Assignee          string
+	AssigneeHref      string
+	Parent            string
+	ParentHref        string
+	Priority          string
+	Due               string
+	CanEdit           bool
+	EditHref          string
+	DeleteHref        string
+	CreateChildHref   string
+	StatusActions     []PostAction
+	Children          TaskTableView
+	CanAddUpdate      bool
+	QuickUpdateAction string
+	DefaultDatetime   string
+	Updates           []TaskUpdateItemView
+}
+
+// TaskUpdateItemView is one update entry in the task updates timeline.
+type TaskUpdateItemView struct {
+	ID          int64
+	Datetime    string
+	Author      string
+	Description string
+	DetailHref  string
+	EditHref    string
+}
+
+// TaskUpdateDetailView holds data for a task update detail page.
+type TaskUpdateDetailView struct {
+	ID          int64
+	TaskID      int64
+	TaskTitle   string
+	TaskHref    string
+	CreatedBy   string
+	Datetime    string
+	Description string
+	CanEdit     bool
+	EditHref    string
+}
+
+// TaskUpdateFormView holds data for editing a task update.
+type TaskUpdateFormView struct {
+	Title            string
+	Action           string
+	Submit           string
+	DeleteHref       string
+	CanPickAuthor    bool
+	CreatedByID      string
+	CreatedByDisplay string
+	CreatedByHref    string
+	Datetime         string
+	Description      string
+	Error            string
 }
 
 // TaskFormView creates or edits a task.

@@ -22,7 +22,68 @@ func installFragments(app *core.App) error {
 	if err := httplib.Register(app, fragments.FragNav, httplib.HTMLFragFunc(renderNav)); err != nil {
 		return err
 	}
-	return httplib.Register(app, fragments.FragBody, httplib.HTMLFragFunc(renderBody))
+	if err := httplib.Register(app, fragments.FragBody, httplib.HTMLFragFunc(renderBody)); err != nil {
+		return err
+	}
+	patchUserProfileFragment(app)
+	return nil
+}
+
+func patchUserProfileFragment(app *core.App) {
+	reg, err := httplib.FromApp(app)
+	if err != nil {
+		return
+	}
+	const userDetailFrag = "lariv.users.user_detail"
+	orig, ok := reg[userDetailFrag]
+	if !ok || orig == nil {
+		return
+	}
+	reg[userDetailFrag] = httplib.HTMLFragFunc(func(a *core.App, ctx context.Context) templ.Component {
+		base := orig.Render(a, ctx)
+		if !isSelfProfileRequest(a, ctx) {
+			return base
+		}
+		actor, ok := currentActor(a, ctx)
+		if !ok {
+			return base
+		}
+		pool, err := poolOf(a)
+		if err != nil {
+			return base
+		}
+		emp, found, err := employeeForUser(ctx, pool, actor.UserID)
+		if err != nil || !found {
+			return base
+		}
+		empComp := fragments.Detail(fragments.DetailView{
+			Title:    "Employee details",
+			Fields:   employeeDetailFields(emp),
+			EditHref: routePath(a, nameSelfEmpEdit),
+		})
+		return templ.Join(base, empComp)
+	})
+}
+
+func isSelfProfileRequest(app *core.App, ctx context.Context) bool {
+	reqPath, ok := httplib.RequestPathFromContext(ctx)
+	if !ok {
+		return false
+	}
+	selfPath, err := httplib.Path(app, "users", "self")
+	if err != nil || selfPath == "" {
+		return false
+	}
+	return reqPath == selfPath ||
+		reqPath == httplib.PartialPath(selfPath) ||
+		reqPath == httplib.NavPath(selfPath)
+}
+
+func selfProfilePath(app *core.App) string {
+	if p, err := httplib.Path(app, "users", "self"); err == nil && p != "" {
+		return p
+	}
+	return "/users/self"
 }
 
 func renderDocument(app *core.App, ctx context.Context) templ.Component {

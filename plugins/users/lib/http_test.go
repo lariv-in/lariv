@@ -189,6 +189,14 @@ func TestLoginForm(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(body, "lariv-layout-card") || !strings.Contains(body, "lariv-form") || strings.Contains(body, "lariv-layout-sidebar") {
 		t.Fatalf("login get status=%d body=%s", rec.Code, body)
 	}
+	for _, want := range []string{
+		`<lariv-input-email name="email" label="Email" value="" autocomplete="username" required></lariv-input-email>`,
+		`<lariv-input-password name="password" label="Password" value="" autocomplete="current-password" required></lariv-input-password>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("login get missing %s in %s", want, body)
+		}
+	}
 
 	post := handlerFor(t, app, nameLoginPost)
 	form := strings.NewReader("email=ada@example.com&password=")
@@ -209,6 +217,29 @@ func TestLoginForm(t *testing.T) {
 	}
 	if strings.Index(errBody, "</lariv-form>") != len(strings.TrimRight(errBody, " \n"))-len("</lariv-form>") {
 		t.Fatalf("login 422 renders content after the form: %s", errBody)
+	}
+}
+
+func TestPasswordFormAutocomplete(t *testing.T) {
+	app := newTestApp(t)
+	ctx := withPage(context.Background(), passwordState("/self/password", "ada@example.com", nil))
+	body := renderRegistered(t, app, ctx, fragments.FragPasswordForm)
+	for _, want := range []string{
+		`<lariv-form method="PUT" action="/self/password" title="Change password" aria-label="Change password">`,
+		`name="username" value="ada@example.com" autocomplete="username" readonly aria-hidden="true" tabindex="-1"`,
+		`<div role="group" aria-label="Set password">`,
+		`<lariv-input-password name="new_password" label="New password" value="" autocomplete="new-password" required></lariv-input-password>`,
+		`<lariv-input-password name="confirm_password" label="Confirm new password" value="" autocomplete="new-password" required></lariv-input-password>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("password form missing %s in %s", want, body)
+		}
+	}
+
+	noUserCtx := withPage(context.Background(), passwordState("/self/password", "", nil))
+	noUserBody := renderRegistered(t, app, noUserCtx, fragments.FragPasswordForm)
+	if strings.Contains(noUserBody, `name="username"`) {
+		t.Fatalf("password form rendered empty username field: %s", noUserBody)
 	}
 }
 

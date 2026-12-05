@@ -94,3 +94,31 @@ templ ConfirmDelete(v ConfirmView) {
 		</lariv-container-row>
 	</lariv-form>
 }
+
+templ TaskUpdateForm(v TaskUpdateFormView) {
+	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
+		<lariv-container-column slot="inputs">
+			<lariv-container-error message={ v.Error }></lariv-container-error>
+			if v.CanPickAuthor {
+				<lariv-input-foreign-key
+					id="created_by"
+					name="created_by_id"
+					label="Created by"
+					value={ v.CreatedByID }
+					display={ v.CreatedByDisplay }
+					href={ v.CreatedByHref }
+					placeholder="Select user…"
+					required?={ true }
+				></lariv-input-foreign-key>
+			}
+			<lariv-input-datetime name="datetime" label="Date & time" value={ v.Datetime } required?={ true }></lariv-input-datetime>
+			<lariv-input-textarea name="description" label="Description" value={ v.Description } required?={ true }></lariv-input-textarea>
+		</lariv-container-column>
+		<lariv-container-row slot="actions">
+			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
+			if v.DeleteHref != "" {
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
+			}
+		</lariv-container-row>
+	</lariv-form>
+}

@@ -34,7 +34,11 @@ const (
 	vapidSingleton      = 1
 	maxPayload          = 3000
 	pushSWPath          = "/sw/tasks.js"
+	pushSendTimeout     = 10 * time.Second
+	pushDispatchTimeout = 30 * time.Second
 )
+
+var pushHTTPClient = &http.Client{Timeout: pushSendTimeout}
 
 type pushHolder struct {
 	mu       sync.Mutex
@@ -129,6 +133,17 @@ func notifyPeriodicInstance(ctx context.Context, app *core.App, pool *pgxpool.Po
 }
 
 func notifyTarget(ctx context.Context, app *core.App, pool *pgxpool.Pool, title, description string, due time.Time, statusID, assignedToID int64, url string) {
+	if pool == nil {
+		return
+	}
+	go func() {
+		bgCtx, cancel := context.WithTimeout(context.Background(), pushDispatchTimeout)
+		defer cancel()
+		deliverNotification(bgCtx, app, pool, title, description, due, statusID, assignedToID, url)
+	}()
+}
+
+func deliverNotification(ctx context.Context, app *core.App, pool *pgxpool.Pool, title, description string, due time.Time, statusID, assignedToID int64, url string) {
 	h := pushState(app)
 	settings := ensureSettings(ctx, pool, h)
 	if !settings.enabled() {
@@ -192,6 +207,7 @@ func sendPush(endpoint, p256dh, auth string, settings PushSettings, payload []by
 		Endpoint: endpoint,
 		Keys:     webpush.Keys{P256dh: p256dh, Auth: auth},
 	}, &webpush.Options{
+		HTTPClient:      pushHTTPClient,
 		Subscriber:      settings.Subject,
 		VAPIDPublicKey:  settings.PublicKey,
 		VAPIDPrivateKey: settings.PrivateKey,

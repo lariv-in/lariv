@@ -30,6 +30,8 @@ const (
 	nameExDetail     = "ex_employee_detail"
 	namePrefs        = "preferences"
 	namePrefsSub     = "preferences_submit"
+	nameSelfEmpEdit  = "self_employee_edit"
+	nameSelfEmpSub   = "self_employee_edit_submit"
 	nameDashboard    = "dashboard"
 	nameDashboardSub = "dashboard_submit"
 )
@@ -45,29 +47,33 @@ type routeSpec struct {
 	replace bool
 	// public indicates no auth guard
 	public bool
+	// authOnly requires any signed-in user without an allowlist check
+	authOnly bool
 }
 
 type handlerFunc func(app *core.App, w http.ResponseWriter, r *http.Request)
 
 func routeTable() []routeSpec {
 	return []routeSpec{
-		{namePeople, http.MethodGet, "/dashboard/hr/people", peopleHub, AllowHrPeopleView, false, false},
-		{namePeopleQuery, httplib.MethodQuery, "/dashboard/hr/people", peopleHub, AllowHrPeopleView, false, false},
-		{nameEmpCreate, http.MethodGet, "/dashboard/hr/employees/create", employeeCreateForm, AllowEmployeeMutate, false, false},
-		{nameEmpCreateSub, http.MethodPost, "/dashboard/hr/employees/create", employeeCreateSubmit, AllowEmployeeMutate, false, false},
-		{nameEmpDetail, http.MethodGet, "/dashboard/hr/employees/{id}", employeeDetail, AllowHrPeopleView, false, false},
-		{nameEmpEdit, http.MethodGet, "/dashboard/hr/employees/{id}/edit", employeeEditForm, AllowEmployeeMutate, false, false},
-		{nameEmpEditSub, http.MethodPost, "/dashboard/hr/employees/{id}/edit", employeeEditSubmit, AllowEmployeeMutate, false, false},
-		{nameEmpDelete, http.MethodGet, "/dashboard/hr/employees/{id}/delete", employeeDeleteForm, AllowEmployeeMutate, false, false},
-		{nameEmpDeleteSub, http.MethodPost, "/dashboard/hr/employees/{id}/delete", employeeDeleteSubmit, AllowEmployeeMutate, false, false},
-		{nameEmpTerminate, http.MethodGet, "/dashboard/hr/employees/{id}/terminate", employeeTerminateForm, AllowEmployeeMutate, false, false},
-		{nameEmpTermSub, http.MethodPost, "/dashboard/hr/employees/{id}/terminate", employeeTerminateSubmit, AllowEmployeeMutate, false, false},
-		{nameExCreate, http.MethodGet, "/dashboard/hr/ex-employees/create", exCreateForm, AllowExEmployeeMutate, false, false},
-		{nameExCreateSub, http.MethodPost, "/dashboard/hr/ex-employees/create", exCreateSubmit, AllowExEmployeeMutate, false, false},
-		{nameExDetail, http.MethodGet, "/dashboard/hr/ex-employees/{id}", exDetail, AllowHrPeopleView, false, false},
-		{nameHrHome, http.MethodGet, "/dashboard/hr", hrHome, AllowHrHome, false, false},
-		{namePrefs, http.MethodGet, "/dashboard/hr/preferences", preferencesForm, AllowHrPrefsAdmin, false, false},
-		{namePrefsSub, http.MethodPost, "/dashboard/hr/preferences", preferencesSubmit, AllowHrPrefsAdmin, false, false},
+		{namePeople, http.MethodGet, "/dashboard/hr/people", peopleHub, AllowHrPeopleView, false, false, false},
+		{namePeopleQuery, httplib.MethodQuery, "/dashboard/hr/people", peopleHub, AllowHrPeopleView, false, false, false},
+		{nameEmpCreate, http.MethodGet, "/dashboard/hr/employees/create", employeeCreateForm, AllowEmployeeMutate, false, false, false},
+		{nameEmpCreateSub, http.MethodPost, "/dashboard/hr/employees/create", employeeCreateSubmit, AllowEmployeeMutate, false, false, false},
+		{nameEmpDetail, http.MethodGet, "/dashboard/hr/employees/{id}", employeeDetail, AllowHrPeopleView, false, false, false},
+		{nameEmpEdit, http.MethodGet, "/dashboard/hr/employees/{id}/edit", employeeEditForm, AllowEmployeeMutate, false, false, false},
+		{nameEmpEditSub, http.MethodPost, "/dashboard/hr/employees/{id}/edit", employeeEditSubmit, AllowEmployeeMutate, false, false, false},
+		{nameEmpDelete, http.MethodGet, "/dashboard/hr/employees/{id}/delete", employeeDeleteForm, AllowEmployeeMutate, false, false, false},
+		{nameEmpDeleteSub, http.MethodPost, "/dashboard/hr/employees/{id}/delete", employeeDeleteSubmit, AllowEmployeeMutate, false, false, false},
+		{nameEmpTerminate, http.MethodGet, "/dashboard/hr/employees/{id}/terminate", employeeTerminateForm, AllowEmployeeMutate, false, false, false},
+		{nameEmpTermSub, http.MethodPost, "/dashboard/hr/employees/{id}/terminate", employeeTerminateSubmit, AllowEmployeeMutate, false, false, false},
+		{nameExCreate, http.MethodGet, "/dashboard/hr/ex-employees/create", exCreateForm, AllowExEmployeeMutate, false, false, false},
+		{nameExCreateSub, http.MethodPost, "/dashboard/hr/ex-employees/create", exCreateSubmit, AllowExEmployeeMutate, false, false, false},
+		{nameExDetail, http.MethodGet, "/dashboard/hr/ex-employees/{id}", exDetail, AllowHrPeopleView, false, false, false},
+		{nameHrHome, http.MethodGet, "/dashboard/hr", hrHome, AllowHrHome, false, false, false},
+		{namePrefs, http.MethodGet, "/dashboard/hr/preferences", preferencesForm, AllowHrPrefsAdmin, false, false, false},
+		{namePrefsSub, http.MethodPost, "/dashboard/hr/preferences", preferencesSubmit, AllowHrPrefsAdmin, false, false, false},
+		{nameSelfEmpEdit, http.MethodGet, "/dashboard/hr/profile/edit", employeeSelfEditForm, "", false, false, true},
+		{nameSelfEmpSub, http.MethodPost, "/dashboard/hr/profile/edit", employeeSelfEditSubmit, "", false, false, true},
 	}
 }
 
@@ -90,6 +96,9 @@ func installRoutes(app *core.App) error {
 
 func mount(app *core.App, spec routeSpec) error {
 	h := guarded(spec.handle, spec.allow, app)
+	if spec.authOnly {
+		h = authenticated(spec.handle)
+	}
 	name := spec.name
 	fn := httplib.Mount
 	if spec.replace {

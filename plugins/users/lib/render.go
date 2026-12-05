@@ -32,6 +32,7 @@ type pageState struct {
 	PasswordHref  string
 	Method        string
 	Action        string
+	Username      string
 	FormTitle     string
 	Submit        string
 	DeleteAction  string
@@ -63,11 +64,12 @@ func userFormState(form userForm, method, action, title, submit, deleteAction st
 	}
 }
 
-func passwordState(action string, errs map[string]string) pageState {
+func passwordState(action, username string, errs map[string]string) pageState {
 	return pageState{
-		Main:   fragments.FragPasswordForm,
-		Action: action,
-		Form:   userForm{Errors: errs},
+		Main:     fragments.FragPasswordForm,
+		Action:   action,
+		Username: username,
+		Form:     userForm{Errors: errs},
 	}
 }
 
@@ -428,7 +430,7 @@ func renderLoginForm(app *core.App, ctx context.Context) templ.Component {
 
 func renderPasswordForm(app *core.App, ctx context.Context) templ.Component {
 	state := pageFrom(ctx)
-	return fragments.PasswordForm(app, ctx, state.Action, fieldError(state.Form.Errors, ""), fieldError(state.Form.Errors, "new_password"), fieldError(state.Form.Errors, "confirm_password"))
+	return fragments.PasswordForm(app, ctx, state.Action, state.Username, fieldError(state.Form.Errors, ""), fieldError(state.Form.Errors, "new_password"), fieldError(state.Form.Errors, "confirm_password"))
 }
 
 func renderListForm(app *core.App, ctx context.Context) templ.Component {

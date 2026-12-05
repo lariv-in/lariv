@@ -52,8 +52,16 @@ class LarivForm extends HTMLElement {
 </form>`;
 
     const form = this.shadowRoot.querySelector('[part="form"]');
-    this.shadowRoot.querySelector('[part="title"]').textContent = this.getAttribute("title") || "";
+    const titleEl = this.shadowRoot.querySelector('[part="title"]');
+    const titleText = this.getAttribute("title") || "";
+    titleEl.textContent = titleText;
     this.shadowRoot.querySelector('[part="subtitle"]').textContent = this.getAttribute("subtitle") || "";
+    if (this.hasAttribute("aria-label")) {
+      form.setAttribute("aria-label", this.getAttribute("aria-label"));
+    } else if (titleText) {
+      titleEl.id = "lariv-form-title";
+      form.setAttribute("aria-labelledby", "lariv-form-title");
+    }
     if (this.hasAttribute("action")) form.setAttribute("action", this.getAttribute("action"));
     form.addEventListener("submit", (e) => this.#onSubmit(e));
     this.addEventListener("lariv-codemirror-singleline-submit", () => {

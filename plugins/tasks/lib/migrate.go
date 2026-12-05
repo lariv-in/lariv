@@ -26,6 +26,12 @@ func installMigration(app *core.App) error {
 		Up:      addPeriodicTaskInstancesUp,
 		Down:    addPeriodicTaskInstancesDown,
 	})
+	registry.Add("tasks", migration.Migration{
+		Name:    "add_task_updates",
+		Version: 3,
+		Up:      addTaskUpdatesUp,
+		Down:    addTaskUpdatesDown,
+	})
 	return nil
 }
 
@@ -175,6 +181,44 @@ func addPeriodicTaskInstancesDown(ctx context.Context, tx pgx.Tx) error {
 		`DELETE FROM task_logs WHERE task_id IS NULL`,
 		`ALTER TABLE task_logs ALTER COLUMN task_id SET NOT NULL`,
 		`DROP TABLE IF EXISTS periodic_task_instances`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addTaskUpdatesUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE tasks ADD COLUMN created_by_id bigint REFERENCES users.users(id) ON DELETE SET NULL ON UPDATE CASCADE`,
+		`CREATE INDEX idx_tasks_created_by_id ON tasks (created_by_id)`,
+		`CREATE TABLE task_updates (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz,
+			updated_at timestamptz,
+			task_id bigint NOT NULL REFERENCES tasks(id) ON DELETE CASCADE ON UPDATE CASCADE,
+			created_by_id bigint NOT NULL REFERENCES users.users(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+			datetime timestamptz NOT NULL,
+			description text NOT NULL
+		)`,
+		`CREATE INDEX idx_tasks_task_updates_task_id ON task_updates (task_id)`,
+		`CREATE INDEX idx_tasks_task_updates_created_by_id ON task_updates (created_by_id)`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addTaskUpdatesDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`DROP TABLE IF EXISTS task_updates`,
+		`DROP INDEX IF EXISTS idx_tasks_created_by_id`,
+		`ALTER TABLE tasks DROP COLUMN IF EXISTS created_by_id`,
 	}
 	for _, stmt := range statements {
 		if _, err := tx.Exec(ctx, stmt); err != nil {

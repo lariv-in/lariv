@@ -70,12 +70,23 @@ func TestDatabaseAssigneeScopeAndPeriodicClaim(t *testing.T) {
 	if _, err := createTask(ctx, pool, taskWrite{Title: "Bea task", AssignedToID: 2, StatusID: todo.ID, Due: time.Now().UTC().Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
+	beaSub, err := createTask(ctx, pool, taskWrite{Title: "Bea subtask", AssignedToID: 2, StatusID: todo.ID, ParentID: ada.ID, Due: time.Now().UTC().Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
 	page, err := listTasks(ctx, pool, pool, usersLib.Actor{UserID: 1, Role: usersLib.RoleAdmin}, 0, "", "", "", "", true, 25, 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(page.Rows) != 1 || page.Rows[0].ID != ada.ID {
 		t.Fatalf("assignee scope = %+v", page.Rows)
+	}
+	beaPage, err := listTasks(ctx, pool, pool, usersLib.Actor{UserID: 2, Role: usersLib.RoleAdmin}, 0, "", "", "", "", true, 25, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(beaPage.Rows) != 2 || beaPage.Rows[0].ID == ada.ID || beaPage.Rows[1].ID == ada.ID || (beaPage.Rows[0].ID != beaSub.ID && beaPage.Rows[1].ID != beaSub.ID) {
+		t.Fatalf("non-superuser leaked ancestor task = %+v", beaPage.Rows)
 	}
 	last := time.Now().UTC().Add(-2 * time.Hour)
 	due := time.Now().UTC().Add(time.Hour)

@@ -39,6 +39,7 @@ type taskRow struct {
 	ID           int64
 	Title        string
 	Description  string
+	CreatedByID  int64
 	AssignedToID int64
 	Assignee     string
 	StatusID     int64
@@ -61,11 +62,31 @@ func (t taskRow) snapshot() taskSnapshot {
 type taskWrite struct {
 	Title        string
 	Description  string
+	CreatedByID  int64
 	AssignedToID int64
 	StatusID     int64
 	ParentID     int64
 	Priority     int32
 	Due          time.Time
+}
+
+// TaskUpdate is one row of tasks.task_updates.
+type TaskUpdate struct {
+	ID          int64
+	CreatedAt   *time.Time
+	UpdatedAt   *time.Time
+	TaskID      int64
+	CreatedByID int64
+	Datetime    time.Time
+	Description string
+}
+
+// TaskUpdateWrite carries validated fields for creating or updating a task update.
+type TaskUpdateWrite struct {
+	TaskID      int64
+	CreatedByID int64
+	Datetime    time.Time
+	Description string
 }
 
 type logRow struct {
@@ -192,14 +213,14 @@ func userExists(ctx context.Context, q querier, id int64) (string, string, error
 }
 
 func findTask(ctx context.Context, q querier, id int64) (taskRow, error) {
-	const sql = `SELECT t.id, t.title, t.description, t.assigned_to_id, COALESCE(u.name, ''),
+	const sql = `SELECT t.id, t.title, t.description, COALESCE(t.created_by_id, 0), t.assigned_to_id, COALESCE(u.name, ''),
 		t.status_id, COALESCE(s.name, ''), COALESCE(s.color, 0), t.priority, t.due_datetime, t.path::text
 		FROM tasks.tasks t
 		LEFT JOIN users.users u ON u.id = t.assigned_to_id
 		LEFT JOIN tasks.task_statuses s ON s.id = t.status_id
 		WHERE t.id = $1`
 	var row taskRow
-	err := q.QueryRow(ctx, sql, id).Scan(&row.ID, &row.Title, &row.Description, &row.AssignedToID, &row.Assignee,
+	err := q.QueryRow(ctx, sql, id).Scan(&row.ID, &row.Title, &row.Description, &row.CreatedByID, &row.AssignedToID, &row.Assignee,
 		&row.StatusID, &row.Status, &row.Color, &row.Priority, &row.Due, &row.Path)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return taskRow{}, NotFoundError{Message: "task not found"}
@@ -211,7 +232,7 @@ func findTask(ctx context.Context, q querier, id int64) (taskRow, error) {
 }
 
 func taskVisible(actor usersLib.Actor, row taskRow) bool {
-	return seesEveryTask(actor) || actor.UserID == row.AssignedToID
+	return seesEveryTask(actor) || actor.UserID == row.AssignedToID || (row.CreatedByID > 0 && actor.UserID == row.CreatedByID)
 }
 
 func loadTaskVisible(ctx context.Context, q querier, actor usersLib.Actor, id int64) (taskRow, error) {
@@ -230,7 +251,7 @@ func listTasks(ctx context.Context, q querier, pool *pgxpool.Pool, actor usersLi
 	args := make([]any, 0, 6)
 	next := 1
 	if !seesEveryTask(actor) {
-		where = append(where, fmt.Sprintf("t.assigned_to_id = $%d", next))
+		where = append(where, fmt.Sprintf("(t.assigned_to_id = $%d OR t.created_by_id = $%d)", next, next))
 		args = append(args, actor.UserID)
 		next++
 	} else if assignee > 0 {
@@ -261,7 +282,7 @@ func listTasks(ctx context.Context, q querier, pool *pgxpool.Pool, actor usersLi
 	if len(where) > 0 {
 		clause = " WHERE " + strings.Join(where, " AND ")
 	}
-	matched, err := scanTasks(ctx, q, `SELECT t.id, t.title, t.description, t.assigned_to_id, COALESCE(u.name, ''),
+	matched, err := scanTasks(ctx, q, `SELECT t.id, t.title, t.description, COALESCE(t.created_by_id, 0), t.assigned_to_id, COALESCE(u.name, ''),
 		t.status_id, COALESCE(s.name, ''), COALESCE(s.color, 0), t.priority, t.due_datetime, t.path::text
 		FROM tasks.tasks t
 		LEFT JOIN users.users u ON u.id = t.assigned_to_id
@@ -283,7 +304,7 @@ func listTasks(ctx context.Context, q querier, pool *pgxpool.Pool, actor usersLi
 			}
 		}
 		if len(missing) > 0 {
-			extra, err := tasksByPaths(ctx, q, missing)
+			extra, err := tasksByPaths(ctx, q, actor, missing)
 			if err != nil {
 				return listPage{}, err
 			}
@@ -315,7 +336,7 @@ func scanTasks(ctx context.Context, q querier, sql string, args ...any) ([]taskR
 	var out []taskRow
 	for rows.Next() {
 		var row taskRow
-		if err := rows.Scan(&row.ID, &row.Title, &row.Description, &row.AssignedToID, &row.Assignee,
+		if err := rows.Scan(&row.ID, &row.Title, &row.Description, &row.CreatedByID, &row.AssignedToID, &row.Assignee,
 			&row.StatusID, &row.Status, &row.Color, &row.Priority, &row.Due, &row.Path); err != nil {
 			return nil, err
 		}
@@ -366,13 +387,19 @@ func taskBefore(a, b taskRow, key string, desc bool) bool {
 	return cmp < 0
 }
 
-func tasksByPaths(ctx context.Context, q querier, paths []string) ([]taskRow, error) {
-	rows, err := q.Query(ctx, `SELECT t.id, t.title, t.description, t.assigned_to_id, COALESCE(u.name, ''),
+func tasksByPaths(ctx context.Context, q querier, actor usersLib.Actor, paths []string) ([]taskRow, error) {
+	where := "t.path::text = ANY($1)"
+	args := []any{paths}
+	if !seesEveryTask(actor) {
+		where += " AND (t.assigned_to_id = $2 OR t.created_by_id = $2)"
+		args = append(args, actor.UserID)
+	}
+	rows, err := q.Query(ctx, `SELECT t.id, t.title, t.description, COALESCE(t.created_by_id, 0), t.assigned_to_id, COALESCE(u.name, ''),
 		t.status_id, COALESCE(s.name, ''), COALESCE(s.color, 0), t.priority, t.due_datetime, t.path::text
 		FROM tasks.tasks t
 		LEFT JOIN users.users u ON u.id = t.assigned_to_id
 		LEFT JOIN tasks.task_statuses s ON s.id = t.status_id
-		WHERE t.path::text = ANY($1)`, paths)
+		WHERE `+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -380,7 +407,7 @@ func tasksByPaths(ctx context.Context, q querier, paths []string) ([]taskRow, er
 	byPath := map[string]taskRow{}
 	for rows.Next() {
 		var row taskRow
-		if err := rows.Scan(&row.ID, &row.Title, &row.Description, &row.AssignedToID, &row.Assignee,
+		if err := rows.Scan(&row.ID, &row.Title, &row.Description, &row.CreatedByID, &row.AssignedToID, &row.Assignee,
 			&row.StatusID, &row.Status, &row.Color, &row.Priority, &row.Due, &row.Path); err != nil {
 			return nil, err
 		}
@@ -429,12 +456,16 @@ func insertTaskTx(ctx context.Context, q querier, fields taskWrite) (taskRow, er
 	if err := q.QueryRow(ctx, `SELECT nextval('tasks.tasks_id_seq')`).Scan(&id); err != nil {
 		return taskRow{}, err
 	}
+	var createdBy any
+	if fields.CreatedByID > 0 {
+		createdBy = fields.CreatedByID
+	}
 	now := time.Now().UTC()
 	path := joinPath(parentPath, id)
 	_, err = q.Exec(ctx, `INSERT INTO tasks.tasks
-		(id, created_at, updated_at, title, description, assigned_to_id, status_id, priority, due_datetime, path)
-		VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9::public.ltree)`,
-		id, now, fields.Title, fields.Description, fields.AssignedToID, fields.StatusID, fields.Priority, fields.Due, path)
+		(id, created_at, updated_at, title, description, created_by_id, assigned_to_id, status_id, priority, due_datetime, path)
+		VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, $9, $10::public.ltree)`,
+		id, now, fields.Title, fields.Description, createdBy, fields.AssignedToID, fields.StatusID, fields.Priority, fields.Due, path)
 	if err != nil {
 		return taskRow{}, err
 	}
@@ -767,6 +798,164 @@ func deleteLog(ctx context.Context, q querier, id int64) error {
 		return NotFoundError{Message: "log not found"}
 	}
 	return nil
+}
+
+func createTaskUpdate(ctx context.Context, pool *pgxpool.Pool, input TaskUpdateWrite) (TaskUpdate, error) {
+	if input.TaskID <= 0 {
+		return TaskUpdate{}, ValidationError{Message: "task not found"}
+	}
+	desc := strings.TrimSpace(input.Description)
+	if desc == "" {
+		return TaskUpdate{}, ValidationError{Message: "description is required"}
+	}
+	if input.CreatedByID <= 0 {
+		return TaskUpdate{}, ValidationError{Message: "created by is required"}
+	}
+	dt := input.Datetime
+	if dt.IsZero() {
+		dt = time.Now().UTC()
+	}
+	now := time.Now().UTC()
+	var u TaskUpdate
+	err := pool.QueryRow(ctx,
+		`INSERT INTO tasks.task_updates (created_at, updated_at, task_id, created_by_id, datetime, description)
+		 VALUES ($1, $2, $3, $4, $5, $6)
+		 RETURNING id, created_at, updated_at, task_id, created_by_id, datetime, description`,
+		now, now, input.TaskID, input.CreatedByID, dt, desc,
+	).Scan(&u.ID, &u.CreatedAt, &u.UpdatedAt, &u.TaskID, &u.CreatedByID, &u.Datetime, &u.Description)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return TaskUpdate{}, ValidationError{Message: "invalid task or user"}
+		}
+		return TaskUpdate{}, err
+	}
+	return u, nil
+}
+
+func updateTaskUpdate(ctx context.Context, pool *pgxpool.Pool, updateID int64, input TaskUpdateWrite) (TaskUpdate, error) {
+	if updateID <= 0 {
+		return TaskUpdate{}, ValidationError{Message: "invalid task update id"}
+	}
+	if input.TaskID <= 0 {
+		return TaskUpdate{}, ValidationError{Message: "task not found"}
+	}
+	desc := strings.TrimSpace(input.Description)
+	if desc == "" {
+		return TaskUpdate{}, ValidationError{Message: "description is required"}
+	}
+	if input.CreatedByID <= 0 {
+		return TaskUpdate{}, ValidationError{Message: "created by is required"}
+	}
+	dt := input.Datetime
+	if dt.IsZero() {
+		dt = time.Now().UTC()
+	}
+	now := time.Now().UTC()
+	var u TaskUpdate
+	err := pool.QueryRow(ctx,
+		`UPDATE tasks.task_updates
+		 SET updated_at = $1, task_id = $2, created_by_id = $3, datetime = $4, description = $5
+		 WHERE id = $6
+		 RETURNING id, created_at, updated_at, task_id, created_by_id, datetime, description`,
+		now, input.TaskID, input.CreatedByID, dt, desc, updateID,
+	).Scan(&u.ID, &u.CreatedAt, &u.UpdatedAt, &u.TaskID, &u.CreatedByID, &u.Datetime, &u.Description)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return TaskUpdate{}, NotFoundError{Message: fmt.Sprintf("task update %d not found", updateID)}
+	}
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return TaskUpdate{}, ValidationError{Message: "invalid task or user"}
+		}
+		return TaskUpdate{}, err
+	}
+	return u, nil
+}
+
+func deleteTaskUpdate(ctx context.Context, pool *pgxpool.Pool, updateID int64) error {
+	if updateID <= 0 {
+		return ValidationError{Message: "invalid task update id"}
+	}
+	tag, err := pool.Exec(ctx, `DELETE FROM tasks.task_updates WHERE id = $1`, updateID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return NotFoundError{Message: fmt.Sprintf("task update %d not found", updateID)}
+	}
+	return nil
+}
+
+func getTaskUpdate(ctx context.Context, pool *pgxpool.Pool, updateID int64) (TaskUpdate, error) {
+	if updateID <= 0 {
+		return TaskUpdate{}, ValidationError{Message: "invalid task update id"}
+	}
+	var u TaskUpdate
+	err := pool.QueryRow(ctx,
+		`SELECT id, created_at, updated_at, task_id, created_by_id, datetime, description
+		 FROM tasks.task_updates WHERE id = $1`,
+		updateID,
+	).Scan(&u.ID, &u.CreatedAt, &u.UpdatedAt, &u.TaskID, &u.CreatedByID, &u.Datetime, &u.Description)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return TaskUpdate{}, NotFoundError{Message: fmt.Sprintf("task update %d not found", updateID)}
+	}
+	return u, err
+}
+
+func listTaskUpdates(ctx context.Context, pool *pgxpool.Pool, taskID int64, limit int) ([]TaskUpdate, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	rows, err := pool.Query(ctx,
+		`SELECT id, created_at, updated_at, task_id, created_by_id, datetime, description
+		 FROM tasks.task_updates WHERE task_id = $1 ORDER BY datetime DESC, id DESC LIMIT $2`,
+		taskID, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []TaskUpdate
+	for rows.Next() {
+		var u TaskUpdate
+		if err := rows.Scan(&u.ID, &u.CreatedAt, &u.UpdatedAt, &u.TaskID, &u.CreatedByID, &u.Datetime, &u.Description); err != nil {
+			return nil, err
+		}
+		result = append(result, u)
+	}
+	return result, rows.Err()
+}
+
+func lookupUserNames(ctx context.Context, q querier, ids []int64) map[int64]string {
+	out := make(map[int64]string, len(ids))
+	seen := make(map[int64]struct{}, len(ids))
+	uniq := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 {
+			continue
+		}
+		if _, ok := seen[id]; !ok {
+			seen[id] = struct{}{}
+			uniq = append(uniq, id)
+		}
+	}
+	if len(uniq) == 0 {
+		return out
+	}
+	rows, err := q.Query(ctx, `SELECT id, name FROM users.users WHERE id = ANY($1)`, uniq)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err == nil {
+			out[id] = name
+		}
+	}
+	return out
 }
 
 func listPeriodic(ctx context.Context, q querier, actor usersLib.Actor) ([]periodicRow, error) {

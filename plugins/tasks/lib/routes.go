@@ -60,7 +60,13 @@ const (
 	nameLogEditSubmit      = "log_edit_submit"
 	nameLogDelete          = "log_delete"
 	nameLogDeleteSubmit    = "log_delete_submit"
-	namePushVAPID          = "push_vapid"
+	nameTaskUpdateAdd          = "task_update_add"
+	nameTaskUpdateDetail       = "task_update_detail"
+	nameTaskUpdateEdit         = "task_update_edit"
+	nameTaskUpdateEditSubmit   = "task_update_edit_submit"
+	nameTaskUpdateDelete       = "task_update_delete"
+	nameTaskUpdateDeleteSubmit = "task_update_delete_submit"
+	namePushVAPID              = "push_vapid"
 	namePushSubscribe      = "push_subscribe"
 	namePushUnsubscribe    = "push_unsubscribe"
 )
@@ -126,6 +132,12 @@ func routeTable() []routeSpec {
 		{nameTaskDelete, http.MethodGet, "/dashboard/tasks/i/{id}/delete", allowMutate, taskDeleteForm, false},
 		{nameTaskDeleteSubmit, http.MethodPost, "/dashboard/tasks/i/{id}/delete", allowMutate, taskDeleteSubmit, false},
 		{nameTaskStatus, http.MethodPost, "/dashboard/tasks/i/{id}/status/{slug}", allowView, taskStatusSubmit, false},
+		{nameTaskUpdateAdd, http.MethodPost, "/dashboard/tasks/i/{id}/updates", allowView, taskUpdateAddSubmit, false},
+		{nameTaskUpdateDetail, http.MethodGet, "/dashboard/tasks/updates/{id}", allowView, taskUpdateDetailPage, false},
+		{nameTaskUpdateEdit, http.MethodGet, "/dashboard/tasks/updates/{id}/edit", allowView, taskUpdateEditForm, false},
+		{nameTaskUpdateEditSubmit, http.MethodPost, "/dashboard/tasks/updates/{id}/edit", allowView, taskUpdateEditSubmit, false},
+		{nameTaskUpdateDelete, http.MethodGet, "/dashboard/tasks/updates/{id}/delete", allowView, taskUpdateDeleteForm, false},
+		{nameTaskUpdateDeleteSubmit, http.MethodPost, "/dashboard/tasks/updates/{id}/delete", allowView, taskUpdateDeleteSubmit, false},
 		{namePushVAPID, http.MethodGet, "/dashboard/tasks/push/vapid", allowView, pushVAPID, true},
 		{namePushSubscribe, http.MethodPost, "/dashboard/tasks/push/subscribe", allowView, pushSubscribe, true},
 		{namePushUnsubscribe, http.MethodPost, "/dashboard/tasks/push/unsubscribe", allowView, pushUnsubscribe, true},

@@ -12,7 +12,6 @@ import (
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	"github.com/lariv-in/lariv/plugins/finance_products/lib/fragments"
-	financetaxes "github.com/lariv-in/lariv/plugins/finance_taxes/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
@@ -202,15 +201,9 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	taxIDsMap, _ := loadProductTaxIDs(r.Context(), pool, []int64{id})
-	var taxLabels []string
-	if fn, ok := app.GetItem[financetaxes.LoadTaxesByIDsFunc]("finance_taxes", "services", "load_taxes_by_ids"); ok && fn != nil && len(taxIDsMap[id]) > 0 {
-		if tm, err := fn(r.Context(), taxIDsMap[id]); err == nil {
-			for _, tid := range taxIDsMap[id] {
-				if t, ok := tm[tid]; ok {
-					taxLabels = append(taxLabels, t.Label())
-				}
-			}
-		}
+	var taxIDStrs []string
+	for _, tid := range taxIDsMap[id] {
+		taxIDStrs = append(taxIDStrs, formatID(tid))
 	}
 
 	rows, err := pool.Query(r.Context(), `
@@ -284,7 +277,8 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Remarks:       rem,
 			Variables:     productVariableRows(p.Variables),
 			PriceFormula:  p.SalesPriceFormula,
-			Taxes:         strings.Join(taxLabels, ", "),
+			TaxIDs:        strings.Join(taxIDStrs, ","),
+			TaxSelected:   "/dashboard/finance-taxes/selected",
 			JournalName:   journalName,
 			JournalHref:   journalHref,
 			TemplateLines: templateLines,
@@ -408,6 +402,8 @@ func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			ProductKind:    string(ProductKindGoods),
 			VariablesJSON:  "{}",
 			TaxPicker:      "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
+			TaxCreate:      "/dashboard/finance-taxes/create",
+			TaxSelected:    "/dashboard/finance-taxes/selected",
 			JournalID:      journalID,
 			JournalDisplay: journalDisplay,
 			JournalPicker:  "/dashboard/finance/journals/select?for=journal",
@@ -446,6 +442,8 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				SalesPriceFormula: pf,
 				TaxIDs:            vals.Get("tax_ids"),
 				TaxPicker:         "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
+				TaxCreate:         "/dashboard/finance-taxes/create",
+				TaxSelected:       "/dashboard/finance-taxes/selected",
 				JournalID:         vals.Get("journal_id"),
 				JournalPicker:     "/dashboard/finance/journals/select?for=journal",
 				LinesJSON:         linesRaw,
@@ -647,6 +645,8 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			SalesPriceFormula: p.SalesPriceFormula,
 			TaxIDs:            strings.Join(taxIDStrs, ","),
 			TaxPicker:         "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
+			TaxCreate:         "/dashboard/finance-taxes/create",
+			TaxSelected:       "/dashboard/finance-taxes/selected",
 			JournalID:         jidStr,
 			JournalDisplay:    journalDisplay,
 			JournalPicker:     "/dashboard/finance/journals/select?for=journal",
@@ -687,6 +687,8 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				SalesPriceFormula: pf,
 				TaxIDs:            vals.Get("tax_ids"),
 				TaxPicker:         "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
+				TaxCreate:         "/dashboard/finance-taxes/create",
+				TaxSelected:       "/dashboard/finance-taxes/selected",
 				JournalID:         vals.Get("journal_id"),
 				JournalPicker:     "/dashboard/finance/journals/select?for=journal",
 				LinesJSON:         linesRaw,

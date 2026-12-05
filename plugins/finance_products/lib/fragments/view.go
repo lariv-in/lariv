@@ -123,7 +123,8 @@ type DetailView struct {
 	Remarks       string
 	Variables     []VariableRow
 	PriceFormula  string
-	Taxes         string
+	TaxIDs        string
+	TaxSelected   string
 	JournalName   string
 	JournalHref   string
 	TemplateLines []JournalLineRow
@@ -145,8 +146,10 @@ type FormView struct {
 	VariablesJSON     string
 	SalesPriceFormula string
 	TaxIDs            string
-	TaxDisplay        string
+	TaxDisplays       string
 	TaxPicker         string
+	TaxCreate         string
+	TaxSelected       string
 	JournalID         string
 	JournalDisplay    string
 	JournalPicker     string

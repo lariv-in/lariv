@@ -153,7 +153,6 @@ func createInvoiceDocTx(ctx context.Context, app *core.App, pool *pgxpool.Pool, 
 		return 0, errors.New("at least one line is required")
 	}
 	getProd, _ := app.GetItem[financeproducts.GetProductFunc]("finance_products", "services", "get_product")
-	priceFn, _ := app.GetItem[financeproducts.PriceLineFunc]("finance_products", "services", "price_line")
 
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -194,7 +193,7 @@ func createInvoiceDocTx(ctx context.Context, app *core.App, pool *pgxpool.Pool, 
 	if err != nil {
 		return 0, err
 	}
-	if err := insertInvoiceDocLines(ctx, tx, kind, id, in, getProd, priceFn); err != nil {
+	if err := insertInvoiceDocLines(ctx, tx, kind, id, in, getProd); err != nil {
 		return 0, err
 	}
 	if after != nil {
@@ -218,7 +217,6 @@ func updateInvoiceDocTx(ctx context.Context, app *core.App, pool *pgxpool.Pool, 
 		return errors.New("at least one line is required")
 	}
 	getProd, _ := app.GetItem[financeproducts.GetProductFunc]("finance_products", "services", "get_product")
-	priceFn, _ := app.GetItem[financeproducts.PriceLineFunc]("finance_products", "services", "price_line")
 
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -256,7 +254,7 @@ func updateInvoiceDocTx(ctx context.Context, app *core.App, pool *pgxpool.Pool, 
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE %s = $1`, lineTable, fkCol), id); err != nil {
 		return err
 	}
-	if err := insertInvoiceDocLines(ctx, tx, kind, id, in, getProd, priceFn); err != nil {
+	if err := insertInvoiceDocLines(ctx, tx, kind, id, in, getProd); err != nil {
 		return err
 	}
 	if after != nil {
@@ -267,7 +265,7 @@ func updateInvoiceDocTx(ctx context.Context, app *core.App, pool *pgxpool.Pool, 
 	return tx.Commit(ctx)
 }
 
-func insertInvoiceDocLines(ctx context.Context, tx pgx.Tx, kind string, docID int64, in InvoiceInput, getProd financeproducts.GetProductFunc, priceFn financeproducts.PriceLineFunc) error {
+func insertInvoiceDocLines(ctx context.Context, tx pgx.Tx, kind string, docID int64, in InvoiceInput, getProd financeproducts.GetProductFunc) error {
 	taxTable, lineTable, lineTaxTable, fkCol, lfkCol :=
 		"finance_invoices.draft_invoice_taxes", "finance_invoices.draft_invoice_lines", "finance_invoices.draft_invoice_line_taxes", "draft_invoice_id", "draft_invoice_line_id"
 	if kind == "quotation" {
@@ -328,14 +326,6 @@ func insertInvoiceDocLines(ctx context.Context, tx pgx.Tx, kind string, docID in
 		}
 		unitRate := l.Rate
 		preTax := l.Quantity.Mul(l.Rate)
-		if productID != nil && priceFn != nil {
-			u, p, err := priceFn(ctx, *productID, l.Quantity, l.Rate, vars)
-			if err != nil {
-				return err
-			}
-			unitRate = u
-			preTax = p
-		}
 		var lineID int64
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s (
@@ -378,6 +368,88 @@ func deleteQuotationInvoice(ctx context.Context, pool *pgxpool.Pool, id int64) e
 	return nil
 }
 
+type invoiceTableSpec struct {
+	lines       string
+	headerTaxes string
+	lineTaxes   string
+	headerCol   string
+	lineCol     string
+	hasJEItem   bool
+}
+
+var (
+	quotationTableSpec = invoiceTableSpec{
+		lines: "quotation_invoice_lines", headerTaxes: "quotation_invoice_taxes", lineTaxes: "quotation_invoice_line_taxes",
+		headerCol: "quotation_invoice_id", lineCol: "quotation_invoice_line_id",
+	}
+	draftTableSpec = invoiceTableSpec{
+		lines: "draft_invoice_lines", headerTaxes: "draft_invoice_taxes", lineTaxes: "draft_invoice_line_taxes",
+		headerCol: "draft_invoice_id", lineCol: "draft_invoice_line_id",
+	}
+	postedTableSpec = invoiceTableSpec{
+		lines: "posted_invoice_lines", headerTaxes: "posted_invoice_taxes", lineTaxes: "posted_invoice_line_taxes",
+		headerCol: "posted_invoice_id", lineCol: "posted_invoice_line_id", hasJEItem: true,
+	}
+	cancelledTableSpec = invoiceTableSpec{
+		lines: "cancelled_invoice_lines", headerTaxes: "cancelled_invoice_taxes", lineTaxes: "cancelled_invoice_line_taxes",
+		headerCol: "cancelled_invoice_id", lineCol: "cancelled_invoice_line_id", hasJEItem: true,
+	}
+)
+
+// copyInvoiceLinesAndTaxes copies header taxes, lines, and per-line taxes from src to dst.
+func copyInvoiceLinesAndTaxes(ctx context.Context, tx pgx.Tx, src invoiceTableSpec, srcID int64, dst invoiceTableSpec, dstID int64) error {
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`
+		INSERT INTO finance_invoices.%s (%s, tax_id)
+		SELECT $1, tax_id FROM finance_invoices.%s WHERE %s = $2
+		ON CONFLICT DO NOTHING`, dst.headerTaxes, dst.headerCol, src.headerTaxes, src.headerCol), dstID, srcID); err != nil {
+		return err
+	}
+
+	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT id FROM finance_invoices.%s WHERE %s = $1 ORDER BY id`, src.lines, src.headerCol), srcID)
+	if err != nil {
+		return err
+	}
+	var srcLineIDs []int64
+	for rows.Next() {
+		var lid int64
+		if err := rows.Scan(&lid); err != nil {
+			rows.Close()
+			return err
+		}
+		srcLineIDs = append(srcLineIDs, lid)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	cols := `product_id, product_name, product_remarks, hsn_code,
+			variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks`
+	if src.hasJEItem && dst.hasJEItem {
+		cols += `, journal_entry_item_id`
+	}
+	insertSQL := fmt.Sprintf(`
+		INSERT INTO finance_invoices.%s (created_at, updated_at, %s, %s)
+		SELECT now(), now(), $1, %s
+		FROM finance_invoices.%s WHERE id = $2
+		RETURNING id`, dst.lines, dst.headerCol, cols, cols, src.lines)
+	copyLineTaxSQL := fmt.Sprintf(`
+		INSERT INTO finance_invoices.%s (%s, tax_id)
+		SELECT $1, tax_id FROM finance_invoices.%s WHERE %s = $2
+		ON CONFLICT DO NOTHING`, dst.lineTaxes, dst.lineCol, src.lineTaxes, src.lineCol)
+
+	for _, srcLineID := range srcLineIDs {
+		var dstLineID int64
+		if err := tx.QueryRow(ctx, insertSQL, dstID, srcLineID).Scan(&dstLineID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, copyLineTaxSQL, dstLineID, srcLineID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func createDraftFromQuotation(ctx context.Context, app *core.App, pool *pgxpool.Pool, quotationID int64) (int64, error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -410,14 +482,7 @@ func createDraftFromQuotation(ctx context.Context, app *core.App, pool *pgxpool.
 		RETURNING id`, financecommon.NormalizeReferences(refs), payRef, bankAcctID, remarks, dt, delDate, custID).Scan(&draftID); err != nil {
 		return 0, err
 	}
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO finance_invoices.draft_invoice_lines (
-			created_at, updated_at, draft_invoice_id, product_id, product_name, product_remarks, hsn_code,
-			variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks
-		)
-		SELECT now(), now(), $1, product_id, product_name, product_remarks, hsn_code,
-		       variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks
-		FROM finance_invoices.quotation_invoice_lines WHERE quotation_invoice_id = $2`, draftID, quotationID); err != nil {
+	if err := copyInvoiceLinesAndTaxes(ctx, tx, quotationTableSpec, quotationID, draftTableSpec, draftID); err != nil {
 		return 0, err
 	}
 	if err := runTransitionHooks(ctx, app, tx, KindQuotation, quotationID, KindDraft, draftID); err != nil {
@@ -429,16 +494,13 @@ func createDraftFromQuotation(ctx context.Context, app *core.App, pool *pgxpool.
 // createDraftFromIssued copies a posted or cancelled invoice into a new draft invoice,
 // including its header taxes and per-line taxes. The source invoice is left unchanged.
 func createDraftFromIssued(ctx context.Context, app *core.App, pool *pgxpool.Pool, kind DetailKind, srcID int64) (int64, error) {
-	var header, lines, headerTaxes, lineTaxes, headerCol, lineCol string
+	var header string
+	var srcSpec invoiceTableSpec
 	switch kind {
 	case KindPosted:
-		header, lines = "posted_invoices", "posted_invoice_lines"
-		headerTaxes, lineTaxes = "posted_invoice_taxes", "posted_invoice_line_taxes"
-		headerCol, lineCol = "posted_invoice_id", "posted_invoice_line_id"
+		header, srcSpec = "posted_invoices", postedTableSpec
 	case KindCancelled:
-		header, lines = "cancelled_invoices", "cancelled_invoice_lines"
-		headerTaxes, lineTaxes = "cancelled_invoice_taxes", "cancelled_invoice_line_taxes"
-		headerCol, lineCol = "cancelled_invoice_id", "cancelled_invoice_line_id"
+		header, srcSpec = "cancelled_invoices", cancelledTableSpec
 	default:
 		return 0, fmt.Errorf("cannot create a draft invoice from a %s invoice", kind)
 	}
@@ -474,47 +536,8 @@ func createDraftFromIssued(ctx context.Context, app *core.App, pool *pgxpool.Poo
 		RETURNING id`, financecommon.NormalizeReferences(refs), payRef, bankAcctID, remarks, dt, delDate, custID).Scan(&draftID); err != nil {
 		return 0, err
 	}
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`
-		INSERT INTO finance_invoices.draft_invoice_taxes (draft_invoice_id, tax_id)
-		SELECT $1, tax_id FROM finance_invoices.%s WHERE %s = $2`, headerTaxes, headerCol), draftID, srcID); err != nil {
+	if err := copyInvoiceLinesAndTaxes(ctx, tx, srcSpec, srcID, draftTableSpec, draftID); err != nil {
 		return 0, err
-	}
-
-	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT id FROM finance_invoices.%s WHERE %s = $1 ORDER BY id`, lines, headerCol), srcID)
-	if err != nil {
-		return 0, err
-	}
-	var srcLineIDs []int64
-	for rows.Next() {
-		var lid int64
-		if err := rows.Scan(&lid); err != nil {
-			rows.Close()
-			return 0, err
-		}
-		srcLineIDs = append(srcLineIDs, lid)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return 0, err
-	}
-	for _, srcLineID := range srcLineIDs {
-		var draftLineID int64
-		if err := tx.QueryRow(ctx, fmt.Sprintf(`
-			INSERT INTO finance_invoices.draft_invoice_lines (
-				created_at, updated_at, draft_invoice_id, product_id, product_name, product_remarks, hsn_code,
-				variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks
-			)
-			SELECT now(), now(), $1, product_id, product_name, product_remarks, hsn_code,
-			       variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks
-			FROM finance_invoices.%s WHERE id = $2
-			RETURNING id`, lines), draftID, srcLineID).Scan(&draftLineID); err != nil {
-			return 0, err
-		}
-		if _, err := tx.Exec(ctx, fmt.Sprintf(`
-			INSERT INTO finance_invoices.draft_invoice_line_taxes (draft_invoice_line_id, tax_id)
-			SELECT $1, tax_id FROM finance_invoices.%s WHERE %s = $2`, lineTaxes, lineCol), draftLineID, srcLineID); err != nil {
-			return 0, err
-		}
 	}
 	if err := runTransitionHooks(ctx, app, tx, kind, srcID, KindDraft, draftID); err != nil {
 		return 0, err
@@ -754,6 +777,12 @@ func postDraftInvoiceWithJE(ctx context.Context, app *core.App, pool *pgxpool.Po
 	).Scan(&postedID); err != nil {
 		return 0, err
 	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO finance_invoices.posted_invoice_taxes (posted_invoice_id, tax_id)
+		SELECT $1, tax_id FROM finance_invoices.draft_invoice_taxes WHERE draft_invoice_id = $2
+		ON CONFLICT DO NOTHING`, postedID, draftID); err != nil {
+		return 0, err
+	}
 	firstItemID := itemIDs[0]
 	for _, dl := range dLines {
 		var pLineID int64
@@ -832,14 +861,7 @@ func cancelPostedInvoice(ctx context.Context, app *core.App, pool *pgxpool.Pool,
 	).Scan(&cancelledID); err != nil {
 		return 0, err
 	}
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO finance_invoices.cancelled_invoice_lines (
-			created_at, updated_at, cancelled_invoice_id, product_id, product_name, product_remarks, hsn_code,
-			variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks, journal_entry_item_id
-		)
-		SELECT now(), now(), $1, product_id, product_name, product_remarks, hsn_code,
-		       variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks, journal_entry_item_id
-		FROM finance_invoices.posted_invoice_lines WHERE posted_invoice_id = $2`, cancelledID, postedID); err != nil {
+	if err := copyInvoiceLinesAndTaxes(ctx, tx, postedTableSpec, postedID, cancelledTableSpec, cancelledID); err != nil {
 		return 0, err
 	}
 	if err := runTransitionHooks(ctx, app, tx, KindPosted, postedID, KindCancelled, cancelledID); err != nil {
@@ -877,14 +899,7 @@ func resetPostedToDraft(ctx context.Context, app *core.App, pool *pgxpool.Pool, 
 		RETURNING id`, num, financecommon.NormalizeReferences(refs), payRef, bankAcctID, remarks, dt, delDate, custID).Scan(&draftID); err != nil {
 		return 0, err
 	}
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO finance_invoices.draft_invoice_lines (
-			created_at, updated_at, draft_invoice_id, product_id, product_name, product_remarks, hsn_code,
-			variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks
-		)
-		SELECT now(), now(), $1, product_id, product_name, product_remarks, hsn_code,
-		       variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, remarks
-		FROM finance_invoices.posted_invoice_lines WHERE posted_invoice_id = $2`, draftID, postedID); err != nil {
+	if err := copyInvoiceLinesAndTaxes(ctx, tx, postedTableSpec, postedID, draftTableSpec, draftID); err != nil {
 		return 0, err
 	}
 	if err := runTransitionHooks(ctx, app, tx, KindPosted, postedID, KindDraft, draftID); err != nil {

@@ -110,8 +110,8 @@ func TestShadowStyles(t *testing.T) {
 		t.Fatal("lariv-input-password does not extend LarivInputText")
 	}
 	email := reg["lariv-input-email"].Source
-	if !strings.Contains(email, "class LarivInputEmail extends LarivInputText") || !strings.Contains(email, `controlType = "email"`) {
-		t.Fatal("lariv-input-email does not extend LarivInputText")
+	if !strings.Contains(email, "class LarivInputEmail extends LarivInputText") || !strings.Contains(email, `controlType = "email"`) || !strings.Contains(email, `slottedControl = true`) {
+		t.Fatal("lariv-input-email does not extend LarivInputText with slottedControl")
 	}
 	ternary := reg["lariv-input-ternary"].Source
 	if !strings.Contains(ternary, "class LarivInputTernary extends LarivInputSelect") {
@@ -514,6 +514,91 @@ func TestAttendancePunchRestartsAfterLocationPermission(t *testing.T) {
 	} {
 		if !strings.Contains(source, want) {
 			t.Fatalf("attendance punch missing %q", want)
+		}
+	}
+}
+
+func TestPasswordToggleButton(t *testing.T) {
+	t.Parallel()
+	app := newTestApp()
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+	reg, err := FromApp(app)
+	if err != nil {
+		t.Fatalf("FromApp: %v", err)
+	}
+
+	password := reg["lariv-input-password"].Source
+	for _, want := range []string{
+		`part="row"`,
+		`part="toggle"`,
+		`name="eye"`,
+		`"eye-off"`,
+		`::-ms-reveal`,
+	} {
+		if !strings.Contains(password, want) {
+			t.Fatalf("lariv-input-password missing %q", want)
+		}
+	}
+}
+
+func TestJsonListComponent(t *testing.T) {
+	t.Parallel()
+	app := newTestApp()
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+	reg, err := FromApp(app)
+	if err != nil {
+		t.Fatalf("FromApp: %v", err)
+	}
+
+	c, ok := reg["lariv-json-list"]
+	if !ok {
+		t.Fatal("expected lariv-json-list")
+	}
+	for _, want := range []string{
+		`static formAssociated = true`,
+		`customElements.define("lariv-json-list"`,
+		`radial-gradient(`,
+		`align-self: stretch`,
+		`row.draggable = true`,
+		`addEventListener("dragstart"`,
+		`addEventListener("dragover"`,
+		`addEventListener("dragend"`,
+		`JSON.stringify(this.items)`,
+	} {
+		if !strings.Contains(c.Source, want) {
+			t.Fatalf("lariv-json-list missing %q", want)
+		}
+	}
+}
+
+func TestJsonObjectComponent(t *testing.T) {
+	t.Parallel()
+	app := newTestApp()
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+	reg, err := FromApp(app)
+	if err != nil {
+		t.Fatalf("FromApp: %v", err)
+	}
+
+	c, ok := reg["lariv-json-object"]
+	if !ok {
+		t.Fatal("expected lariv-json-object")
+	}
+	for _, want := range []string{
+		`static formAssociated = true`,
+		`customElements.define("lariv-json-object"`,
+		`JSON.stringify(this.object)`,
+		`el.localName === "lariv-json-list"`,
+		`el.localName === "lariv-json-object"`,
+	} {
+		if !strings.Contains(c.Source, want) {
+			t.Fatalf("lariv-json-object missing %q", want)
 		}
 	}
 }

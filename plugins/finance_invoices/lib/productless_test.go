@@ -98,7 +98,7 @@ func TestInsertInvoiceLinesWithoutProduct(t *testing.T) {
 		return insertInvoiceDocLines(ctx, tx, "draft", 1, InvoiceInput{Lines: []LineInput{
 			{ProductName: "Consulting", Rate: invoiceLineTestDecimal(t, "100"), Quantity: invoiceLineTestDecimal(t, "1")},
 			{ProductID: 1, Rate: invoiceLineTestDecimal(t, "10"), Quantity: invoiceLineTestDecimal(t, "2")},
-		}}, getProd, nil)
+		}}, getProd)
 	})
 	if err != nil {
 		t.Fatalf("insert: %v", err)
@@ -142,7 +142,7 @@ func TestInsertInvoiceLineRejections(t *testing.T) {
 	err := runInvoiceLineTx(ctx, pool, func(tx pgx.Tx) error {
 		return insertInvoiceDocLines(ctx, tx, "draft", 1, InvoiceInput{Lines: []LineInput{
 			{Rate: invoiceLineTestDecimal(t, "1"), Quantity: invoiceLineTestDecimal(t, "1")},
-		}}, nil, nil)
+		}}, nil)
 	})
 	if err == nil || !strings.Contains(err.Error(), "line needs a product or a product name") {
 		t.Fatalf("error = %v, want a missing product or name error", err)
@@ -184,7 +184,7 @@ func TestInsertInvoiceLinesHSNSourceOfTruth(t *testing.T) {
 			{ProductID: 1, ProductName: "Custom Widget", HSNCode: &overrideHSN, Rate: invoiceLineTestDecimal(t, "10"), Quantity: invoiceLineTestDecimal(t, "1")},
 			{ProductID: 1, HSNCode: nil, Rate: invoiceLineTestDecimal(t, "10"), Quantity: invoiceLineTestDecimal(t, "1")},
 			{ProductName: "Consulting", HSNCode: &productlessHSN, Rate: invoiceLineTestDecimal(t, "100"), Quantity: invoiceLineTestDecimal(t, "1")},
-		}}, getProd, nil)
+		}}, getProd)
 	})
 	if err != nil {
 		t.Fatalf("insert: %v", err)
@@ -228,23 +228,24 @@ func TestInsertInvoiceLinesHSNSourceOfTruth(t *testing.T) {
 	err = runInvoiceLineTx(ctx, pool, func(tx pgx.Tx) error {
 		return insertInvoiceDocLines(ctx, tx, "draft", 1, InvoiceInput{Lines: []LineInput{
 			{ProductName: "Bad", HSNCode: &badHSN, Rate: invoiceLineTestDecimal(t, "1"), Quantity: invoiceLineTestDecimal(t, "1")},
-		}}, nil, nil)
+		}}, nil)
 	})
 	if err == nil || !strings.Contains(err.Error(), "HSN/SAC") {
 		t.Fatalf("error = %v, want HSN/SAC validation error", err)
 	}
 }
 
-func TestInsertInvoiceDocLinesUsesProductFormula(t *testing.T) {
+func TestInsertInvoiceDocLinesUsesSubmittedRate(t *testing.T) {
 	pool := setupInvoiceLineTestDB(t)
 	ctx := context.Background()
 
-	priceFn := func(_ context.Context, productID int64, qty, _ formula.Decimal, varsJSON string) (formula.Decimal, formula.Decimal, error) {
-		if productID != 7 || varsJSON != `{"weight":{"value":"2","unit":"kg"}}` {
-			t.Fatalf("unexpected priceFn args: id=%d vars=%s", productID, varsJSON)
-		}
-		unit := invoiceLineTestDecimal(t, "20")
-		return unit, qty.Mul(unit), nil
+	getProd := func(_ context.Context, id int64) (financeproducts.Product, error) {
+		return financeproducts.Product{
+			ID:                id,
+			Name:              "Plate",
+			Variables:         `{"weight":{"type":"weight","accepted_unit":"kg"}}`,
+			SalesPriceFormula: `weight * 10`,
+		}, nil
 	}
 	err := runInvoiceLineTx(ctx, pool, func(tx pgx.Tx) error {
 		return insertInvoiceDocLines(ctx, tx, "draft", 1, InvoiceInput{Lines: []LineInput{
@@ -252,10 +253,10 @@ func TestInsertInvoiceDocLinesUsesProductFormula(t *testing.T) {
 				ProductID:      7,
 				ProductDisplay: "Plate",
 				Quantity:       invoiceLineTestDecimal(t, "3"),
-				Rate:           formula.Zero,
+				Rate:           invoiceLineTestDecimal(t, "15"),
 				VariableValues: `{"weight":{"value":"2","unit":"kg"}}`,
 			},
-		}}, nil, priceFn)
+		}}, getProd)
 	})
 	if err != nil {
 		t.Fatalf("insertInvoiceDocLines: %v", err)
@@ -265,7 +266,7 @@ func TestInsertInvoiceDocLinesUsesProductFormula(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT rate, pre_tax_amount, variable_values FROM finance_invoices.draft_invoice_lines WHERE draft_invoice_id = 1 ORDER BY id DESC LIMIT 1`).Scan(&rate, &pre, &vars); err != nil {
 		t.Fatalf("query line: %v", err)
 	}
-	if rate.String() != "20" || pre.String() != "60" || vars != `{"weight":{"value":"2","unit":"kg"}}` {
-		t.Fatalf("got rate=%s pre=%s vars=%s, want 20 / 60 / weight=2kg", rate.String(), pre.String(), vars)
+	if rate.String() != "15" || pre.String() != "45" || vars != `{"weight":{"value":"2","unit":"kg"}}` {
+		t.Fatalf("got rate=%s pre=%s vars=%s, want 15 / 45 / weight=2kg", rate.String(), pre.String(), vars)
 	}
 }

@@ -492,6 +492,12 @@ func postDraftPurchaseWithJE(ctx context.Context, app *core.App, pool *pgxpool.P
 	).Scan(&postedID); err != nil {
 		return 0, err
 	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO finance_purchases.posted_purchase_taxes (posted_purchase_id, tax_id)
+		SELECT $1, tax_id FROM finance_purchases.draft_purchase_taxes WHERE draft_purchase_id = $2
+		ON CONFLICT DO NOTHING`, postedID, draftID); err != nil {
+		return 0, err
+	}
 	firstItemID := itemIDs[0]
 	for _, dl := range dLines {
 		var pLineID int64
@@ -562,12 +568,45 @@ func cancelPostedPurchase(ctx context.Context, app *core.App, pool *pgxpool.Pool
 		return 0, err
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO finance_purchases.cancelled_purchase_lines (
-			created_at, updated_at, cancelled_purchase_id, product_id, product_name, hsn_code, rate, quantity, variable_values, pre_tax_amount, remarks, journal_entry_item_id
-		)
-		SELECT now(), now(), $1, product_id, product_name, hsn_code, rate, quantity, variable_values, pre_tax_amount, remarks, journal_entry_item_id
-		FROM finance_purchases.posted_purchase_lines WHERE posted_purchase_id = $2`, cancelledID, postedID); err != nil {
+		INSERT INTO finance_purchases.cancelled_purchase_taxes (cancelled_purchase_id, tax_id)
+		SELECT $1, tax_id FROM finance_purchases.posted_purchase_taxes WHERE posted_purchase_id = $2
+		ON CONFLICT DO NOTHING`, cancelledID, postedID); err != nil {
 		return 0, err
+	}
+	rows, err := tx.Query(ctx, `SELECT id FROM finance_purchases.posted_purchase_lines WHERE posted_purchase_id = $1 ORDER BY id`, postedID)
+	if err != nil {
+		return 0, err
+	}
+	var srcLineIDs []int64
+	for rows.Next() {
+		var lid int64
+		if err := rows.Scan(&lid); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		srcLineIDs = append(srcLineIDs, lid)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	for _, srcLineID := range srcLineIDs {
+		var cancelledLineID int64
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO finance_purchases.cancelled_purchase_lines (
+				created_at, updated_at, cancelled_purchase_id, product_id, product_name, hsn_code, rate, quantity, variable_values, pre_tax_amount, remarks, journal_entry_item_id
+			)
+			SELECT now(), now(), $1, product_id, product_name, hsn_code, rate, quantity, variable_values, pre_tax_amount, remarks, journal_entry_item_id
+			FROM finance_purchases.posted_purchase_lines WHERE id = $2
+			RETURNING id`, cancelledID, srcLineID).Scan(&cancelledLineID); err != nil {
+			return 0, err
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO finance_purchases.cancelled_purchase_line_taxes (cancelled_purchase_line_id, tax_id)
+			SELECT $1, tax_id FROM finance_purchases.posted_purchase_line_taxes WHERE posted_purchase_line_id = $2
+			ON CONFLICT DO NOTHING`, cancelledLineID, srcLineID); err != nil {
+			return 0, err
+		}
 	}
 	if err := updateSD(ctx, tx, sdID, cancelledID); err != nil {
 		return 0, err

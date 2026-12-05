@@ -27,12 +27,17 @@
     }
   }
 
-  async function subscribe(key) {
-    const reg = await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(key),
-    });
+  function keysEqual(a, b) {
+    if (!a || !b) return false;
+    const ua = new Uint8Array(a);
+    if (ua.length !== b.length) return false;
+    for (let i = 0; i < ua.length; i += 1) {
+      if (ua[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
+  async function saveSubscription(sub) {
     await fetch(SUBSCRIBE_URL, {
       method: "POST",
       credentials: "same-origin",
@@ -41,12 +46,31 @@
     });
   }
 
+  async function subscribe(appKey) {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: appKey,
+    });
+    await saveSubscription(sub);
+  }
+
   async function ensureSubscription() {
     if (!("Notification" in window) || Notification.permission !== "granted" || !navigator.serviceWorker) return;
     const key = await vapidKey();
     if (!key) return;
+    const appKey = urlBase64ToUint8Array(key);
     const current = await existingSubscription().catch(() => null);
-    if (!current) await subscribe(key);
+    if (!current) {
+      await subscribe(appKey);
+      return;
+    }
+    if (current.options && current.options.applicationServerKey && !keysEqual(current.options.applicationServerKey, appKey)) {
+      await current.unsubscribe().catch(() => {});
+      await subscribe(appKey);
+      return;
+    }
+    await saveSubscription(current);
   }
 
   document.addEventListener("lariv:notifications-permission", () => {

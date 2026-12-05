@@ -23,6 +23,31 @@ func TestScopeAndPriority(t *testing.T) {
 	}
 }
 
+func TestTaskUpdatePermissions(t *testing.T) {
+	super := actorFromHeader("1:superuser:1")
+	assigner := actorFromHeader("5:admin:0")
+	assignee := actorFromHeader("7:admin:0")
+	other := actorFromHeader("9:admin:0")
+
+	row := taskRow{
+		ID:           42,
+		AssignedToID: 7,
+		CreatedByID:  5,
+	}
+
+	if !taskVisible(super, row) || !taskVisible(assigner, row) || !taskVisible(assignee, row) || taskVisible(other, row) {
+		t.Fatal("unexpected taskVisible result")
+	}
+	if !mayAddTaskUpdate(super, row) || !mayAddTaskUpdate(assigner, row) || !mayAddTaskUpdate(assignee, row) || mayAddTaskUpdate(other, row) {
+		t.Fatal("unexpected mayAddTaskUpdate result")
+	}
+
+	update := TaskUpdate{ID: 10, TaskID: 42, CreatedByID: 5}
+	if !mayEditTaskUpdate(super, update) || !mayEditTaskUpdate(assigner, update) || mayEditTaskUpdate(assignee, update) || mayEditTaskUpdate(other, update) {
+		t.Fatal("unexpected mayEditTaskUpdate result")
+	}
+}
+
 func TestPathsForestAndDelete(t *testing.T) {
 	if joinPath("", 2) != "2" || joinPath("1", 2) != "1.2" {
 		t.Fatal("joinPath")

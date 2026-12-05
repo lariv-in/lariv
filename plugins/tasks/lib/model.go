@@ -13,6 +13,7 @@ const (
 	modelTaskStatus           = "task_status"
 	modelTask                 = "task"
 	modelTaskLog              = "task_log"
+	modelTaskUpdate           = "task_update"
 	modelPeriodicTask         = "periodic_task"
 	modelPeriodicTaskInstance = "periodic_task_instance"
 )
@@ -62,6 +63,7 @@ func installModels(app *core.App) error {
 			&pgdb.Field[*time.Time]{Column: "updated_at"},
 			&pgdb.Field[string]{Column: "title", Required: true},
 			&pgdb.Field[string]{Column: "description", Required: true},
+			&pgdb.Field[*int64]{Column: "created_by_id"},
 			&pgdb.Field[int64]{Column: "assigned_to_id", Required: true},
 			&pgdb.Field[int64]{Column: "status_id", Required: true},
 			&pgdb.Field[int32]{Column: "priority", Required: true, HasDef: true},
@@ -87,6 +89,21 @@ func installModels(app *core.App) error {
 
 	app.SetItem(&pgdb.Model{
 		Schema:             "tasks",
+		Table:              "task_updates",
+		DefaultSearchField: "description",
+		Fields: []pgdb.ModelField{
+			&pgdb.Field[int64]{Column: "id", Required: true, HasDef: true},
+			&pgdb.Field[*time.Time]{Column: "created_at"},
+			&pgdb.Field[*time.Time]{Column: "updated_at"},
+			&pgdb.Field[int64]{Column: "task_id", Required: true},
+			&pgdb.Field[int64]{Column: "created_by_id", Required: true},
+			&pgdb.Field[time.Time]{Column: "datetime", Required: true},
+			&pgdb.Field[string]{Column: "description", Required: true},
+		},
+	}, "models", "lariv", modelTaskUpdate)
+
+	app.SetItem(&pgdb.Model{
+		Schema:             "tasks",
 		Table:              "periodic_tasks",
 		DefaultSearchField: "title",
 		Fields: []pgdb.ModelField{
@@ -95,6 +112,7 @@ func installModels(app *core.App) error {
 			&pgdb.Field[*time.Time]{Column: "updated_at"},
 			&pgdb.Field[string]{Column: "title", Required: true},
 			&pgdb.Field[string]{Column: "description", Required: true},
+			&pgdb.Field[*int64]{Column: "created_by_id"},
 			&pgdb.Field[int64]{Column: "assigned_to_id", Required: true},
 			&pgdb.Field[int64]{Column: "status_id", Required: true},
 			&pgdb.Field[*int64]{Column: "parent_id"},
@@ -116,6 +134,7 @@ func installModels(app *core.App) error {
 			&pgdb.Field[int64]{Column: "periodic_task_id", Required: true},
 			&pgdb.Field[string]{Column: "title", Required: true},
 			&pgdb.Field[string]{Column: "description", Required: true},
+			&pgdb.Field[*int64]{Column: "created_by_id"},
 			&pgdb.Field[int64]{Column: "assigned_to_id", Required: true},
 			&pgdb.Field[int64]{Column: "status_id", Required: true},
 			&pgdb.Field[*int64]{Column: "parent_id"},

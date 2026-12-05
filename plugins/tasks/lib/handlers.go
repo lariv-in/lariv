@@ -54,7 +54,7 @@ func renderTaskTable(app *core.App, w http.ResponseWriter, r *http.Request, titl
 	exclude, excludeID := "", ""
 	if id, err := strconv.ParseInt(vals.Get("exclude"), 10, 64); err == nil && id > 0 {
 		excludeID = itoa64(id)
-		if row, err := findTask(r.Context(), pool, id); err == nil {
+		if row, err := loadTaskVisible(r.Context(), pool, actor, id); err == nil {
 			exclude = row.Path
 		}
 	}
@@ -180,18 +180,44 @@ func taskDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	table.NextHref = pageHref(table.Action, detailVals, table.Page+1, table.Pages, childSize)
 	parentTitle, parentHref := "(none)", ""
 	if row.parentID() > 0 {
-		if parent, err := findTask(r.Context(), pool, row.parentID()); err == nil {
+		if parent, err := loadTaskVisible(r.Context(), pool, actor, row.parentID()); err == nil {
 			parentTitle = parent.Title
 			parentHref = routePath(app, nameTaskDetail, itoa64(parent.ID))
 		}
+	}
+	updates, err := listTaskUpdates(r.Context(), pool, row.ID, 100)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	authorIDs := make([]int64, 0, len(updates))
+	for _, u := range updates {
+		authorIDs = append(authorIDs, u.CreatedByID)
+	}
+	authorNames := lookupUserNames(r.Context(), pool, authorIDs)
+	loc := usersLib.Location(app, r.Context())
+	updateViews := make([]fragments.TaskUpdateItemView, 0, len(updates))
+	for _, u := range updates {
+		updateViews = append(updateViews, fragments.TaskUpdateItemView{
+			ID:          u.ID,
+			Datetime:    u.Datetime.In(loc).Format("2006-01-02 15:04 MST"),
+			Author:      authorNames[u.CreatedByID],
+			Description: u.Description,
+			DetailHref:  routePath(app, nameTaskUpdateDetail, itoa64(u.ID)),
+			EditHref:    routePath(app, nameTaskUpdateEdit, itoa64(u.ID)),
+		})
 	}
 	detail := fragments.TaskDetailView{
 		Title: row.Title, Status: row.Status, StatusColor: u24ToHex(uint32(row.Color)), Description: row.Description,
 		Assignee: row.Assignee, AssigneeHref: userPath(app, row.AssignedToID),
 		Parent: parentTitle, ParentHref: parentHref,
-		Priority: strconv.FormatInt(int64(row.Priority), 10), Due: formatInZone(row.Due, usersLib.Location(app, r.Context()).String()),
+		Priority: strconv.FormatInt(int64(row.Priority), 10), Due: formatInZone(row.Due, loc.String()),
 		CanEdit: canEdit, EditHref: routePath(app, nameTaskEdit, itoa64(row.ID)),
 		StatusActions: statusActions(app, r.Context(), pool, row.StatusID, row.ID, nameTaskStatus), Children: table,
+		CanAddUpdate:      mayAddTaskUpdate(actor, row),
+		QuickUpdateAction: routePath(app, nameTaskUpdateAdd, itoa64(row.ID)),
+		DefaultDatetime:   time.Now().In(loc).Format("2006-01-02T15:04"),
+		Updates:           updateViews,
 	}
 	renderPage(app, w, r, http.StatusOK, shell(app, row.Title, taskCrumbs(app, row.Title, routePath(app, nameTaskDetail, itoa64(row.ID))), "detail", taskMenu(app, row.ID, "detail"), fragments.TaskDetail(detail), false))
 }
@@ -233,6 +259,7 @@ func taskCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 }
 
 func taskCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	actor, _ := actorFromBus(app, r.Context())
 	pool, err := poolFrom(app)
 	if err != nil {
 		serverError(w, err)
@@ -243,6 +270,7 @@ func taskCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderPage(app, w, r, statusFor(err), shell(app, "New task", taskCrumbs(app, "New task", ""), "tasks", fragments.SidebarSection{}, fragments.TaskForm(view), true))
 		return
 	}
+	fields.CreatedByID = actor.UserID
 	row, err := createTask(r.Context(), pool, fields)
 	if err != nil {
 		view.Error = err.Error()
@@ -409,8 +437,9 @@ func blankTaskForm(app *core.App, r *http.Request, parentID int64) fragments.Tas
 	}
 	if parentID > 0 {
 		view.ParentID = itoa64(parentID)
+		actor, _ := actorFromBus(app, r.Context())
 		if pool, err := poolFrom(app); err == nil {
-			if parent, err := findTask(r.Context(), pool, parentID); err == nil {
+			if parent, err := loadTaskVisible(r.Context(), pool, actor, parentID); err == nil {
 				view.ParentDisplay = parent.Title
 			}
 		}
@@ -431,8 +460,9 @@ func taskFormFrom(app *core.App, r *http.Request, row taskRow) fragments.TaskFor
 	view.Cancel = routePath(app, nameTaskDetail, itoa64(row.ID))
 	if row.parentID() > 0 {
 		view.ParentDisplay = ""
+		actor, _ := actorFromBus(app, r.Context())
 		if pool, err := poolFrom(app); err == nil {
-			if parent, err := findTask(r.Context(), pool, row.parentID()); err == nil {
+			if parent, err := loadTaskVisible(r.Context(), pool, actor, row.parentID()); err == nil {
 				view.ParentDisplay = parent.Title
 			}
 		}
@@ -459,7 +489,8 @@ func readTaskForm(app *core.App, r *http.Request, id int64) (taskWrite, fragment
 			view.AssigneeDisplay, _, _ = userExists(r.Context(), pool, aid)
 		}
 		if pid, err := strconv.ParseInt(view.ParentID, 10, 64); err == nil && pid > 0 {
-			if parent, err := findTask(r.Context(), pool, pid); err == nil {
+			actor, _ := actorFromBus(app, r.Context())
+			if parent, err := loadTaskVisible(r.Context(), pool, actor, pid); err == nil {
 				view.ParentDisplay = parent.Title
 			}
 		}
@@ -630,12 +661,298 @@ func cloneValues(vals url.Values) url.Values {
 
 func itoa64(v int64) string { return strconv.FormatInt(v, 10) }
 
-func userSelectPath(app *core.App) string {
+func userSelectPathFor(app *core.App, forID string) string {
 	p, err := httplib.Path(app, "users", "select")
 	if err != nil {
 		return ""
 	}
-	return webcomponents.AppendQuery(p, "for", "assigned_to")
+	return webcomponents.AppendQuery(p, "for", forID)
+}
+
+func userSelectPath(app *core.App) string {
+	return userSelectPathFor(app, "assigned_to")
+}
+
+func taskUpdateAddSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	actor, _ := actorFromBus(app, r.Context())
+	pool, err := poolFrom(app)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	taskID, err := pathID(r, "id")
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	task, err := loadTaskVisible(r.Context(), pool, actor, taskID)
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	if !mayAddTaskUpdate(actor, task) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	vals := requestValues(r)
+	dt, err := parseDue(vals.Get("datetime"), usersLib.Location(app, r.Context()))
+	if err != nil {
+		dt = time.Now().UTC()
+	}
+	desc := strings.TrimSpace(vals.Get("description"))
+	if desc == "" {
+		http.Error(w, "description is required", http.StatusUnprocessableEntity)
+		return
+	}
+	if _, err := createTaskUpdate(r.Context(), pool, TaskUpdateWrite{
+		TaskID:      task.ID,
+		CreatedByID: actor.UserID,
+		Datetime:    dt,
+		Description: desc,
+	}); err != nil {
+		serverError(w, err)
+		return
+	}
+	seeOther(w, r, routePath(app, nameTaskDetail, itoa64(task.ID)))
+}
+
+func taskUpdateDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
+	actor, _ := actorFromBus(app, r.Context())
+	pool, err := poolFrom(app)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	id, err := pathID(r, "id")
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	u, err := getTaskUpdate(r.Context(), pool, id)
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	task, err := loadTaskVisible(r.Context(), pool, actor, u.TaskID)
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	taskHref := routePath(app, nameTaskDetail, itoa64(task.ID))
+	names := lookupUserNames(r.Context(), pool, []int64{u.CreatedByID})
+	v := fragments.TaskUpdateDetailView{
+		ID:          u.ID,
+		TaskID:      u.TaskID,
+		TaskTitle:   task.Title,
+		TaskHref:    taskHref,
+		CreatedBy:   names[u.CreatedByID],
+		Datetime:    u.Datetime.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04 MST"),
+		Description: u.Description,
+		CanEdit:     mayEditTaskUpdate(actor, u),
+		EditHref:    routePath(app, nameTaskUpdateEdit, itoa64(u.ID)),
+	}
+	crumbs := append(taskCrumbs(app, task.Title, taskHref), fragments.Crumb{Label: "Update"})
+	renderPage(app, w, r, http.StatusOK, shell(app, "Task update", crumbs, "detail", taskMenu(app, task.ID, "detail"), fragments.TaskUpdateDetail(v), false))
+}
+
+func taskUpdateEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	actor, _ := actorFromBus(app, r.Context())
+	pool, err := poolFrom(app)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	id, err := pathID(r, "id")
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	u, err := getTaskUpdate(r.Context(), pool, id)
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	task, err := loadTaskVisible(r.Context(), pool, actor, u.TaskID)
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	if !mayEditTaskUpdate(actor, u) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	taskHref := routePath(app, nameTaskDetail, itoa64(task.ID))
+	names := lookupUserNames(r.Context(), pool, []int64{u.CreatedByID})
+	v := fragments.TaskUpdateFormView{
+		Title:            "Edit update",
+		Action:           routePath(app, nameTaskUpdateEditSubmit, itoa64(u.ID)),
+		Submit:           "Save",
+		DeleteHref:       routePath(app, nameTaskUpdateDelete, itoa64(u.ID)),
+		CanPickAuthor:    seesEveryTask(actor),
+		CreatedByID:      itoa64(u.CreatedByID),
+		CreatedByDisplay: names[u.CreatedByID],
+		CreatedByHref:    userSelectPathFor(app, "created_by"),
+		Datetime:         u.Datetime.In(usersLib.Location(app, r.Context())).Format("2006-01-02T15:04"),
+		Description:      u.Description,
+	}
+	crumbs := append(taskCrumbs(app, task.Title, taskHref), fragments.Crumb{Label: "Edit update"})
+	renderPage(app, w, r, http.StatusOK, shell(app, "Edit update", crumbs, "detail", taskMenu(app, task.ID, "detail"), fragments.TaskUpdateForm(v), true))
+}
+
+func taskUpdateEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	actor, _ := actorFromBus(app, r.Context())
+	pool, err := poolFrom(app)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	id, err := pathID(r, "id")
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	existing, err := getTaskUpdate(r.Context(), pool, id)
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	task, err := loadTaskVisible(r.Context(), pool, actor, existing.TaskID)
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	if !mayEditTaskUpdate(actor, existing) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	taskHref := routePath(app, nameTaskDetail, itoa64(task.ID))
+	vals := requestValues(r)
+	createdByID := existing.CreatedByID
+	if seesEveryTask(actor) {
+		if parsedID, _ := strconv.ParseInt(strings.TrimSpace(vals.Get("created_by_id")), 10, 64); parsedID > 0 {
+			createdByID = parsedID
+		}
+	}
+	dtRaw := strings.TrimSpace(vals.Get("datetime"))
+	desc := vals.Get("description")
+
+	var formErr error
+	if _, _, err := userExists(r.Context(), pool, createdByID); err != nil {
+		formErr = ValidationError{Message: "created by is required"}
+	} else if strings.TrimSpace(desc) == "" {
+		formErr = ValidationError{Message: "description is required"}
+	} else {
+		dt, err := parseDue(dtRaw, usersLib.Location(app, r.Context()))
+		if err != nil {
+			formErr = err
+		} else {
+			_, formErr = updateTaskUpdate(r.Context(), pool, id, TaskUpdateWrite{
+				TaskID:      existing.TaskID,
+				CreatedByID: createdByID,
+				Datetime:    dt,
+				Description: desc,
+			})
+		}
+	}
+	if formErr != nil {
+		names := lookupUserNames(r.Context(), pool, []int64{createdByID})
+		v := fragments.TaskUpdateFormView{
+			Title:            "Edit update",
+			Action:           routePath(app, nameTaskUpdateEditSubmit, itoa64(id)),
+			Submit:           "Save",
+			DeleteHref:       routePath(app, nameTaskUpdateDelete, itoa64(id)),
+			CanPickAuthor:    seesEveryTask(actor),
+			CreatedByID:      itoa64(createdByID),
+			CreatedByDisplay: names[createdByID],
+			CreatedByHref:    userSelectPathFor(app, "created_by"),
+			Datetime:         dtRaw,
+			Description:      desc,
+			Error:            formErr.Error(),
+		}
+		crumbs := append(taskCrumbs(app, task.Title, taskHref), fragments.Crumb{Label: "Edit update"})
+		renderPage(app, w, r, statusFor(formErr), shell(app, "Edit update", crumbs, "detail", taskMenu(app, task.ID, "detail"), fragments.TaskUpdateForm(v), true))
+		return
+	}
+	seeOther(w, r, taskHref)
+}
+
+func taskUpdateDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	actor, _ := actorFromBus(app, r.Context())
+	pool, err := poolFrom(app)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	id, err := pathID(r, "id")
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	u, err := getTaskUpdate(r.Context(), pool, id)
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	task, err := loadTaskVisible(r.Context(), pool, actor, u.TaskID)
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	if !mayEditTaskUpdate(actor, u) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	taskHref := routePath(app, nameTaskDetail, itoa64(task.ID))
+	v := fragments.ConfirmView{
+		Title:   "Delete update",
+		Action:  routePath(app, nameTaskUpdateDeleteSubmit, itoa64(id)),
+		Cancel:  routePath(app, nameTaskUpdateDetail, itoa64(id)),
+		Message: "Are you sure you want to delete this update?",
+	}
+	crumbs := append(taskCrumbs(app, task.Title, taskHref), fragments.Crumb{Label: "Delete update"})
+	renderPage(app, w, r, http.StatusOK, shell(app, "Delete update", crumbs, "detail", taskMenu(app, task.ID, "detail"), fragments.ConfirmDelete(v), true))
+}
+
+func taskUpdateDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	actor, _ := actorFromBus(app, r.Context())
+	pool, err := poolFrom(app)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	id, err := pathID(r, "id")
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	u, err := getTaskUpdate(r.Context(), pool, id)
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	task, err := loadTaskVisible(r.Context(), pool, actor, u.TaskID)
+	if err != nil {
+		renderMissing(app, w, r, err)
+		return
+	}
+	if !mayEditTaskUpdate(actor, u) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	taskHref := routePath(app, nameTaskDetail, itoa64(task.ID))
+	if err := deleteTaskUpdate(r.Context(), pool, id); err != nil {
+		v := fragments.ConfirmView{
+			Title:   "Delete update",
+			Action:  routePath(app, nameTaskUpdateDeleteSubmit, itoa64(id)),
+			Cancel:  routePath(app, nameTaskUpdateDetail, itoa64(id)),
+			Message: "Are you sure you want to delete this update?",
+			Error:   err.Error(),
+		}
+		crumbs := append(taskCrumbs(app, task.Title, taskHref), fragments.Crumb{Label: "Delete update"})
+		renderPage(app, w, r, statusFor(err), shell(app, "Delete update", crumbs, "detail", taskMenu(app, task.ID, "detail"), fragments.ConfirmDelete(v), true))
+		return
+	}
+	seeOther(w, r, taskHref)
 }
 
 func userPath(app *core.App, id int64) string {

@@ -18,3 +18,13 @@ func maySetStatus(actor usersLib.Actor, assignedToID int64) bool {
 func mayEditTask(actor usersLib.Actor, assignedToID int64) bool {
 	return actor.UserID != assignedToID
 }
+
+// mayAddTaskUpdate allows the assignee, the user who created/assigned the task, or a superuser.
+func mayAddTaskUpdate(actor usersLib.Actor, row taskRow) bool {
+	return seesEveryTask(actor) || actor.UserID == row.AssignedToID || (row.CreatedByID > 0 && actor.UserID == row.CreatedByID)
+}
+
+// mayEditTaskUpdate allows a superuser or the user who created the update.
+func mayEditTaskUpdate(actor usersLib.Actor, u TaskUpdate) bool {
+	return seesEveryTask(actor) || (u.CreatedByID > 0 && actor.UserID == u.CreatedByID)
+}
