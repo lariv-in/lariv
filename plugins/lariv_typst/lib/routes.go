@@ -16,8 +16,11 @@ const nameAsset = "asset"
 // RegisterRoutes mounts GET /typst/{file...} for the embedded WASM and fonts. The raw path appears
 // only here. Asset URLs resolve through httplib.Path under routeOwner.
 func RegisterRoutes(app *core.App) error {
-	_, err := httplib.Mount(app, routeOwner, nameAsset, http.MethodGet, "/typst/{file...}", func(*core.App) (http.Handler, error) {
-		return AssetHandler()
+	if _, err := ensureAppAssets(app); err != nil {
+		return err
+	}
+	_, err := httplib.Mount(app, routeOwner, nameAsset, http.MethodGet, "/typst/{file...}", func(a *core.App) (http.Handler, error) {
+		return AssetHandlerFor(a)
 	})
 	return err
 }

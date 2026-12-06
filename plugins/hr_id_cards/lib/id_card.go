@@ -3,11 +3,15 @@ package lib
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"strings"
 	"time"
 
+	paseto "aidanwoods.dev/go-paseto"
 	"github.com/lariv-in/lariv/core"
+	filesystem "github.com/lariv-in/lariv/plugins/filesystem/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
+	hr "github.com/lariv-in/lariv/plugins/hr/lib"
 )
 
 // DefaultIDCardTemplate is the KDS and Tagore portrait identity card: the Rust
@@ -16,8 +20,16 @@ import (
 //go:embed templates/id_card.typ.tmpl
 var DefaultIDCardTemplate string
 
+// DefaultLayoutTemplate lays out compiled ID card SVGs in an optimal grid on A4 paper.
+//
+//go:embed templates/id_card_layout.typ.tmpl
+var DefaultLayoutTemplate string
+
 // idCardLogoName is the file the default card loads with #image(...).
 const idCardLogoName = "kds-tagore-logo.png"
+
+// idCardQRName is the filename of the generated QR code SVG asset.
+const idCardQRName = "id-card-qr.svg"
 
 //go:embed templates/kds-tagore-logo.png
 var idCardLogo []byte
@@ -31,13 +43,16 @@ const IDCardFormatHint = "Go text/template that must render valid Typst source. 
 	"AccountHolderName, AccountNumber, AccountIfscCode, AccountType, Qualifications, DateOfJoining, ProbationEndDate, WorkStart, WorkEnd, BaseSalary, HourlyWage, QrCode. " +
 	"Text fields are empty when unset. Dates are DD/MM/YYYY and times HH:MM:SS. " +
 	"Print text with `typst` in markup or `typstStr` inside a Typst string: {{ typst .Name }}. " +
-	"vnodeImage turns a filesystem file id into a file name for #image: {{ vnodeImage .PhotographVnodeId }}. " +
-	"A card saved by the Rust version ({% ... %}) is converted with scripts/jinja_to_gotemplate.py."
+	"vnodeImage turns a filesystem file id into a file name for #image: {{ vnodeImage .PhotographVnodeId }}."
+
+// LayoutFormatHint documents the page layout Typst template.
+const LayoutFormatHint = "Typst source that lays out compiled card SVGs on a sheet. Leave blank to use the built-in optimal grid layout. " +
+	`Reads json("/args.json") with keys: cards (array of SVG asset filenames), card_margin (e.g. "4mm"), and page_margin (e.g. "10mm").`
 
 // IDCardContext builds the template context for one employee. manager is the
 // manager's display name and role the title of the employee's user role. qrFile
 // is the name of a QR code image the caller added to the assets ("" for none).
-func IDCardContext(e Employee, manager, role, qrFile string) map[string]any {
+func IDCardContext(e hr.Employee, manager, role, qrFile string) map[string]any {
 	str := func(p *string) string {
 		if p == nil {
 			return ""
@@ -107,17 +122,79 @@ func IDCardContext(e Employee, manager, role, qrFile string) map[string]any {
 
 // RenderIDCard renders an ID card template (the default when tmplSrc is blank)
 // and returns the Typst source plus the assets JSON the card needs: the logo and
-// any image its vnodeImage calls pulled in. It is not wired to a route yet.
+// any image its vnodeImage calls pulled in.
 func RenderIDCard(ctx context.Context, app *core.App, tmplSrc string, data map[string]any) (source, assets string, err error) {
+	source, assets, _, err = RenderIDCardWithQR(ctx, app, tmplSrc, data, "")
+	return source, assets, err
+}
+
+// RenderIDCardWithQR renders an ID card template and, when signingKey is non-empty,
+// signs a PASETO v4.public token of the employee's identity fields so the frontend
+// can render the QR code SVG into id-card-qr.svg.
+func RenderIDCardWithQR(ctx context.Context, app *core.App, tmplSrc string, data map[string]any, signingKey string) (source, assets, qrToken string, err error) {
 	if strings.TrimSpace(tmplSrc) == "" {
 		tmplSrc = DefaultIDCardTemplate
 	}
+	if app != nil {
+		if photoID, ok := data["PhotographVnodeId"].(int64); ok && photoID > 0 {
+			if open, found := app.GetItem[filesystem.OpenNodeFunc]("filesystem", "services", "open_node"); found && open != nil {
+				rc, _, _, openErr := open(ctx, photoID)
+				if openErr == nil {
+					rc.Close()
+				} else if errors.Is(openErr, filesystem.ErrMissingBlob) {
+					data["PhotographVnodeId"] = ""
+				}
+			}
+		}
+	}
 	collected := &financecommon.PDFAssets{}
 	collected.Add(idCardLogoName, idCardLogo)
+	if strings.TrimSpace(signingKey) != "" {
+		qrToken, err = BuildIDCardPaseto(data, signingKey)
+		if err != nil {
+			return "", "", "", err
+		}
+		data["QrCode"] = idCardQRName
+	}
 	funcs := financecommon.PDFFuncs(financecommon.PDFFuncOptions{App: app, Ctx: ctx, Assets: collected})
 	source, err = financecommon.RenderTypstTemplate("ID card", tmplSrc, data, funcs)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	return source, collected.JSON(), nil
+	return source, collected.JSON(), qrToken, nil
+}
+
+// BuildIDCardPaseto signs a PASETO v4.public token carrying the employee's identity fields.
+func BuildIDCardPaseto(data map[string]any, signingKeyBase64 string) (string, error) {
+	secretKey, err := ParseSigningKeyBase64(signingKeyBase64)
+	if err != nil {
+		return "", err
+	}
+	str := func(key string) string {
+		if v, ok := data[key].(string); ok {
+			return v
+		}
+		return ""
+	}
+	role := str("RoleCode")
+	if role == "" {
+		role = str("Role")
+	}
+	token := paseto.NewToken()
+	token.SetString("EmployeeCode", str("EmployeeCode"))
+	token.SetString("Name", str("Name"))
+	token.SetString("Role", role)
+	token.SetString("Mobile", str("Mobile"))
+	token.SetString("Email", str("Email"))
+	token.SetString("Gender", str("Gender"))
+	token.SetString("DateOfBirth", str("DateOfBirth"))
+	return token.V4Sign(secretKey, nil), nil
+}
+
+// EffectiveLayoutTemplate returns tmplSrc if non-blank, otherwise DefaultLayoutTemplate.
+func EffectiveLayoutTemplate(tmplSrc string) string {
+	if strings.TrimSpace(tmplSrc) == "" {
+		return DefaultLayoutTemplate
+	}
+	return tmplSrc
 }

@@ -97,8 +97,17 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 	var hrefs []string
 	var editHrefs []string
 	var deleteHrefs []string
+	var rowValues []string
+	var rowDisplays []string
 	canMutate := tab == "employees" && actorAllowed(app, AllowEmployeeMutate, actor)
 	loc := usersLib.Location(app, ctx)
+	nameCol := -1
+	for i, c := range columns {
+		if c == "name" {
+			nameCol = i
+			break
+		}
+	}
 	if err == nil {
 		defer rs.Close()
 		fd := rs.FieldDescriptions()
@@ -111,10 +120,41 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 			}
 			rowsOut = append(rowsOut, cells)
 			hrefs = append(hrefs, rowHrefFor(tab, app, vals))
+			if len(cells) > 0 {
+				rowValues = append(rowValues, cells[0])
+				disp := cells[0]
+				if nameCol >= 0 && nameCol < len(cells) && cells[nameCol] != "" {
+					disp = cells[nameCol]
+				}
+				rowDisplays = append(rowDisplays, disp)
+			}
 			if canMutate {
 				editHrefs = append(editHrefs, rowActionHrefFor(app, nameEmpEdit, vals))
 				deleteHrefs = append(deleteHrefs, rowActionHrefFor(app, nameEmpDelete, vals))
 			}
+		}
+	}
+
+	var bulkActions []fragments.BulkActionItem
+	if tab == "employees" {
+		for _, act := range EmployeeBulkActions(app) {
+			if act.Allowed != nil && !act.Allowed(app, ctx) {
+				continue
+			}
+			href := ""
+			if act.Href != nil {
+				href = act.Href(app, ctx)
+			}
+			if href == "" {
+				continue
+			}
+			bulkActions = append(bulkActions, fragments.BulkActionItem{
+				Label:   act.Label,
+				Icon:    act.Icon,
+				Mode:    act.Mode,
+				Variant: act.Variant,
+				Href:    href,
+			})
 		}
 	}
 
@@ -151,6 +191,7 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Main: fragments.DataTable(fragments.DataTableView{
 			Title: "People", StorageKey: "hr-people-" + tab, Schema: schema, Query: query, Action: action, Sort: sort,
 			Columns: columns, Enabled: enabled, Rows: rowsOut, Hrefs: hrefs, EditHrefs: editHrefs, DeleteHrefs: deleteHrefs,
+			SelectionID: "hr-people-selection", RowValues: rowValues, RowDisplays: rowDisplays, BulkActions: bulkActions,
 			Page: page, PageSize: pageSize, Pages: pages, Total: total, PrevHref: prev, NextHref: next, CreateHref: create, Tab: tab,
 		}),
 	})

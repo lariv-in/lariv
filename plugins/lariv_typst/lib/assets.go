@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"path"
 	"sort"
@@ -99,14 +100,57 @@ func buildIndex() (assetIndex, error) {
 	return idx, nil
 }
 
+type appAssets struct {
+	mu  sync.RWMutex
+	idx assetIndex
+}
+
+func ensureAppAssets(app *core.App) (*appAssets, error) {
+	if app != nil {
+		if store, ok := app.GetItem[*appAssets](routeOwner, "assets"); ok && store != nil {
+			return store, nil
+		}
+	}
+	base, err := loadIndex()
+	if err != nil {
+		return nil, err
+	}
+	store := &appAssets{idx: maps.Clone(base)}
+	if app != nil {
+		app.SetItem(store, routeOwner, "assets")
+	}
+	return store, nil
+}
+
+func (s *appAssets) mergeFonts(extra assetIndex) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, a := range extra {
+		key := k
+		if _, exists := s.idx[key]; exists {
+			base := strings.TrimPrefix(k, fontsPrefix)
+			key = fontsPrefix + a.version[:8] + "-" + base
+		}
+		s.idx[key] = a
+	}
+}
+
+func (s *appAssets) snapshot() assetIndex {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return maps.Clone(s.idx)
+}
+
 func contentTypeFor(filePath string) string {
-	switch path.Ext(filePath) {
+	switch strings.ToLower(path.Ext(filePath)) {
 	case ".wasm":
 		return "application/wasm"
 	case ".otf":
 		return "font/otf"
 	case ".ttf":
 		return "font/ttf"
+	case ".ttc", ".otc":
+		return "font/collection"
 	default:
 		return "application/octet-stream"
 	}
@@ -136,10 +180,11 @@ func ComponentSource(app *core.App) (string, error) {
 	if !bytes.Contains(src, []byte(assetsPlaceholder)) {
 		return "", fmt.Errorf("%s has no %s placeholder; run go generate", componentFile, assetsPlaceholder)
 	}
-	idx, err := loadIndex()
+	store, err := ensureAppAssets(app)
 	if err != nil {
 		return "", err
 	}
+	idx := store.snapshot()
 	compiler, err := assetURL(app, idx, compilerKey)
 	if err != nil {
 		return "", err
@@ -178,12 +223,18 @@ func ComponentSource(app *core.App) (string, error) {
 // AssetHandler serves the embedded WASM and font files under /typst/.
 // A matching ?v= uses an immutable cache. A missing ?v= uses no-cache. A stale ?v= returns 404.
 func AssetHandler() (http.Handler, error) {
-	idx, err := loadIndex()
+	return AssetHandlerFor(nil)
+}
+
+// AssetHandlerFor serves embedded WASM/fonts plus any configured fonts registered on app.
+func AssetHandlerFor(app *core.App) (http.Handler, error) {
+	store, err := ensureAppAssets(app)
 	if err != nil {
 		return nil, err
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("file")
+		idx := store.snapshot()
 		a, ok := idx[name]
 		if !ok {
 			http.NotFound(w, r)

@@ -1,0 +1,74 @@
+// Default ID card sheet layout template.
+// Reads /args.json: { cards: [...svg filenames], card_margin: "4mm", page_margin: "10mm" }.
+#let data = json("/args.json")
+#let cards = data.at("cards", default: ())
+
+#let parse-len(raw, fallback) = {
+  let s = lower(str(raw).trim())
+  if s == "" { return fallback }
+  if s.ends-with("mm") { return float(s.slice(0, -2).trim()) * 1mm }
+  if s.ends-with("cm") { return float(s.slice(0, -2).trim()) * 1cm }
+  if s.ends-with("pt") { return float(s.slice(0, -2).trim()) * 1pt }
+  if s.ends-with("in") { return float(s.slice(0, -2).trim()) * 1in }
+  float(s) * 1mm
+}
+
+#let card-gap = parse-len(data.at("card_margin", default: "4mm"), 4mm)
+#let page-pad = parse-len(data.at("page_margin", default: "10mm"), 10mm)
+#let paper-size = lower(str(data.at("page_size", default: "a4")).trim())
+#if paper-size == "" { paper-size = "a4" }
+
+#set page(paper: paper-size, margin: page-pad, fill: white)
+
+#let fit-count(avail-len, item-len, gap) = {
+  if item-len <= 0pt { return 1 }
+  let n = calc.floor((avail-len + gap) / (item-len + gap))
+  calc.max(1, n)
+}
+
+#if cards.len() == 0 {
+  align(center + horizon)[
+    #text(size: 11pt, fill: rgb("#5a5a5a"))[No employees selected.]
+  ]
+} else {
+  layout(avail => {
+    let sample = measure(image(cards.at(0)))
+    let iw = sample.width
+    let ih = sample.height
+
+    let n-cols = fit-count(avail.width, iw, card-gap)
+    let n-rows = fit-count(avail.height, ih, card-gap)
+    let n-cap = n-cols * n-rows
+
+    let r-cols = fit-count(avail.width, ih, card-gap)
+    let r-rows = fit-count(avail.height, iw, card-gap)
+    let r-cap = r-cols * r-rows
+
+    let rotate-card = r-cap > n-cap
+    let cols = if rotate-card { r-cols } else { n-cols }
+    let rows = if rotate-card { r-rows } else { n-rows }
+    let per-page = cols * rows
+
+    let total = cards.len()
+    let page-count = calc.ceil(total / per-page)
+    set block(spacing: 0pt)
+    for p in range(page-count) {
+      let start = p * per-page
+      let end = calc.min(start + per-page, total)
+      let slice = cards.slice(start, end)
+      block(
+        width: 100%,
+        height: avail.height,
+        align(center + top, grid(
+          columns: cols,
+          column-gutter: card-gap,
+          row-gutter: card-gap,
+          ..slice.map(path => {
+            let img = image(path)
+            if rotate-card { rotate(90deg, reflow: true, img) } else { img }
+          }),
+        )),
+      )
+    }
+  })
+}

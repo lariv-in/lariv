@@ -76,7 +76,19 @@ async function compile(source, args, assets, format) {
     diagnostics: "unix",
   });
   if (!result) {
+    if (diagnostics?.length) {
+      console.error("[lariv-typst]", diagnostics.join("\n"));
+    }
     throw new CompileFailure(diagnostics ?? []);
+  }
+  if (diagnostics?.length) {
+    for (const diag of diagnostics) {
+      if (String(diag).includes("error:")) {
+        console.error("[lariv-typst]", diag);
+      } else {
+        console.warn("[lariv-typst]", diag);
+      }
+    }
   }
   return result;
 }
@@ -111,15 +123,48 @@ button { font: inherit; font-size: 0.875rem; font-weight: 700; padding: 0.375rem
 button:disabled { opacity: 0.5; cursor: default; }
 .status { font-size: 0.875rem; opacity: 0.7; }
 .status[hidden], .error[hidden] { display: none; }
-.preview { background: #fff; border: 1px solid rgb(0 0 0 / 0.15); border-radius: 0.25rem; overflow: auto; }
+.preview { background: var(--lariv-base-200, #e5e7eb); border: 1px solid rgb(0 0 0 / 0.15); border-radius: 0.25rem; overflow: auto; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.75rem; }
 .preview:empty { display: none; }
-.preview svg { display: block; width: 100%; height: auto; }
+.preview svg { display: block; width: 100%; height: auto; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.12); border-radius: 0.125rem; }
 .preview iframe { display: block; width: 100%; height: 75vh; border: 0; }
 .error { margin: 0.5rem 0 0; color: #b91c1c; font-size: 0.875rem; white-space: pre-wrap; }
 `;
 
+function splitPreviewPages(svgText) {
+  const doc = new DOMParser().parseFromString(svgText, "text/html");
+  const root = doc.body.querySelector("svg");
+  if (!root) return null;
+  const pages = Array.from(root.querySelectorAll(":scope > g.typst-page"));
+  if (pages.length <= 1) return [root];
+  const defs = Array.from(root.children).filter(
+    (el) => el.tagName.toLowerCase() === "defs" || el.tagName.toLowerCase() === "style",
+  );
+  return pages.map((page) => {
+    const clone = root.cloneNode(false);
+    if (!clone.getAttribute("xmlns")) {
+      clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    }
+    const w = page.getAttribute("data-page-width");
+    const h = page.getAttribute("data-page-height");
+    if (w && h) {
+      clone.setAttribute("viewBox", `0 0 ${w} ${h}`);
+      clone.setAttribute("width", `${w}pt`);
+      clone.setAttribute("height", `${h}pt`);
+    }
+    for (const d of defs) clone.appendChild(d.cloneNode(true));
+    const pageClone = page.cloneNode(true);
+    pageClone.removeAttribute("transform");
+    clone.appendChild(pageClone);
+    return clone;
+  });
+}
+
 class LarivTypst extends HTMLElement {
   static observedAttributes = ["args", "assets", "preview"];
+
+  static renderSvg(source, args = {}, assets = {}) {
+    return runExclusive(() => renderSvg(source, args, assets));
+  }
 
   #generation = 0;
   #pdfGeneration = 0;
@@ -191,6 +236,7 @@ class LarivTypst extends HTMLElement {
       args = parseArgs(this.getAttribute("args"));
       assets = parseAssets(this.getAttribute("assets"));
     } catch (err) {
+      console.error("[lariv-typst]", err);
       this.#setError(err.message);
       return;
     }
@@ -214,13 +260,19 @@ class LarivTypst extends HTMLElement {
         const svg = await runExclusive(() => (isCurrent() ? renderSvg(source, args, assets) : null));
         if (!isCurrent() || svg === null) return;
         this.#revokePdf();
-        this.#preview.innerHTML = svg;
+        const pageSvgs = splitPreviewPages(svg);
+        if (pageSvgs) {
+          this.#preview.replaceChildren(...pageSvgs);
+        } else {
+          this.#preview.innerHTML = svg;
+        }
       }
       this.#button.disabled = false;
       this.#setStatus("");
       this.#setError("");
     } catch (err) {
       if (!isCurrent()) return;
+      console.error("[lariv-typst]", err);
       this.#setStatus("");
       this.#setError(err.message);
     }
@@ -247,6 +299,7 @@ class LarivTypst extends HTMLElement {
       args = parseArgs(this.getAttribute("args"));
       assets = parseAssets(this.getAttribute("assets"));
     } catch (err) {
+      console.error("[lariv-typst]", err);
       this.#setError(err.message);
       return;
     }
@@ -263,6 +316,7 @@ class LarivTypst extends HTMLElement {
       triggerDownload(this.#pdfUrl);
     } catch (err) {
       if (!isCurrent()) return;
+      console.error("[lariv-typst]", err);
       this.#setError(err.message);
     } finally {
       if (isCurrent()) this.#button.disabled = false;

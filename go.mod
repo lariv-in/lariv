@@ -3,6 +3,7 @@ module github.com/lariv-in/lariv
 go 1.27.4
 
 require (
+	aidanwoods.dev/go-paseto v1.6.0
 	cloud.google.com/go/storage v1.63.0
 	github.com/BurntSushi/toml v1.6.0
 	github.com/Masterminds/squirrel v1.5.4
@@ -31,6 +32,7 @@ require (
 )
 
 require (
+	aidanwoods.dev/go-result v0.3.1 // indirect
 	cel.dev/expr v0.25.1 // indirect
 	cloud.google.com/go v0.123.0 // indirect
 	cloud.google.com/go/auth v0.20.0 // indirect

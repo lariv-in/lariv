@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/hr/lib/fragments"
@@ -92,11 +93,19 @@ func employeeDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		editHref = routePath(app, nameEmpEdit, strconv.FormatInt(id, 10))
 	}
 	fields := employeeDetailFields(emp)
+	var actions []templ.Component
+	for _, act := range EmployeeDetailActions(app) {
+		if act.Render != nil {
+			if c := act.Render(app, ctx, id); c != nil {
+				actions = append(actions, c)
+			}
+		}
+	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   displayName(emp),
 		Sidebar: employeeRecordSidebar(app, ctx, id, displayName(emp), "detail"),
 		Crumbs:  employeeCrumbs(app, id, displayName(emp)),
-		Main:    fragments.Detail(fragments.DetailView{Title: displayName(emp), Fields: fields, EditHref: editHref}),
+		Main:    fragments.Detail(fragments.DetailView{Title: displayName(emp), Fields: fields, EditHref: editHref, Actions: actions}),
 	})
 }
 

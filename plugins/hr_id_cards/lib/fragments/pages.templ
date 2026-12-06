@@ -1,0 +1,263 @@
+package fragments
+
+import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+
+// PreferencesSectionView renders the Typst template fields (and superuser-only signing key) in HR Preferences.
+type PreferencesSectionView struct {
+	CardTemplate   string
+	LayoutTemplate string
+	ShowSigningKey bool
+	SigningKey     string
+}
+
+templ PreferencesSection(v PreferencesSectionView) {
+	<lariv-label-newline slot="inputs" title="ID Cards">
+		<lariv-input-code-textarea name="id_card_template" label="ID card Typst template" language="typst" value={ v.CardTemplate }></lariv-input-code-textarea>
+		<lariv-input-code-textarea name="id_card_layout_template" label="ID card page layout Typst template" language="typst" value={ v.LayoutTemplate }></lariv-input-code-textarea>
+		if v.ShowSigningKey {
+			<lariv-input-text name="id_card_signing_key" label="ID card signing key (Ed25519 base64)" value={ v.SigningKey }></lariv-input-text>
+		}
+	</lariv-label-newline>
+}
+
+// SingleCardView renders the single-employee ID card modal preview.
+type SingleCardView struct {
+	Title    string
+	Filename string
+	Source   string
+	Assets   string
+	QrJwt    string
+	Error    string
+}
+
+templ SingleIDCardModal(v SingleCardView) {
+	<lariv-modal>
+		<lariv-container-column>
+			<lariv-field-title label={ v.Title }></lariv-field-title>
+			if v.Error != "" {
+				<lariv-container-error message={ v.Error }></lariv-container-error>
+			} else {
+				<lariv-qrcode hidden></lariv-qrcode>
+				<lariv-hr-id-card-preview assets={ v.Assets } qr-jwt={ v.QrJwt } qr-name="id-card-qr.svg">
+					<lariv-typst filename={ v.Filename }>{ v.Source }</lariv-typst>
+				</lariv-hr-id-card-preview>
+			}
+		</lariv-container-column>
+	</lariv-modal>
+}
+
+// DetailButton renders the "ID Card" action button on the employee detail header.
+templ DetailButton(href string) {
+	<lariv-button-modal href={ href } icon="id" label="ID Card" variant="outline" fit></lariv-button-modal>
+}
+
+// BulkModalView renders the bulk ID cards modal with sheet preview, margins, and employee m2m picker.
+type BulkModalView struct {
+	SelectedItemsJSON string
+	PickerHref        string
+	BulkDataHref      string
+	PageSize          string
+	CardMargin        string
+	PageMargin        string
+	LayoutTemplate    string
+}
+
+templ BulkIDCardsModal(v BulkModalView) {
+	<lariv-modal>
+		<lariv-container-column>
+			<lariv-field-title label="Generate ID Cards"></lariv-field-title>
+			<lariv-container-row>
+				<lariv-input-searchable-select id="id_card_page_size" name="page_size" label="Page size" value={ v.PageSize }>
+					for _, p := range typstPaperSizes {
+						<option value={ p.Value }>{ p.Label }</option>
+					}
+				</lariv-input-searchable-select>
+				<lariv-input-text id="id_card_margin" name="card_margin" label="Card margin" value={ v.CardMargin } placeholder="4mm"></lariv-input-text>
+				<lariv-input-text id="id_card_page_margin" name="page_margin" label="Page margin" value={ v.PageMargin } placeholder="10mm"></lariv-input-text>
+			</lariv-container-row>
+			<lariv-input-many-to-many
+				id="id_card_employees"
+				name="employee_ids"
+				label="Employees"
+				items={ v.SelectedItemsJSON }
+				href={ v.PickerHref }
+				placeholder="Select employees…"
+			></lariv-input-many-to-many>
+			<lariv-qrcode hidden></lariv-qrcode>
+			<lariv-hr-id-cards-sheet
+				data-endpoint={ v.BulkDataHref }
+				m2m="id_card_employees"
+				page-size-input="id_card_page_size"
+				card-margin-input="id_card_margin"
+				page-margin-input="id_card_page_margin"
+				layout-template={ v.LayoutTemplate }
+			>
+				<lariv-typst filename="id-cards.pdf"></lariv-typst>
+			</lariv-hr-id-cards-sheet>
+		</lariv-container-column>
+	</lariv-modal>
+}
+
+// PickerRow is one employee row in the m2m picker modal.
+type PickerRow struct {
+	ID           string
+	Name         string
+	EmployeeCode string
+	Email        string
+}
+
+// PickerView renders the searchable employee picker modal for <lariv-input-many-to-many>.
+type PickerView struct {
+	For      string
+	Action   string
+	Query    string
+	Rows     []PickerRow
+	Page     int
+	Pages    int
+	PrevHref string
+	NextHref string
+}
+
+templ EmployeePicker(v PickerView) {
+	<lariv-modal for={ v.For }>
+		<lariv-form method="QUERY" action={ v.Action }>
+			<input type="hidden" name="for" value={ v.For } slot="search"/>
+			<lariv-table slot="body" title="Select Employees" views="list" view="list" storage-key="hr-id-cards-picker">
+				<lariv-input-text slot="search" name="q" label="Search" value={ v.Query } placeholder="Search by name, code, or email"></lariv-input-text>
+				<div slot="displays" data-view="list">
+					<lariv-table-list-content>
+						<lariv-table-row header>
+							<span>Name</span><span>Code</span><span>Email</span>
+						</lariv-table-row>
+						for _, row := range v.Rows {
+							<lariv-table-row multi for={ v.For } value={ row.ID } display={ row.Name }>
+								<span>{ row.Name }</span><span>{ row.EmployeeCode }</span><span>{ row.Email }</span>
+							</lariv-table-row>
+						}
+					</lariv-table-list-content>
+					if len(v.Rows) == 0 {
+						<lariv-field-subtitle>No employees found.</lariv-field-subtitle>
+					}
+				</div>
+				if v.Pages > 1 {
+					@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+				}
+			</lariv-table>
+		</lariv-form>
+	</lariv-modal>
+}
+
+type paperSizeOption struct {
+	Value string
+	Label string
+}
+
+var typstPaperSizes = []paperSizeOption{
+	{"a4", "A4"},
+	{"a0", "A0"},
+	{"a1", "A1"},
+	{"a2", "A2"},
+	{"a3", "A3"},
+	{"a5", "A5"},
+	{"a6", "A6"},
+	{"a7", "A7"},
+	{"a8", "A8"},
+	{"a9", "A9"},
+	{"a10", "A10"},
+	{"a11", "A11"},
+	{"iso-b1", "ISO B1"},
+	{"iso-b2", "ISO B2"},
+	{"iso-b3", "ISO B3"},
+	{"iso-b4", "ISO B4"},
+	{"iso-b5", "ISO B5"},
+	{"iso-b6", "ISO B6"},
+	{"iso-b7", "ISO B7"},
+	{"iso-b8", "ISO B8"},
+	{"iso-c3", "ISO C3"},
+	{"iso-c4", "ISO C4"},
+	{"iso-c5", "ISO C5"},
+	{"iso-c6", "ISO C6"},
+	{"iso-c7", "ISO C7"},
+	{"iso-c8", "ISO C8"},
+	{"din-d3", "DIN D3"},
+	{"din-d4", "DIN D4"},
+	{"din-d5", "DIN D5"},
+	{"din-d6", "DIN D6"},
+	{"din-d7", "DIN D7"},
+	{"din-d8", "DIN D8"},
+	{"sis-g5", "SIS G5"},
+	{"sis-e5", "SIS E5"},
+	{"ansi-a", "ANSI A"},
+	{"ansi-b", "ANSI B"},
+	{"ansi-c", "ANSI C"},
+	{"ansi-d", "ANSI D"},
+	{"ansi-e", "ANSI E"},
+	{"arch-a", "ARCH A"},
+	{"arch-b", "ARCH B"},
+	{"arch-c", "ARCH C"},
+	{"arch-d", "ARCH D"},
+	{"arch-e1", "ARCH E1"},
+	{"arch-e", "ARCH E"},
+	{"jis-b0", "JIS B0"},
+	{"jis-b1", "JIS B1"},
+	{"jis-b2", "JIS B2"},
+	{"jis-b3", "JIS B3"},
+	{"jis-b4", "JIS B4"},
+	{"jis-b5", "JIS B5"},
+	{"jis-b6", "JIS B6"},
+	{"jis-b7", "JIS B7"},
+	{"jis-b8", "JIS B8"},
+	{"jis-b9", "JIS B9"},
+	{"jis-b10", "JIS B10"},
+	{"jis-b11", "JIS B11"},
+	{"sac-d0", "SAC D0"},
+	{"sac-d1", "SAC D1"},
+	{"sac-d2", "SAC D2"},
+	{"sac-d3", "SAC D3"},
+	{"sac-d4", "SAC D4"},
+	{"sac-d5", "SAC D5"},
+	{"sac-d6", "SAC D6"},
+	{"iso-id-1", "ISO ID-1"},
+	{"iso-id-2", "ISO ID-2"},
+	{"iso-id-3", "ISO ID-3"},
+	{"asia-f4", "Asia F4"},
+	{"jp-shiroku-ban-4", "JP Shiroku-ban 4"},
+	{"jp-shiroku-ban-5", "JP Shiroku-ban 5"},
+	{"jp-shiroku-ban-6", "JP Shiroku-ban 6"},
+	{"jp-kiku-4", "JP Kiku 4"},
+	{"jp-kiku-5", "JP Kiku 5"},
+	{"jp-business-card", "JP Business Card"},
+	{"cn-business-card", "CN Business Card"},
+	{"eu-business-card", "EU Business Card"},
+	{"fr-tellière", "FR Tellière"},
+	{"fr-couronne-écriture", "FR Couronne-écriture"},
+	{"fr-couronne-édition", "FR Couronne-édition"},
+	{"fr-raisin", "FR Raisin"},
+	{"fr-carré", "FR Carré"},
+	{"fr-jésus", "FR Jésus"},
+	{"uk-brief", "UK Brief"},
+	{"uk-draft", "UK Draft"},
+	{"uk-foolscap", "UK Foolscap"},
+	{"uk-quarto", "UK Quarto"},
+	{"uk-crown", "UK Crown"},
+	{"uk-book-a", "UK Book A"},
+	{"uk-book-b", "UK Book B"},
+	{"us-letter", "US Letter"},
+	{"us-legal", "US Legal"},
+	{"us-tabloid", "US Tabloid"},
+	{"us-executive", "US Executive"},
+	{"us-foolscap-folio", "US Foolscap Folio"},
+	{"us-statement", "US Statement"},
+	{"us-ledger", "US Ledger"},
+	{"us-oficio", "US Oficio"},
+	{"us-gov-letter", "US Gov Letter"},
+	{"us-gov-legal", "US Gov Legal"},
+	{"us-business-card", "US Business Card"},
+	{"us-digest", "US Digest"},
+	{"us-trade", "US Trade"},
+	{"newspaper-compact", "Newspaper Compact"},
+	{"newspaper-berliner", "Newspaper Berliner"},
+	{"newspaper-broadsheet", "Newspaper Broadsheet"},
+	{"presentation-16-9", "Presentation 16:9"},
+	{"presentation-4-3", "Presentation 4:3"},
+}

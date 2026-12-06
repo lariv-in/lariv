@@ -22,6 +22,7 @@ type PreferencesView struct {
 	SickDay              string
 	PrivilegeConsecutive string
 	PrivilegeAllocated   string
+	Addons               []templ.Component
 }
 
 templ PreferencesForm(v PreferencesView) {
@@ -78,6 +79,11 @@ templ PreferencesForm(v PreferencesView) {
 			<lariv-input-text name="leave_privilege_consecutive" label="Consecutive days required" value={ v.PrivilegeConsecutive }></lariv-input-text>
 			<lariv-input-text name="leave_privilege_allocated" label="Leave allocated" value={ v.PrivilegeAllocated }></lariv-input-text>
 		</lariv-label-newline>
+		for _, addon := range v.Addons {
+			if addon != nil {
+				@addon
+			}
+		}
 		<lariv-button-submit slot="actions">Save</lariv-button-submit>
 	</lariv-form>
 }

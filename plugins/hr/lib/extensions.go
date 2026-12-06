@@ -50,18 +50,41 @@ type PreferencesAddon struct {
 	Save   func(app *core.App, ctx context.Context, values map[string][]string) error
 }
 
+// EmployeeDetailAction contributes an action button to an employee detail header.
+type EmployeeDetailAction struct {
+	Key    string
+	Order  uint16
+	Render func(app *core.App, ctx context.Context, employeeID int64) templ.Component
+}
+
+// EmployeeBulkAction contributes a <lariv-selection-action> to the employees table.
+type EmployeeBulkAction struct {
+	Key     string
+	Order   uint16
+	Label   string
+	Icon    string
+	Mode    string
+	Variant string
+	Href    func(app *core.App, ctx context.Context) string
+	Allowed func(app *core.App, ctx context.Context) bool
+}
+
 // extension key constants.
 const (
-	SidebarItemsKey        = "sidebar_items"
-	EmployeeDetailLinksKey = "employee_detail_links"
-	PreferencesAddonsKey   = "preferences_addons"
-	RouteOwner             = "hr"
+	SidebarItemsKey          = "sidebar_items"
+	EmployeeDetailLinksKey   = "employee_detail_links"
+	EmployeeDetailActionsKey = "employee_detail_actions"
+	EmployeeBulkActionsKey   = "employee_bulk_actions"
+	PreferencesAddonsKey     = "preferences_addons"
+	RouteOwner               = "hr"
 )
 
 // SeedExtensions creates the seeded bus maps in Provide.
 func SeedExtensions(app *core.App) {
 	app.SetItem(&map[string]any{}, RouteOwner, SidebarItemsKey)
 	app.SetItem(&map[string]any{}, RouteOwner, EmployeeDetailLinksKey)
+	app.SetItem(&map[string]any{}, RouteOwner, EmployeeDetailActionsKey)
+	app.SetItem(&map[string]any{}, RouteOwner, EmployeeBulkActionsKey)
 	app.SetItem(&map[string]any{}, RouteOwner, PreferencesAddonsKey)
 }
 
@@ -153,6 +176,62 @@ func PreferencesAddons(app *core.App) []PreferencesAddon {
 			return items[i].Order < items[j].Order
 		}
 		return items[i].ID < items[j].ID
+	})
+	return items
+}
+
+// RegisterEmployeeDetailAction adds an employee-detail header action button.
+func RegisterEmployeeDetailAction(app *core.App, action EmployeeDetailAction) {
+	if m := mapOf(app, EmployeeDetailActionsKey); m != nil && action.Key != "" {
+		(*m)[action.Key] = action
+	}
+}
+
+// EmployeeDetailActions returns header actions sorted by (Order, Key).
+func EmployeeDetailActions(app *core.App) []EmployeeDetailAction {
+	m := mapOf(app, EmployeeDetailActionsKey)
+	if m == nil {
+		return nil
+	}
+	items := make([]EmployeeDetailAction, 0, len(*m))
+	for _, v := range *m {
+		if item, ok := v.(EmployeeDetailAction); ok {
+			items = append(items, item)
+		}
+	}
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].Order != items[j].Order {
+			return items[i].Order < items[j].Order
+		}
+		return items[i].Key < items[j].Key
+	})
+	return items
+}
+
+// RegisterEmployeeBulkAction adds a bulk selection action to the employees table.
+func RegisterEmployeeBulkAction(app *core.App, action EmployeeBulkAction) {
+	if m := mapOf(app, EmployeeBulkActionsKey); m != nil && action.Key != "" {
+		(*m)[action.Key] = action
+	}
+}
+
+// EmployeeBulkActions returns bulk actions sorted by (Order, Key).
+func EmployeeBulkActions(app *core.App) []EmployeeBulkAction {
+	m := mapOf(app, EmployeeBulkActionsKey)
+	if m == nil {
+		return nil
+	}
+	items := make([]EmployeeBulkAction, 0, len(*m))
+	for _, v := range *m {
+		if item, ok := v.(EmployeeBulkAction); ok {
+			items = append(items, item)
+		}
+	}
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].Order != items[j].Order {
+			return items[i].Order < items[j].Order
+		}
+		return items[i].Key < items[j].Key
 	})
 	return items
 }

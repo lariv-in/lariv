@@ -1,15 +1,30 @@
 package lib
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
 
+	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/hr/lib/fragments"
 )
 
-func preferencesViewFromModels(app *core.App, prefs Preferences, leavePrefs [3]LeaveCalcPreference, errMsg string) fragments.PreferencesView {
+func preferencesAddonComponents(app *core.App, ctx context.Context) []templ.Component {
+	addons := PreferencesAddons(app)
+	out := make([]templ.Component, 0, len(addons))
+	for _, addon := range addons {
+		if addon.Render != nil {
+			if c := addon.Render(app, ctx); c != nil {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
+func preferencesViewFromModels(app *core.App, ctx context.Context, prefs Preferences, leavePrefs [3]LeaveCalcPreference, errMsg string) fragments.PreferencesView {
 	employeeIDFormat := ""
 	if prefs.EmployeeIDFormat != nil {
 		employeeIDFormat = *prefs.EmployeeIDFormat
@@ -58,6 +73,7 @@ func preferencesViewFromModels(app *core.App, prefs Preferences, leavePrefs [3]L
 		SickDay:              dayStr(leavePrefs[1].DaySpec),
 		PrivilegeConsecutive: strconv.FormatInt(leavePrefs[2].ConsecutiveRequired, 10),
 		PrivilegeAllocated:   strconv.FormatInt(leavePrefs[2].LeaveAllocated, 10),
+		Addons:               preferencesAddonComponents(app, ctx),
 	}
 }
 
@@ -74,7 +90,7 @@ func preferencesForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		errMsg = err.Error()
 	}
-	main := fragments.PreferencesForm(preferencesViewFromModels(app, prefs, leavePrefs, errMsg))
+	main := fragments.PreferencesForm(preferencesViewFromModels(app, ctx, prefs, leavePrefs, errMsg))
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   "Preferences",
 		Sidebar: hrSidebar(app, "preferences"),
@@ -133,6 +149,7 @@ func preferencesSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			SickDay:              leaveInput.SickDay,
 			PrivilegeConsecutive: leaveInput.PrivilegeConsecutiveRequired,
 			PrivilegeAllocated:   leaveInput.PrivilegeLeaveAllocated,
+			Addons:               preferencesAddonComponents(app, ctx),
 		}
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title:   "Preferences",
@@ -169,6 +186,14 @@ func preferencesSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if err := SaveLeaveCalcPreferences(ctx, pool, leaveInput); err != nil {
 		renderErr(err.Error())
 		return
+	}
+	for _, addon := range PreferencesAddons(app) {
+		if addon.Save != nil {
+			if err := addon.Save(app, ctx, vals); err != nil {
+				renderErr(err.Error())
+				return
+			}
+		}
 	}
 	seeOther(w, r, routePath(app, namePrefs))
 }

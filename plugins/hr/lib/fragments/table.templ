@@ -6,6 +6,15 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
+// BulkActionItem describes one <lariv-selection-action> in DataTable.
+type BulkActionItem struct {
+	Label   string
+	Icon    string
+	Mode    string
+	Variant string
+	Href    string
+}
+
 // DataTableView renders a generic Lucene-searchable, paginated table.
 type DataTableView struct {
 	Title      string
@@ -21,16 +30,20 @@ type DataTableView struct {
 	Hrefs       []string
 	EditHrefs   []string
 	DeleteHrefs []string
-	Page       int
-	PageSize   int
-	Pages      int
-	Total      int64
-	PrevHref   string
-	NextHref   string
-	CreateHref string
+	SelectionID string
+	RowValues   []string
+	RowDisplays []string
+	BulkActions []BulkActionItem
+	Page        int
+	PageSize    int
+	Pages       int
+	Total       int64
+	PrevHref    string
+	NextHref    string
+	CreateHref  string
 	// preserved hidden fields (name,value)
-	Hidden     [][2]string
-	Tab        string
+	Hidden [][2]string
+	Tab    string
 }
 
 templ DataTable(v DataTableView) {
@@ -47,6 +60,15 @@ templ DataTable(v DataTableView) {
 			if v.CreateHref != "" {
 				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New" shape="square" size="sm" variant="plain"></lariv-button-modal>
 			}
+			if len(v.BulkActions) > 0 && v.SelectionID != "" {
+				<lariv-selection id={ v.SelectionID } slot="actions">
+					<lariv-action-menu label="Bulk actions" icon="dots-vertical">
+						for _, act := range v.BulkActions {
+							<lariv-selection-action mode={ act.Mode } href={ act.Href } icon={ act.Icon } label={ act.Label } variant={ act.Variant }></lariv-selection-action>
+						}
+					</lariv-action-menu>
+				</lariv-selection>
+			}
 			<div slot="displays" data-view="list">
 				<lariv-table-list-content>
 					<lariv-table-row header>
@@ -57,7 +79,13 @@ templ DataTable(v DataTableView) {
 						}
 					</lariv-table-row>
 					for ri, row := range v.Rows {
-						<lariv-table-row href={ rowHref(v.Hrefs, ri) }>
+						<lariv-table-row
+							href={ rowHref(v.Hrefs, ri) }
+							multi?={ len(v.BulkActions) > 0 && v.SelectionID != "" && rowHref(v.RowValues, ri) != "" }
+							for={ v.SelectionID }
+							value={ rowHref(v.RowValues, ri) }
+							display={ rowHref(v.RowDisplays, ri) }
+						>
 							for i, cell := range row {
 								if i < len(v.Columns) && v.Enabled[v.Columns[i]] {
 									<span>{ cell }</span>

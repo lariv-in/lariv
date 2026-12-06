@@ -99,14 +99,20 @@ type Field struct {
 
 // DetailView renders a record detail.
 type DetailView struct {
-	Title     string
-	Fields    []Field
-	EditHref  string
-	Extra     string
+	Title    string
+	Fields   []Field
+	EditHref string
+	Actions  []templ.Component
+	Extra    string
 }
 
 templ Detail(v DetailView) {
 	<lariv-detail-header title={ v.Title }>
+		for _, action := range v.Actions {
+			if action != nil {
+				@action
+			}
+		}
 		if v.EditHref != "" {
 			<lariv-button-modal href={ v.EditHref } icon="pencil" aria-label="Edit" title="Edit" shape="square" variant="plain"></lariv-button-modal>
 		}
