@@ -5,6 +5,30 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	bankaccountslib "github.com/lariv-in/lariv/plugins/bank_accounts/lib"
+	dashboardlib "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	filesystemlib "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	larivcodemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
+	migrationlib "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	userslib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	ProvideCompaniesPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.companies.provide",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("8037bef5-4f1b-4c0a-ba26-58af60eebc11"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/companies",
+	}
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.companies.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("5a67685b-acfd-4230-9cfc-8bd9a4190a22"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/companies",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -86,7 +110,35 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/bank_accounts",
 			},
 		},
-		Provide:  []core.Phase{ProvideCompaniesPhase{}},
-		Register: []core.Phase{RegisterPhase{}},
+		Provide: []core.Phase{
+			{
+				PhaseInterface: ProvideCompaniesPhase{},
+				PhaseMeta:      ProvideCompaniesPhaseMeta,
+			},
+		},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					ProvideCompaniesPhaseMeta,
+					pgdblib.ProvidePgDBPhaseMeta,
+					pgdblib.RegisterPgDBConfigPhaseMeta,
+					migrationlib.ProvideMigrationPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+					webcomponentslib.RegisterWebComponentsRoutePhaseMeta,
+					userslib.RegisterPhaseMeta,
+					dashboardlib.ProvideAppsPhaseMeta,
+					dashboardlib.RegisterPhaseMeta,
+					larivcodemirrorlib.ProvideCodemirrorPhaseMeta,
+					larivcodemirrorlib.RegisterCodemirrorPhaseMeta,
+					filesystemlib.ProvideFilesystemPhaseMeta,
+					filesystemlib.RegisterPhaseMeta,
+					bankaccountslib.RegisterPhaseMeta,
+				},
+			},
+		},
 	}
 }

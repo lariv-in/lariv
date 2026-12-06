@@ -5,6 +5,31 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	configlib "github.com/lariv-in/lariv/plugins/config/lib"
+	dashboardlib "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	filesystemlib "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	larivcodemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
+	larivgrapejslib "github.com/lariv-in/lariv/plugins/lariv_grapejs/lib"
+	migrationlib "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	userslib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	ProvideWebsitePhaseMeta = core.PhaseMeta{
+		Name:        "lariv.website.provide",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("36e3fe2e-fed2-433d-89b3-5ee19fe3cdcb"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/website",
+	}
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.website.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("5490a500-b16d-4f05-baf6-17f0aff5725b"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/website",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -100,7 +125,38 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/lariv_markdown",
 			},
 		},
-		Provide:  []core.Phase{ProvideWebsitePhase{}},
-		Register: []core.Phase{RegisterPhase{}},
+		Provide: []core.Phase{
+			{
+				PhaseInterface: ProvideWebsitePhase{},
+				PhaseMeta:      ProvideWebsitePhaseMeta,
+			},
+		},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					ProvideWebsitePhaseMeta,
+					configlib.ProvideConfigPhaseMeta,
+					pgdblib.ProvidePgDBPhaseMeta,
+					pgdblib.RegisterPgDBConfigPhaseMeta,
+					migrationlib.ProvideMigrationPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+					webcomponentslib.RegisterWebComponentsRoutePhaseMeta,
+					userslib.RegisterPhaseMeta,
+					dashboardlib.ProvideAppsPhaseMeta,
+					dashboardlib.RegisterPhaseMeta,
+					filesystemlib.ProvideFilesystemPhaseMeta,
+					filesystemlib.RegisterPhaseMeta,
+					larivcodemirrorlib.ProvideCodemirrorPhaseMeta,
+					larivcodemirrorlib.RegisterCodemirrorPhaseMeta,
+					larivgrapejslib.ProvideGrapeJSPhaseMeta,
+					larivgrapejslib.RegisterGrapeJSRoutePhaseMeta,
+					larivgrapejslib.RegisterGrapeJSComponentPhaseMeta,
+				},
+			},
+		},
 	}
 }

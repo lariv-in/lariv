@@ -5,6 +5,29 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	ProvideGrapeJSPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.grapejs.provide",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("00344d41-7a52-464b-ad15-9d4f211ab5e3"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/lariv_grapejs",
+	}
+	RegisterGrapeJSRoutePhaseMeta = core.PhaseMeta{
+		Name:        "lariv.grapejs.register_route",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("9e4f7ae3-2e4d-400e-ae7c-aa42a1de1104"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/lariv_grapejs",
+	}
+	RegisterGrapeJSComponentPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.grapejs.register_component",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("ddf6584a-9246-4740-bdff-4570efd46887"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/lariv_grapejs",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -30,7 +53,32 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/http_server",
 			},
 		},
-		Provide:  []core.Phase{ProvideGrapeJSPhase{}},
-		Register: []core.Phase{RegisterGrapeJSRoutePhase{}, RegisterGrapeJSComponentPhase{}},
+		Provide: []core.Phase{
+			{
+				PhaseInterface: ProvideGrapeJSPhase{},
+				PhaseMeta:      ProvideGrapeJSPhaseMeta,
+			},
+		},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterGrapeJSRoutePhase{},
+				PhaseMeta:      RegisterGrapeJSRoutePhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					ProvideGrapeJSPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+				},
+			},
+			{
+				PhaseInterface: RegisterGrapeJSComponentPhase{},
+				PhaseMeta:      RegisterGrapeJSComponentPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					ProvideGrapeJSPhaseMeta,
+					RegisterGrapeJSRoutePhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+				},
+			},
+		},
 	}
 }

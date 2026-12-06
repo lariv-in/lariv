@@ -5,6 +5,29 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	dashboardlib "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	filesystemlib "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	larivcodemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
+	migrationlib "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	userslib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	ProvidePhaseMeta = core.PhaseMeta{
+		Name:        "lariv.finance_accounts.provide",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("8eeefc10-4ac6-4c30-8eda-2d160d1c4d6d"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/finance_accounts",
+	}
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.finance_accounts.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("716fc832-5ab8-4cfe-ad83-39c7b189bb55"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/finance_accounts",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -93,7 +116,34 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/finance_common",
 			},
 		},
-		Provide:  []core.Phase{ProvidePhase{}},
-		Register: []core.Phase{RegisterPhase{}},
+		Provide: []core.Phase{
+			{
+				PhaseInterface: ProvidePhase{},
+				PhaseMeta:      ProvidePhaseMeta,
+			},
+		},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					ProvidePhaseMeta,
+					pgdblib.ProvidePgDBPhaseMeta,
+					pgdblib.RegisterPgDBConfigPhaseMeta,
+					migrationlib.ProvideMigrationPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+					webcomponentslib.RegisterWebComponentsRoutePhaseMeta,
+					userslib.RegisterPhaseMeta,
+					dashboardlib.ProvideAppsPhaseMeta,
+					dashboardlib.RegisterPhaseMeta,
+					filesystemlib.ProvideFilesystemPhaseMeta,
+					filesystemlib.RegisterPhaseMeta,
+					larivcodemirrorlib.ProvideCodemirrorPhaseMeta,
+					larivcodemirrorlib.RegisterCodemirrorPhaseMeta,
+				},
+			},
+		},
 	}
 }

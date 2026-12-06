@@ -5,6 +5,18 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	crmlib "github.com/lariv-in/lariv/plugins/crm/lib"
+	llmassistantlib "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
+	scriptenvlib "github.com/lariv-in/lariv/plugins/script_env/lib"
+)
+
+var (
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.crm_script_env.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("cb396397-91ff-4e7b-ab22-1427d880efa6"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/crm_script_env",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -44,6 +56,17 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/llm_assistant",
 			},
 		},
-		Register: []core.Phase{RegisterPhase{}},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					crmlib.RegisterPhaseMeta,
+					scriptenvlib.RegisterPhaseMeta,
+					llmassistantlib.ProvidePhaseMeta,
+					llmassistantlib.RegisterPhaseMeta,
+				},
+			},
+		},
 	}
 }

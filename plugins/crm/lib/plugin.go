@@ -5,6 +5,25 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	companieslib "github.com/lariv-in/lariv/plugins/companies/lib"
+	contactslib "github.com/lariv-in/lariv/plugins/contacts/lib"
+	dashboardlib "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	larivcodemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
+	migrationlib "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	transactingpartylib "github.com/lariv-in/lariv/plugins/transacting_party/lib"
+	userslib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.crm.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("454ea3a9-c09d-4f61-8894-137c93fccbf7"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/crm",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -93,6 +112,29 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/transacting_party",
 			},
 		},
-		Register: []core.Phase{RegisterPhase{}},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					pgdblib.ProvidePgDBPhaseMeta,
+					pgdblib.RegisterPgDBConfigPhaseMeta,
+					migrationlib.ProvideMigrationPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+					webcomponentslib.RegisterWebComponentsRoutePhaseMeta,
+					userslib.RegisterPhaseMeta,
+					dashboardlib.ProvideAppsPhaseMeta,
+					dashboardlib.RegisterPhaseMeta,
+					larivcodemirrorlib.ProvideCodemirrorPhaseMeta,
+					larivcodemirrorlib.RegisterCodemirrorPhaseMeta,
+					companieslib.ProvideCompaniesPhaseMeta,
+					companieslib.RegisterPhaseMeta,
+					contactslib.RegisterPhaseMeta,
+					transactingpartylib.RegisterPhaseMeta,
+				},
+			},
+		},
 	}
 }

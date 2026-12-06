@@ -32,7 +32,7 @@ type Plugin struct {
 }
 
 func Run(plugins ...Plugin) (err error) {
-	err = ValidateFingerprints(plugins...)
+	err = ValidatePluginFingerprints(plugins...)
 	if err != nil {
 		return err
 	}
@@ -46,7 +46,18 @@ func Run(plugins ...Plugin) (err error) {
 		return err
 	}
 
-	phases := FlattenPhases(plugins...)
+	phases, err := FlattenPhases(plugins...)
+	if err != nil {
+		return err
+	}
+	err = ValidatePhaseFingerprints(phases...)
+	if err != nil {
+		return err
+	}
+	err = ValidatePhases(phases...)
+	if err != nil {
+		return err
+	}
 
 	app := &App{}
 
@@ -68,13 +79,13 @@ func Run(plugins ...Plugin) (err error) {
 	return err
 }
 
-// ValidateFingerprints checks that every plugin and every dependency declares a
+// ValidatePluginFingerprints checks that every plugin and every dependency declares a
 // UUID v4 fingerprint, and that no two plugins share one.
-func ValidateFingerprints(plugins ...Plugin) error {
+func ValidatePluginFingerprints(plugins ...Plugin) error {
 	seen := make(map[uuid.UUID]string, len(plugins))
 
 	for _, plugin := range plugins {
-		err := validateFingerprint(plugin.PluginMeta)
+		err := validatePluginFingerprint(plugin.PluginMeta)
 		if err != nil {
 			return err
 		}
@@ -85,17 +96,16 @@ func ValidateFingerprints(plugins ...Plugin) error {
 		seen[plugin.Fingerprint] = plugin.Name
 
 		for _, dep := range plugin.Dependencies {
-			err = validateFingerprint(dep)
+			err = validatePluginFingerprint(dep)
 			if err != nil {
 				return fmt.Errorf("plugin %q has invalid dependency: %w", plugin.Name, err)
 			}
 		}
 	}
-
 	return nil
 }
 
-func validateFingerprint(meta PluginMeta) error {
+func validatePluginFingerprint(meta PluginMeta) error {
 	if meta.Fingerprint == uuid.Nil {
 		return fmt.Errorf("plugin %q has no fingerprint", meta.Name)
 	}

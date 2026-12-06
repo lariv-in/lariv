@@ -5,6 +5,30 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	configlib "github.com/lariv-in/lariv/plugins/config/lib"
+	dashboardlib "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	codemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
+	typstlib "github.com/lariv-in/lariv/plugins/lariv_typst/lib"
+	migrationlib "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	userslib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	ProvideFilesystemPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.filesystem.provide",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("75140ec7-2c90-41a7-8dc5-e54d1c3e5392"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/filesystem",
+	}
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.filesystem.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("1d68a5c0-a1c0-4c81-8026-899dce58c1c3"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/filesystem",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -93,7 +117,31 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/lariv_codemirror",
 			},
 		},
-		Provide:  []core.Phase{ProvideFilesystemPhase{}},
-		Register: []core.Phase{RegisterPhase{}},
+		Provide: []core.Phase{
+			{
+				PhaseInterface: ProvideFilesystemPhase{},
+				PhaseMeta:      ProvideFilesystemPhaseMeta,
+			},
+		},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					ProvideFilesystemPhaseMeta,
+					configlib.ProvideConfigPhaseMeta,
+					pgdblib.ProvidePgDBPhaseMeta,
+					migrationlib.ProvideMigrationPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+					userslib.RegisterPhaseMeta,
+					dashboardlib.ProvideAppsPhaseMeta,
+					typstlib.RegisterTypstRoutePhaseMeta,
+					typstlib.RegisterTypstComponentPhaseMeta,
+					codemirrorlib.ProvideCodemirrorPhaseMeta,
+				},
+			},
+		},
 	}
 }

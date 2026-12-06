@@ -5,6 +5,25 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	configlib "github.com/lariv-in/lariv/plugins/config/lib"
+	dashboardlib "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	filesystemlib "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	larivcodemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
+	migrationlib "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	pwalib "github.com/lariv-in/lariv/plugins/pwa/lib"
+	userslib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.tasks.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("97ba0650-65a1-4050-bb17-63db6dc7126c"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/tasks",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -93,6 +112,30 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/filesystem",
 			},
 		},
-		Register: []core.Phase{RegisterPhase{}},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					configlib.ProvideConfigPhaseMeta,
+					pgdblib.ProvidePgDBPhaseMeta,
+					pgdblib.RegisterPgDBConfigPhaseMeta,
+					migrationlib.ProvideMigrationPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+					webcomponentslib.RegisterWebComponentsRoutePhaseMeta,
+					userslib.RegisterPhaseMeta,
+					dashboardlib.ProvideAppsPhaseMeta,
+					dashboardlib.RegisterPhaseMeta,
+					larivcodemirrorlib.ProvideCodemirrorPhaseMeta,
+					larivcodemirrorlib.RegisterCodemirrorPhaseMeta,
+					pwalib.ProvidePwaPhaseMeta,
+					pwalib.RegisterPhaseMeta,
+					filesystemlib.ProvideFilesystemPhaseMeta,
+					filesystemlib.RegisterPhaseMeta,
+				},
+			},
+		},
 	}
 }

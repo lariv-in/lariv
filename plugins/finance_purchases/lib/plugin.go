@@ -5,6 +5,37 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	bankaccountslib "github.com/lariv-in/lariv/plugins/bank_accounts/lib"
+	companieslib "github.com/lariv-in/lariv/plugins/companies/lib"
+	contactslib "github.com/lariv-in/lariv/plugins/contacts/lib"
+	dashboardlib "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	filesystemlib "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	financeaccountslib "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
+	financeproductslib "github.com/lariv-in/lariv/plugins/finance_products/lib"
+	financetaxeslib "github.com/lariv-in/lariv/plugins/finance_taxes/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	larivcodemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
+	larivtypstlib "github.com/lariv-in/lariv/plugins/lariv_typst/lib"
+	migrationlib "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	transactingpartylib "github.com/lariv-in/lariv/plugins/transacting_party/lib"
+	userslib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	ProvidePhaseMeta = core.PhaseMeta{
+		Name:        "lariv.finance_purchases.provide",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("2f5e6995-804c-4949-8201-06104cf1f40a"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/finance_purchases",
+	}
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.finance_purchases.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("b4de9896-7544-4608-a8b0-83896ef3d761"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/finance_purchases",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -41,7 +72,45 @@ func GetPlugin() core.Plugin {
 			{Name: "lariv.finance_taxes", Version: "v0.0.1", CompilerVersion: runtime.Version(), Fingerprint: uuid.MustParse("9559bb24-fe18-4ee4-a0a2-2c912eb1f31a"), Url: "https://github.com/lariv-in/lariv/plugins/finance_taxes"},
 			{Name: "lariv.finance_products", Version: "v0.0.1", CompilerVersion: runtime.Version(), Fingerprint: uuid.MustParse("32987a82-435d-4899-8d88-5c2e41fe37a4"), Url: "https://github.com/lariv-in/lariv/plugins/finance_products"},
 		},
-		Provide:  []core.Phase{ProvidePhase{}},
-		Register: []core.Phase{RegisterPhase{}},
+		Provide: []core.Phase{
+			{
+				PhaseInterface: ProvidePhase{},
+				PhaseMeta:      ProvidePhaseMeta,
+			},
+		},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					ProvidePhaseMeta,
+					pgdblib.ProvidePgDBPhaseMeta,
+					pgdblib.RegisterPgDBConfigPhaseMeta,
+					migrationlib.ProvideMigrationPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+					webcomponentslib.RegisterWebComponentsRoutePhaseMeta,
+					userslib.RegisterPhaseMeta,
+					dashboardlib.ProvideAppsPhaseMeta,
+					dashboardlib.RegisterPhaseMeta,
+					larivcodemirrorlib.ProvideCodemirrorPhaseMeta,
+					larivcodemirrorlib.RegisterCodemirrorPhaseMeta,
+					companieslib.ProvideCompaniesPhaseMeta,
+					companieslib.RegisterPhaseMeta,
+					contactslib.RegisterPhaseMeta,
+					transactingpartylib.RegisterPhaseMeta,
+					bankaccountslib.RegisterPhaseMeta,
+					filesystemlib.ProvideFilesystemPhaseMeta,
+					filesystemlib.RegisterPhaseMeta,
+					larivtypstlib.RegisterTypstRoutePhaseMeta,
+					larivtypstlib.RegisterTypstComponentPhaseMeta,
+					financeaccountslib.ProvidePhaseMeta,
+					financeaccountslib.RegisterPhaseMeta,
+					financetaxeslib.RegisterPhaseMeta,
+					financeproductslib.RegisterPhaseMeta,
+				},
+			},
+		},
 	}
 }

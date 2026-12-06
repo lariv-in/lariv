@@ -5,6 +5,24 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	dashboardlib "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	financeaccountslib "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
+	financetaxeslib "github.com/lariv-in/lariv/plugins/finance_taxes/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	larivcodemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
+	migrationlib "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	userslib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.finance_products.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("d4bf3937-96d0-4ecd-960e-f0f81a0740c6"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/finance_products",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -34,6 +52,28 @@ func GetPlugin() core.Plugin {
 			{Name: "lariv.finance_accounts", Version: "v0.0.1", CompilerVersion: runtime.Version(), Fingerprint: uuid.MustParse("aead75db-d96a-4b23-aa6b-258a52e758b9"), Url: "https://github.com/lariv-in/lariv/plugins/finance_accounts"},
 			{Name: "lariv.finance_taxes", Version: "v0.0.1", CompilerVersion: runtime.Version(), Fingerprint: uuid.MustParse("9559bb24-fe18-4ee4-a0a2-2c912eb1f31a"), Url: "https://github.com/lariv-in/lariv/plugins/finance_taxes"},
 		},
-		Register: []core.Phase{RegisterPhase{}},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					pgdblib.ProvidePgDBPhaseMeta,
+					pgdblib.RegisterPgDBConfigPhaseMeta,
+					migrationlib.ProvideMigrationPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+					webcomponentslib.RegisterWebComponentsRoutePhaseMeta,
+					userslib.RegisterPhaseMeta,
+					dashboardlib.ProvideAppsPhaseMeta,
+					dashboardlib.RegisterPhaseMeta,
+					larivcodemirrorlib.ProvideCodemirrorPhaseMeta,
+					larivcodemirrorlib.RegisterCodemirrorPhaseMeta,
+					financeaccountslib.ProvidePhaseMeta,
+					financeaccountslib.RegisterPhaseMeta,
+					financetaxeslib.RegisterPhaseMeta,
+				},
+			},
+		},
 	}
 }

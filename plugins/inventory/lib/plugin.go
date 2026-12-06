@@ -5,6 +5,34 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	companieslib "github.com/lariv-in/lariv/plugins/companies/lib"
+	configlib "github.com/lariv-in/lariv/plugins/config/lib"
+	contactslib "github.com/lariv-in/lariv/plugins/contacts/lib"
+	dashboardlib "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	filesystemlib "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	larivcodemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
+	larivtypstlib "github.com/lariv-in/lariv/plugins/lariv_typst/lib"
+	migrationlib "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	transactingpartylib "github.com/lariv-in/lariv/plugins/transacting_party/lib"
+	userslib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	ProvidePhaseMeta = core.PhaseMeta{
+		Name:        "lariv.inventory.provide",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("865dd5e9-74d8-492b-90ea-b259955b8e7a"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/inventory",
+	}
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.inventory.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("b445df56-7870-4325-9541-92f9d964bbca"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/inventory",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -43,7 +71,41 @@ func GetPlugin() core.Plugin {
 			{Name: "lariv.transacting_party", Version: "v0.0.1", CompilerVersion: runtime.Version(), Fingerprint: uuid.MustParse("7c277483-50aa-40cd-86ec-12a56c829a91"), Url: "https://github.com/lariv-in/lariv/plugins/transacting_party"},
 			{Name: "lariv.filesystem", Version: "v0.0.1", CompilerVersion: runtime.Version(), Fingerprint: uuid.MustParse("9d9d86f2-a618-42a3-a86a-f21c0d409fcb"), Url: "https://github.com/lariv-in/lariv/plugins/filesystem"},
 		},
-		Provide:  []core.Phase{ProvidePhase{}},
-		Register: []core.Phase{RegisterPhase{}},
+		Provide: []core.Phase{
+			{
+				PhaseInterface: ProvidePhase{},
+				PhaseMeta:      ProvidePhaseMeta,
+			},
+		},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					ProvidePhaseMeta,
+					configlib.ProvideConfigPhaseMeta,
+					pgdblib.ProvidePgDBPhaseMeta,
+					pgdblib.RegisterPgDBConfigPhaseMeta,
+					migrationlib.ProvideMigrationPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+					webcomponentslib.RegisterWebComponentsRoutePhaseMeta,
+					userslib.RegisterPhaseMeta,
+					dashboardlib.ProvideAppsPhaseMeta,
+					dashboardlib.RegisterPhaseMeta,
+					larivcodemirrorlib.ProvideCodemirrorPhaseMeta,
+					larivcodemirrorlib.RegisterCodemirrorPhaseMeta,
+					larivtypstlib.RegisterTypstRoutePhaseMeta,
+					larivtypstlib.RegisterTypstComponentPhaseMeta,
+					companieslib.ProvideCompaniesPhaseMeta,
+					companieslib.RegisterPhaseMeta,
+					contactslib.RegisterPhaseMeta,
+					transactingpartylib.RegisterPhaseMeta,
+					filesystemlib.ProvideFilesystemPhaseMeta,
+					filesystemlib.RegisterPhaseMeta,
+				},
+			},
+		},
 	}
 }

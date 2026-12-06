@@ -5,6 +5,18 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	hrlib "github.com/lariv-in/lariv/plugins/hr/lib"
+	llmassistantlib "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
+	scriptenvlib "github.com/lariv-in/lariv/plugins/script_env/lib"
+)
+
+var (
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.hr_script_env.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("69b87bfe-1a86-4bf0-a801-e25f820b4b61"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/hr_script_env",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -44,6 +56,18 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/llm_assistant",
 			},
 		},
-		Register: []core.Phase{RegisterPhase{}},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					hrlib.ProvidePhaseMeta,
+					hrlib.RegisterPhaseMeta,
+					scriptenvlib.RegisterPhaseMeta,
+					llmassistantlib.ProvidePhaseMeta,
+					llmassistantlib.RegisterPhaseMeta,
+				},
+			},
+		},
 	}
 }

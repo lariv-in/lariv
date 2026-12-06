@@ -5,7 +5,17 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	filesystemlib "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	userslib "github.com/lariv-in/lariv/plugins/users/lib"
 )
+
+var RegisterPhaseMeta = core.PhaseMeta{
+	Name:        "lariv.filesystem_sync.register",
+	Version:     "v0.0.1",
+	Fingerprint: uuid.MustParse("8627385d-f6e1-4719-a5d0-152da5a1b9d1"),
+	Url:         "https://github.com/lariv-in/lariv/plugins/filesystem_sync",
+}
 
 func GetPlugin() core.Plugin {
 	return core.Plugin{
@@ -44,6 +54,16 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/users",
 			},
 		},
-		Register: []core.Phase{RegisterPhase{}},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					pgdblib.ProvidePgDBPhaseMeta,
+					filesystemlib.ProvideFilesystemPhaseMeta,
+					userslib.RegisterPhaseMeta,
+				},
+			},
+		},
 	}
 }

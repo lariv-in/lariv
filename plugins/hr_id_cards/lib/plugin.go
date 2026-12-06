@@ -5,6 +5,25 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	filesystemlib "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	hrlib "github.com/lariv-in/lariv/plugins/hr/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	larivcodemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
+	larivqrcodejslib "github.com/lariv-in/lariv/plugins/lariv_qrcodejs/lib"
+	larivtypstlib "github.com/lariv-in/lariv/plugins/lariv_typst/lib"
+	migrationlib "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	userslib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.hr_id_cards.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("46ee1614-0553-4628-9ae0-fbf0d8037179"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/hr_id_cards",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -27,7 +46,31 @@ func GetPlugin() core.Plugin {
 			meta("lariv.typst", "577a6b92-f242-4cc7-a70f-76b7a5a428bf", "https://github.com/lariv-in/lariv/plugins/lariv_typst"),
 			meta("lariv.qrcodejs", "8b3f2c1a-7d4e-4b9a-9c2d-1e6f5a4b3c2d", "https://github.com/lariv-in/lariv/plugins/lariv_qrcodejs"),
 		},
-		Register: []core.Phase{RegisterPhase{}},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					pgdblib.ProvidePgDBPhaseMeta,
+					pgdblib.RegisterPgDBConfigPhaseMeta,
+					migrationlib.ProvideMigrationPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+					webcomponentslib.RegisterWebComponentsRoutePhaseMeta,
+					userslib.RegisterPhaseMeta,
+					hrlib.ProvidePhaseMeta,
+					hrlib.RegisterPhaseMeta,
+					filesystemlib.ProvideFilesystemPhaseMeta,
+					filesystemlib.RegisterPhaseMeta,
+					larivcodemirrorlib.ProvideCodemirrorPhaseMeta,
+					larivcodemirrorlib.RegisterCodemirrorPhaseMeta,
+					larivtypstlib.RegisterTypstRoutePhaseMeta,
+					larivtypstlib.RegisterTypstComponentPhaseMeta,
+					larivqrcodejslib.RegisterPhaseMeta,
+				},
+			},
+		},
 	}
 }
 

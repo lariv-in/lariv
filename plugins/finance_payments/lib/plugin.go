@@ -5,6 +5,26 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	dashboardlib "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	financeaccountslib "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
+	financetaxeslib "github.com/lariv-in/lariv/plugins/finance_taxes/lib"
+	financetransactingpartieslib "github.com/lariv-in/lariv/plugins/finance_transacting_parties/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	larivcodemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
+	migrationlib "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	transactingpartylib "github.com/lariv-in/lariv/plugins/transacting_party/lib"
+	userslib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.finance_payments.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("aaa3be47-52de-41bb-9b50-2a61cb7bb4b3"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/finance_payments",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -36,6 +56,31 @@ func GetPlugin() core.Plugin {
 			{Name: "lariv.finance_taxes", Version: "v0.0.1", CompilerVersion: runtime.Version(), Fingerprint: uuid.MustParse("9559bb24-fe18-4ee4-a0a2-2c912eb1f31a"), Url: "https://github.com/lariv-in/lariv/plugins/finance_taxes"},
 			{Name: "lariv.finance_transacting_parties", Version: "v0.0.1", CompilerVersion: runtime.Version(), Fingerprint: uuid.MustParse("b7a3ca88-cca3-4d66-8d8d-40dc156e8d82"), Url: "https://github.com/lariv-in/lariv/plugins/finance_transacting_parties"},
 		},
-		Register: []core.Phase{RegisterPhase{}},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					pgdblib.ProvidePgDBPhaseMeta,
+					pgdblib.RegisterPgDBConfigPhaseMeta,
+					migrationlib.ProvideMigrationPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+					webcomponentslib.RegisterWebComponentsRoutePhaseMeta,
+					userslib.RegisterPhaseMeta,
+					dashboardlib.ProvideAppsPhaseMeta,
+					dashboardlib.RegisterPhaseMeta,
+					larivcodemirrorlib.ProvideCodemirrorPhaseMeta,
+					larivcodemirrorlib.RegisterCodemirrorPhaseMeta,
+					transactingpartylib.RegisterPhaseMeta,
+					financeaccountslib.ProvidePhaseMeta,
+					financeaccountslib.RegisterPhaseMeta,
+					financetaxeslib.RegisterPhaseMeta,
+					financetransactingpartieslib.ProvidePhaseMeta,
+					financetransactingpartieslib.RegisterPhaseMeta,
+				},
+			},
+		},
 	}
 }

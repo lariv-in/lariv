@@ -5,6 +5,27 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	filesystemlib "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	filesystemsynclib "github.com/lariv-in/lariv/plugins/filesystem_sync/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	userslib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	ProvidePhaseMeta = core.PhaseMeta{
+		Name:        "lariv.filesystem_sync_archive.provide",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("d65c53e6-1037-456e-af5e-20def2363f29"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/filesystem_sync_archive",
+	}
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.filesystem_sync_archive.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("2fd64595-f5af-4943-b4fc-160a1395444c"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/filesystem_sync_archive",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -65,7 +86,27 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/filesystem_sync",
 			},
 		},
-		Provide:  []core.Phase{ProvidePhase{}},
-		Register: []core.Phase{RegisterPhase{}},
+		Provide: []core.Phase{
+			{
+				PhaseInterface: ProvidePhase{},
+				PhaseMeta:      ProvidePhaseMeta,
+			},
+		},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					ProvidePhaseMeta,
+					pgdblib.ProvidePgDBPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+					userslib.RegisterPhaseMeta,
+					filesystemlib.ProvideFilesystemPhaseMeta,
+					filesystemsynclib.RegisterPhaseMeta,
+				},
+			},
+		},
 	}
 }

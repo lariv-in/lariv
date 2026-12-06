@@ -5,6 +5,17 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	configlib "github.com/lariv-in/lariv/plugins/config/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+)
+
+var (
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.self_updater.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("128de799-5452-41a6-8de0-4de820c33e0b"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/self_updater",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -30,6 +41,16 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/http_server",
 			},
 		},
-		Register: []core.Phase{RegisterPhase{}},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					configlib.ProvideConfigPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+				},
+			},
+		},
 	}
 }

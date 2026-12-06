@@ -5,6 +5,24 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	configlib "github.com/lariv-in/lariv/plugins/config/lib"
+	migrationlib "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+)
+
+var (
+	ProvideCommandsPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.commands.provide",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("3c5de7a4-7616-4eeb-8249-8e17046c58e7"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/commands",
+	}
+	RunCommandsPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.commands.run",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("0625cb2b-bf21-43c0-b5d2-c49731e4575e"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/commands",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -37,7 +55,23 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/migration",
 			},
 		},
-		Provide: []core.Phase{ProvideCommandsPhase{}},
-		Run:     []core.Phase{RunCommandsPhase{}},
+		Provide: []core.Phase{
+			{
+				PhaseInterface: ProvideCommandsPhase{},
+				PhaseMeta:      ProvideCommandsPhaseMeta,
+			},
+		},
+		Run: []core.Phase{
+			{
+				PhaseInterface: RunCommandsPhase{},
+				PhaseMeta:      RunCommandsPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					ProvideCommandsPhaseMeta,
+					configlib.ParseConfigPhaseMeta,
+					pgdblib.InitialiseDatabaseConnectionMeta,
+					migrationlib.RunMigrationsPhaseMeta,
+				},
+			},
+		},
 	}
 }

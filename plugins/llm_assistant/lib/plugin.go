@@ -5,6 +5,33 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	commandslib "github.com/lariv-in/lariv/plugins/commands/lib"
+	configlib "github.com/lariv-in/lariv/plugins/config/lib"
+	dashboardlib "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	filesystemlib "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	larivcodemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
+	larivtypstlib "github.com/lariv-in/lariv/plugins/lariv_typst/lib"
+	migrationlib "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	scriptenvlib "github.com/lariv-in/lariv/plugins/script_env/lib"
+	userslib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	ProvidePhaseMeta = core.PhaseMeta{
+		Name:        "lariv.llm_assistant.provide",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("9304457b-a113-420c-ac9b-ddb525277dc4"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/llm_assistant",
+	}
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.llm_assistant.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("18b3ed5e-eff0-473c-b483-302c932d590a"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/llm_assistant",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -121,7 +148,39 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/lariv_markdown",
 			},
 		},
-		Provide:  []core.Phase{ProvidePhase{}},
-		Register: []core.Phase{RegisterPhase{}},
+		Provide: []core.Phase{
+			{
+				PhaseInterface: ProvidePhase{},
+				PhaseMeta:      ProvidePhaseMeta,
+			},
+		},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					ProvidePhaseMeta,
+					configlib.ProvideConfigPhaseMeta,
+					pgdblib.ProvidePgDBPhaseMeta,
+					pgdblib.RegisterPgDBConfigPhaseMeta,
+					migrationlib.ProvideMigrationPhaseMeta,
+					commandslib.ProvideCommandsPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+					webcomponentslib.RegisterWebComponentsRoutePhaseMeta,
+					userslib.RegisterPhaseMeta,
+					filesystemlib.ProvideFilesystemPhaseMeta,
+					filesystemlib.RegisterPhaseMeta,
+					dashboardlib.ProvideAppsPhaseMeta,
+					dashboardlib.RegisterPhaseMeta,
+					scriptenvlib.RegisterPhaseMeta,
+					larivcodemirrorlib.ProvideCodemirrorPhaseMeta,
+					larivcodemirrorlib.RegisterCodemirrorPhaseMeta,
+					larivtypstlib.RegisterTypstRoutePhaseMeta,
+					larivtypstlib.RegisterTypstComponentPhaseMeta,
+				},
+			},
+		},
 	}
 }

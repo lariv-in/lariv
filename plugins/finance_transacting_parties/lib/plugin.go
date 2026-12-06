@@ -5,6 +5,30 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	companieslib "github.com/lariv-in/lariv/plugins/companies/lib"
+	contactslib "github.com/lariv-in/lariv/plugins/contacts/lib"
+	financeaccountslib "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	larivcodemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	transactingpartylib "github.com/lariv-in/lariv/plugins/transacting_party/lib"
+	userslib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	ProvidePhaseMeta = core.PhaseMeta{
+		Name:        "lariv.finance_transacting_parties.provide",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("d35cb7ed-642b-4724-8999-5a8deb993a32"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/finance_transacting_parties",
+	}
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.finance_transacting_parties.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("5ff35527-38bd-4ece-9157-2cde4cf4f878"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/finance_transacting_parties",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -34,7 +58,35 @@ func GetPlugin() core.Plugin {
 			{Name: "lariv.finance_common", Version: "v0.0.1", CompilerVersion: runtime.Version(), Fingerprint: uuid.MustParse("ee01dd85-c7c4-4c79-b5a7-f9ad95c15ad9"), Url: "https://github.com/lariv-in/lariv/plugins/finance_common"},
 			{Name: "lariv.finance_accounts", Version: "v0.0.1", CompilerVersion: runtime.Version(), Fingerprint: uuid.MustParse("aead75db-d96a-4b23-aa6b-258a52e758b9"), Url: "https://github.com/lariv-in/lariv/plugins/finance_accounts"},
 		},
-		Provide:  []core.Phase{ProvidePhase{}},
-		Register: []core.Phase{RegisterPhase{}},
+		Provide: []core.Phase{
+			{
+				PhaseInterface: ProvidePhase{},
+				PhaseMeta:      ProvidePhaseMeta,
+			},
+		},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					ProvidePhaseMeta,
+					pgdblib.ProvidePgDBPhaseMeta,
+					pgdblib.RegisterPgDBConfigPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+					webcomponentslib.RegisterWebComponentsRoutePhaseMeta,
+					userslib.RegisterPhaseMeta,
+					larivcodemirrorlib.ProvideCodemirrorPhaseMeta,
+					larivcodemirrorlib.RegisterCodemirrorPhaseMeta,
+					companieslib.ProvideCompaniesPhaseMeta,
+					companieslib.RegisterPhaseMeta,
+					contactslib.RegisterPhaseMeta,
+					transactingpartylib.RegisterPhaseMeta,
+					financeaccountslib.ProvidePhaseMeta,
+					financeaccountslib.RegisterPhaseMeta,
+				},
+			},
+		},
 	}
 }

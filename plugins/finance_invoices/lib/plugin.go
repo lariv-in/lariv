@@ -5,6 +5,40 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	bankaccountslib "github.com/lariv-in/lariv/plugins/bank_accounts/lib"
+	companieslib "github.com/lariv-in/lariv/plugins/companies/lib"
+	contactslib "github.com/lariv-in/lariv/plugins/contacts/lib"
+	dashboardlib "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	filesystemlib "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	financeaccountslib "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
+	financecreditnoteslib "github.com/lariv-in/lariv/plugins/finance_creditnotes/lib"
+	financepaymentslib "github.com/lariv-in/lariv/plugins/finance_payments/lib"
+	financeproductslib "github.com/lariv-in/lariv/plugins/finance_products/lib"
+	financetaxeslib "github.com/lariv-in/lariv/plugins/finance_taxes/lib"
+	financetransactingpartieslib "github.com/lariv-in/lariv/plugins/finance_transacting_parties/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	larivcodemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
+	larivtypstlib "github.com/lariv-in/lariv/plugins/lariv_typst/lib"
+	migrationlib "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	transactingpartylib "github.com/lariv-in/lariv/plugins/transacting_party/lib"
+	userslib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	ProvidePhaseMeta = core.PhaseMeta{
+		Name:        "lariv.finance_invoices.provide",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("c0a7e8c2-b1ed-4989-a9e7-1fb9b504dd9f"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/finance_invoices",
+	}
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.finance_invoices.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("edf2c713-201e-4f12-9fc9-3fda9d49f7c6"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/finance_invoices",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -44,7 +78,49 @@ func GetPlugin() core.Plugin {
 			{Name: "lariv.finance_creditnotes", Version: "v0.0.1", CompilerVersion: runtime.Version(), Fingerprint: uuid.MustParse("9a962de3-b7bc-41b4-b0d2-c56714353ef3"), Url: "https://github.com/lariv-in/lariv/plugins/finance_creditnotes"},
 			{Name: "lariv.finance_payments", Version: "v0.0.1", CompilerVersion: runtime.Version(), Fingerprint: uuid.MustParse("bc83ea11-b0e2-45fb-83bc-40abb6a4b81b"), Url: "https://github.com/lariv-in/lariv/plugins/finance_payments"},
 		},
-		Provide:  []core.Phase{ProvidePhase{}},
-		Register: []core.Phase{RegisterPhase{}},
+		Provide: []core.Phase{
+			{
+				PhaseInterface: ProvidePhase{},
+				PhaseMeta:      ProvidePhaseMeta,
+			},
+		},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					ProvidePhaseMeta,
+					pgdblib.ProvidePgDBPhaseMeta,
+					pgdblib.RegisterPgDBConfigPhaseMeta,
+					migrationlib.ProvideMigrationPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+					webcomponentslib.RegisterWebComponentsRoutePhaseMeta,
+					userslib.RegisterPhaseMeta,
+					dashboardlib.ProvideAppsPhaseMeta,
+					dashboardlib.RegisterPhaseMeta,
+					larivcodemirrorlib.ProvideCodemirrorPhaseMeta,
+					larivcodemirrorlib.RegisterCodemirrorPhaseMeta,
+					companieslib.ProvideCompaniesPhaseMeta,
+					companieslib.RegisterPhaseMeta,
+					contactslib.RegisterPhaseMeta,
+					transactingpartylib.RegisterPhaseMeta,
+					bankaccountslib.RegisterPhaseMeta,
+					filesystemlib.ProvideFilesystemPhaseMeta,
+					filesystemlib.RegisterPhaseMeta,
+					larivtypstlib.RegisterTypstRoutePhaseMeta,
+					larivtypstlib.RegisterTypstComponentPhaseMeta,
+					financeaccountslib.ProvidePhaseMeta,
+					financeaccountslib.RegisterPhaseMeta,
+					financetaxeslib.RegisterPhaseMeta,
+					financeproductslib.RegisterPhaseMeta,
+					financetransactingpartieslib.ProvidePhaseMeta,
+					financetransactingpartieslib.RegisterPhaseMeta,
+					financecreditnoteslib.RegisterPhaseMeta,
+					financepaymentslib.RegisterPhaseMeta,
+				},
+			},
+		},
 	}
 }

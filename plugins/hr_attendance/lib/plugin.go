@@ -5,6 +5,23 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	dashboardlib "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	hrlib "github.com/lariv-in/lariv/plugins/hr/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	locationlib "github.com/lariv-in/lariv/plugins/location/lib"
+	migrationlib "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	userslib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.hr_attendance.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("06c882c2-1d06-49c3-851a-cba84ead4802"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/hr_attendance",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -31,6 +48,27 @@ func GetPlugin() core.Plugin {
 			{Name: "lariv.hr", Version: "v0.0.1", CompilerVersion: runtime.Version(), Fingerprint: uuid.MustParse("d8021f80-2c78-4979-b5a1-716ab84d74f1"), Url: "https://github.com/lariv-in/lariv/plugins/hr"},
 			{Name: "lariv.location", Version: "v0.0.1", CompilerVersion: runtime.Version(), Fingerprint: uuid.MustParse("fb7ab302-afcf-43ad-90a0-5cda1c5bc8f3"), Url: "https://github.com/lariv-in/lariv/plugins/location"},
 		},
-		Register: []core.Phase{RegisterPhase{}},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					pgdblib.ProvidePgDBPhaseMeta,
+					pgdblib.RegisterPgDBConfigPhaseMeta,
+					migrationlib.ProvideMigrationPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+					webcomponentslib.RegisterWebComponentsRoutePhaseMeta,
+					userslib.RegisterPhaseMeta,
+					dashboardlib.ProvideAppsPhaseMeta,
+					dashboardlib.RegisterPhaseMeta,
+					hrlib.ProvidePhaseMeta,
+					hrlib.RegisterPhaseMeta,
+					locationlib.ProvidePhaseMeta,
+					locationlib.RegisterPhaseMeta,
+				},
+			},
+		},
 	}
 }

@@ -5,6 +5,23 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	RegisterTypstRoutePhaseMeta = core.PhaseMeta{
+		Name:        "lariv.typst.register_route",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("7c1a2867-3d89-4df4-ab23-b8f010e70c61"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/lariv_typst",
+	}
+	RegisterTypstComponentPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.typst.register_component",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("00b16a80-e7f9-43bc-afac-ff242bdca67a"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/lariv_typst",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -31,6 +48,24 @@ func GetPlugin() core.Plugin {
 			},
 		},
 		// The route is registered before the component, which needs its key to build asset URLs.
-		Register: []core.Phase{RegisterTypstRoutePhase{}, RegisterTypstComponentPhase{}},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterTypstRoutePhase{},
+				PhaseMeta:      RegisterTypstRoutePhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+				},
+			},
+			{
+				PhaseInterface: RegisterTypstComponentPhase{},
+				PhaseMeta:      RegisterTypstComponentPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					RegisterTypstRoutePhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+				},
+			},
+		},
 	}
 }

@@ -5,6 +5,22 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+)
+
+var (
+	ProvideWebComponentsPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.web_components.provide",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("1f538ced-2f90-4a63-a319-2fb66b427480"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/web_components",
+	}
+	RegisterWebComponentsRoutePhaseMeta = core.PhaseMeta{
+		Name:        "lariv.web_components.register_route",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("f950e033-6a76-45d5-a6f8-bb346e3d9852"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/web_components",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -30,7 +46,22 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/http_server",
 			},
 		},
-		Provide:  []core.Phase{ProvideWebComponentsPhase{}},
-		Register: []core.Phase{RegisterWebComponentsRoutePhase{}},
+		Provide: []core.Phase{
+			{
+				PhaseInterface: ProvideWebComponentsPhase{},
+				PhaseMeta:      ProvideWebComponentsPhaseMeta,
+			},
+		},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterWebComponentsRoutePhase{},
+				PhaseMeta:      RegisterWebComponentsRoutePhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					ProvideWebComponentsPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+				},
+			},
+		},
 	}
 }

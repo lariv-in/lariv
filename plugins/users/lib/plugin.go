@@ -5,7 +5,21 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	commandslib "github.com/lariv-in/lariv/plugins/commands/lib"
+	configlib "github.com/lariv-in/lariv/plugins/config/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	codemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
+	migrationlib "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
+
+var RegisterPhaseMeta = core.PhaseMeta{
+	Name:        "lariv.users.register",
+	Version:     "v0.0.1",
+	Fingerprint: uuid.MustParse("22f0d38c-d4e7-4bdc-a506-8bfd0fd8534b"),
+	Url:         "https://github.com/lariv-in/lariv/plugins/users",
+}
 
 func GetPlugin() core.Plugin {
 	return core.Plugin{
@@ -72,6 +86,21 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/lariv_codemirror",
 			},
 		},
-		Register: []core.Phase{RegisterPhase{}},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					configlib.ProvideConfigPhaseMeta,
+					pgdblib.ProvidePgDBPhaseMeta,
+					migrationlib.ProvideMigrationPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					commandslib.ProvideCommandsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+					codemirrorlib.ProvideCodemirrorPhaseMeta,
+				},
+			},
+		},
 	}
 }

@@ -5,6 +5,35 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	commandslib "github.com/lariv-in/lariv/plugins/commands/lib"
+	configlib "github.com/lariv-in/lariv/plugins/config/lib"
+)
+
+var (
+	ProvideRoutesPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.http_server.provide_routes",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("74bf7a9a-db4c-4e51-863b-b083b12f0e19"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/http_server",
+	}
+	ProvideHTMLFragsPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.http_server.provide_html_frags",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("061b4972-6517-4178-9d17-05f719dfbd7f"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/http_server",
+	}
+	RegisterConfigPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.http_server.register_config",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("fa4e026c-fc6a-4697-9e1c-a0459a2ef237"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/http_server",
+	}
+	RegisterServeCommandPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.http_server.register_serve_command",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("9889d92c-8c2b-4d90-99c7-39967ac2ee93"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/http_server",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -37,7 +66,27 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/commands",
 			},
 		},
-		Provide:  []core.Phase{ProvideRoutesPhase{}, ProvideHTMLFragsPhase{}},
-		Register: []core.Phase{RegisterConfigPhase{}, RegisterServeCommandPhase{}},
+		Provide: []core.Phase{
+			{
+				PhaseInterface: ProvideRoutesPhase{},
+				PhaseMeta:      ProvideRoutesPhaseMeta,
+			},
+			{
+				PhaseInterface: ProvideHTMLFragsPhase{},
+				PhaseMeta:      ProvideHTMLFragsPhaseMeta,
+			},
+		},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterConfigPhase{},
+				PhaseMeta:      RegisterConfigPhaseMeta,
+				Dependencies:   []core.PhaseMeta{configlib.ProvideConfigPhaseMeta},
+			},
+			{
+				PhaseInterface: RegisterServeCommandPhase{},
+				PhaseMeta:      RegisterServeCommandPhaseMeta,
+				Dependencies:   []core.PhaseMeta{commandslib.ProvideCommandsPhaseMeta},
+			},
+		},
 	}
 }

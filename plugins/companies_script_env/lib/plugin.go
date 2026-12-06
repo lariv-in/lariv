@@ -5,6 +5,18 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	companieslib "github.com/lariv-in/lariv/plugins/companies/lib"
+	llmassistantlib "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
+	scriptenvlib "github.com/lariv-in/lariv/plugins/script_env/lib"
+)
+
+var (
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.companies_script_env.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("184d3c06-566d-4069-92eb-866b4e3ab878"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/companies_script_env",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -44,6 +56,18 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/llm_assistant",
 			},
 		},
-		Register: []core.Phase{RegisterPhase{}},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					companieslib.ProvideCompaniesPhaseMeta,
+					companieslib.RegisterPhaseMeta,
+					scriptenvlib.RegisterPhaseMeta,
+					llmassistantlib.ProvidePhaseMeta,
+					llmassistantlib.RegisterPhaseMeta,
+				},
+			},
+		},
 	}
 }

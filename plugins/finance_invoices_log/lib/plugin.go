@@ -5,6 +5,22 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	financeaccountslib "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
+	financeinvoiceslib "github.com/lariv-in/lariv/plugins/finance_invoices/lib"
+	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	logginglib "github.com/lariv-in/lariv/plugins/logging/lib"
+	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	userslib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponentslib "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var (
+	RegisterPhaseMeta = core.PhaseMeta{
+		Name:        "lariv.finance_invoices_log.register",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("10ed6f60-f16a-477c-a793-eaf5f9cc86de"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/finance_invoices_log",
+	}
 )
 
 func GetPlugin() core.Plugin {
@@ -30,6 +46,25 @@ func GetPlugin() core.Plugin {
 			{Name: "lariv.finance_accounts", Version: "v0.0.1", CompilerVersion: runtime.Version(), Fingerprint: uuid.MustParse("aead75db-d96a-4b23-aa6b-258a52e758b9"), Url: "https://github.com/lariv-in/lariv/plugins/finance_accounts"},
 			{Name: "lariv.finance_invoices", Version: "v0.0.1", CompilerVersion: runtime.Version(), Fingerprint: uuid.MustParse("0c5955d2-1cdc-471b-a94a-8f8c704d72c6"), Url: "https://github.com/lariv-in/lariv/plugins/finance_invoices"},
 		},
-		Register: []core.Phase{RegisterPhase{}},
+		Register: []core.Phase{
+			{
+				PhaseInterface: RegisterPhase{},
+				PhaseMeta:      RegisterPhaseMeta,
+				Dependencies: []core.PhaseMeta{
+					pgdblib.ProvidePgDBPhaseMeta,
+					pgdblib.RegisterPgDBConfigPhaseMeta,
+					httpserverlib.ProvideRoutesPhaseMeta,
+					httpserverlib.ProvideHTMLFragsPhaseMeta,
+					webcomponentslib.ProvideWebComponentsPhaseMeta,
+					webcomponentslib.RegisterWebComponentsRoutePhaseMeta,
+					userslib.RegisterPhaseMeta,
+					logginglib.RegisterPhaseMeta,
+					financeaccountslib.ProvidePhaseMeta,
+					financeaccountslib.RegisterPhaseMeta,
+					financeinvoiceslib.ProvidePhaseMeta,
+					financeinvoiceslib.RegisterPhaseMeta,
+				},
+			},
+		},
 	}
 }

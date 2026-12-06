@@ -7,6 +7,13 @@ import (
 	"github.com/lariv-in/lariv/core"
 )
 
+var ProvideJsonDiffPhaseMeta = core.PhaseMeta{
+	Name:        "lariv.jsondiff.provide",
+	Version:     "v0.0.1",
+	Fingerprint: uuid.MustParse("1a38713e-d0e5-48d1-ac3e-3df1ac92ace0"),
+	Url:         "https://github.com/lariv-in/lariv/plugins/lariv_jsondiff",
+}
+
 func GetPlugin() core.Plugin {
 	return core.Plugin{
 		Name:            "lariv.jsondiff",
@@ -23,6 +30,11 @@ func GetPlugin() core.Plugin {
 				Url:             "https://github.com/lariv-in/lariv/plugins/web_components",
 			},
 		},
-		Provide: []core.Phase{ProvideJsonDiffPhase{}},
+		Provide: []core.Phase{
+			{
+				PhaseInterface: ProvideJsonDiffPhase{},
+				PhaseMeta:      ProvideJsonDiffPhaseMeta,
+			},
+		},
 	}
 }
