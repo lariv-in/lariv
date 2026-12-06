@@ -439,7 +439,7 @@ func renderListForm(app *core.App, ctx context.Context) templ.Component {
 	if list.Picker {
 		forValue = webcomponents.SanitizeForID(list.Query.For)
 	}
-	return fragments.ListForm(app, ctx, forValue, list.Path, list.Query.PageSize)
+	return fragments.ListForm(app, ctx, forValue, list.Path, list.Query.PageSize, list.Picker && list.Query.Multi)
 }
 
 func renderListTable(app *core.App, ctx context.Context) templ.Component {
@@ -459,6 +459,7 @@ func renderListTable(app *core.App, ctx context.Context) templ.Component {
 	}
 	return fragments.ListTable(app, ctx, fragments.ListTableView{
 		Picker:        view.Picker,
+		Multi:         view.Picker && view.Query.Multi,
 		Slot:          fragments.SlotFrom(ctx),
 		NewPath:       newUserHref(links.New, view),
 		ViewName:      viewName,
@@ -612,6 +613,7 @@ func tableRows(app *core.App, ctx context.Context, view listView, enabled map[st
 			For:           view.Query.For,
 			LastLogin:     formatWhen(user.LastLoginTime, view.Timezone),
 			Picker:        view.Picker,
+			Multi:         view.Picker && view.Query.Multi,
 			ShowLastLogin: view.ShowLastLogin,
 			Enabled:       enabled,
 		})

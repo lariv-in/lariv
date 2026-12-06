@@ -242,3 +242,63 @@ func TestContextMenuMarkup(t *testing.T) {
 		t.Fatalf("unexpected log table context menu: %s", logHTML)
 	}
 }
+
+func TestTaskAttachmentsMarkup(t *testing.T) {
+	var buf bytes.Buffer
+	err := TaskForm(TaskFormView{
+		Title:                 "New task",
+		Action:                "/dashboard/tasks/create",
+		Submit:                "Create",
+		AttachmentsHref:       "/dashboard/filesystem/file-select?for=attachments&multi=1",
+		AttachmentsCreateHref: "/dashboard/filesystem/upload",
+		AttachmentsTableHref:  "/dashboard/filesystem/file-selected",
+		AttachmentsJSON:       `[{"Key":12,"Value":"/docs/spec.pdf"}]`,
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	formHTML := buf.String()
+	for _, want := range []string{
+		`<lariv-input-many-to-many`,
+		`id="attachments"`,
+		`name="attachments"`,
+		`href="/dashboard/filesystem/file-select?for=attachments&amp;multi=1"`,
+		`create-href="/dashboard/filesystem/upload"`,
+		`table-href="/dashboard/filesystem/file-selected"`,
+		`/docs/spec.pdf`,
+	} {
+		if !strings.Contains(formHTML, want) {
+			t.Fatalf("missing %s in TaskForm: %s", want, formHTML)
+		}
+	}
+
+	buf.Reset()
+	err = TaskDetail(TaskDetailView{
+		Title:                "Task with files",
+		HasAttachments:       true,
+		AttachmentsTableHref: "/dashboard/filesystem/file-selected",
+		AttachmentsJSON:      `[{"Key":12,"Value":"/docs/spec.pdf"}]`,
+		Children:             TaskTableView{Title: "Subtasks", Action: "/dashboard/tasks/1", StorageKey: "tasks-children", Page: 1, Pages: 1},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	detailHTML := buf.String()
+	if !strings.Contains(detailHTML, `<lariv-field-many-to-many`) || !strings.Contains(detailHTML, `id="attachments"`) || !strings.Contains(detailHTML, `/docs/spec.pdf`) {
+		t.Fatalf("missing attachments field in TaskDetail: %s", detailHTML)
+	}
+
+	buf.Reset()
+	err = TaskDetail(TaskDetailView{
+		Title:          "Task without files",
+		HasAttachments: false,
+		Children:       TaskTableView{Title: "Subtasks", Action: "/dashboard/tasks/1", StorageKey: "tasks-children", Page: 1, Pages: 1},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	emptyHTML := buf.String()
+	if strings.Contains(emptyHTML, `<lariv-field-many-to-many`) || !strings.Contains(emptyHTML, `label="Attachments">None</lariv-field-text>`) {
+		t.Fatalf("expected None text for empty attachments in TaskDetail: %s", emptyHTML)
+	}
+}

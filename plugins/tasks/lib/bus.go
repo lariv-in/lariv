@@ -2,8 +2,10 @@ package lib
 
 import (
 	"context"
+	"errors"
 
 	"github.com/lariv-in/lariv/core"
+	fsLib "github.com/lariv-in/lariv/plugins/filesystem/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
@@ -68,4 +70,19 @@ func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 
 func actorAllowed(app *core.App, name string, actor usersLib.Actor) bool {
 	return usersLib.Allowed(app, name, actor.Role)
+}
+
+func fsGetNode(ctx context.Context, app *core.App, id int64) (fsLib.NodeInfo, error) {
+	fn, ok := app.GetItem[fsLib.GetNodeFunc]("filesystem", "services", "get_node")
+	if !ok || fn == nil {
+		return fsLib.NodeInfo{}, errors.New("filesystem.services.get_node not found")
+	}
+	info, found, err := fn(ctx, id)
+	if err != nil {
+		return fsLib.NodeInfo{}, err
+	}
+	if !found {
+		return fsLib.NodeInfo{}, errors.New("filesystem node not found")
+	}
+	return info, nil
 }

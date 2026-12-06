@@ -7,11 +7,14 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
-templ ListForm(app *core.App, ctx context.Context, forValue string, path string, pageSize int) {
+templ ListForm(app *core.App, ctx context.Context, forValue string, path string, pageSize int, multi bool) {
 	<lariv-form method="QUERY" action={ path }>
 		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(pageSize) } hidden></lariv-input-text>
 		if forValue != "" {
 			@Child(app, WithHidden(ctx, Hidden{Name: "for", Value: forValue, Slot: "inputs"}), FragHiddenField)
+		}
+		if multi {
+			<lariv-input-text slot="inputs" name="multi" value="1" hidden></lariv-input-text>
 		}
 		@Child(app, WithSlot(ctx, "body"), FragListTable)
 	</lariv-form>
@@ -25,7 +28,11 @@ templ ListTable(app *core.App, ctx context.Context, v ListTableView) {
 			slot={ v.Slot }
 		}
 		if v.Picker {
-			title="Select user"
+			if v.Multi {
+				title="Select users"
+			} else {
+				title="Select user"
+			}
 			views="Grid,list"
 			view="list"
 			storage-key="users-picker"
@@ -102,7 +109,7 @@ templ UserRow(row Row) {
 	if row.Myself {
 		<lariv-table-row for={ row.For } value={ row.ID } display="Myself"><span>Myself</span></lariv-table-row>
 	} else if row.Picker {
-		<lariv-table-row value={ row.ID } display={ row.Name } for={ row.For }>
+		<lariv-table-row multi?={ row.Multi } value={ row.ID } display={ row.Name } for={ row.For }>
 			if colEnabled(row.Enabled, "name") {
 				<span>{ row.Name }</span>
 			}

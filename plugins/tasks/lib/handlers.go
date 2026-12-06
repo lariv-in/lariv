@@ -2,6 +2,7 @@ package lib
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"mime"
@@ -190,6 +191,12 @@ func taskDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	attachmentIDs, err := getTaskAttachments(r.Context(), pool, row.ID)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	_, _, attachmentsTableHref := filesystemAttachmentPaths(app)
 	authorIDs := make([]int64, 0, len(updates))
 	for _, u := range updates {
 		authorIDs = append(authorIDs, u.CreatedByID)
@@ -212,6 +219,8 @@ func taskDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Assignee: row.Assignee, AssigneeHref: userPath(app, row.AssignedToID),
 		Parent: parentTitle, ParentHref: parentHref,
 		Priority: strconv.FormatInt(int64(row.Priority), 10), Due: formatInZone(row.Due, loc.String()),
+		HasAttachments: len(attachmentIDs) > 0, AttachmentsTableHref: attachmentsTableHref,
+		AttachmentsJSON: attachmentItemsJSON(r.Context(), app, attachmentIDs),
 		CanEdit: canEdit, EditHref: routePath(app, nameTaskEdit, itoa64(row.ID)),
 		StatusActions: statusActions(app, r.Context(), pool, row.StatusID, row.ID, nameTaskStatus), Children: table,
 		CanAddUpdate:      mayAddTaskUpdate(actor, row),
@@ -429,11 +438,13 @@ func blankTaskForm(app *core.App, r *http.Request, parentID int64) fragments.Tas
 			defaultStatusID = todo.ID
 		}
 	}
+	attHref, attCreateHref, attTableHref := filesystemAttachmentPaths(app)
 	view := fragments.TaskFormView{
 		Title: "New task", Action: webcomponents.WithFor(routePath(app, nameTaskCreate), r), Submit: "Create",
 		Cancel: routePath(app, nameTaskList), AssigneeHref: userSelectPath(app), ParentHref: webcomponents.AppendQuery(routePath(app, nameTaskSelect), "for", "parent"),
 		StatusID: itoa64(defaultStatusID), Statuses: statusSelect(app, r, defaultStatusID),
 		Priority: "0", Due: time.Now().In(usersLib.Location(app, r.Context())).Format("2006-01-02T15:04"),
+		AttachmentsHref: attHref, AttachmentsCreateHref: attCreateHref, AttachmentsTableHref: attTableHref, AttachmentsJSON: "[]",
 	}
 	if parentID > 0 {
 		view.ParentID = itoa64(parentID)
@@ -467,12 +478,19 @@ func taskFormFrom(app *core.App, r *http.Request, row taskRow) fragments.TaskFor
 			}
 		}
 	}
+	if pool, err := poolFrom(app); err == nil {
+		if attachmentIDs, err := getTaskAttachments(r.Context(), pool, row.ID); err == nil {
+			view.AttachmentsJSON = attachmentItemsJSON(r.Context(), app, attachmentIDs)
+		}
+	}
 	return view
 }
 
 func readTaskForm(app *core.App, r *http.Request, id int64) (taskWrite, fragments.TaskFormView, error) {
 	vals := requestValues(r)
 	statusID, _ := strconv.ParseInt(strings.TrimSpace(vals.Get("status_id")), 10, 64)
+	attachmentIDs := parseVNodeIDs(vals["attachments"])
+	attHref, attCreateHref, attTableHref := filesystemAttachmentPaths(app)
 	view := fragments.TaskFormView{
 		Title: "New task", Action: webcomponents.WithFor(routePath(app, nameTaskCreate), r), Submit: "Create", Cancel: routePath(app, nameTaskList),
 		TitleValue: vals.Get("title"), Description: vals.Get("description"),
@@ -480,6 +498,8 @@ func readTaskForm(app *core.App, r *http.Request, id int64) (taskWrite, fragment
 		StatusID: vals.Get("status_id"), Statuses: statusSelect(app, r, statusID),
 		Priority: vals.Get("priority"), Due: vals.Get("due_datetime"),
 		AssigneeHref: userSelectPath(app), ParentHref: webcomponents.AppendQuery(routePath(app, nameTaskSelect), "for", "parent"),
+		AttachmentsHref: attHref, AttachmentsCreateHref: attCreateHref, AttachmentsTableHref: attTableHref,
+		AttachmentsJSON: attachmentItemsJSON(r.Context(), app, attachmentIDs),
 	}
 	if id > 0 {
 		view.Cancel = routePath(app, nameTaskDetail, itoa64(id))
@@ -520,7 +540,65 @@ func readTaskForm(app *core.App, r *http.Request, id int64) (taskWrite, fragment
 		view.Error = err.Error()
 		return taskWrite{}, view, err
 	}
-	return taskWrite{Title: title, Description: vals.Get("description"), AssignedToID: assignee, StatusID: statusID, ParentID: parent, Priority: priority, Due: due}, view, nil
+	return taskWrite{Title: title, Description: vals.Get("description"), AssignedToID: assignee, StatusID: statusID, ParentID: parent, Priority: priority, Due: due, AttachmentIDs: attachmentIDs, SyncAttachments: true}, view, nil
+}
+
+func filesystemAttachmentPaths(app *core.App) (string, string, string) {
+	pickerBase, _ := httplib.Path(app, "filesystem", "file_select")
+	picker := ""
+	if pickerBase != "" {
+		picker = webcomponents.AppendQuery(pickerBase, "for", "attachments")
+		picker = webcomponents.AppendQuery(picker, "multi", "1")
+	}
+	createHref, _ := httplib.Path(app, "filesystem", "upload")
+	tableHref, _ := httplib.Path(app, "filesystem", "file_selected")
+	return picker, createHref, tableHref
+}
+
+func parseVNodeIDs(values []string) []int64 {
+	var out []int64
+	seen := make(map[int64]struct{})
+	for _, entry := range values {
+		for part := range strings.SplitSeq(entry, ",") {
+			id, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
+			if err != nil || id <= 0 {
+				continue
+			}
+			if _, ok := seen[id]; ok {
+				continue
+			}
+			seen[id] = struct{}{}
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func attachmentItemsJSON(ctx context.Context, app *core.App, ids []int64) string {
+	type chipItem struct {
+		Key   int64  `json:"Key"`
+		Value string `json:"Value"`
+	}
+	items := make([]chipItem, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 {
+			continue
+		}
+		label := "#" + itoa64(id)
+		if node, err := fsGetNode(ctx, app, id); err == nil {
+			if node.SlashPath != "" {
+				label = node.SlashPath
+			} else if node.Name != "" {
+				label = node.Name
+			}
+		}
+		items = append(items, chipItem{Key: id, Value: label})
+	}
+	raw, err := json.Marshal(items)
+	if err != nil {
+		return "[]"
+	}
+	return string(raw)
 }
 
 func shell(app *core.App, title string, crumbs []fragments.Crumb, active string, record fragments.SidebarSection, main templ.Component, modal bool) fragments.Page {

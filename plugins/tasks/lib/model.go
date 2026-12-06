@@ -12,6 +12,7 @@ import (
 const (
 	modelTaskStatus           = "task_status"
 	modelTask                 = "task"
+	modelTaskAttachment       = "task_attachment"
 	modelTaskLog              = "task_log"
 	modelTaskUpdate           = "task_update"
 	modelPeriodicTask         = "periodic_task"
@@ -71,6 +72,18 @@ func installModels(app *core.App) error {
 			&pgdb.Field[string]{Column: "path", Expression: "path::text", Required: true},
 		},
 	}, "models", "lariv", modelTask)
+
+	app.SetItem(&pgdb.Model{
+		Schema: "tasks",
+		Table:  "task_attachments",
+		Fields: []pgdb.ModelField{
+			&pgdb.Field[int64]{Column: "id", Required: true, HasDef: true},
+			&pgdb.Field[*time.Time]{Column: "created_at"},
+			&pgdb.Field[*time.Time]{Column: "updated_at"},
+			&pgdb.Field[int64]{Column: "task_id", Required: true},
+			&pgdb.Field[int64]{Column: "v_node_id", Required: true},
+		},
+	}, "models", "lariv", modelTaskAttachment)
 
 	app.SetItem(&pgdb.Model{
 		Schema:             "tasks",

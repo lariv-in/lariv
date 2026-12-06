@@ -26,6 +26,7 @@ type listQuery struct {
 	Phone   string
 	Sort    string
 	For     string
+	Multi   bool
 	Columns string
 	Page    int
 	// PageSize is the rows per page, always one of the table control's choices.
@@ -66,6 +67,9 @@ func (q listQuery) values(sort string, page int) url.Values {
 	}
 	if q.For != "" {
 		values.Set("for", q.For)
+	}
+	if q.Multi {
+		values.Set("multi", "1")
 	}
 	if q.Columns != "" {
 		values.Set("columns", q.Columns)
@@ -114,6 +118,7 @@ func readListQuery(r *http.Request) (listQuery, error) {
 		Phone:    strings.TrimSpace(values.Get("phone")),
 		Sort:     strings.TrimSpace(values.Get("sort")),
 		For:      strings.TrimSpace(values.Get("for")),
+		Multi:    strings.TrimSpace(values.Get("multi")) == "1",
 		Columns:  strings.TrimSpace(values.Get("columns")),
 		Page:     page,
 		PageSize: webcomponents.ParsePageSize(values.Get("page_size")),

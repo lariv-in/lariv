@@ -85,6 +85,13 @@ func GetPlugin() core.Plugin {
 				Fingerprint:     uuid.MustParse("50de425a-e9c2-4b19-8a8e-11c61474bf38"),
 				Url:             "https://github.com/lariv-in/lariv/plugins/pwa",
 			},
+			{
+				Name:            "lariv.filesystem",
+				Version:         "v0.0.1",
+				CompilerVersion: runtime.Version(),
+				Fingerprint:     uuid.MustParse("9d9d86f2-a618-42a3-a86a-f21c0d409fcb"),
+				Url:             "https://github.com/lariv-in/lariv/plugins/filesystem",
+			},
 		},
 		Register: []core.Phase{RegisterPhase{}},
 	}

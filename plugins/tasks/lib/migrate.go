@@ -32,6 +32,12 @@ func installMigration(app *core.App) error {
 		Up:      addTaskUpdatesUp,
 		Down:    addTaskUpdatesDown,
 	})
+	registry.Add("tasks", migration.Migration{
+		Name:    "add_task_attachments",
+		Version: 4,
+		Up:      addTaskAttachmentsUp,
+		Down:    addTaskAttachmentsDown,
+	})
 	return nil
 }
 
@@ -226,4 +232,29 @@ func addTaskUpdatesDown(ctx context.Context, tx pgx.Tx) error {
 		}
 	}
 	return nil
+}
+
+func addTaskAttachmentsUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`CREATE TABLE task_attachments (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz,
+			updated_at timestamptz,
+			task_id bigint NOT NULL REFERENCES tasks(id) ON DELETE CASCADE ON UPDATE CASCADE,
+			v_node_id bigint NOT NULL REFERENCES filesystem.filesystem_nodes(id) ON DELETE CASCADE ON UPDATE CASCADE
+		)`,
+		`CREATE UNIQUE INDEX uix_task_attachments_task_vnode ON task_attachments (task_id, v_node_id)`,
+		`CREATE INDEX idx_task_attachments_v_node_id ON task_attachments (v_node_id)`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addTaskAttachmentsDown(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `DROP TABLE IF EXISTS task_attachments`)
+	return err
 }

@@ -15,6 +15,16 @@ templ TaskForm(v TaskFormView) {
 			</lariv-input-select>
 			<lariv-input-text name="priority" label="Priority" value={ v.Priority }></lariv-input-text>
 			<lariv-input-datetime name="due_datetime" label="Due" value={ v.Due } required></lariv-input-datetime>
+			<lariv-input-many-to-many
+				id="attachments"
+				name="attachments"
+				label="Attachments"
+				items={ v.AttachmentsJSON }
+				href={ v.AttachmentsHref }
+				create-href={ v.AttachmentsCreateHref }
+				table-href={ v.AttachmentsTableHref }
+				placeholder="Select attachments..."
+			></lariv-input-many-to-many>
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>

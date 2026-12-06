@@ -129,9 +129,12 @@ type TaskDetailView struct {
 	AssigneeHref      string
 	Parent            string
 	ParentHref        string
-	Priority          string
-	Due               string
-	CanEdit           bool
+	Priority              string
+	Due                   string
+	HasAttachments        bool
+	AttachmentsTableHref  string
+	AttachmentsJSON       string
+	CanEdit               bool
 	EditHref          string
 	DeleteHref        string
 	CreateChildHref   string
@@ -198,9 +201,13 @@ type TaskFormView struct {
 	ParentHref      string
 	StatusID        string
 	Statuses        []SelectOption
-	Priority        string
-	Due             string
-	DeleteHref      string
+	Priority              string
+	Due                   string
+	AttachmentsHref       string
+	AttachmentsCreateHref string
+	AttachmentsTableHref  string
+	AttachmentsJSON       string
+	DeleteHref            string
 }
 
 // StatusRow is one status in the catalog table.

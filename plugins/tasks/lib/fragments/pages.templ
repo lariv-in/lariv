@@ -175,6 +175,17 @@ templ TaskDetail(v TaskDetailView) {
 			}
 			<lariv-field-text label="Priority">{ v.Priority }</lariv-field-text>
 			<lariv-field-text label="Due">{ v.Due }</lariv-field-text>
+			if v.HasAttachments {
+				<lariv-field-many-to-many
+					id="attachments"
+					label="Attachments"
+					items={ v.AttachmentsJSON }
+					table-href={ v.AttachmentsTableHref }
+					placeholder="None"
+				></lariv-field-many-to-many>
+			} else {
+				<lariv-field-text label="Attachments">None</lariv-field-text>
+			}
 			if v.CanAddUpdate {
 				<lariv-label-newline title="Add update">
 					<lariv-form method="POST" action={ v.QuickUpdateAction }>

@@ -69,6 +69,7 @@ type Row struct {
 	For           string
 	LastLogin     string
 	Picker        bool
+	Multi         bool
 	ShowLastLogin bool
 	Myself        bool
 	Enabled       map[string]bool
@@ -118,6 +119,7 @@ type UserFormView struct {
 // ListTableView is the users table.
 type ListTableView struct {
 	Picker        bool
+	Multi         bool
 	PageSize      int
 	Slot          string
 	NewPath       string

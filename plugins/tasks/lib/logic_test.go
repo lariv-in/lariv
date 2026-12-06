@@ -1,11 +1,14 @@
 package lib
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/lariv-in/lariv/core"
+	fsLib "github.com/lariv-in/lariv/plugins/filesystem/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
@@ -149,5 +152,27 @@ func TestRouteTableNoServeMuxConflicts(t *testing.T) {
 		if spec.method == http.MethodGet {
 			mux.Handle(spec.method+" "+httplib.NavPath(spec.path), noop)
 		}
+	}
+}
+
+func TestParseVNodeIDsAndAttachmentItemsJSON(t *testing.T) {
+	got := parseVNodeIDs([]string{"12", "0", "-5", "15,12,abc, 18"})
+	if len(got) != 3 || got[0] != 12 || got[1] != 15 || got[2] != 18 {
+		t.Fatalf("parseVNodeIDs = %v, want [12 15 18]", got)
+	}
+
+	app := &core.App{}
+	var getNode fsLib.GetNodeFunc = func(_ context.Context, id int64) (fsLib.NodeInfo, bool, error) {
+		if id == 12 {
+			return fsLib.NodeInfo{ID: 12, Name: "spec.pdf", SlashPath: "/docs/spec.pdf"}, true, nil
+		}
+		return fsLib.NodeInfo{}, false, nil
+	}
+	app.SetItem(getNode, "filesystem", "services", "get_node")
+
+	encoded := attachmentItemsJSON(context.Background(), app, []int64{12, 99})
+	want := `[{"Key":12,"Value":"/docs/spec.pdf"},{"Key":99,"Value":"#99"}]`
+	if encoded != want {
+		t.Fatalf("attachmentItemsJSON = %s, want %s", encoded, want)
 	}
 }

@@ -60,14 +60,16 @@ func (t taskRow) snapshot() taskSnapshot {
 }
 
 type taskWrite struct {
-	Title        string
-	Description  string
-	CreatedByID  int64
-	AssignedToID int64
-	StatusID     int64
-	ParentID     int64
-	Priority     int32
-	Due          time.Time
+	Title           string
+	Description     string
+	CreatedByID     int64
+	AssignedToID    int64
+	StatusID        int64
+	ParentID        int64
+	Priority        int32
+	Due             time.Time
+	AttachmentIDs   []int64
+	SyncAttachments bool
 }
 
 // TaskUpdate is one row of tasks.task_updates.
@@ -469,6 +471,11 @@ func insertTaskTx(ctx context.Context, q querier, fields taskWrite) (taskRow, er
 	if err != nil {
 		return taskRow{}, err
 	}
+	if len(fields.AttachmentIDs) > 0 {
+		if err := setTaskAttachments(ctx, q, id, fields.AttachmentIDs, now); err != nil {
+			return taskRow{}, err
+		}
+	}
 	return findTask(ctx, q, id)
 }
 
@@ -523,6 +530,11 @@ func updateTask(ctx context.Context, pool *pgxpool.Pool, actor usersLib.Actor, i
 		id, now, fields.Title, fields.Description, fields.AssignedToID, fields.StatusID, fields.Priority, fields.Due)
 	if err != nil {
 		return taskRow{}, err
+	}
+	if fields.SyncAttachments {
+		if err := setTaskAttachments(ctx, tx, id, fields.AttachmentIDs, now); err != nil {
+			return taskRow{}, err
+		}
 	}
 	saved, err := findTask(ctx, tx, id)
 	if err != nil {
@@ -628,6 +640,44 @@ func appendPeriodicInstanceLog(ctx context.Context, q querier, instanceID int64,
 	_, err := q.Exec(ctx, `INSERT INTO tasks.task_logs (created_at, updated_at, periodic_task_instance_id, description, datetime)
 		VALUES ($1, $1, $2, $3, $4)`, now, instanceID, description, at)
 	return err
+}
+
+func getTaskAttachments(ctx context.Context, q querier, taskID int64) ([]int64, error) {
+	rows, err := q.Query(ctx, `SELECT v_node_id FROM tasks.task_attachments WHERE task_id = $1 ORDER BY id ASC`, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+func setTaskAttachments(ctx context.Context, q querier, taskID int64, vnodeIDs []int64, now time.Time) error {
+	if _, err := q.Exec(ctx, `DELETE FROM tasks.task_attachments WHERE task_id = $1`, taskID); err != nil {
+		return err
+	}
+	seen := make(map[int64]struct{}, len(vnodeIDs))
+	for _, vnodeID := range vnodeIDs {
+		if vnodeID <= 0 {
+			continue
+		}
+		if _, ok := seen[vnodeID]; ok {
+			continue
+		}
+		seen[vnodeID] = struct{}{}
+		if _, err := q.Exec(ctx, `INSERT INTO tasks.task_attachments (created_at, updated_at, task_id, v_node_id)
+			VALUES ($1, $1, $2, $3) ON CONFLICT (task_id, v_node_id) DO NOTHING`, now, taskID, vnodeID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func deleteTask(ctx context.Context, pool *pgxpool.Pool, actor usersLib.Actor, id int64) error {

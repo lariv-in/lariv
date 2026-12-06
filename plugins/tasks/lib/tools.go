@@ -195,7 +195,11 @@ func tasksGetTool() llmassistant.ToolDefinition {
 				return nil, err
 			}
 			notifyTask(ctx, app, pool, row)
-			return taskToMap(row), nil
+			out := taskToMap(row)
+			if ids, err := getTaskAttachments(ctx, pool, row.ID); err == nil && len(ids) > 0 {
+				out["attachment_ids"] = ids
+			}
+			return out, nil
 		},
 	}
 }
@@ -215,6 +219,7 @@ func tasksCreateTool() llmassistant.ToolDefinition {
 				"parent_id":      map[string]any{"type": "integer", "description": "Optional parent task ID."},
 				"priority":       map[string]any{"type": "integer", "description": "Integer priority (default 0)."},
 				"due_datetime":   map[string]any{"type": "string", "description": "Due date/time in RFC3339 or YYYY-MM-DDTHH:MM (defaults to +24h)."},
+				"attachment_ids": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "Optional list of filesystem VNode IDs to attach."},
 			},
 		},
 		Execute: func(ctx context.Context, app *core.App, tc llmassistant.ToolContext, raw json.RawMessage) (any, error) {
@@ -227,13 +232,14 @@ func tasksCreateTool() llmassistant.ToolDefinition {
 				return nil, err
 			}
 			var args struct {
-				Title        string `json:"title"`
-				Description  string `json:"description"`
-				AssignedToID int64  `json:"assigned_to_id"`
-				StatusID     int64  `json:"status_id"`
-				ParentID     int64  `json:"parent_id"`
-				Priority     int32  `json:"priority"`
-				DueDatetime  string `json:"due_datetime"`
+				Title         string  `json:"title"`
+				Description   string  `json:"description"`
+				AssignedToID  int64   `json:"assigned_to_id"`
+				StatusID      int64   `json:"status_id"`
+				ParentID      int64   `json:"parent_id"`
+				Priority      int32   `json:"priority"`
+				DueDatetime   string  `json:"due_datetime"`
+				AttachmentIDs []int64 `json:"attachment_ids"`
 			}
 			if err := json.Unmarshal(raw, &args); err != nil {
 				return nil, err
@@ -257,20 +263,26 @@ func tasksCreateTool() llmassistant.ToolDefinition {
 				due = parsed
 			}
 			row, err := createTask(ctx, pool, taskWrite{
-				Title:        args.Title,
-				Description:  args.Description,
-				CreatedByID:  tc.UserID,
-				AssignedToID: args.AssignedToID,
-				StatusID:     args.StatusID,
-				ParentID:     args.ParentID,
-				Priority:     args.Priority,
-				Due:          due,
+				Title:           args.Title,
+				Description:     args.Description,
+				CreatedByID:     tc.UserID,
+				AssignedToID:    args.AssignedToID,
+				StatusID:        args.StatusID,
+				ParentID:        args.ParentID,
+				Priority:        args.Priority,
+				Due:             due,
+				AttachmentIDs:   args.AttachmentIDs,
+				SyncAttachments: len(args.AttachmentIDs) > 0,
 			})
 			if err != nil {
 				return nil, err
 			}
 			notifyTask(ctx, app, pool, row)
-			return taskToMap(row), nil
+			out := taskToMap(row)
+			if ids, err := getTaskAttachments(ctx, pool, row.ID); err == nil && len(ids) > 0 {
+				out["attachment_ids"] = ids
+			}
+			return out, nil
 		},
 	}
 }
@@ -291,6 +303,7 @@ func tasksUpdateTool() llmassistant.ToolDefinition {
 				"parent_id":      map[string]any{"type": "integer", "description": "Parent task ID (0 clears parent)."},
 				"priority":       map[string]any{"type": "integer", "description": "Integer priority."},
 				"due_datetime":   map[string]any{"type": "string", "description": "Due date/time in RFC3339 or YYYY-MM-DDTHH:MM."},
+				"attachment_ids": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "Optional list of filesystem VNode IDs to replace attachments."},
 			},
 		},
 		Execute: func(ctx context.Context, app *core.App, tc llmassistant.ToolContext, raw json.RawMessage) (any, error) {
@@ -303,14 +316,15 @@ func tasksUpdateTool() llmassistant.ToolDefinition {
 				return nil, err
 			}
 			var args struct {
-				ID           int64   `json:"id"`
-				Title        *string `json:"title"`
-				Description  *string `json:"description"`
-				AssignedToID *int64  `json:"assigned_to_id"`
-				StatusID     *int64  `json:"status_id"`
-				ParentID     *int64  `json:"parent_id"`
-				Priority     *int32  `json:"priority"`
-				DueDatetime  *string `json:"due_datetime"`
+				ID            int64    `json:"id"`
+				Title         *string  `json:"title"`
+				Description   *string  `json:"description"`
+				AssignedToID  *int64   `json:"assigned_to_id"`
+				StatusID      *int64   `json:"status_id"`
+				ParentID      *int64   `json:"parent_id"`
+				Priority      *int32   `json:"priority"`
+				DueDatetime   *string  `json:"due_datetime"`
+				AttachmentIDs *[]int64 `json:"attachment_ids"`
 			}
 			if err := json.Unmarshal(raw, &args); err != nil {
 				return nil, err
@@ -353,6 +367,10 @@ func tasksUpdateTool() llmassistant.ToolDefinition {
 				}
 				w.Due = parsed
 			}
+			if args.AttachmentIDs != nil {
+				w.AttachmentIDs = *args.AttachmentIDs
+				w.SyncAttachments = true
+			}
 			updated, err := updateTask(ctx, pool, actor, args.ID, w)
 			if err != nil {
 				return nil, err
@@ -360,7 +378,11 @@ func tasksUpdateTool() llmassistant.ToolDefinition {
 			if updated.AssignedToID != cur.AssignedToID {
 				notifyTask(ctx, app, pool, updated)
 			}
-			return taskToMap(updated), nil
+			out := taskToMap(updated)
+			if ids, err := getTaskAttachments(ctx, pool, updated.ID); err == nil && len(ids) > 0 {
+				out["attachment_ids"] = ids
+			}
+			return out, nil
 		},
 	}
 }
