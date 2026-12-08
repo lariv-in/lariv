@@ -53,5 +53,25 @@ func installMigration(app *core.App) error {
 			return err
 		},
 	})
+	registry.Add("hr_id_cards", migration.Migration{
+		Name:    "add_signature_vnode_id_to_hr_id_card_preferences",
+		Version: 3,
+		Up: func(ctx context.Context, tx pgx.Tx) error {
+			stmts := []string{
+				`ALTER TABLE hr_id_cards.hr_id_card_preferences ADD COLUMN IF NOT EXISTS signature_vnode_id bigint REFERENCES filesystem.filesystem_nodes(id) ON DELETE SET NULL`,
+				`CREATE INDEX IF NOT EXISTS idx_hr_id_card_preferences_signature_vnode_id ON hr_id_cards.hr_id_card_preferences (signature_vnode_id)`,
+			}
+			for _, stmt := range stmts {
+				if _, err := tx.Exec(ctx, stmt); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+		Down: func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `ALTER TABLE hr_id_cards.hr_id_card_preferences DROP COLUMN IF EXISTS signature_vnode_id`)
+			return err
+		},
+	})
 	return nil
 }

@@ -161,15 +161,29 @@ func TestEmployeeFormRendersFileInputsAndAdminGating(t *testing.T) {
 	}
 
 	view.CanEditAdmin = true
+	view.ManagerHref = "/users/select?for=manager_id"
+	view.E.ManagerID = "42"
+	view.E.ManagerDisplay = "Grace Hopper"
 	buf.Reset()
 	if err := fragments.EmployeeForm(view).Render(context.Background(), &buf); err != nil {
 		t.Fatalf("render admin form: %v", err)
 	}
 	adminHTML := buf.String()
-	for _, needle := range []string{`<lariv-input-checkbox name="verified"`, `name="manager_id"`, `name="employee_code"`} {
+	for _, needle := range []string{
+		`<lariv-input-checkbox name="verified"`,
+		`name="employee_code"`,
+		`<lariv-input-date name="date_of_joining"`,
+		`<lariv-input-date name="probation_end_date"`,
+		`<lariv-input-time name="work_start"`,
+		`<lariv-input-time name="work_end"`,
+		`<lariv-input-foreign-key id="manager_id" name="manager_id" label="Manager" value="42" display="Grace Hopper" href="/users/select?for=manager_id"`,
+	} {
 		if !strings.Contains(adminHTML, needle) {
 			t.Fatalf("admin form missing %q", needle)
 		}
+	}
+	if strings.Contains(adminHTML, `<lariv-input-select name="manager_id"`) {
+		t.Fatalf("manager_id must use lariv-input-foreign-key instead of lariv-input-select")
 	}
 	if strings.Contains(adminHTML, `<input type="checkbox" name="verified"`) {
 		t.Fatalf("verified must not be a native checkbox; lariv-form does not submit those")

@@ -73,15 +73,10 @@ type EmployeeFormView struct {
 	E       EmployeeValues
 	// admin-only
 	CanEditAdmin bool
-	// manager options
-	Managers     []MgrOption
-	Roles        []string
-	IsCreate     bool
-}
-
-type MgrOption struct {
-	ID    string
-	Label string
+	// manager picker href
+	ManagerHref string
+	Roles       []string
+	IsCreate    bool
 }
 
 // EmployeeValues carries editable employee fields.
@@ -121,6 +116,7 @@ type EmployeeValues struct {
 	BaseSalary               string
 	HourlyWage               string
 	ManagerID                string
+	ManagerDisplay           string
 	UserID                   string
 	EmployeeCode             string
 	PhotographHref           string
@@ -202,18 +198,13 @@ templ EmployeeForm(v EmployeeFormView) {
 		if v.CanEditAdmin {
 			<lariv-label-newline slot="inputs" title="Employment">
 				<lariv-input-text name="employee_code" label="Employee code" value={ v.E.EmployeeCode }></lariv-input-text>
-				<lariv-input-text name="date_of_joining" label="Date of joining" value={ v.E.DateOfJoining }></lariv-input-text>
-				<lariv-input-text name="probation_end_date" label="Probation end" value={ v.E.ProbationEndDate }></lariv-input-text>
-				<lariv-input-text name="work_start" label="Work start" value={ v.E.WorkStart }></lariv-input-text>
-				<lariv-input-text name="work_end" label="Work end" value={ v.E.WorkEnd }></lariv-input-text>
+				<lariv-input-date name="date_of_joining" label="Date of joining" value={ v.E.DateOfJoining }></lariv-input-date>
+				<lariv-input-date name="probation_end_date" label="Probation end" value={ v.E.ProbationEndDate }></lariv-input-date>
+				<lariv-input-time name="work_start" label="Work start" value={ v.E.WorkStart }></lariv-input-time>
+				<lariv-input-time name="work_end" label="Work end" value={ v.E.WorkEnd }></lariv-input-time>
 				<lariv-input-text name="base_salary" label="Base salary" value={ v.E.BaseSalary }></lariv-input-text>
 				<lariv-input-text name="hourly_wage" label="Hourly wage" value={ v.E.HourlyWage }></lariv-input-text>
-				<lariv-input-select name="manager_id" label="Manager" value={ v.E.ManagerID }>
-					<option value="">-</option>
-					for _, m := range v.Managers {
-						<option value={ m.ID }>{ m.Label }</option>
-					}
-				</lariv-input-select>
+				<lariv-input-foreign-key id="manager_id" name="manager_id" label="Manager" value={ v.E.ManagerID } display={ v.E.ManagerDisplay } href={ v.ManagerHref } placeholder="Select user…"></lariv-input-foreign-key>
 				<lariv-input-checkbox name="verified" label="Verified" checked?={ v.E.Verified }></lariv-input-checkbox>
 			</lariv-label-newline>
 		}

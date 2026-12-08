@@ -9,7 +9,7 @@ import (
 	hrlib "github.com/lariv-in/lariv/plugins/hr/lib"
 	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	larivcodemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
-	larivqrcodejslib "github.com/lariv-in/lariv/plugins/lariv_qrcodejs/lib"
+	larivazteclib "github.com/lariv-in/lariv/plugins/lariv_aztec/lib"
 	larivtypstlib "github.com/lariv-in/lariv/plugins/lariv_typst/lib"
 	migrationlib "github.com/lariv-in/lariv/plugins/migration/lib"
 	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
@@ -50,7 +50,7 @@ func GetPlugin() core.Plugin {
 			meta("lariv.filesystem", "9d9d86f2-a618-42a3-a86a-f21c0d409fcb", "https://github.com/lariv-in/lariv/plugins/filesystem"),
 			meta("lariv.codemirror", "d6047760-0819-4294-b095-78bca2edfd61", "https://github.com/lariv-in/lariv/plugins/lariv_codemirror"),
 			meta("lariv.typst", "577a6b92-f242-4cc7-a70f-76b7a5a428bf", "https://github.com/lariv-in/lariv/plugins/lariv_typst"),
-			meta("lariv.qrcodejs", "8b3f2c1a-7d4e-4b9a-9c2d-1e6f5a4b3c2d", "https://github.com/lariv-in/lariv/plugins/lariv_qrcodejs"),
+			meta("lariv.aztec", "a1c4e829-6d13-4f92-b571-2e9a4c6d8f01", "https://github.com/lariv-in/lariv/plugins/lariv_aztec"),
 		},
 		Provide: []core.Phase{
 			{
@@ -80,7 +80,7 @@ func GetPlugin() core.Plugin {
 					larivcodemirrorlib.RegisterCodemirrorPhaseMeta,
 					larivtypstlib.RegisterTypstRoutePhaseMeta,
 					larivtypstlib.RegisterTypstComponentPhaseMeta,
-					larivqrcodejslib.RegisterPhaseMeta,
+					larivazteclib.RegisterPhaseMeta,
 				},
 			},
 		},

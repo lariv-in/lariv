@@ -10,6 +10,8 @@ import (
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/hr/lib/fragments"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 func str(p *string) string {
@@ -147,24 +149,33 @@ func boolLabel(b bool) string {
 	return "No"
 }
 
+func managerSelectPath(app *core.App) string {
+	if app == nil {
+		return ""
+	}
+	p, err := httplib.Path(app, "users", "select")
+	if err != nil {
+		return ""
+	}
+	return webcomponents.AppendQuery(p, "for", "manager_id")
+}
+
 func employeeFormMain(app *core.App, title, action string, v fragments.EmployeeValues, errMsg string, isCreate, canAdmin bool) templ.Component {
-	var managers []fragments.MgrOption
+	var managerHref string
 	if canAdmin && app != nil {
-		if pool, err := poolOf(app); err == nil {
-			rows, err := pool.Query(context.Background(), `SELECT u.id, COALESCE(NULLIF(e.name,''), NULLIF(u.name,''), NULLIF(u.email,''), u.id::text) FROM users.users u LEFT JOIN hr.hr_employees e ON e.user_id = u.id ORDER BY 2`)
-			if err == nil {
-				defer rows.Close()
-				for rows.Next() {
-					var id int64
+		managerHref = managerSelectPath(app)
+		if v.ManagerID != "" && v.ManagerDisplay == "" {
+			if id, err := parseInt64(v.ManagerID); err == nil {
+				if pool, err := poolOf(app); err == nil {
 					var label string
-					if err := rows.Scan(&id, &label); err == nil {
-						managers = append(managers, fragments.MgrOption{ID: itoa64(id), Label: label})
+					if err := pool.QueryRow(context.Background(), `SELECT COALESCE(NULLIF(e.name,''), NULLIF(u.name,''), NULLIF(u.email,''), u.id::text) FROM users.users u LEFT JOIN hr.hr_employees e ON e.user_id = u.id WHERE u.id = $1`, id).Scan(&label); err == nil {
+						v.ManagerDisplay = label
 					}
 				}
 			}
 		}
 	}
-	return fragments.EmployeeForm(fragments.EmployeeFormView{Title: title, Action: action, Error: errMsg, E: v, IsCreate: isCreate, CanEditAdmin: canAdmin, Managers: managers})
+	return fragments.EmployeeForm(fragments.EmployeeFormView{Title: title, Action: action, Error: errMsg, E: v, IsCreate: isCreate, CanEditAdmin: canAdmin, ManagerHref: managerHref})
 }
 
 func profileFromVals(vals url.Values) employeeProfileInput {

@@ -115,11 +115,23 @@ func Install(app *core.App) error {
 			if showKey && pool != nil {
 				_, signingKey, _ = EnsureSigningKey(ctx, pool)
 			}
+			var signatureIDStr, signatureDisplay string
+			if prefs.SignatureVNodeID != nil && *prefs.SignatureVNodeID > 0 {
+				signatureIDStr = strconv.FormatInt(*prefs.SignatureVNodeID, 10)
+				signatureDisplay = vnodeLabel(ctx, pool, prefs.SignatureVNodeID)
+			}
+			var signatureHref string
+			if href, pathErr := httplib.Path(a, "filesystem", "file_select"); pathErr == nil && href != "" {
+				signatureHref = webcomponents.AppendQuery(href, "for", "id_card_signature")
+			}
 			return fragments.PreferencesSection(fragments.PreferencesSectionView{
-				CardTemplate:   prefs.CardTemplate,
-				LayoutTemplate: prefs.LayoutTemplate,
-				ShowSigningKey: showKey,
-				SigningKey:     signingKey,
+				CardTemplate:     prefs.CardTemplate,
+				LayoutTemplate:   prefs.LayoutTemplate,
+				SignatureVNodeID: signatureIDStr,
+				SignatureDisplay: signatureDisplay,
+				SignatureHref:    signatureHref,
+				ShowSigningKey:   showKey,
+				SigningKey:       signingKey,
 			})
 		},
 		Save: func(a *core.App, ctx context.Context, values map[string][]string) error {
@@ -136,9 +148,10 @@ func Install(app *core.App) error {
 			actor, hasActor := hr.CurrentActor(a, ctx)
 			updateKey := hasActor && actor.Superuser
 			return SavePreferences(ctx, pool, Preferences{
-				CardTemplate:   first("id_card_template"),
-				LayoutTemplate: first("id_card_layout_template"),
-				SigningKey:     first("id_card_signing_key"),
+				CardTemplate:     first("id_card_template"),
+				LayoutTemplate:   first("id_card_layout_template"),
+				SigningKey:       first("id_card_signing_key"),
+				SignatureVNodeID: optID(first("id_card_signature_vnode_id")),
 			}, updateKey)
 		},
 	})

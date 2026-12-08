@@ -38,7 +38,7 @@ func TestRenderIDCardDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`Asha \<Rao\>`, "Engineer", `row("ID", "202600008")`, `row("Joined", "15/01/2026")`, "PHOTO", "QR CODE"} {
+	for _, want := range []string{`Asha \<Rao\>`, "Engineer", `row("ID", "202600008")`, `row("Joined", "15/01/2026")`, "PHOTO", "AZTEC CODE"} {
 		if !strings.Contains(src, want) {
 			t.Fatalf("card missing %q\n%s", want, src)
 		}
@@ -124,14 +124,17 @@ func TestRenderLayoutTemplateDefault(t *testing.T) {
 func TestFragmentsRender(t *testing.T) {
 	var buf bytes.Buffer
 	if err := fragments.PreferencesSection(fragments.PreferencesSectionView{
-		CardTemplate:   "= Card",
-		LayoutTemplate: "= Layout",
-		ShowSigningKey: false,
-		SigningKey:     "secret-must-not-appear",
+		CardTemplate:     "= Card",
+		LayoutTemplate:   "= Layout",
+		SignatureVNodeID: "42",
+		SignatureDisplay: "sig.png",
+		SignatureHref:    "/dashboard/files/select?for=id_card_signature",
+		ShowSigningKey:   false,
+		SigningKey:       "secret-must-not-appear",
 	}).Render(context.Background(), &buf); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`name="id_card_template"`, `name="id_card_layout_template"`, `language="typst"`} {
+	for _, want := range []string{`name="id_card_template"`, `name="id_card_layout_template"`, `name="id_card_signature_vnode_id"`, `lariv-input-foreign-key`, `display="sig.png"`, `language="typst"`} {
 		if !strings.Contains(buf.String(), want) {
 			t.Fatalf("PreferencesSection missing %q", want)
 		}
@@ -215,8 +218,8 @@ func TestInstallMountsPartialRoutes(t *testing.T) {
 	if err := webcomponents.Register(app, webcomponents.Component{Tag: "lariv-typst", Source: "export class LarivTypst {}\n"}); err != nil {
 		t.Fatalf("Register lariv-typst: %v", err)
 	}
-	if err := webcomponents.Register(app, webcomponents.Component{Tag: "lariv-qrcode", Source: "export class LarivQRCode {}\n"}); err != nil {
-		t.Fatalf("Register lariv-qrcode: %v", err)
+	if err := webcomponents.Register(app, webcomponents.Component{Tag: "lariv-aztec", Source: "export class LarivAztec {}\n"}); err != nil {
+		t.Fatalf("Register lariv-aztec: %v", err)
 	}
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/partials/dashboard/hr/id-cards/bulk", nil)
@@ -284,14 +287,14 @@ func TestRenderIDCardWithQR(t *testing.T) {
 	if !strings.Contains(src, "Senior Engineer") {
 		t.Fatalf("expected display role in card source:\n%s", src)
 	}
-	if !strings.Contains(src, `image("id-card-qr.svg"`) {
-		t.Fatalf("expected QR image reference in:\n%s", src)
+	if !strings.Contains(src, `image("id-card-aztec.svg"`) {
+		t.Fatalf("expected Aztec image reference in:\n%s", src)
 	}
 	if !strings.HasPrefix(qrToken, "v4.public.") {
 		t.Fatalf("expected PASETO v4.public token, got %q", qrToken)
 	}
-	if strings.Contains(assetsJSON, idCardQRName) {
-		t.Fatalf("did not expect backend-generated %q in assets JSON", idCardQRName)
+	if strings.Contains(assetsJSON, idCardAztecName) {
+		t.Fatalf("did not expect backend-generated %q in assets JSON", idCardAztecName)
 	}
 	if strings.Contains(qrToken, b64) {
 		t.Fatal("private key must not appear in PASETO token")
@@ -302,12 +305,52 @@ func TestRenderIDCardWithQR(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseV4Public: %v", err)
 	}
-	empCode, err := parsed.GetString("EmployeeCode")
+	empCode, err := parsed.GetString("Code")
 	if err != nil || empCode != "202600008" {
-		t.Fatalf("unexpected EmployeeCode claim: %q, err=%v", empCode, err)
+		t.Fatalf("unexpected Code claim: %q, err=%v", empCode, err)
+	}
+	if _, err := parsed.GetString("EmployeeCode"); err == nil {
+		t.Fatal("did not expect EmployeeCode claim")
+	}
+	if _, err := parsed.GetString("Gender"); err == nil {
+		t.Fatal("did not expect Gender claim")
+	}
+	if _, err := parsed.GetString("DateOfBirth"); err == nil {
+		t.Fatal("did not expect DateOfBirth claim")
 	}
 	roleClaim, err := parsed.GetString("Role")
 	if err != nil || roleClaim != "senior_engineer" {
 		t.Fatalf("expected internal Role claim 'senior_engineer', got %q, err=%v", roleClaim, err)
+	}
+
+	// Verify SignatureVnodeId renders the Authorized Signatory block on the card back.
+	sigApp := &core.App{}
+	sigApp.SetItem(filesystem.OpenNodeFunc(func(_ context.Context, id int64) (io.ReadCloser, filesystem.NodeInfo, int64, error) {
+		if id == 99 {
+			svg := "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"
+			return io.NopCloser(strings.NewReader(svg)), filesystem.NodeInfo{ID: id, Name: "sig.svg"}, int64(len(svg)), nil
+		}
+		return nil, filesystem.NodeInfo{}, 0, filesystem.ErrMissingBlob
+	}), "filesystem", "services", "open_node")
+
+	dataWithSig := IDCardContext(sampleIDCardEmployee(), "", "Senior Engineer", "")
+	dataWithSig["SignatureVnodeId"] = int64(99)
+	srcWithSig, sigAssetsJSON, err := RenderIDCard(context.Background(), sigApp, "", dataWithSig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(srcWithSig, "Authorized Signatory") || !strings.Contains(sigAssetsJSON, "vnode-99.svg") {
+		t.Fatalf("expected Authorized Signatory block and vnode-99.svg asset:\nsrc=%s\nassets=%s", srcWithSig, sigAssetsJSON)
+	}
+
+	// Verify missing blob clears SignatureVnodeId cleanly.
+	dataMissingSig := IDCardContext(sampleIDCardEmployee(), "", "Senior Engineer", "")
+	dataMissingSig["SignatureVnodeId"] = int64(404)
+	srcMissingSig, _, err := RenderIDCard(context.Background(), sigApp, "", dataMissingSig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(srcMissingSig, "Authorized Signatory") {
+		t.Fatalf("did not expect Authorized Signatory block when blob is missing:\n%s", srcMissingSig)
 	}
 }

@@ -130,6 +130,9 @@ func singleIDCardModal(app *core.App, w http.ResponseWriter, r *http.Request) {
 	manager, roleDisplay, roleCode := lookupManagerAndRole(ctx, app, pool, emp)
 	data := IDCardContext(emp, manager, roleDisplay, "")
 	data["RoleCode"] = roleCode
+	if prefs.SignatureVNodeID != nil && *prefs.SignatureVNodeID > 0 {
+		data["SignatureVnodeId"] = *prefs.SignatureVNodeID
+	}
 	src, assets, qrJWT, err := RenderIDCardWithQR(ctx, app, prefs.CardTemplate, data, signingKey)
 	if err != nil {
 		renderFragment(app, w, r, fragments.SingleIDCardModal(fragments.SingleCardView{
@@ -268,6 +271,9 @@ func bulkIDCardsData(app *core.App, w http.ResponseWriter, r *http.Request) {
 		manager, roleDisplay, roleCode := lookupManagerAndRole(ctx, app, pool, emp)
 		data := IDCardContext(emp, manager, roleDisplay, "")
 		data["RoleCode"] = roleCode
+		if prefs.SignatureVNodeID != nil && *prefs.SignatureVNodeID > 0 {
+			data["SignatureVnodeId"] = *prefs.SignatureVNodeID
+		}
 		src, assets, qrJWT, err := RenderIDCardWithQR(ctx, app, prefs.CardTemplate, data, signingKey)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)

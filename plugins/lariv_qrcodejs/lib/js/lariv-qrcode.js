@@ -5,7 +5,7 @@ function renderQrSvg(text) {
     text: String(text),
     width: 128,
     height: 128,
-    correctLevel: QRCode.CorrectLevel.M,
+    correctLevel: QRCode.CorrectLevel.H,
   });
   const model = qr._oQRCode;
   if (!model) return "";

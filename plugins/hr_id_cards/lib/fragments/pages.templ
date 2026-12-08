@@ -2,18 +2,22 @@ package fragments
 
 import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 
-// PreferencesSectionView renders the Typst template fields (and superuser-only signing key) in HR Preferences.
+// PreferencesSectionView renders the Typst template fields, signature picker, and superuser-only signing key in HR Preferences.
 type PreferencesSectionView struct {
-	CardTemplate   string
-	LayoutTemplate string
-	ShowSigningKey bool
-	SigningKey     string
+	CardTemplate     string
+	LayoutTemplate   string
+	SignatureVNodeID string
+	SignatureDisplay string
+	SignatureHref    string
+	ShowSigningKey   bool
+	SigningKey       string
 }
 
 templ PreferencesSection(v PreferencesSectionView) {
 	<lariv-label-newline slot="inputs" title="ID Cards">
 		<lariv-input-code-textarea name="id_card_template" label="ID card Typst template" language="typst" value={ v.CardTemplate }></lariv-input-code-textarea>
 		<lariv-input-code-textarea name="id_card_layout_template" label="ID card page layout Typst template" language="typst" value={ v.LayoutTemplate }></lariv-input-code-textarea>
+		<lariv-input-foreign-key id="id_card_signature" name="id_card_signature_vnode_id" label="Authorized signature" value={ v.SignatureVNodeID } display={ v.SignatureDisplay } href={ v.SignatureHref } placeholder="Select a signature…"></lariv-input-foreign-key>
 		if v.ShowSigningKey {
 			<lariv-input-text name="id_card_signing_key" label="ID card signing key (Ed25519 base64)" value={ v.SigningKey }></lariv-input-text>
 		}
@@ -37,8 +41,8 @@ templ SingleIDCardModal(v SingleCardView) {
 			if v.Error != "" {
 				<lariv-container-error message={ v.Error }></lariv-container-error>
 			} else {
-				<lariv-qrcode hidden></lariv-qrcode>
-				<lariv-hr-id-card-preview assets={ v.Assets } qr-jwt={ v.QrJwt } qr-name="id-card-qr.svg">
+				<lariv-aztec hidden></lariv-aztec>
+				<lariv-hr-id-card-preview assets={ v.Assets } qr-jwt={ v.QrJwt } qr-name="id-card-aztec.svg">
 					<lariv-typst filename={ v.Filename }>{ v.Source }</lariv-typst>
 				</lariv-hr-id-card-preview>
 			}
@@ -83,7 +87,7 @@ templ BulkIDCardsModal(v BulkModalView) {
 				href={ v.PickerHref }
 				placeholder="Select employees…"
 			></lariv-input-many-to-many>
-			<lariv-qrcode hidden></lariv-qrcode>
+			<lariv-aztec hidden></lariv-aztec>
 			<lariv-hr-id-cards-sheet
 				data-endpoint={ v.BulkDataHref }
 				m2m="id_card_employees"

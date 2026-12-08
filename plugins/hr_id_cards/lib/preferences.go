@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	paseto "aidanwoods.dev/go-paseto"
@@ -13,11 +14,12 @@ import (
 	"github.com/lariv-in/lariv/core"
 )
 
-// Preferences holds the singleton ID card template and signing key preferences.
+// Preferences holds the singleton ID card template, signing key, and signature preferences.
 type Preferences struct {
-	CardTemplate   string
-	LayoutTemplate string
-	SigningKey     string
+	CardTemplate     string
+	LayoutTemplate   string
+	SigningKey       string
+	SignatureVNodeID *int64
 }
 
 // ParseSigningKeyBase64 decodes a base64-encoded Ed25519 private key into a PASETO v4 secret key.
@@ -39,8 +41,9 @@ func LoadPreferences(ctx context.Context, pool *pgxpool.Pool) (Preferences, erro
 		return Preferences{}, nil
 	}
 	var cardTmpl, layoutTmpl, signingKey *string
-	err := pool.QueryRow(ctx, `SELECT card_template, layout_template, signing_key FROM hr_id_cards.hr_id_card_preferences WHERE id = 1`).
-		Scan(&cardTmpl, &layoutTmpl, &signingKey)
+	var signatureVNodeID *int64
+	err := pool.QueryRow(ctx, `SELECT card_template, layout_template, signing_key, signature_vnode_id FROM hr_id_cards.hr_id_card_preferences WHERE id = 1`).
+		Scan(&cardTmpl, &layoutTmpl, &signingKey, &signatureVNodeID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Preferences{}, nil
 	}
@@ -57,6 +60,7 @@ func LoadPreferences(ctx context.Context, pool *pgxpool.Pool) (Preferences, erro
 	if signingKey != nil {
 		out.SigningKey = *signingKey
 	}
+	out.SignatureVNodeID = signatureVNodeID
 	return out, nil
 }
 
@@ -80,24 +84,26 @@ func SavePreferences(ctx context.Context, pool *pgxpool.Pool, p Preferences, upd
 			}
 		}
 		_, err := pool.Exec(ctx, `
-			INSERT INTO hr_id_cards.hr_id_card_preferences (id, created_at, updated_at, card_template, layout_template, signing_key)
-			VALUES (1, now(), now(), $1, $2, $3)
+			INSERT INTO hr_id_cards.hr_id_card_preferences (id, created_at, updated_at, card_template, layout_template, signing_key, signature_vnode_id)
+			VALUES (1, now(), now(), $1, $2, $3, $4)
 			ON CONFLICT (id) DO UPDATE SET
 				card_template = EXCLUDED.card_template,
 				layout_template = EXCLUDED.layout_template,
 				signing_key = EXCLUDED.signing_key,
+				signature_vnode_id = EXCLUDED.signature_vnode_id,
 				updated_at = now()
-		`, nullable(p.CardTemplate), nullable(p.LayoutTemplate), nullable(p.SigningKey))
+		`, nullable(p.CardTemplate), nullable(p.LayoutTemplate), nullable(p.SigningKey), p.SignatureVNodeID)
 		return err
 	}
 	_, err := pool.Exec(ctx, `
-		INSERT INTO hr_id_cards.hr_id_card_preferences (id, created_at, updated_at, card_template, layout_template)
-		VALUES (1, now(), now(), $1, $2)
+		INSERT INTO hr_id_cards.hr_id_card_preferences (id, created_at, updated_at, card_template, layout_template, signature_vnode_id)
+		VALUES (1, now(), now(), $1, $2, $3)
 		ON CONFLICT (id) DO UPDATE SET
 			card_template = EXCLUDED.card_template,
 			layout_template = EXCLUDED.layout_template,
+			signature_vnode_id = EXCLUDED.signature_vnode_id,
 			updated_at = now()
-	`, nullable(p.CardTemplate), nullable(p.LayoutTemplate))
+	`, nullable(p.CardTemplate), nullable(p.LayoutTemplate), p.SignatureVNodeID)
 	return err
 }
 
@@ -140,4 +146,23 @@ func poolOf(app *core.App) (*pgxpool.Pool, error) {
 		return nil, errors.New("pg pool not found")
 	}
 	return pool, nil
+}
+
+func optID(raw string) *int64 {
+	id, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil || id <= 0 {
+		return nil
+	}
+	return &id
+}
+
+func vnodeLabel(ctx context.Context, pool *pgxpool.Pool, id *int64) string {
+	if pool == nil || id == nil || *id <= 0 {
+		return ""
+	}
+	var name string
+	if err := pool.QueryRow(ctx, `SELECT filesystem.decode_label(path) FROM filesystem.filesystem_nodes WHERE id = $1`, *id).Scan(&name); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(name)
 }

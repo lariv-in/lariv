@@ -45,11 +45,19 @@ function splitSvgPages(svgText) {
   });
 }
 
-async function attachQrAsset(assetsObj, qrJwt, qrName = "id-card-qr.svg") {
+function pasetoToBinaryString(token) {
+  const payload = token.startsWith("v4.public.") ? token.slice("v4.public.".length) : token;
+  let b64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+  while (b64.length % 4) b64 += "=";
+  return atob(b64);
+}
+
+async function attachQrAsset(assetsObj, qrJwt, qrName = "id-card-aztec.svg") {
   if (!qrJwt) return assetsObj;
-  await customElements.whenDefined("lariv-qrcode");
-  const LarivQRCode = customElements.get("lariv-qrcode");
-  const svg = LarivQRCode?.toSvg ? LarivQRCode.toSvg(qrJwt) : "";
+  await customElements.whenDefined("lariv-aztec");
+  const LarivAztec = customElements.get("lariv-aztec");
+  const binary = pasetoToBinaryString(qrJwt);
+  const svg = LarivAztec?.toSvg ? LarivAztec.toSvg(binary, { binary: true }) : "";
   if (svg) {
     assetsObj[qrName] = encodeBase64Utf8(svg);
   }
@@ -68,7 +76,7 @@ class LarivHrIdCardPreview extends HTMLElement {
       assetsObj = {};
     }
     const qrJwt = this.getAttribute("qr-jwt") || "";
-    const qrName = this.getAttribute("qr-name") || "id-card-qr.svg";
+    const qrName = this.getAttribute("qr-name") || "id-card-aztec.svg";
     await attachQrAsset(assetsObj, qrJwt, qrName);
     typstEl.setAttribute("assets", JSON.stringify(assetsObj));
   }

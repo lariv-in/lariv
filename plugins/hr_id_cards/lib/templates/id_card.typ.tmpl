@@ -118,12 +118,12 @@
           radius: 1mm,
           stroke: 0.6pt + ink,
           fill: rgb("#f4f4f1"),
-          {{ if .QrCode }}
-          image("{{ .QrCode }}", width: 26mm, height: 26mm, fit: "contain")
+          {{ if .AztecCode }}
+          image("{{ .AztecCode }}", width: 26mm, height: 26mm, fit: "contain")
           {{ else }}
           align(center + horizon)[
             #set text(size: 6pt, fill: muted, weight: "medium", tracking: 0.3pt)
-            QR CODE
+            AZTEC CODE
           ]
           {{ end }},
         ),
@@ -141,6 +141,15 @@
       #text(size: 6pt, fill: ink)[{{ typst .PresentAddress }}]
       {{ end }}
       #v(1fr)
+      {{ if .SignatureVnodeId }}
+      #align(right)[
+        #block(width: 24mm)[
+          #image("{{ vnodeImage .SignatureVnodeId }}", width: 24mm, height: 9mm, fit: "contain")
+          #line(length: 100%, stroke: 0.4pt + hairline)
+          #align(center, text(size: 5pt, fill: muted)[Authorized Signatory])
+        ]
+      ]
+      {{ end }}
       #align(center, text(size: 5.5pt, fill: muted)[
         If found, please return to the issuing organization.
       ])
