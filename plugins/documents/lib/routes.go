@@ -13,17 +13,23 @@ import (
 const routeOwner = "documents"
 
 const (
-	nameList         = "list"
-	nameListQuery    = "list_query"
-	nameCreate       = "create"
-	nameCreateSubmit = "create_submit"
-	nameDetail       = "detail"
-	nameDetailSubmit = "detail_submit"
-	nameDelete       = "delete"
-	nameDeleteSubmit = "delete_submit"
-	nameExportHTML   = "export_html"
-	namePrefsGet     = "preferences_get"
-	namePrefsPost    = "preferences_post"
+	nameList           = "list"
+	nameListQuery      = "list_query"
+	nameCreate         = "create"
+	nameCreateSubmit   = "create_submit"
+	nameDetail         = "detail"
+	nameDetailSubmit   = "detail_submit"
+	nameAutosave       = "autosave"
+	nameHistory        = "history"
+	nameHistoryDetail  = "history_detail"
+	nameHistoryRestore = "history_restore"
+	nameHistoryPrune   = "history_prune"
+	nameDelete         = "delete"
+	nameDeleteSubmit   = "delete_submit"
+	nameExportHTML     = "export_html"
+	namePreview        = "preview"
+	namePrefsGet       = "preferences_get"
+	namePrefsPost      = "preferences_post"
 )
 
 type handlerFunc func(app *core.App, w http.ResponseWriter, r *http.Request)
@@ -44,8 +50,14 @@ func routeTable() []routeSpec {
 		{nameCreateSubmit, http.MethodPost, "/dashboard/documents/create", createSubmit, false},
 		{namePrefsGet, http.MethodGet, "/dashboard/documents/preferences", preferencesForm, true},
 		{namePrefsPost, http.MethodPost, "/dashboard/documents/preferences", preferencesSubmit, false},
+		{namePreview, http.MethodPost, "/dashboard/documents/preview", previewHTMLHandler, false},
 		{nameDetail, http.MethodGet, "/dashboard/documents/{id}", detailPage, true},
 		{nameDetailSubmit, http.MethodPost, "/dashboard/documents/{id}", detailSubmit, false},
+		{nameAutosave, http.MethodPost, "/dashboard/documents/{id}/autosave", autosaveSubmit, false},
+		{nameHistory, http.MethodGet, "/dashboard/documents/{id}/history", historyPage, true},
+		{nameHistoryPrune, http.MethodPost, "/dashboard/documents/{id}/history/prune", historyPruneSubmit, false},
+		{nameHistoryDetail, http.MethodGet, "/dashboard/documents/{id}/history/{revId}", historyDetailPage, true},
+		{nameHistoryRestore, http.MethodPost, "/dashboard/documents/{id}/history/{revId}/restore", historyRestoreSubmit, false},
 		{nameDelete, http.MethodGet, "/dashboard/documents/{id}/delete", deleteForm, true},
 		{nameDeleteSubmit, http.MethodPost, "/dashboard/documents/{id}/delete", deleteSubmit, false},
 		{nameExportHTML, http.MethodGet, "/dashboard/documents/{id}/export/html", exportHTMLHandler, false},

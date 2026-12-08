@@ -18,6 +18,18 @@ type Document struct {
 	Content        string
 }
 
+// DocumentRevision is one row of documents.document_revisions.
+type DocumentRevision struct {
+	ID             int64
+	DocumentID     int64
+	CreatedAt      *time.Time
+	CreatedBy      *int64
+	Source         string
+	DocumentNumber string
+	IssuedDate     *time.Time
+	Content        string
+}
+
 // Preferences is the singleton row (id = 1) of documents.document_preferences.
 type Preferences struct {
 	ID                   int64
@@ -73,4 +85,28 @@ func installModels(app *core.App) {
 			prefTemplate,
 		},
 	}, "models", "documents", "preferences")
+
+	revID := &pgdb.Field[int64]{Column: "id", Required: true, HasDef: true}
+	revDocID := &pgdb.Field[int64]{Column: "document_id", Required: true}
+	revCreated := &pgdb.Field[*time.Time]{Column: "created_at", HasDef: true}
+	revCreatedBy := &pgdb.Field[*int64]{Column: "created_by"}
+	revSource := &pgdb.Field[string]{Column: "source", Required: true}
+	revNumber := &pgdb.Field[string]{Column: "document_number", Required: true}
+	revIssued := &pgdb.Field[*time.Time]{Column: "issued_date"}
+	revContent := &pgdb.Field[string]{Column: "content", HasDef: true}
+	app.SetItem(&pgdb.Model{
+		Schema:             "documents",
+		Table:              "document_revisions",
+		DefaultSearchField: "document_number",
+		Fields: []pgdb.ModelField{
+			revID,
+			revDocID,
+			revCreated,
+			revCreatedBy,
+			revSource,
+			revNumber,
+			revIssued,
+			revContent,
+		},
+	}, "models", "documents", "document_revision")
 }

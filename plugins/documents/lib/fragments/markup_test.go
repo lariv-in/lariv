@@ -62,8 +62,7 @@ func TestDocumentsMarkup(t *testing.T) {
 	for _, want := range []string{
 		`<lariv-document-dirty-form>`,
 		`<lariv-button-submit form="document-detail-form" fit label="Save" disabled></lariv-button-submit>`,
-		`<lariv-button-download href="/dashboard/documents/5/export/html" download="DOC-005.html" label="Export HTML"`,
-		`<lariv-document-print-button src="/dashboard/documents/5/export/html?inline=1" label="Export PDF"></lariv-document-print-button>`,
+		`<lariv-document-print-button src="/dashboard/documents/5/export/html?inline=1" icon="file-type-pdf" aria-label="Export PDF" title="Export PDF" shape="square" variant="plain"></lariv-document-print-button>`,
 		`<lariv-form id="document-detail-form" method="POST" action="/dashboard/documents/5">`,
 		`<lariv-input-text name="document_number" label="Document Number" value="DOC-005"></lariv-input-text>`,
 		`<lariv-input-date name="issued_date" label="Issued Date" value="2026-12-07"></lariv-input-date>`,
@@ -72,6 +71,9 @@ func TestDocumentsMarkup(t *testing.T) {
 		if !strings.Contains(detailHTML, want) {
 			t.Errorf("missing %q in DetailPage:\n%s", want, detailHTML)
 		}
+	}
+	if strings.Contains(detailHTML, "Export HTML") {
+		t.Errorf("DetailPage should not render Export HTML button:\n%s", detailHTML)
 	}
 	if strings.Contains(detailHTML, "<iframe") {
 		t.Errorf("DetailPage should not render an iframe:\n%s", detailHTML)
@@ -145,5 +147,93 @@ func TestDocumentsMarkup(t *testing.T) {
 	}
 	if !strings.Contains(prefsHTML, `<lariv-input-code-textarea name="html_template" label="HTML Export Template" language="html"`) {
 		t.Errorf("missing html_template code textarea:\n%s", prefsHTML)
+	}
+
+	buf.Reset()
+	if err := DetailPage(DetailView{
+		Title:             "DOC-005",
+		Action:            "/dashboard/documents/5",
+		AutosaveAction:    "/dashboard/documents/5/autosave",
+		PreviewAction:     "/dashboard/documents/preview",
+		ExpectedUpdatedAt: "2026-12-08T10:00:00Z",
+		DocumentNumber:    "DOC-005",
+	}).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	autosaveHTML := buf.String()
+	for _, want := range []string{
+		`<lariv-document-dirty-form autosave-action="/dashboard/documents/5/autosave">`,
+		`data-autosave-status`,
+		`<lariv-input-text name="expected_updated_at" value="2026-12-08T10:00:00Z" hidden></lariv-input-text>`,
+		`<lariv-document-editor-layout>`,
+		`<lariv-document-preview-tab slot="tab" data-tab="preview" data-label="Preview" preview-action="/dashboard/documents/preview"></lariv-document-preview-tab>`,
+	} {
+		if !strings.Contains(autosaveHTML, want) {
+			t.Errorf("missing %q in autosave DetailPage:\n%s", want, autosaveHTML)
+		}
+	}
+
+	buf.Reset()
+	if err := HistoryPage(HistoryView{
+		Title:       "DOC-005 History",
+		PruneAction: "/dashboard/documents/5/history/prune",
+		Pruned:      true,
+		Page:        1,
+		Pages:       1,
+		PageSize:    12,
+		Rows: []RevisionRow{
+			{
+				IDText:         "9",
+				CreatedAt:      "2026-12-08 10:00",
+				Source:         "autosave",
+				Author:         "User #1",
+				DocumentNumber: "DOC-005",
+				IssuedDate:     "2026-12-08",
+				Href:           "/dashboard/documents/5/history/9",
+			},
+		},
+	}).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	histHTML := buf.String()
+	for _, want := range []string{
+		`action="/dashboard/documents/5/history/prune"`,
+		`Autosave revisions have been pruned.`,
+		`href="/dashboard/documents/5/history/9"`,
+		`autosave`,
+	} {
+		if !strings.Contains(histHTML, want) {
+			t.Errorf("missing %q in HistoryPage:\n%s", want, histHTML)
+		}
+	}
+	if strings.Contains(histHTML, "Back to Document") {
+		t.Errorf("HistoryPage should not contain Back to Document button:\n%s", histHTML)
+	}
+
+	buf.Reset()
+	if err := HistoryDetailPage(HistoryDetailView{
+		Title:          "Revision #9",
+		RestoreAction:  "/dashboard/documents/5/history/9/restore",
+		CreatedAt:      "2026-12-08 10:00",
+		Source:         "autosave",
+		Author:         "User #1",
+		DocumentNumber: "DOC-005",
+		IssuedDate:     "2026-12-08",
+		Content:        "# Hello",
+	}).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	histDetailHTML := buf.String()
+	for _, want := range []string{
+		`action="/dashboard/documents/5/history/9/restore"`,
+		`Restore this version`,
+		`readonly`,
+	} {
+		if !strings.Contains(histDetailHTML, want) {
+			t.Errorf("missing %q in HistoryDetailPage:\n%s", want, histDetailHTML)
+		}
+	}
+	if strings.Contains(histDetailHTML, "Back to History") {
+		t.Errorf("HistoryDetailPage should not contain Back to History button:\n%s", histDetailHTML)
 	}
 }

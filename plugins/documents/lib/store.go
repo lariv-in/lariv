@@ -28,6 +28,21 @@ type NotFoundError struct {
 
 func (e NotFoundError) Error() string { return e.Message }
 
+// ConflictError reports a concurrent modification and maps to HTTP 409.
+type ConflictError struct {
+	Message string
+}
+
+func (e ConflictError) Error() string { return e.Message }
+
+const (
+	RevisionSourceCreate   = "create"
+	RevisionSourceManual   = "manual"
+	RevisionSourceAutosave = "autosave"
+	RevisionSourceRestore  = "restore"
+	autosaveCoalesceWindow = 5 * time.Minute
+)
+
 func poolFromBus(app *core.App) (*pgxpool.Pool, error) {
 	pool, ok := app.GetItem[*pgxpool.Pool]("db", "pg")
 	if !ok || pool == nil {
@@ -42,9 +57,19 @@ func isUniqueViolation(err error) bool {
 }
 
 func createDocument(ctx context.Context, pool *pgxpool.Pool, docNumber string, issuedDate *time.Time, content string) (Document, error) {
+	return createDocumentWithActor(ctx, pool, docNumber, issuedDate, content, nil)
+}
+
+func createDocumentWithActor(ctx context.Context, pool *pgxpool.Pool, docNumber string, issuedDate *time.Time, content string, actorID *int64) (Document, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return Document{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	now := time.Now().UTC()
 	var doc Document
-	err := pool.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		INSERT INTO documents.documents (created_at, updated_at, document_number, issued_date, content)
 		VALUES ($1, $2, $3, $4, $5)
 		RETURNING id, created_at, updated_at, document_number, issued_date, content`,
@@ -53,7 +78,16 @@ func createDocument(ctx context.Context, pool *pgxpool.Pool, docNumber string, i
 	if isUniqueViolation(err) {
 		return Document{}, ValidationError{Message: "A document with this document number already exists."}
 	}
-	return doc, err
+	if err != nil {
+		return Document{}, err
+	}
+	if err := insertRevisionTx(ctx, tx, doc, RevisionSourceCreate, actorID, now); err != nil {
+		return Document{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Document{}, err
+	}
+	return doc, nil
 }
 
 func getDocument(ctx context.Context, pool *pgxpool.Pool, id int64) (Document, error) {
@@ -70,21 +104,234 @@ func getDocument(ctx context.Context, pool *pgxpool.Pool, id int64) (Document, e
 }
 
 func updateDocument(ctx context.Context, pool *pgxpool.Pool, id int64, docNumber string, issuedDate *time.Time, content string) error {
-	now := time.Now().UTC()
-	tag, err := pool.Exec(ctx, `
-		UPDATE documents.documents
-		SET document_number = $1, issued_date = $2, content = $3, updated_at = $4
-		WHERE id = $5`, docNumber, issuedDate, content, now, id)
-	if isUniqueViolation(err) {
-		return ValidationError{Message: "A document with this document number already exists."}
+	_, err := updateDocumentWithRevision(ctx, pool, id, docNumber, issuedDate, content, RevisionSourceManual, nil, nil)
+	return err
+}
+
+func updateDocumentWithRevision(
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	id int64,
+	docNumber string,
+	issuedDate *time.Time,
+	content string,
+	source string,
+	actorID *int64,
+	expectedUpdatedAt *time.Time,
+) (Document, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return Document{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var current Document
+	err = tx.QueryRow(ctx, `
+		SELECT id, created_at, updated_at, document_number, issued_date, content
+		FROM documents.documents
+		WHERE id = $1
+		FOR UPDATE`, id,
+	).Scan(&current.ID, &current.CreatedAt, &current.UpdatedAt, &current.DocumentNumber, &current.IssuedDate, &current.Content)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Document{}, NotFoundError{Message: "document not found"}
 	}
 	if err != nil {
-		return err
+		return Document{}, err
 	}
-	if tag.RowsAffected() == 0 {
-		return NotFoundError{Message: "document not found"}
+
+	if expectedUpdatedAt != nil && !sameTimestamp(current.UpdatedAt, expectedUpdatedAt) {
+		return Document{}, ConflictError{Message: "This document was modified elsewhere. Reload to view the latest version."}
 	}
-	return nil
+
+	if current.DocumentNumber == docNumber && sameDate(current.IssuedDate, issuedDate) && current.Content == content {
+		if err := tx.Commit(ctx); err != nil {
+			return Document{}, err
+		}
+		return current, nil
+	}
+
+	now := time.Now().UTC()
+	var updated Document
+	err = tx.QueryRow(ctx, `
+		UPDATE documents.documents
+		SET document_number = $1, issued_date = $2, content = $3, updated_at = $4
+		WHERE id = $5
+		RETURNING id, created_at, updated_at, document_number, issued_date, content`,
+		docNumber, issuedDate, content, now, id,
+	).Scan(&updated.ID, &updated.CreatedAt, &updated.UpdatedAt, &updated.DocumentNumber, &updated.IssuedDate, &updated.Content)
+	if isUniqueViolation(err) {
+		return Document{}, ValidationError{Message: "A document with this document number already exists."}
+	}
+	if err != nil {
+		return Document{}, err
+	}
+
+	if err := recordRevisionTx(ctx, tx, updated, source, actorID, now); err != nil {
+		return Document{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Document{}, err
+	}
+	return updated, nil
+}
+
+func recordRevisionTx(ctx context.Context, tx pgx.Tx, doc Document, source string, actorID *int64, now time.Time) error {
+	if source == RevisionSourceAutosave {
+		var latestID int64
+		var latestSource string
+		var latestActor *int64
+		var latestCreatedAt time.Time
+		err := tx.QueryRow(ctx, `
+			SELECT id, source, created_by, created_at
+			FROM documents.document_revisions
+			WHERE document_id = $1
+			ORDER BY created_at DESC, id DESC
+			LIMIT 1`, doc.ID,
+		).Scan(&latestID, &latestSource, &latestActor, &latestCreatedAt)
+		if err == nil && latestSource == RevisionSourceAutosave && sameActor(latestActor, actorID) && now.Sub(latestCreatedAt) <= autosaveCoalesceWindow {
+			_, err = tx.Exec(ctx, `
+				UPDATE documents.document_revisions
+				SET created_at = $1, document_number = $2, issued_date = $3, content = $4
+				WHERE id = $5`,
+				now, doc.DocumentNumber, doc.IssuedDate, doc.Content, latestID,
+			)
+			return err
+		}
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+	}
+	return insertRevisionTx(ctx, tx, doc, source, actorID, now)
+}
+
+func insertRevisionTx(ctx context.Context, tx pgx.Tx, doc Document, source string, actorID *int64, now time.Time) error {
+	_, err := tx.Exec(ctx, `
+		INSERT INTO documents.document_revisions (document_id, created_at, created_by, source, document_number, issued_date, content)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		doc.ID, now, actorID, source, doc.DocumentNumber, doc.IssuedDate, doc.Content,
+	)
+	return err
+}
+
+func listDocumentRevisions(ctx context.Context, pool *pgxpool.Pool, documentID int64, limit, offset int) ([]DocumentRevision, int64, error) {
+	if limit < 1 {
+		limit = 20
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	var total int64
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM documents.document_revisions WHERE document_id = $1`, documentID).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := pool.Query(ctx, `
+		SELECT id, document_id, created_at, created_by, source, document_number, issued_date, content
+		FROM documents.document_revisions
+		WHERE document_id = $1
+		ORDER BY created_at DESC, id DESC
+		LIMIT $2 OFFSET $3`, documentID, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	var out []DocumentRevision
+	for rows.Next() {
+		var rev DocumentRevision
+		if err := rows.Scan(&rev.ID, &rev.DocumentID, &rev.CreatedAt, &rev.CreatedBy, &rev.Source, &rev.DocumentNumber, &rev.IssuedDate, &rev.Content); err != nil {
+			return nil, 0, err
+		}
+		out = append(out, rev)
+	}
+	return out, total, rows.Err()
+}
+
+func getDocumentRevision(ctx context.Context, pool *pgxpool.Pool, documentID, revisionID int64) (DocumentRevision, error) {
+	var rev DocumentRevision
+	err := pool.QueryRow(ctx, `
+		SELECT id, document_id, created_at, created_by, source, document_number, issued_date, content
+		FROM documents.document_revisions
+		WHERE document_id = $1 AND id = $2`, documentID, revisionID,
+	).Scan(&rev.ID, &rev.DocumentID, &rev.CreatedAt, &rev.CreatedBy, &rev.Source, &rev.DocumentNumber, &rev.IssuedDate, &rev.Content)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return DocumentRevision{}, NotFoundError{Message: "revision not found"}
+	}
+	return rev, err
+}
+
+func restoreDocumentRevision(ctx context.Context, pool *pgxpool.Pool, documentID, revisionID int64, actorID *int64) (Document, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return Document{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var rev DocumentRevision
+	err = tx.QueryRow(ctx, `
+		SELECT id, document_id, created_at, created_by, source, document_number, issued_date, content
+		FROM documents.document_revisions
+		WHERE document_id = $1 AND id = $2`, documentID, revisionID,
+	).Scan(&rev.ID, &rev.DocumentID, &rev.CreatedAt, &rev.CreatedBy, &rev.Source, &rev.DocumentNumber, &rev.IssuedDate, &rev.Content)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Document{}, NotFoundError{Message: "revision not found"}
+	}
+	if err != nil {
+		return Document{}, err
+	}
+
+	now := time.Now().UTC()
+	var updated Document
+	err = tx.QueryRow(ctx, `
+		UPDATE documents.documents
+		SET document_number = $1, issued_date = $2, content = $3, updated_at = $4
+		WHERE id = $5
+		RETURNING id, created_at, updated_at, document_number, issued_date, content`,
+		rev.DocumentNumber, rev.IssuedDate, rev.Content, now, documentID,
+	).Scan(&updated.ID, &updated.CreatedAt, &updated.UpdatedAt, &updated.DocumentNumber, &updated.IssuedDate, &updated.Content)
+	if isUniqueViolation(err) {
+		return Document{}, ValidationError{Message: "A document with this document number already exists."}
+	}
+	if err != nil {
+		return Document{}, err
+	}
+	if err := insertRevisionTx(ctx, tx, updated, RevisionSourceRestore, actorID, now); err != nil {
+		return Document{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Document{}, err
+	}
+	return updated, nil
+}
+
+func pruneAutosaveRevisions(ctx context.Context, pool *pgxpool.Pool, documentID int64) (int64, error) {
+	tag, err := pool.Exec(ctx, `
+		DELETE FROM documents.document_revisions
+		WHERE document_id = $1 AND source = $2`, documentID, RevisionSourceAutosave)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
+func sameTimestamp(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.UTC().Truncate(time.Microsecond).Equal(b.UTC().Truncate(time.Microsecond))
+}
+
+func sameDate(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.UTC().Format("2006-01-02") == b.UTC().Format("2006-01-02")
+}
+
+func sameActor(a, b *int64) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
 
 func deleteDocument(ctx context.Context, pool *pgxpool.Pool, id int64) error {

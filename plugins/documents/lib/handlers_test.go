@@ -2,11 +2,14 @@ package lib
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
@@ -128,6 +131,9 @@ func TestAppTileRoutesModelsAndComponents(t *testing.T) {
 	if _, ok := app.GetItem[*pgdb.Model]("models", "documents", "preferences"); !ok {
 		t.Fatal("missing preferences model")
 	}
+	if _, ok := app.GetItem[*pgdb.Model]("models", "documents", "document_revision"); !ok {
+		t.Fatal("missing document_revision model")
+	}
 	reg, err := webcomponents.FromApp(app)
 	if err != nil {
 		t.Fatal(err)
@@ -138,10 +144,22 @@ func TestAppTileRoutesModelsAndComponents(t *testing.T) {
 	if _, ok := reg["lariv-document-dirty-form"]; !ok {
 		t.Fatal("missing lariv-document-dirty-form web component")
 	}
+	if _, ok := reg["lariv-document-preview-tab"]; !ok {
+		t.Fatal("missing lariv-document-preview-tab web component")
+	}
+	if _, ok := reg["lariv-document-editor-layout"]; !ok {
+		t.Fatal("missing lariv-document-editor-layout web component")
+	}
 	if _, ok := reg["lariv-milkdown-crepe"]; !ok {
 		t.Fatal("missing lariv-milkdown-crepe web component")
 	}
-	for _, name := range []string{nameList, nameList + "_partial", nameList + "_nav", nameListQuery, nameCreate, nameDetail, nameDetailSubmit, nameDelete, nameExportHTML, namePrefsGet, namePrefsPost} {
+	for _, name := range []string{
+		nameList, nameList + "_partial", nameList + "_nav", nameListQuery,
+		nameCreate, nameDetail, nameDetailSubmit, nameAutosave, namePreview,
+		nameHistory, nameHistory + "_partial", nameHistory + "_nav",
+		nameHistoryDetail, nameHistoryRestore, nameHistoryPrune,
+		nameDelete, nameExportHTML, namePrefsGet, namePrefsPost,
+	} {
 		if _, err := httplib.Key(app, routeOwner, name); err != nil {
 			t.Errorf("missing route %s: %v", name, err)
 		}
@@ -199,6 +217,7 @@ func TestDetailSidebarHasDocumentAndModuleSections(t *testing.T) {
 	for _, want := range []string{
 		`<lariv-sidebar-menu title="DOC-042">`,
 		`<lariv-sidebar-menu-item href="/dashboard/documents/42" active>Detail</lariv-sidebar-menu-item>`,
+		`<lariv-sidebar-menu-item href="/dashboard/documents/42/history">History</lariv-sidebar-menu-item>`,
 		`<lariv-sidebar-menu title="Documents">`,
 		`<lariv-sidebar-menu-item href="/dashboard/documents">All Documents</lariv-sidebar-menu-item>`,
 		`<lariv-sidebar-menu-item href="/dashboard/documents/preferences">Preferences</lariv-sidebar-menu-item>`,
@@ -225,5 +244,82 @@ func TestDefaultHTMLTemplateOverride(t *testing.T) {
 	}
 	if got := DefaultHTMLTemplateForApp(app); got != custom {
 		t.Fatalf("expected custom default template to persist after ProvidePhase.End, got %q", got)
+	}
+}
+
+func TestAutosaveValidationAndTimestampHelpers(t *testing.T) {
+	app := newTestApp(t)
+	h := routeHandler(t, app, nameAutosave)
+
+	cases := []struct {
+		name       string
+		pathID     string
+		form       url.Values
+		wantStatus int
+		wantErr    string
+	}{
+		{
+			name:       "empty document number",
+			pathID:     "42",
+			form:       url.Values{"document_number": {""}, "issued_date": {"2026-12-08"}, "content": {"hi"}},
+			wantStatus: http.StatusUnprocessableEntity,
+			wantErr:    "Document number is required.",
+		},
+		{
+			name:       "invalid issued date",
+			pathID:     "42",
+			form:       url.Values{"document_number": {"DOC-042"}, "issued_date": {"not-a-date"}, "content": {"hi"}},
+			wantStatus: http.StatusUnprocessableEntity,
+			wantErr:    "Issued date must be in YYYY-MM-DD format.",
+		},
+		{
+			name:       "invalid expected_updated_at",
+			pathID:     "42",
+			form:       url.Values{"document_number": {"DOC-042"}, "expected_updated_at": {"bad-ts"}, "content": {"hi"}},
+			wantStatus: http.StatusUnprocessableEntity,
+			wantErr:    "invalid expected_updated_at",
+		},
+		{
+			name:       "invalid id",
+			pathID:     "abc",
+			form:       url.Values{"document_number": {"DOC-042"}},
+			wantStatus: http.StatusBadRequest,
+			wantErr:    "invalid document id",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/dashboard/documents/"+tc.pathID+"/autosave", strings.NewReader(tc.form.Encode()))
+			req.SetPathValue("id", tc.pathID)
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("X-Test-User", "1:admin:0")
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d; body = %s", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			var resp autosaveResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+				t.Fatalf("json decode: %v", err)
+			}
+			if resp.OK || resp.Error != tc.wantErr {
+				t.Fatalf("resp = %+v, want ok=false error=%q", resp, tc.wantErr)
+			}
+		})
+	}
+
+	now := time.Date(2026, 12, 8, 10, 0, 0, 123456789, time.UTC)
+	truncated := time.Date(2026, 12, 8, 10, 0, 0, 123456000, time.UTC)
+	if !sameTimestamp(&now, &truncated) {
+		t.Fatal("expected sameTimestamp to compare at microsecond precision")
+	}
+	parsed, err := parseExpectedUpdatedAt(formatTimestamp(&now))
+	if err != nil || parsed == nil || !sameTimestamp(&now, parsed) {
+		t.Fatalf("round-trip timestamp failed: parsed=%v err=%v", parsed, err)
+	}
+	var a, b int64 = 7, 7
+	if !sameActor(&a, &b) || sameActor(&a, nil) {
+		t.Fatal("unexpected sameActor result")
 	}
 }

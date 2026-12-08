@@ -16,11 +16,15 @@ type DocumentWrite struct {
 }
 
 type (
-	CreateDocumentFunc  func(ctx context.Context, input DocumentWrite) (Document, error)
-	UpdateDocumentFunc  func(ctx context.Context, id int64, input DocumentWrite) (Document, error)
-	GetDocumentFunc     func(ctx context.Context, id int64) (Document, error)
-	SearchDocumentsFunc func(ctx context.Context, query string, limit int) ([]Document, error)
-	DeleteDocumentFunc  func(ctx context.Context, id int64) error
+	CreateDocumentFunc          func(ctx context.Context, input DocumentWrite) (Document, error)
+	UpdateDocumentFunc          func(ctx context.Context, id int64, input DocumentWrite) (Document, error)
+	GetDocumentFunc             func(ctx context.Context, id int64) (Document, error)
+	SearchDocumentsFunc         func(ctx context.Context, query string, limit int) ([]Document, error)
+	DeleteDocumentFunc          func(ctx context.Context, id int64) error
+	ListDocumentRevisionsFunc   func(ctx context.Context, documentID int64, limit, offset int) ([]DocumentRevision, int64, error)
+	GetDocumentRevisionFunc     func(ctx context.Context, documentID, revisionID int64) (DocumentRevision, error)
+	RestoreDocumentRevisionFunc func(ctx context.Context, documentID, revisionID int64, actorID *int64) (Document, error)
+	PruneAutosaveRevisionsFunc  func(ctx context.Context, documentID int64) (int64, error)
 )
 
 func installServices(app *core.App) {
@@ -85,4 +89,36 @@ func installServices(app *core.App) {
 		}
 		return deleteDocument(ctx, pool, id)
 	}), "documents", "services", "delete_document")
+
+	app.SetItem(ListDocumentRevisionsFunc(func(ctx context.Context, documentID int64, limit, offset int) ([]DocumentRevision, int64, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return nil, 0, err
+		}
+		return listDocumentRevisions(ctx, pool, documentID, limit, offset)
+	}), "documents", "services", "list_document_revisions")
+
+	app.SetItem(GetDocumentRevisionFunc(func(ctx context.Context, documentID, revisionID int64) (DocumentRevision, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return DocumentRevision{}, err
+		}
+		return getDocumentRevision(ctx, pool, documentID, revisionID)
+	}), "documents", "services", "get_document_revision")
+
+	app.SetItem(RestoreDocumentRevisionFunc(func(ctx context.Context, documentID, revisionID int64, actorID *int64) (Document, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return Document{}, err
+		}
+		return restoreDocumentRevision(ctx, pool, documentID, revisionID, actorID)
+	}), "documents", "services", "restore_document_revision")
+
+	app.SetItem(PruneAutosaveRevisionsFunc(func(ctx context.Context, documentID int64) (int64, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return 0, err
+		}
+		return pruneAutosaveRevisions(ctx, pool, documentID)
+	}), "documents", "services", "prune_autosave_revisions")
 }

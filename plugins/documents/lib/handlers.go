@@ -1,6 +1,8 @@
 package lib
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	"github.com/a-h/templ"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/documents/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
@@ -174,7 +177,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	created, err := createDocument(r.Context(), pool, docNumber, issuedDate, content)
+	created, err := createDocumentWithActor(r.Context(), pool, docNumber, issuedDate, content, actorIDPtr(app, r))
 	if err != nil {
 		renderFormErrorWithStatus(app, w, r, statusFor(err), fragments.FormView{
 			Title:          "New document",
@@ -227,6 +230,9 @@ func buildDetailView(app *core.App, doc Document, idStr, docNumber, issuedDate, 
 	return fragments.DetailView{
 		Title:               doc.DocumentNumber,
 		Action:              routePath(app, nameDetailSubmit, idStr),
+		AutosaveAction:      routePath(app, nameAutosave, idStr),
+		PreviewAction:       routePath(app, namePreview),
+		ExpectedUpdatedAt:   formatTimestamp(doc.UpdatedAt),
 		Error:               errMsg,
 		DocumentNumber:      docNumber,
 		IssuedDate:          issuedDate,
@@ -284,12 +290,107 @@ func detailSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := updateDocument(r.Context(), pool, id, docNumber, issuedDate, content); err != nil {
+	expectedUpdatedAt, err := parseExpectedUpdatedAt(vals.Get("expected_updated_at"))
+	if err != nil {
+		renderErr(http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+
+	doc, err := updateDocumentWithRevision(r.Context(), pool, id, docNumber, issuedDate, content, RevisionSourceManual, actorIDPtr(app, r), expectedUpdatedAt)
+	if err != nil {
 		if errors.As(err, &NotFoundError{}) {
 			http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
 			return
 		}
-		renderErr(statusFor(err), err.Error())
+		status := statusFor(err)
+		if status == http.StatusConflict {
+			status = http.StatusUnprocessableEntity
+		}
+		renderErr(status, err.Error())
+		return
+	}
+	view := buildDetailView(app, doc, idStr, doc.DocumentNumber, formatDate(doc.IssuedDate), doc.Content, "")
+	renderComponent(w, r, http.StatusOK, fragments.DetailForm(view))
+}
+
+type autosaveResponse struct {
+	OK             bool   `json:"ok"`
+	Error          string `json:"error,omitempty"`
+	UpdatedAt      string `json:"updated_at,omitempty"`
+	DocumentNumber string `json:"document_number,omitempty"`
+	IssuedDate     string `json:"issued_date,omitempty"`
+	Content        string `json:"content,omitempty"`
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func autosaveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, autosaveResponse{Error: "invalid document id"})
+		return
+	}
+	vals := requestValues(r)
+	docNumber := strings.TrimSpace(vals.Get("document_number"))
+	issuedDateRaw := strings.TrimSpace(vals.Get("issued_date"))
+	content := vals.Get("content")
+
+	if docNumber == "" {
+		writeJSON(w, http.StatusUnprocessableEntity, autosaveResponse{Error: "Document number is required."})
+		return
+	}
+	issuedDate, err := parseIssuedDate(issuedDateRaw)
+	if err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, autosaveResponse{Error: err.Error()})
+		return
+	}
+	expectedUpdatedAt, err := parseExpectedUpdatedAt(vals.Get("expected_updated_at"))
+	if err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, autosaveResponse{Error: err.Error()})
+		return
+	}
+
+	pool, err := poolFromBus(app)
+	if err != nil {
+		log.Printf("documents: autosave pool: %v", err)
+		writeJSON(w, http.StatusInternalServerError, autosaveResponse{Error: "internal error"})
+		return
+	}
+
+	doc, err := updateDocumentWithRevision(r.Context(), pool, id, docNumber, issuedDate, content, RevisionSourceAutosave, actorIDPtr(app, r), expectedUpdatedAt)
+	if err != nil {
+		status := statusFor(err)
+		if status == http.StatusInternalServerError {
+			log.Printf("documents: autosave: %v", err)
+			writeJSON(w, status, autosaveResponse{Error: "internal error"})
+			return
+		}
+		writeJSON(w, status, autosaveResponse{Error: err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, autosaveResponse{
+		OK:             true,
+		UpdatedAt:      formatTimestamp(doc.UpdatedAt),
+		DocumentNumber: doc.DocumentNumber,
+		IssuedDate:     formatDate(doc.IssuedDate),
+		Content:        doc.Content,
+	})
+}
+
+func historyPage(app *core.App, w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
+		return
+	}
+	pool, err := poolFromBus(app)
+	if err != nil {
+		serverError(w, err)
 		return
 	}
 	doc, err := getDocument(r.Context(), pool, id)
@@ -301,8 +402,161 @@ func detailSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	view := buildDetailView(app, doc, idStr, doc.DocumentNumber, formatDate(doc.IssuedDate), doc.Content, "")
-	renderComponent(w, r, http.StatusOK, fragments.DetailForm(view))
+
+	vals := requestValues(r)
+	pageNum := parsePositiveInt(vals.Get("page"), 1)
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
+	offset := (pageNum - 1) * pageSize
+	revs, total, err := listDocumentRevisions(r.Context(), pool, doc.ID, pageSize, offset)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+
+	loc := usersLib.Location(app, r.Context())
+	idStr := itoa64(doc.ID)
+	basePath := routePath(app, nameHistory, idStr)
+	pages := max(int((total+int64(pageSize)-1)/int64(pageSize)), 1)
+
+	rowViews := make([]fragments.RevisionRow, 0, len(revs))
+	for _, rev := range revs {
+		revIDStr := itoa64(rev.ID)
+		author := "System"
+		if rev.CreatedBy != nil {
+			author = "User #" + itoa64(*rev.CreatedBy)
+		}
+		rowViews = append(rowViews, fragments.RevisionRow{
+			IDText:         revIDStr,
+			CreatedAt:      formatTime(rev.CreatedAt, loc),
+			Author:         author,
+			Source:         rev.Source,
+			DocumentNumber: rev.DocumentNumber,
+			IssuedDate:     formatDate(rev.IssuedDate),
+			Href:           routePath(app, nameHistoryDetail, idStr, revIDStr),
+			RestoreHref:    routePath(app, nameHistoryRestore, idStr, revIDStr),
+		})
+	}
+
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title:   doc.DocumentNumber + " - History",
+		Crumbs:  []fragments.Crumb{{Label: "Documents", Href: routePath(app, nameList)}, {Label: doc.DocumentNumber, Href: routePath(app, nameDetail, idStr)}, {Label: "History"}},
+		Sidebar: detailSidebarTab(app, doc, "history"),
+		Main: fragments.HistoryPage(fragments.HistoryView{
+			Title:       doc.DocumentNumber + " History",
+			PruneAction: routePath(app, nameHistoryPrune, idStr),
+			Pruned:      r.URL.Query().Get("pruned") == "1",
+			Rows:        rowViews,
+			Page:        pageNum,
+			Pages:       pages,
+			PageSize:    pageSize,
+			PrevHref:    prevPageURL(basePath, "", "", pageNum, "", pageSize),
+			NextHref:    nextPageURL(basePath, "", "", pageNum, pages, "", pageSize),
+		}),
+	})
+}
+
+func historyDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
+		return
+	}
+	revID, err := strconv.ParseInt(strings.TrimSpace(r.PathValue("revId")), 10, 64)
+	if err != nil || revID <= 0 {
+		http.Redirect(w, r, routePath(app, nameHistory, itoa64(id)), http.StatusSeeOther)
+		return
+	}
+	pool, err := poolFromBus(app)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	doc, err := getDocument(r.Context(), pool, id)
+	if err != nil {
+		if errors.As(err, &NotFoundError{}) {
+			http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
+			return
+		}
+		serverError(w, err)
+		return
+	}
+	rev, err := getDocumentRevision(r.Context(), pool, id, revID)
+	if err != nil {
+		if errors.As(err, &NotFoundError{}) {
+			http.Redirect(w, r, routePath(app, nameHistory, itoa64(id)), http.StatusSeeOther)
+			return
+		}
+		serverError(w, err)
+		return
+	}
+
+	loc := usersLib.Location(app, r.Context())
+	idStr := itoa64(doc.ID)
+	revIDStr := itoa64(rev.ID)
+	author := "System"
+	if rev.CreatedBy != nil {
+		author = "User #" + itoa64(*rev.CreatedBy)
+	}
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title:   fmt.Sprintf("%s - Revision #%s", doc.DocumentNumber, revIDStr),
+		Crumbs:  []fragments.Crumb{{Label: "Documents", Href: routePath(app, nameList)}, {Label: doc.DocumentNumber, Href: routePath(app, nameDetail, idStr)}, {Label: "History", Href: routePath(app, nameHistory, idStr)}, {Label: "#" + revIDStr}},
+		Sidebar: detailSidebarTab(app, doc, "history"),
+		Main: fragments.HistoryDetailPage(fragments.HistoryDetailView{
+			Title:          fmt.Sprintf("Revision #%s", revIDStr),
+			RestoreAction:  routePath(app, nameHistoryRestore, idStr, revIDStr),
+			CreatedAt:      formatTime(rev.CreatedAt, loc),
+			Author:         author,
+			Source:         rev.Source,
+			DocumentNumber: rev.DocumentNumber,
+			IssuedDate:     formatDate(rev.IssuedDate),
+			Content:        rev.Content,
+		}),
+	})
+}
+
+func historyRestoreSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
+		return
+	}
+	revID, err := strconv.ParseInt(strings.TrimSpace(r.PathValue("revId")), 10, 64)
+	if err != nil || revID <= 0 {
+		http.Redirect(w, r, routePath(app, nameHistory, itoa64(id)), http.StatusSeeOther)
+		return
+	}
+	pool, err := poolFromBus(app)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if _, err := restoreDocumentRevision(r.Context(), pool, id, revID, actorIDPtr(app, r)); err != nil {
+		if errors.As(err, &NotFoundError{}) {
+			http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
+			return
+		}
+		serverError(w, err)
+		return
+	}
+	http.Redirect(w, r, routePath(app, nameDetail, itoa64(id)), http.StatusSeeOther)
+}
+
+func historyPruneSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
+		return
+	}
+	pool, err := poolFromBus(app)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if _, err := pruneAutosaveRevisions(r.Context(), pool, id); err != nil {
+		serverError(w, err)
+		return
+	}
+	http.Redirect(w, r, routePath(app, nameHistory, itoa64(id))+"?pruned=1", http.StatusSeeOther)
 }
 
 func deleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -380,16 +634,7 @@ func exportHTMLHandler(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	prefs, err := loadPreferences(r.Context(), pool)
-	if err != nil {
-		serverError(w, err)
-		return
-	}
-	tmplVal := prefs.HTMLTemplate
-	if strings.TrimSpace(tmplVal) == "" {
-		tmplVal = DefaultHTMLTemplateForApp(app)
-	}
-	rendered, err := RenderDocumentHTML(doc, tmplVal)
+	rendered, err := renderDocumentWithPrefs(r.Context(), app, pool, doc)
 	if err != nil {
 		serverError(w, err)
 		return
@@ -401,6 +646,48 @@ func exportHTMLHandler(app *core.App, w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 	}
 	_, _ = io.WriteString(w, rendered)
+}
+
+func previewHTMLHandler(app *core.App, w http.ResponseWriter, r *http.Request) {
+	vals := requestValues(r)
+	docNumber := strings.TrimSpace(vals.Get("document_number"))
+	issuedDateRaw := strings.TrimSpace(vals.Get("issued_date"))
+	content := vals.Get("content")
+
+	issuedDate, err := parseIssuedDate(issuedDateRaw)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	pool, err := poolFromBus(app)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	rendered, err := renderDocumentWithPrefs(r.Context(), app, pool, Document{
+		DocumentNumber: docNumber,
+		IssuedDate:     issuedDate,
+		Content:        content,
+	})
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = io.WriteString(w, rendered)
+}
+
+func renderDocumentWithPrefs(ctx context.Context, app *core.App, pool *pgxpool.Pool, doc Document) (string, error) {
+	prefs, err := loadPreferences(ctx, pool)
+	if err != nil {
+		return "", err
+	}
+	tmplVal := prefs.HTMLTemplate
+	if strings.TrimSpace(tmplVal) == "" {
+		tmplVal = DefaultHTMLTemplateForApp(app)
+	}
+	return RenderDocumentHTML(doc, tmplVal)
 }
 
 func preferencesForm(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -488,13 +775,18 @@ func documentsSidebar(app *core.App, listActive, prefsActive bool) templ.Compone
 }
 
 func detailSidebar(app *core.App, doc Document) templ.Component {
+	return detailSidebarTab(app, doc, "detail")
+}
+
+func detailSidebarTab(app *core.App, doc Document, activeTab string) templ.Component {
 	idStr := itoa64(doc.ID)
 	return fragments.Sidebar(fragments.SidebarView{
 		Sections: []fragments.SidebarSection{
 			{
 				Title: doc.DocumentNumber,
 				Items: []fragments.SidebarItem{
-					{Title: "Detail", Href: routePath(app, nameDetail, idStr), Active: true},
+					{Title: "Detail", Href: routePath(app, nameDetail, idStr), Active: activeTab == "detail"},
+					{Title: "History", Href: routePath(app, nameHistory, idStr), Active: activeTab == "history"},
 				},
 			},
 			{
@@ -552,6 +844,35 @@ func parseIssuedDate(raw string) (*time.Time, error) {
 	parsed, err := time.Parse("2006-01-02", trimmed)
 	if err != nil {
 		return nil, ValidationError{Message: "Issued date must be in YYYY-MM-DD format."}
+	}
+	utc := parsed.UTC()
+	return &utc, nil
+}
+
+func actorIDPtr(app *core.App, r *http.Request) *int64 {
+	actor, ok := actorFromBus(app, r.Context())
+	if !ok || actor.UserID <= 0 {
+		return nil
+	}
+	id := actor.UserID
+	return &id
+}
+
+func formatTimestamp(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339Nano)
+}
+
+func parseExpectedUpdatedAt(raw string) (*time.Time, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, trimmed)
+	if err != nil {
+		return nil, ValidationError{Message: "invalid expected_updated_at"}
 	}
 	utc := parsed.UTC()
 	return &utc, nil

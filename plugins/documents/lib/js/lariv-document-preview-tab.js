@@ -1,0 +1,161 @@
+export class LarivDocumentPreviewTab extends HTMLElement {
+  #editor = null;
+  #listenTarget = null;
+  #iframe = null;
+  #statusEl = null;
+  #reqSeq = 0;
+  #debounceTimer = null;
+  #hasLoaded = false;
+
+  #onTabChange = (e) => {
+    const key = this.getAttribute("data-tab") || "preview";
+    if (e?.detail?.mode === key) {
+      void this.#refresh(e.detail.value);
+    }
+  };
+
+  #onInput = () => {
+    this.#scheduleRefresh();
+  };
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+  }
+
+  connectedCallback() {
+    if (this.shadowRoot.childElementCount === 0) {
+      this.shadowRoot.innerHTML = `<style>
+:host {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 24rem;
+}
+:host([hidden]) { display: none; }
+:host([slot="preview"]) {
+  min-height: 0;
+  height: 100%;
+}
+.status {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: color-mix(in srgb, var(--lariv-base-content, #18181b) 70%, transparent);
+}
+.status[hidden] { display: none; }
+iframe {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 24rem;
+  border: 0;
+  background: #ffffff;
+}
+:host([slot="preview"]) iframe {
+  min-height: 0;
+  height: 100%;
+}
+</style>
+<div class="status" hidden></div>
+<iframe sandbox="allow-same-origin allow-scripts"></iframe>`;
+      this.#statusEl = this.shadowRoot.querySelector(".status");
+      this.#iframe = this.shadowRoot.querySelector("iframe");
+    }
+
+    const tabEditor = this.closest("lariv-milkdown-crepe");
+    const form = this.closest("lariv-form") || document.getElementById("document-detail-form");
+    const layout = this.closest("lariv-document-editor-layout");
+
+    if (tabEditor) {
+      this.#editor = tabEditor;
+      this.#listenTarget = null;
+      this.#editor.addEventListener("lariv-milkdown-tab-change", this.#onTabChange);
+      const key = this.getAttribute("data-tab") || "preview";
+      if (this.#editor.mode === key) {
+        void this.#refresh();
+      }
+    } else {
+      this.#editor = layout?.querySelector("lariv-milkdown-crepe") || form?.querySelector("lariv-milkdown-crepe") || null;
+      this.#listenTarget = form || this.#editor;
+      this.#listenTarget?.addEventListener("input", this.#onInput);
+      this.#listenTarget?.addEventListener("change", this.#onInput);
+      void this.#refresh();
+    }
+  }
+
+  disconnectedCallback() {
+    if (this.#debounceTimer !== null) {
+      clearTimeout(this.#debounceTimer);
+      this.#debounceTimer = null;
+    }
+    this.#editor?.removeEventListener("lariv-milkdown-tab-change", this.#onTabChange);
+    this.#listenTarget?.removeEventListener("input", this.#onInput);
+    this.#listenTarget?.removeEventListener("change", this.#onInput);
+    this.#editor = null;
+    this.#listenTarget = null;
+  }
+
+  #scheduleRefresh() {
+    if (this.#debounceTimer !== null) {
+      clearTimeout(this.#debounceTimer);
+    }
+    this.#debounceTimer = setTimeout(() => {
+      this.#debounceTimer = null;
+      void this.#refresh();
+    }, 300);
+  }
+
+  async #refresh(contentOverride) {
+    const action = (this.getAttribute("preview-action") || "").trim();
+    if (!action || !this.#iframe) return;
+
+    const seq = ++this.#reqSeq;
+    const form = this.closest("lariv-form") || document.getElementById("document-detail-form");
+    const docNumberEl = form?.querySelector('[name="document_number"]');
+    const issuedDateEl = form?.querySelector('[name="issued_date"]');
+    const editorVal = typeof this.#editor?.value === "string"
+      ? this.#editor.value
+      : (this.#editor?.getAttribute("value") ?? "");
+
+    const fd = new FormData();
+    fd.append("document_number", typeof docNumberEl?.value === "string" ? docNumberEl.value : (docNumberEl?.getAttribute("value") ?? ""));
+    fd.append("issued_date", typeof issuedDateEl?.value === "string" ? issuedDateEl.value : (issuedDateEl?.getAttribute("value") ?? ""));
+    fd.append("content", typeof contentOverride === "string" ? contentOverride : editorVal);
+
+    if (this.#statusEl && !this.#hasLoaded) {
+      this.#statusEl.textContent = "Loading preview...";
+      this.#statusEl.hidden = false;
+    }
+
+    try {
+      const res = await fetch(action, {
+        method: "POST",
+        body: fd,
+        credentials: "same-origin",
+      });
+      const text = await res.text();
+      if (seq !== this.#reqSeq) return;
+      if (!res.ok) {
+        if (this.#statusEl) {
+          this.#statusEl.textContent = text || "Failed to render preview.";
+          this.#statusEl.hidden = false;
+        }
+        return;
+      }
+      this.#hasLoaded = true;
+      if (this.#statusEl) {
+        this.#statusEl.hidden = true;
+      }
+      this.#iframe.srcdoc = text;
+    } catch {
+      if (seq !== this.#reqSeq) return;
+      if (this.#statusEl) {
+        this.#statusEl.textContent = "Failed to render preview.";
+        this.#statusEl.hidden = false;
+      }
+    }
+  }
+}
+
+if (!customElements.get("lariv-document-preview-tab")) {
+  customElements.define("lariv-document-preview-tab", LarivDocumentPreviewTab);
+}

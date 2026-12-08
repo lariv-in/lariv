@@ -32,6 +32,12 @@ func installMigration(app *core.App) error {
 		Up:      addIssuedDateUp,
 		Down:    addIssuedDateDown,
 	})
+	registry.Add("documents", migration.Migration{
+		Name:    "add_document_revisions",
+		Version: 4,
+		Up:      addDocumentRevisionsUp,
+		Down:    addDocumentRevisionsDown,
+	})
 	return nil
 }
 
@@ -107,5 +113,32 @@ func addIssuedDateUp(ctx context.Context, tx pgx.Tx) error {
 
 func addIssuedDateDown(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `ALTER TABLE documents DROP COLUMN IF EXISTS issued_date`)
+	return err
+}
+
+func addDocumentRevisionsUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`CREATE TABLE IF NOT EXISTS document_revisions (
+			id bigserial PRIMARY KEY,
+			document_id bigint NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			created_by bigint,
+			source text NOT NULL,
+			document_number text NOT NULL,
+			issued_date date,
+			content text NOT NULL DEFAULT ''
+		)`,
+		`CREATE INDEX IF NOT EXISTS document_revisions_doc_created_idx ON document_revisions (document_id, created_at DESC, id DESC)`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addDocumentRevisionsDown(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `DROP TABLE IF EXISTS document_revisions`)
 	return err
 }

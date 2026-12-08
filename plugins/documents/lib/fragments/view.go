@@ -18,6 +18,13 @@ func savedValueAttrs(hasError bool, saved string) templ.Attributes {
 	return templ.Attributes{"data-saved-value": saved}
 }
 
+func autosaveActionAttrs(action string) templ.Attributes {
+	if action == "" {
+		return nil
+	}
+	return templ.Attributes{"autosave-action": action}
+}
+
 type pageKey struct{}
 
 // Page holds the shell and body content for one response.
@@ -98,6 +105,9 @@ type ListView struct {
 type DetailView struct {
 	Title               string
 	Action              string
+	AutosaveAction      string
+	PreviewAction       string
+	ExpectedUpdatedAt   string
 	Error               string
 	DocumentNumber      string
 	IssuedDate          string
@@ -109,6 +119,43 @@ type DetailView struct {
 	ExportHTMLHref      string
 	ExportHTMLFilename  string
 	PrintHTMLHref       string
+}
+
+// RevisionRow is one row in the document revision history list.
+type RevisionRow struct {
+	IDText         string
+	CreatedAt      string
+	Author         string
+	Source         string
+	DocumentNumber string
+	IssuedDate     string
+	Href           string
+	RestoreHref    string
+}
+
+// HistoryView drives HistoryPage.
+type HistoryView struct {
+	Title       string
+	PruneAction string
+	Pruned      bool
+	Rows        []RevisionRow
+	Page        int
+	Pages       int
+	PageSize    int
+	PrevHref    string
+	NextHref    string
+}
+
+// HistoryDetailView drives HistoryDetailPage.
+type HistoryDetailView struct {
+	Title          string
+	RestoreAction  string
+	CreatedAt      string
+	Author         string
+	Source         string
+	DocumentNumber string
+	IssuedDate     string
+	Content        string
 }
 
 // FormView drives DocumentForm.

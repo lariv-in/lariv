@@ -107,11 +107,14 @@ func serverError(w http.ResponseWriter, err error) {
 func statusFor(err error) int {
 	var valErr ValidationError
 	var nfErr NotFoundError
+	var confErr ConflictError
 	switch {
 	case errors.As(err, &valErr):
 		return http.StatusUnprocessableEntity
 	case errors.As(err, &nfErr):
 		return http.StatusNotFound
+	case errors.As(err, &confErr):
+		return http.StatusConflict
 	default:
 		return http.StatusInternalServerError
 	}

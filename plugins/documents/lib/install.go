@@ -17,6 +17,12 @@ var printButtonSource string
 //go:embed js/lariv-document-dirty-form.js
 var dirtyFormSource string
 
+//go:embed js/lariv-document-preview-tab.js
+var previewTabSource string
+
+//go:embed js/lariv-document-editor-layout.js
+var editorLayoutSource string
+
 // Install registers the documents models, migration, web component, fragments, routes, and dashboard tile.
 func Install(app *core.App) error {
 	if app == nil {
@@ -36,6 +42,18 @@ func Install(app *core.App) error {
 	if err := webcomponents.Register(app, webcomponents.Component{
 		Tag:    "lariv-document-dirty-form",
 		Source: dirtyFormSource,
+	}); err != nil {
+		return err
+	}
+	if err := webcomponents.Register(app, webcomponents.Component{
+		Tag:    "lariv-document-preview-tab",
+		Source: previewTabSource,
+	}); err != nil {
+		return err
+	}
+	if err := webcomponents.Register(app, webcomponents.Component{
+		Tag:    "lariv-document-editor-layout",
+		Source: editorLayoutSource,
 	}); err != nil {
 		return err
 	}

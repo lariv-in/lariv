@@ -127,8 +127,14 @@ label[part="label"]:empty { display: none; }
   flex-direction: column;
 }
 [part="editor"][hidden],
-[part="source"][hidden] {
+[part="source"][hidden],
+::slotted([slot="tab"][hidden]) {
   display: none;
+}
+::slotted([slot="tab"]) {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
 }
 [part="source"] .cm-editor {
   flex: 1 1 auto;
@@ -198,6 +204,9 @@ export class LarivMilkdownCrepe extends HTMLElement {
   #sourceEl = null;
   #wysiwygBtn = null;
   #markdownBtn = null;
+  #modeToggleEl = null;
+  #tabSlotEl = null;
+  #customTabs = [];
   #errorEl = null;
 
   constructor() {
@@ -223,25 +232,35 @@ export class LarivMilkdownCrepe extends HTMLElement {
 <div part="control">
   <div part="editor"></div>
   <div part="source" hidden></div>
+  <slot name="tab"></slot>
 </div>
 <pre class="error" part="error" hidden></pre>`;
       this.#labelEl = this.shadowRoot.querySelector('[part="label"]');
       this.#editorEl = this.shadowRoot.querySelector('[part="editor"]');
       this.#sourceEl = this.shadowRoot.querySelector('[part="source"]');
+      this.#modeToggleEl = this.shadowRoot.querySelector('[part="mode-toggle"]');
       this.#wysiwygBtn = this.shadowRoot.querySelector('[data-mode="wysiwyg"]');
       this.#markdownBtn = this.shadowRoot.querySelector('[data-mode="source"]');
+      this.#tabSlotEl = this.shadowRoot.querySelector('slot[name="tab"]');
       this.#errorEl = this.shadowRoot.querySelector('[part="error"]');
       this.#wysiwygBtn?.addEventListener("click", () => this.#setMode("wysiwyg"));
       this.#markdownBtn?.addEventListener("click", () => this.#setMode("source"));
+      this.#tabSlotEl?.addEventListener("slotchange", () => this.#syncTabs());
     }
 
     if (!this.#initialized) {
-      this.#value = this.hasAttribute("value")
-        ? (this.getAttribute("value") ?? "")
-        : (this.textContent ?? "");
+      if (this.hasAttribute("value")) {
+        this.#value = this.getAttribute("value") ?? "";
+      } else {
+        this.#value = Array.from(this.childNodes)
+          .filter((n) => n.nodeType === Node.TEXT_NODE)
+          .map((n) => n.textContent ?? "")
+          .join("");
+      }
       this.#initialized = true;
     }
 
+    this.#syncTabs();
     this.#syncLabel();
     this.#internals.setFormValue(this.#value);
     this.#mountEditor();
@@ -340,6 +359,23 @@ export class LarivMilkdownCrepe extends HTMLElement {
     else this.removeAttribute("readonly");
   }
 
+  get mode() {
+    return this.#mode;
+  }
+
+  set mode(v) {
+    this.#setMode(String(v ?? "wysiwyg"));
+  }
+
+  addTab({ key, label, element } = {}) {
+    const panel = element || document.createElement("div");
+    panel.setAttribute("slot", "tab");
+    if (key) panel.setAttribute("data-tab", String(key));
+    if (label) panel.setAttribute("data-label", String(label));
+    this.appendChild(panel);
+    return panel;
+  }
+
   async #mountEditor() {
     const gen = ++this.#generation;
     const isReadonly = this.hasAttribute("disabled") || this.hasAttribute("readonly");
@@ -405,35 +441,63 @@ export class LarivMilkdownCrepe extends HTMLElement {
     }
   }
 
+  #syncTabs() {
+    if (!this.#modeToggleEl || !this.#tabSlotEl) return;
+    for (const btn of this.#modeToggleEl.querySelectorAll("button[data-custom-tab]")) {
+      btn.remove();
+    }
+    const elements = this.#tabSlotEl.assignedElements({ flatten: true });
+    this.#customTabs = elements.map((panel, idx) => {
+      const key = panel.getAttribute("data-tab") || panel.getAttribute("id") || `tab-${idx}`;
+      const label = panel.getAttribute("data-label") || panel.getAttribute("label") || panel.getAttribute("title") || key;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.dataset.mode = key;
+      btn.dataset.customTab = "true";
+      btn.textContent = label;
+      btn.setAttribute("aria-pressed", this.#mode === key ? "true" : "false");
+      btn.addEventListener("click", () => this.#setMode(key));
+      this.#modeToggleEl.appendChild(btn);
+      panel.hidden = this.#mode !== key;
+      return { key, label, panel, button: btn };
+    });
+
+    if (this.#mode !== "wysiwyg" && this.#mode !== "source" && !this.#customTabs.some((t) => t.key === this.#mode)) {
+      this.#setMode("wysiwyg");
+    }
+  }
+
   #setMode(nextMode) {
     if (nextMode === this.#mode) return;
-    if (nextMode === "source") {
-      if (this.#crepe) {
-        try {
-          this.#value = this.#crepe.getMarkdown();
-        } catch {
-          // Keep current #value if Crepe is not ready.
-        }
-      }
-      this.#mode = "source";
-      this.#sourceDirty = false;
-      this.#editorEl.hidden = true;
-      this.#sourceEl.hidden = false;
-      this.#wysiwygBtn?.setAttribute("aria-pressed", "false");
-      this.#markdownBtn?.setAttribute("aria-pressed", "true");
-      this.#mountCodeMirror();
-      return;
-    }
+    const isBuiltin = nextMode === "wysiwyg" || nextMode === "source";
+    const targetCustom = !isBuiltin ? this.#customTabs.find((t) => t.key === nextMode) : null;
+    if (!isBuiltin && !targetCustom) return;
 
-    if (this.#cmView) {
+    const prevMode = this.#mode;
+    if (prevMode === "wysiwyg" && this.#crepe) {
+      try {
+        this.#value = this.#crepe.getMarkdown();
+      } catch {
+        // Keep current #value if Crepe is not ready.
+      }
+    } else if (prevMode === "source" && this.#cmView) {
       this.#value = this.#cmView.state.doc.toString();
     }
-    this.#mode = "wysiwyg";
-    this.#sourceEl.hidden = true;
-    this.#editorEl.hidden = false;
-    this.#wysiwygBtn?.setAttribute("aria-pressed", "true");
-    this.#markdownBtn?.setAttribute("aria-pressed", "false");
-    if (this.#sourceDirty && this.#crepe) {
+
+    this.#mode = nextMode;
+    if (this.#editorEl) this.#editorEl.hidden = nextMode !== "wysiwyg";
+    if (this.#sourceEl) this.#sourceEl.hidden = nextMode !== "source";
+    for (const tab of this.#customTabs) {
+      tab.panel.hidden = tab.key !== nextMode;
+      tab.button.setAttribute("aria-pressed", tab.key === nextMode ? "true" : "false");
+    }
+    this.#wysiwygBtn?.setAttribute("aria-pressed", nextMode === "wysiwyg" ? "true" : "false");
+    this.#markdownBtn?.setAttribute("aria-pressed", nextMode === "source" ? "true" : "false");
+
+    if (nextMode === "source") {
+      this.#sourceDirty = false;
+      this.#mountCodeMirror();
+    } else if (nextMode === "wysiwyg" && this.#sourceDirty && this.#crepe) {
       this.#suppressInput = true;
       try {
         this.#crepe.setMarkdown(this.#value);
@@ -442,6 +506,19 @@ export class LarivMilkdownCrepe extends HTMLElement {
         this.#sourceDirty = false;
       }
     }
+
+    this.dispatchEvent(
+      new CustomEvent("lariv-milkdown-tab-change", {
+        bubbles: true,
+        composed: true,
+        detail: {
+          mode: nextMode,
+          prevMode,
+          value: this.#value,
+          panel: targetCustom ? targetCustom.panel : null,
+        },
+      }),
+    );
   }
 
   #mountCodeMirror() {

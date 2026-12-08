@@ -1,55 +1,18 @@
-const STYLE = `
-:host {
-  display: inline-block;
-}
-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  height: 2rem;
-  padding: 0 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 20%, transparent);
-  border-radius: 0.375rem;
-  background: var(--lariv-base-100, #fff);
-  color: var(--lariv-base-content, #18181b);
-  font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-:host-context([data-theme="dark"]) button {
-  border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent);
-  background: var(--lariv-base-100, #1d232a);
-  color: var(--lariv-base-content, #a6adbb);
-}
-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--lariv-base-content, #18181b) 6%, transparent);
-}
-button:disabled {
-  opacity: 0.6;
-  cursor: wait;
-}
-`;
+import { LarivButtonSubmit } from "./lariv-button-submit.js";
 
-export class LarivDocumentPrintButton extends HTMLElement {
-  static observedAttributes = ["label", "src", "disabled"];
+export class LarivDocumentPrintButton extends LarivButtonSubmit {
+  static buttonType = "button";
+  static defaultLabel = "";
+  static observedAttributes = ["disabled"];
 
-  #button = null;
   #iframe = null;
 
-  constructor() {
-    super();
-    this.attachShadow({ mode: "open" });
-  }
-
-  connectedCallback() {
-    if (!this.#button) {
-      this.shadowRoot.innerHTML = `<style>${STYLE}</style><button type="button"></button>`;
-      this.#button = this.shadowRoot.querySelector("button");
-      this.#button.addEventListener("click", () => this.#print());
+  onClick(e) {
+    if (this.hasAttribute("disabled")) {
+      e.preventDefault();
+      return;
     }
-    this.#sync();
+    this.#print();
   }
 
   disconnectedCallback() {
@@ -59,21 +22,12 @@ export class LarivDocumentPrintButton extends HTMLElement {
     }
   }
 
-  attributeChangedCallback() {
-    this.#sync();
-  }
-
-  #sync() {
-    if (!this.#button) return;
-    this.#button.textContent = this.getAttribute("label") || "Export PDF";
-    this.#button.disabled = this.hasAttribute("disabled");
-  }
-
   #print() {
     const src = this.getAttribute("src");
-    if (!src || !this.#button) return;
+    const button = this.shadowRoot?.querySelector('[part="button"]');
+    if (!src || !button) return;
 
-    this.#button.disabled = true;
+    button.disabled = true;
     if (this.#iframe) {
       this.#iframe.remove();
       this.#iframe = null;
@@ -82,26 +36,72 @@ export class LarivDocumentPrintButton extends HTMLElement {
     const iframe = document.createElement("iframe");
     iframe.setAttribute("aria-hidden", "true");
     iframe.style.position = "fixed";
-    iframe.style.width = "0";
-    iframe.style.height = "0";
+    iframe.style.left = "-9999px";
+    iframe.style.top = "0";
+    iframe.style.width = "210mm";
+    iframe.style.height = "297mm";
     iframe.style.border = "0";
-    iframe.style.visibility = "hidden";
+    iframe.style.opacity = "0";
+    iframe.style.pointerEvents = "none";
 
     const cleanup = () => {
-      if (this.#button) {
-        this.#button.disabled = this.hasAttribute("disabled");
+      if (button) {
+        button.disabled = this.hasAttribute("disabled");
       }
+    };
+
+    const waitForReady = async () => {
+      const win = iframe.contentWindow;
+      const doc = iframe.contentDocument;
+      if (!win || !doc) return;
+
+      if (doc.fonts?.ready) {
+        await doc.fonts.ready;
+      }
+
+      const isPaged =
+        win.pagedjsRendered ||
+        doc.documentElement?.dataset?.pagedjsRendered === "true" ||
+        Boolean(win.PagedPolyfill || win.PagedConfig || doc.querySelector('script[src*="paged"]'));
+
+      if (isPaged && !win.pagedjsRendered && doc.documentElement?.dataset?.pagedjsRendered !== "true") {
+        await new Promise((resolve) => {
+          let settled = false;
+          const done = () => {
+            if (settled) return;
+            settled = true;
+            resolve();
+          };
+          win.addEventListener("pagedjs:rendered", done, { once: true });
+          if (win.Paged?.Handler && win.Paged?.registerHandlers) {
+            class PrintReadyHandler extends win.Paged.Handler {
+              afterRendered() {
+                done();
+              }
+            }
+            win.Paged.registerHandlers(PrintReadyHandler);
+          }
+          if (doc.querySelector(".pagedjs_pages") && win.PagedConfig?.auto !== false) {
+            done();
+          }
+        });
+      }
+
+      await new Promise((resolve) => {
+        win.requestAnimationFrame(() => win.requestAnimationFrame(resolve));
+      });
     };
 
     iframe.addEventListener(
       "load",
-      () => {
-        cleanup();
+      async () => {
         try {
+          await waitForReady();
+          cleanup();
           iframe.contentWindow?.focus();
           iframe.contentWindow?.print();
         } catch {
-          // Ignore cross-origin or browser print cancellation errors.
+          cleanup();
         }
       },
       { once: true }
