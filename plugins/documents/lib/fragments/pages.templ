@@ -124,9 +124,7 @@ templ DetailForm(v DetailView) {
 templ HistoryPage(v HistoryView) {
 	<lariv-detail-header title={ v.Title }>
 		if v.PruneAction != "" {
-			<form method="POST" action={ v.PruneAction } style="display: inline;">
-				<lariv-button-submit label="Prune Autosaves" variant="outline" fit></lariv-button-submit>
-			</form>
+			<lariv-button-post slot="actions" action={ v.PruneAction } label="Prune Autosaves" variant="outline" fit></lariv-button-post>
 		}
 	</lariv-detail-header>
 	if v.Pruned {
@@ -165,9 +163,7 @@ templ HistoryPage(v HistoryView) {
 templ HistoryDetailPage(v HistoryDetailView) {
 	<lariv-detail-header title={ v.Title }>
 		if v.RestoreAction != "" {
-			<form method="POST" action={ v.RestoreAction } style="display: inline;">
-				<lariv-button-submit label="Restore this version" fit></lariv-button-submit>
-			</form>
+			<lariv-button-post slot="actions" action={ v.RestoreAction } label="Restore this version" fit></lariv-button-post>
 		}
 	</lariv-detail-header>
 	<lariv-container-column>

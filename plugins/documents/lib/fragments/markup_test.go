@@ -197,6 +197,7 @@ func TestDocumentsMarkup(t *testing.T) {
 	}
 	histHTML := buf.String()
 	for _, want := range []string{
+		`<lariv-button-post`,
 		`action="/dashboard/documents/5/history/prune"`,
 		`Autosave revisions have been pruned.`,
 		`href="/dashboard/documents/5/history/9"`,
@@ -225,6 +226,7 @@ func TestDocumentsMarkup(t *testing.T) {
 	}
 	histDetailHTML := buf.String()
 	for _, want := range []string{
+		`<lariv-button-post`,
 		`action="/dashboard/documents/5/history/9/restore"`,
 		`Restore this version`,
 		`readonly`,
