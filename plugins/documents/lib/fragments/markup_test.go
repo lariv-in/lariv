@@ -1,0 +1,149 @@
+package fragments
+
+import (
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+func TestDocumentsMarkup(t *testing.T) {
+	cols, enabled, _ := webcomponents.ParseColumns("document_number", []webcomponents.ColumnSpec{
+		{Key: "id", Label: "ID"},
+		{Key: "document_number", Label: "Document Number"},
+		{Key: "created_at", Label: "Created"},
+		{Key: "updated_at", Label: "Updated"},
+	})
+	var buf bytes.Buffer
+	err := ListPage(ListView{
+		Action:             "/dashboard/documents",
+		CreateHref:         "/dashboard/documents/create",
+		DocumentNumberHref: "/dashboard/documents?sort=DocumentNumber",
+		Columns:            cols,
+		Enabled:            enabled,
+		Rows: []DocumentRow{{
+			IDText:         "5",
+			DocumentNumber: "DOC-005",
+			Href:           "/dashboard/documents/5",
+			DeleteHref:     "/dashboard/documents/5/delete",
+		}},
+		Page:  1,
+		Pages: 1,
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listHTML := buf.String()
+	if !strings.Contains(listHTML, "DOC-005") {
+		t.Errorf("missing document row: %s", listHTML)
+	}
+
+	buf.Reset()
+	err = DetailPage(DetailView{
+		Title:               "DOC-005",
+		Action:              "/dashboard/documents/5",
+		DocumentNumber:      "DOC-005",
+		IssuedDate:          "2026-12-07",
+		Content:             "# Heading",
+		SavedDocumentNumber: "DOC-005",
+		SavedIssuedDate:     "2026-12-07",
+		SavedContent:        "# Heading",
+		DeleteHref:          "/dashboard/documents/5/delete",
+		ExportHTMLHref:      "/dashboard/documents/5/export/html",
+		ExportHTMLFilename:  "DOC-005.html",
+		PrintHTMLHref:       "/dashboard/documents/5/export/html?inline=1",
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	detailHTML := buf.String()
+	for _, want := range []string{
+		`<lariv-document-dirty-form>`,
+		`<lariv-button-submit form="document-detail-form" fit label="Save" disabled></lariv-button-submit>`,
+		`<lariv-button-download href="/dashboard/documents/5/export/html" download="DOC-005.html" label="Export HTML"`,
+		`<lariv-document-print-button src="/dashboard/documents/5/export/html?inline=1" label="Export PDF"></lariv-document-print-button>`,
+		`<lariv-form id="document-detail-form" method="POST" action="/dashboard/documents/5">`,
+		`<lariv-input-text name="document_number" label="Document Number" value="DOC-005"></lariv-input-text>`,
+		`<lariv-input-date name="issued_date" label="Issued Date" value="2026-12-07"></lariv-input-date>`,
+		`<lariv-milkdown-crepe name="content" label="Content" value="# Heading" placeholder="Write your document in Markdown..."></lariv-milkdown-crepe>`,
+	} {
+		if !strings.Contains(detailHTML, want) {
+			t.Errorf("missing %q in DetailPage:\n%s", want, detailHTML)
+		}
+	}
+	if strings.Contains(detailHTML, "<iframe") {
+		t.Errorf("DetailPage should not render an iframe:\n%s", detailHTML)
+	}
+	if strings.Contains(detailHTML, "/edit") {
+		t.Errorf("DetailPage should not link to an edit page:\n%s", detailHTML)
+	}
+
+	buf.Reset()
+	err = DetailPage(DetailView{
+		Title:               "DOC-005",
+		Action:              "/dashboard/documents/5",
+		Error:               "Document number is required.",
+		DocumentNumber:      "",
+		IssuedDate:          "2026-12-08",
+		Content:             "# Updated",
+		SavedDocumentNumber: "DOC-005",
+		SavedIssuedDate:     "2026-12-07",
+		SavedContent:        "# Heading",
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	detailErrHTML := buf.String()
+	for _, want := range []string{
+		`message="Document number is required."`,
+		`data-saved-value="DOC-005"`,
+		`data-saved-value="2026-12-07"`,
+		`data-saved-value="# Heading"`,
+	} {
+		if !strings.Contains(detailErrHTML, want) {
+			t.Errorf("missing %q in DetailPage error render:\n%s", want, detailErrHTML)
+		}
+	}
+
+	buf.Reset()
+	err = DocumentForm(FormView{
+		Title:          "New document",
+		Action:         "/dashboard/documents/create",
+		Submit:         "Create",
+		DocumentNumber: "DOC-005",
+		IssuedDate:     "2026-12-07",
+		Content:        "Hello",
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	formHTML := buf.String()
+	if !strings.Contains(formHTML, `<lariv-input-text name="document_number" label="Document Number" value="DOC-005"`) {
+		t.Errorf("missing document_number input:\n%s", formHTML)
+	}
+	if !strings.Contains(formHTML, `<lariv-input-date name="issued_date" label="Issued Date" value="2026-12-07"></lariv-input-date>`) {
+		t.Errorf("missing issued_date input:\n%s", formHTML)
+	}
+	if !strings.Contains(formHTML, `<lariv-milkdown-crepe name="content" label="Content" value="Hello"`) {
+		t.Errorf("missing lariv-milkdown-crepe input:\n%s", formHTML)
+	}
+
+	buf.Reset()
+	err = PreferencesForm(PreferencesView{
+		Action:               "/dashboard/documents/preferences",
+		DocumentNumberFormat: "DOC-{{YYYY}}-{{SEQ}}",
+		HTMLTemplate:         "<html>{{.DocumentNumber}}</html>",
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefsHTML := buf.String()
+	if !strings.Contains(prefsHTML, `<lariv-input-text name="document_number_format" label="Document Number Format" value="DOC-{{YYYY}}-{{SEQ}}"`) {
+		t.Errorf("missing document_number_format input:\n%s", prefsHTML)
+	}
+	if !strings.Contains(prefsHTML, `<lariv-input-code-textarea name="html_template" label="HTML Export Template" language="html"`) {
+		t.Errorf("missing html_template code textarea:\n%s", prefsHTML)
+	}
+}

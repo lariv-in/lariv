@@ -164,7 +164,7 @@ func TestRequestValuesMultipartQuery(t *testing.T) {
 func TestRequestValuesMultipartPost(t *testing.T) {
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
-	_ = mw.WriteField("name", "KDS AND TAGORE PVT. LTD.")
+	_ = mw.WriteField("name", "ACME CORP PVT. LTD.")
 	_ = mw.WriteField("account_number", "560005000126")
 	_ = mw.WriteField("ifsc_code", "ICIC0005600")
 	_ = mw.Close()
@@ -172,7 +172,7 @@ func TestRequestValuesMultipartPost(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/dashboard/bank-accounts/1/edit?for=x", &buf)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	write := formToWrite(requestValues(req))
-	if write.Name != "KDS AND TAGORE PVT. LTD." || write.AccountNumber != "560005000126" || write.IfscCode != "ICIC0005600" {
+	if write.Name != "ACME CORP PVT. LTD." || write.AccountNumber != "560005000126" || write.IfscCode != "ICIC0005600" {
 		t.Fatalf("multipart POST not parsed: %+v", write)
 	}
 }

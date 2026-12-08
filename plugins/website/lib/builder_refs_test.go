@@ -67,7 +67,7 @@ func TestBuilderHeaderAndFooterFragments(t *testing.T) {
 }
 
 func TestSplitContentStylesAndMergeCSS(t *testing.T) {
-	src := `<style data-lariv-theme="p_website.kds">body{margin:0}</style>
+	src := `<style data-lariv-theme="p_website.default">body{margin:0}</style>
 <style>
 #machines .photo { max-height: 9rem; }
 </style>

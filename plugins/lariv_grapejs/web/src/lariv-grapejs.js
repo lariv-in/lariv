@@ -228,7 +228,7 @@ function applyThemeToCanvas(editor, themes, themeId) {
     if (n.parentNode) n.parentNode.removeChild(n);
   });
   try {
-    doc.defaultView.__kdsThemeBound = false;
+    doc.defaultView.__larivThemeBound = false;
   } catch {
     // ignore cross-origin or detached view
   }

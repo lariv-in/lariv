@@ -14,8 +14,7 @@ import (
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
 )
 
-// DefaultIDCardTemplate is the KDS and Tagore portrait identity card: the Rust
-// example card converted to text/template syntax.
+// DefaultIDCardTemplate is the built-in generic portrait CR80 identity card template.
 //
 //go:embed templates/id_card.typ.tmpl
 var DefaultIDCardTemplate string
@@ -25,14 +24,71 @@ var DefaultIDCardTemplate string
 //go:embed templates/id_card_layout.typ.tmpl
 var DefaultLayoutTemplate string
 
-// idCardLogoName is the file the default card loads with #image(...).
-const idCardLogoName = "kds-tagore-logo.png"
-
 // idCardQRName is the filename of the generated QR code SVG asset.
 const idCardQRName = "id-card-qr.svg"
 
-//go:embed templates/kds-tagore-logo.png
-var idCardLogo []byte
+const (
+	// BusNamespace is the top-level bus key owned by lariv.hr_id_cards.
+	BusNamespace           = "hr_id_cards"
+	defaultCardTemplateKey = "default_card_template"
+	defaultCardAssetsKey   = "default_card_assets"
+)
+
+// SeedBus initializes the hr_id_cards default template/asset registries on app.
+func SeedBus(app *core.App) {
+	if app == nil {
+		return
+	}
+	if _, ok := app.GetItem[*map[string]any](BusNamespace, defaultCardAssetsKey); !ok {
+		app.SetItem(&map[string]any{}, BusNamespace, defaultCardAssetsKey)
+	}
+}
+
+// SetDefaultCardTemplate registers a default ID card Typst template on app,
+// overriding DefaultIDCardTemplate when no template is configured in preferences.
+func SetDefaultCardTemplate(app *core.App, tmpl string) {
+	if app == nil {
+		return
+	}
+	app.SetItem(tmpl, BusNamespace, defaultCardTemplateKey)
+}
+
+// DefaultCardTemplate returns the registered default ID card template on app, if any.
+func DefaultCardTemplate(app *core.App) string {
+	if app == nil {
+		return ""
+	}
+	tmpl, _ := app.GetItem[string](BusNamespace, defaultCardTemplateKey)
+	return tmpl
+}
+
+// AddDefaultCardAsset registers an asset file (e.g. a logo PNG) on app so it is
+// available to the default ID card template during Typst compilation.
+func AddDefaultCardAsset(app *core.App, name string, data []byte) {
+	if app == nil || strings.TrimSpace(name) == "" {
+		return
+	}
+	SeedBus(app)
+	app.SetItem(data, BusNamespace, defaultCardAssetsKey, name)
+}
+
+// DefaultCardAssets returns a copy of all registered default ID card assets on app.
+func DefaultCardAssets(app *core.App) map[string][]byte {
+	if app == nil {
+		return nil
+	}
+	coll, ok := app.GetItem[*map[string]any](BusNamespace, defaultCardAssetsKey)
+	if !ok || coll == nil || len(*coll) == 0 {
+		return nil
+	}
+	out := make(map[string][]byte, len(*coll))
+	for k, v := range *coll {
+		if b, ok := v.([]byte); ok {
+			out[k] = b
+		}
+	}
+	return out
+}
 
 // IDCardFormatHint documents the ID card template context.
 const IDCardFormatHint = "Go text/template that must render valid Typst source. Leave blank to use the built-in card. " +
@@ -133,7 +189,11 @@ func RenderIDCard(ctx context.Context, app *core.App, tmplSrc string, data map[s
 // can render the QR code SVG into id-card-qr.svg.
 func RenderIDCardWithQR(ctx context.Context, app *core.App, tmplSrc string, data map[string]any, signingKey string) (source, assets, qrToken string, err error) {
 	if strings.TrimSpace(tmplSrc) == "" {
-		tmplSrc = DefaultIDCardTemplate
+		if override := DefaultCardTemplate(app); strings.TrimSpace(override) != "" {
+			tmplSrc = override
+		} else {
+			tmplSrc = DefaultIDCardTemplate
+		}
 	}
 	if app != nil {
 		if photoID, ok := data["PhotographVnodeId"].(int64); ok && photoID > 0 {
@@ -148,7 +208,9 @@ func RenderIDCardWithQR(ctx context.Context, app *core.App, tmplSrc string, data
 		}
 	}
 	collected := &financecommon.PDFAssets{}
-	collected.Add(idCardLogoName, idCardLogo)
+	for name, assetBytes := range DefaultCardAssets(app) {
+		collected.Add(name, assetBytes)
+	}
 	if strings.TrimSpace(signingKey) != "" {
 		qrToken, err = BuildIDCardPaseto(data, signingKey)
 		if err != nil {

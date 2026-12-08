@@ -1,0 +1,65 @@
+package lib
+
+import (
+	_ "embed"
+	"errors"
+
+	"github.com/lariv-in/lariv/core"
+	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+//go:embed js/lariv-document-print.js
+var printButtonSource string
+
+//go:embed js/lariv-document-dirty-form.js
+var dirtyFormSource string
+
+// Install registers the documents models, migration, web component, fragments, routes, and dashboard tile.
+func Install(app *core.App) error {
+	if app == nil {
+		return errors.New("app is nil")
+	}
+	installModels(app)
+	installServices(app)
+	if err := installMigration(app); err != nil {
+		return err
+	}
+	if err := webcomponents.Register(app, webcomponents.Component{
+		Tag:    "lariv-document-print-button",
+		Source: printButtonSource,
+	}); err != nil {
+		return err
+	}
+	if err := webcomponents.Register(app, webcomponents.Component{
+		Tag:    "lariv-document-dirty-form",
+		Source: dirtyFormSource,
+	}); err != nil {
+		return err
+	}
+	if err := installFragments(app); err != nil {
+		return err
+	}
+	if err := installRoutes(app); err != nil {
+		return err
+	}
+	return installAppTile(app)
+}
+
+func installAppTile(app *core.App) error {
+	key, err := httplib.Key(app, routeOwner, nameList)
+	if err != nil {
+		return err
+	}
+	app.SetItem(dashboard.AppTile{
+		Key:         "lariv.documents",
+		VerboseName: "Documents",
+		Route:       key,
+		Icon:        "file-text",
+		Type:        dashboard.PluginTypeApp,
+		Roles:       []string{usersLib.RoleAdmin},
+	}, "dashboard", "apps", "lariv.documents")
+	return nil
+}

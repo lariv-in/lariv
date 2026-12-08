@@ -14,6 +14,7 @@ import "./lariv-icon.js";
 export class LarivButtonSubmit extends HTMLElement {
   static buttonType = "submit";
   static defaultLabel = "Submit";
+  static observedAttributes = ["disabled"];
 
   iconHTML() {
     const icon = this.getAttribute("icon") || "";
@@ -29,7 +30,12 @@ export class LarivButtonSubmit extends HTMLElement {
   prepareButton() {}
 
   onClick(e) {
-    const form = this.closest("lariv-form");
+    if (this.hasAttribute("disabled")) {
+      e.preventDefault();
+      return;
+    }
+    const formId = this.getAttribute("form");
+    const form = formId ? document.getElementById(formId) : this.closest("lariv-form");
     if (form) {
       e.preventDefault();
       if (typeof form.submitWith === "function") {
@@ -97,7 +103,15 @@ ${this.buttonHTML()}`;
     const button = this.shadowRoot.querySelector('[part="button"]');
     if (this.hasAttribute("aria-label")) button.setAttribute("aria-label", this.getAttribute("aria-label"));
     this.prepareButton(button);
+    button.disabled = this.hasAttribute("disabled");
     button.addEventListener("click", (e) => this.onClick(e));
+  }
+
+  attributeChangedCallback(name) {
+    if (name === "disabled") {
+      const button = this.shadowRoot?.querySelector('[part="button"]');
+      if (button) button.disabled = this.hasAttribute("disabled");
+    }
   }
 }
 

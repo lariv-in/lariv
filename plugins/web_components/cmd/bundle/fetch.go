@@ -28,6 +28,7 @@ var exactVersion = regexp.MustCompile(`^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-
 
 type packageFile struct {
 	Dependencies map[string]string `json:"dependencies"`
+	Overrides    map[string]string `json:"overrides"`
 }
 
 type lockFile struct {
@@ -50,27 +51,35 @@ type versionDoc struct {
 	} `json:"dist"`
 }
 
-func readDirect(path string) (map[string]string, error) {
+func readDirect(path string) (map[string]string, map[string]string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var file packageFile
 	if err := json.Unmarshal(data, &file); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
+		return nil, nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	if len(file.Dependencies) == 0 {
-		return nil, fmt.Errorf("%s has no dependencies", path)
+		return nil, nil, fmt.Errorf("%s has no dependencies", path)
 	}
 	for name, version := range file.Dependencies {
 		if !validPackageName(name) {
-			return nil, fmt.Errorf("invalid package name %q", name)
+			return nil, nil, fmt.Errorf("invalid package name %q", name)
 		}
 		if !exactVersion.MatchString(version) {
-			return nil, fmt.Errorf("%s: %s must be an exact version, got %q", path, name, version)
+			return nil, nil, fmt.Errorf("%s: %s must be an exact version, got %q", path, name, version)
 		}
 	}
-	return file.Dependencies, nil
+	for name, version := range file.Overrides {
+		if !validPackageName(name) {
+			return nil, nil, fmt.Errorf("invalid override package name %q", name)
+		}
+		if !exactVersion.MatchString(version) {
+			return nil, nil, fmt.Errorf("%s: override %s must be an exact version, got %q", path, name, version)
+		}
+	}
+	return file.Dependencies, file.Overrides, nil
 }
 
 func readLock(path string) (*lockFile, error) {
@@ -91,7 +100,7 @@ func readLock(path string) (*lockFile, error) {
 	return &file, nil
 }
 
-func resolveClosure(direct map[string]string, lock *lockFile, client *http.Client) (map[string]lockPkg, error) {
+func resolveClosure(direct, overrides map[string]string, lock *lockFile, client *http.Client) (map[string]lockPkg, error) {
 	chosen := map[string]lockPkg{}
 	for {
 		required := map[string][]string{}
@@ -102,7 +111,11 @@ func resolveClosure(direct map[string]string, lock *lockFile, client *http.Clien
 		queue := make([]edge, 0, len(direct))
 		names := sortedKeys(direct)
 		for _, name := range names {
-			queue = append(queue, edge{name, direct[name]})
+			spec := direct[name]
+			if ov, ok := overrides[name]; ok {
+				spec = ov
+			}
+			queue = append(queue, edge{name, spec})
 		}
 		seen := map[string]struct{}{}
 		for len(queue) > 0 {
@@ -120,7 +133,11 @@ func resolveClosure(direct map[string]string, lock *lockFile, client *http.Clien
 			}
 			depNames := sortedKeys(pkg.Dependencies)
 			for _, dep := range depNames {
-				queue = append(queue, edge{dep, pkg.Dependencies[dep]})
+				spec := pkg.Dependencies[dep]
+				if ov, ok := overrides[dep]; ok {
+					spec = ov
+				}
+				queue = append(queue, edge{dep, spec})
 			}
 		}
 
@@ -429,15 +446,13 @@ func untarPackage(data []byte, dest string) error {
 		if err != nil {
 			return err
 		}
-		rel, ok := strings.CutPrefix(path.Clean(hdr.Name), "package/")
-		if !ok || rel == "" || rel == "." {
-			if path.Clean(hdr.Name) == "package" {
-				continue
-			}
-			return fmt.Errorf("tarball entry %q is outside package/", hdr.Name)
-		}
-		if strings.HasPrefix(rel, "../") || path.IsAbs(rel) {
+		cleaned := path.Clean(hdr.Name)
+		if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") || path.IsAbs(cleaned) {
 			return fmt.Errorf("unsafe tarball path %q", hdr.Name)
+		}
+		_, rel, hasSlash := strings.Cut(cleaned, "/")
+		if !hasSlash || rel == "" || rel == "." {
+			continue
 		}
 		target := filepath.Join(dest, filepath.FromSlash(rel))
 		relTo, err := filepath.Rel(dest, target)

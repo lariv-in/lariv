@@ -18,6 +18,12 @@ import (
 )
 
 var (
+	ProvidePhaseMeta = core.PhaseMeta{
+		Name:        "lariv.hr_id_cards.provide",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("8f3b2a10-5c4d-4e9f-a1b2-3c4d5e6f7a8b"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/hr_id_cards",
+	}
 	RegisterPhaseMeta = core.PhaseMeta{
 		Name:        "lariv.hr_id_cards.register",
 		Version:     "v0.0.1",
@@ -46,11 +52,18 @@ func GetPlugin() core.Plugin {
 			meta("lariv.typst", "577a6b92-f242-4cc7-a70f-76b7a5a428bf", "https://github.com/lariv-in/lariv/plugins/lariv_typst"),
 			meta("lariv.qrcodejs", "8b3f2c1a-7d4e-4b9a-9c2d-1e6f5a4b3c2d", "https://github.com/lariv-in/lariv/plugins/lariv_qrcodejs"),
 		},
+		Provide: []core.Phase{
+			{
+				PhaseInterface: ProvidePhase{},
+				PhaseMeta:      ProvidePhaseMeta,
+			},
+		},
 		Register: []core.Phase{
 			{
 				PhaseInterface: RegisterPhase{},
 				PhaseMeta:      RegisterPhaseMeta,
 				Dependencies: []core.PhaseMeta{
+					ProvidePhaseMeta,
 					pgdblib.ProvidePgDBPhaseMeta,
 					pgdblib.RegisterPgDBConfigPhaseMeta,
 					migrationlib.ProvideMigrationPhaseMeta,

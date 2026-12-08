@@ -185,34 +185,22 @@ func TestInteractiveComponentsDefineInitScripts(t *testing.T) {
 	}
 }
 
-func TestLandingFixturePublishesWithKDSTheme(t *testing.T) {
+func TestPagePublishesWithDefaultTheme(t *testing.T) {
 	app := buildCatalogApp(t)
-	fixture, err := mustAssetString("fixtures/landing_page.html")
-	if err != nil {
-		t.Fatalf("load fixture: %v", err)
-	}
-	kds, ok := ThemeByID(app, "p_website.kds")
+	defTheme, ok := ThemeByID(app, "p_website.default")
 	if !ok {
-		t.Fatal("missing p_website.kds theme")
+		t.Fatal("missing p_website.default theme")
 	}
-	htmlStr := FinalizePublishedHTML(fixture, "", "p_website.kds", &kds)
+	pageHTML := `<section class="gjs-section section" data-gjs-type="p_website.section"><div class="container"><h1>Welcome</h1></div></section>`
+	htmlStr := FinalizePublishedHTML(pageHTML, "", "p_website.default", &defTheme)
 	for _, want := range []string{
 		"<html",
-		`data-lariv-theme="p_website.kds"`,
-		"--color-accent: #f4ca4a",
-		"Rajdhani",
-		"Manufacturing Services",
-		`data-gjs-type="p_website.feature-card"`,
-		`data-gjs-type="p_website.contact-detail"`,
-		`data-variant="kds"`,
-		`data-show-media="true"`,
-		`class="gjs-feature-card feature"`,
-		`class="gjs-cta-box cta-box"`,
-		"__kdsThemeBound",
-		".expand-section, .machine-card",
+		`data-lariv-theme="p_website.default"`,
+		"Fraunces",
+		"Welcome",
 	} {
 		if !strings.Contains(htmlStr, want) {
-			t.Errorf("published fixture missing %q", want)
+			t.Errorf("published page missing %q", want)
 		}
 	}
 }
@@ -269,8 +257,8 @@ func TestRegistryCountsOrderingAndOverwrite(t *testing.T) {
 	if got := len(Traits(app)); got != 2 {
 		t.Errorf("Traits count = %d, want 2", got)
 	}
-	if got := len(Themes(app)); got != 10 {
-		t.Errorf("Themes count = %d, want 10", got)
+	if got := len(Themes(app)); got != 9 {
+		t.Errorf("Themes count = %d, want 9", got)
 	}
 
 	// Same-key overwrite keeps original order and updates label.

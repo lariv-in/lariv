@@ -1,15 +1,11 @@
-// KDS and Tagore employee identity card, portrait CR80.
-// Minijinja fills employee fields. Text in markup goes through the typst filter.
-// kds-tagore-logo.png is written next to this source before Typst compiles.
-#let brand = rgb("#ffde59")
+// Generic employee identity card, portrait CR80.
+// Go text/template fills employee fields. Text in markup goes through the typst filter.
+#let brand = rgb("#1f2937")
 #let ink = rgb("#111111")
 #let muted = rgb("#5a5a5a")
 #let hairline = rgb("#e6e6e2")
 #let card-w = 53.98mm
 #let card-h = 85.6mm
-#let factory-address = "Gat No. 427, opp. Maruti Kata, near Asal Company, Alandi Fata, Vill. Medankarwadi, Tal. Khed, Pune, Maharashtra 410501"
-#let signatory-name = "Raj Tagore"
-#let signatory-role = "Director"
 
 #let row(label, value) = box(width: 100%)[
   #set par(leading: 0.2em)
@@ -46,50 +42,38 @@
     set par(spacing: 0pt)
     block(
       width: 100%,
-      height: 16.5mm,
+      height: 14mm,
       fill: brand,
       inset: (x: 3.2mm, y: 1.6mm),
-      align(center + horizon, stack(
-        spacing: 0.8mm,
-        image("kds-tagore-logo.png", height: 8mm),
-        text(size: 6.4pt, weight: "bold", tracking: 0.3pt, fill: ink)[EMPLOYEE IDENTITY CARD],
-      )),
+      align(center + horizon, text(size: 6.8pt, weight: "bold", tracking: 0.4pt, fill: white)[
+        EMPLOYEE IDENTITY CARD
+      ]),
     )
 
     block(
       width: 100%,
-      height: card-h - 16.5mm - 5.4mm,
-      inset: (x: 3.6mm, top: 2.2mm, bottom: 1.4mm),
+      height: card-h - 14mm - 5.4mm,
+      inset: (x: 3.6mm, top: 2.6mm, bottom: 1.4mm),
       clip: true,
     )[
       #photo-box
-      #v(1.6mm)
+      #v(1.8mm)
       #text(size: 9.5pt, weight: "bold", fill: ink)[{{ typst .Name }}]
       {{ if .Role }}
       #v(0.4mm)
       #text(size: 6.5pt, fill: ink)[{{ typst .Role }}]
       {{ end }}
-      #v(1.3mm)
+      #v(1.4mm)
       #line(length: 100%, stroke: 0.4pt + hairline)
-      #v(1.1mm)
+      #v(1.2mm)
       #set align(left)
       #stack(
-        spacing: 0.7mm,
+        spacing: 0.8mm,
         row("ID", "{{ typstStr .EmployeeCode }}"),
         row("Joined", "{{ typstStr .DateOfJoining }}"),
+        row("Phone", "{{ typst .Mobile }}"),
+        row("Email", "{{ typst .Email }}"),
       )
-      {{ if .Mobile }}
-      #v(1.4mm)
-      #text(size: 5.2pt, fill: muted, weight: "semibold", tracking: 0.3pt)[PHONE]
-      #v(0.45mm)
-      #text(size: 6.4pt, weight: "semibold", fill: ink)[{{ typst .Mobile }}]
-      {{ end }}
-      {{ if .Email }}
-      #v(1mm)
-      #text(size: 5.2pt, fill: muted, weight: "semibold", tracking: 0.3pt)[EMAIL]
-      #v(0.35mm)
-      #text(size: 6.2pt, weight: "semibold", fill: ink)[{{ typst .Email }}]
-      {{ end }}
     ]
 
     block(
@@ -97,8 +81,8 @@
       height: 5.4mm,
       fill: ink,
       inset: (x: 3mm),
-      align(center + horizon, text(size: 4.8pt, weight: "semibold", fill: white, tracking: 0.15pt)[
-        KDS AND TAGORE PRIVATE LIMITED
+      align(center + horizon, text(size: 4.8pt, weight: "semibold", fill: white, tracking: 0.2pt)[
+        IDENTITY CARD
       ]),
     )
   },
@@ -118,14 +102,14 @@
       height: 12mm,
       fill: brand,
       inset: (x: 3.4mm),
-      align(center + horizon, text(size: 6.2pt, weight: "bold", tracking: 0.2pt, fill: ink)[
-        KDS AND TAGORE PRIVATE LIMITED
+      align(center + horizon, text(size: 6.2pt, weight: "bold", tracking: 0.25pt, fill: white)[
+        EMPLOYEE VERIFICATION
       ]),
     )
 
     block(
       width: 100%,
-      height: card-h - 12mm - 32mm,
+      height: card-h - 12mm - 26mm,
       align(center + horizon, stack(
         spacing: 1.2mm,
         block(
@@ -148,24 +132,23 @@
 
     block(
       width: 100%,
-      height: 32mm,
+      height: 26mm,
       inset: (x: 3.6mm, y: 2.4mm),
       stroke: (top: 0.4pt + hairline),
     )[
       #set par(leading: 0.35em)
-      #text(size: 6.2pt, fill: ink)[#factory-address]
+      {{ if .PresentAddress }}
+      #text(size: 6pt, fill: ink)[{{ typst .PresentAddress }}]
+      {{ end }}
       #v(1fr)
-      #align(center, stack(
-        spacing: 0.6mm,
-        line(length: 32mm, stroke: 0.45pt + ink),
-        text(size: 6.5pt, weight: "semibold")[#signatory-name],
-        text(size: 5pt, fill: muted)[#signatory-role],
-      ))
+      #align(center, text(size: 5.5pt, fill: muted)[
+        If found, please return to the issuing organization.
+      ])
     ]
   },
 )
 
-#set text(font: "Poppins", fill: ink)
+#set text(fill: ink)
 #set page(width: card-w, height: card-h, margin: 0pt, fill: white)
 
 #front

@@ -14,7 +14,6 @@ var catalogAssetsFS embed.FS
 
 const (
 	defaultThemeFontsCSS = "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;600;700&family=Manrope:wght@400;500;600;700&display=swap"
-	kdsThemeFontsCSS     = "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Poppins:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Rajdhani:wght@300;400;500;600;700&display=swap"
 )
 
 func mustAssetString(relPath string) (string, error) {
@@ -89,7 +88,6 @@ func navbarTraits() []any {
 			"options": []any{
 				map[string]any{"id": "light", "label": "Light"},
 				map[string]any{"id": "dark", "label": "Dark"},
-				map[string]any{"id": "kds", "label": "KDS (fixed header)"},
 			},
 		},
 		map[string]any{"type": "p_website.nav-links", "name": "data-nav-links", "label": "Navigation links", "changeProp": 0},
@@ -472,9 +470,7 @@ var applyNavbarVariant = function () {
     return c !== 'bg-base-100' && c !== 'bg-neutral' && c !== 'text-neutral-content'
       && c !== 'border-base-200' && c !== 'border-neutral';
   });
-  if (variant === 'kds') {
-    if (cls.indexOf('site-header') < 0) cls.push('site-header');
-  } else if (variant === 'dark') {
+  if (variant === 'dark') {
     cls.push('bg-neutral', 'text-neutral-content', 'border-neutral');
   } else {
     cls.push('bg-base-100', 'border-base-200');
@@ -487,8 +483,8 @@ applyNavbarVariant.call(this);
 
 const expandSectionScript = `
 var root = this;
-if (root.dataset.kdsExpandBound) return;
-root.dataset.kdsExpandBound = 'true';
+if (root.dataset.larivExpandBound) return;
+root.dataset.larivExpandBound = 'true';
 var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 var canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 function setBodyOpen(body, open) {
@@ -1254,7 +1250,7 @@ func SeedDefaults(app *core.App) error {
 					"attributes": map[string]any{
 						"data-gjs-type": "p_website.expand-section",
 						"class":         "gjs-expand-section expand-section",
-						"data-bg-src":   "https://kdstagore.com/static/laser.jpg",
+						"data-bg-src":   "",
 					},
 					"traits": []any{
 						idTrait(),
@@ -1433,10 +1429,10 @@ func SeedDefaults(app *core.App) error {
 					"attributes": map[string]any{
 						"data-gjs-type":  "p_website.navbar",
 						"class":          "gjs-navbar site-header",
-						"data-nav-links": `[{"title":"CNC","path":"#cnc"},{"title":"Fabrication","path":"#fabrication"},{"title":"Finishing","path":"#finishing"},{"title":"Contact","path":"#contact"}]`,
-						"data-logo-src":  "https://kdstagore.com/static/logo.svg",
+						"data-nav-links": `[{"title":"Home","path":"#"},{"title":"About","path":"#about"},{"title":"Contact","path":"#contact"}]`,
+						"data-logo-src":  "",
 						"data-logo-alt":  "Logo",
-						"data-variant":   "kds",
+						"data-variant":   "light",
 					},
 					"traits": navbarTraits(),
 				},
@@ -1804,14 +1800,6 @@ func SeedDefaults(app *core.App) error {
 	if err != nil {
 		return err
 	}
-	kdsCSS, err := mustAssetString("grapesjs_kds_theme.css")
-	if err != nil {
-		return err
-	}
-	kdsJS, err := mustAssetString("grapesjs_kds_theme.js")
-	if err != nil {
-		return err
-	}
 
 	themes := []struct {
 		id    string
@@ -1880,15 +1868,6 @@ func SeedDefaults(app *core.App) error {
 				Scripts:     []string{"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"},
 				Stylesheets: []string{"https://cdn.jsdelivr.net/npm/daisyui@5"},
 				CSS:         daisyCSS,
-			},
-		},
-		{
-			id: "p_website.kds",
-			theme: Theme{
-				Label:       "KDS Tagore",
-				Stylesheets: []string{kdsThemeFontsCSS},
-				CSS:         kdsCSS,
-				JS:          kdsJS,
 			},
 		},
 		{

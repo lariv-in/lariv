@@ -1,0 +1,118 @@
+package lib
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+
+	"github.com/lariv-in/lariv/core"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
+)
+
+const routeOwner = "documents"
+
+const (
+	nameList         = "list"
+	nameListQuery    = "list_query"
+	nameCreate       = "create"
+	nameCreateSubmit = "create_submit"
+	nameDetail       = "detail"
+	nameDetailSubmit = "detail_submit"
+	nameDelete       = "delete"
+	nameDeleteSubmit = "delete_submit"
+	nameExportHTML   = "export_html"
+	namePrefsGet     = "preferences_get"
+	namePrefsPost    = "preferences_post"
+)
+
+type handlerFunc func(app *core.App, w http.ResponseWriter, r *http.Request)
+
+type routeSpec struct {
+	name    string
+	method  string
+	path    string
+	handle  handlerFunc
+	partial bool
+}
+
+func routeTable() []routeSpec {
+	return []routeSpec{
+		{nameList, http.MethodGet, "/dashboard/documents", listPage, true},
+		{nameListQuery, httplib.MethodQuery, "/dashboard/documents", listPage, true},
+		{nameCreate, http.MethodGet, "/dashboard/documents/create", createForm, true},
+		{nameCreateSubmit, http.MethodPost, "/dashboard/documents/create", createSubmit, false},
+		{namePrefsGet, http.MethodGet, "/dashboard/documents/preferences", preferencesForm, true},
+		{namePrefsPost, http.MethodPost, "/dashboard/documents/preferences", preferencesSubmit, false},
+		{nameDetail, http.MethodGet, "/dashboard/documents/{id}", detailPage, true},
+		{nameDetailSubmit, http.MethodPost, "/dashboard/documents/{id}", detailSubmit, false},
+		{nameDelete, http.MethodGet, "/dashboard/documents/{id}/delete", deleteForm, true},
+		{nameDeleteSubmit, http.MethodPost, "/dashboard/documents/{id}/delete", deleteSubmit, false},
+		{nameExportHTML, http.MethodGet, "/dashboard/documents/{id}/export/html", exportHTMLHandler, false},
+	}
+}
+
+func installRoutes(app *core.App) error {
+	for _, spec := range routeTable() {
+		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guardedHandler(spec.handle)); err != nil {
+			return err
+		}
+		if !spec.partial {
+			continue
+		}
+		if spec.method == http.MethodGet || spec.method == httplib.MethodQuery {
+			if _, err := httplib.Mount(app, routeOwner, spec.name+"_partial", spec.method, httplib.PartialPath(spec.path), guardedHandler(spec.handle)); err != nil {
+				return err
+			}
+		}
+		if spec.method == http.MethodGet {
+			if _, err := httplib.Mount(app, routeOwner, spec.name+"_nav", spec.method, httplib.NavPath(spec.path), guardedHandler(spec.handle)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func roleAllowed(actor usersLib.Actor) bool {
+	if actor.Superuser {
+		return true
+	}
+	return actor.Role == usersLib.RoleAdmin
+}
+
+type currentUserFunc = func(context.Context) (int64, string, bool, bool)
+
+func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
+	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
+	if !ok || fn == nil {
+		return usersLib.Actor{}, false
+	}
+	id, role, superuser, ok := fn(ctx)
+	if !ok {
+		return usersLib.Actor{}, false
+	}
+	return usersLib.Actor{UserID: id, Role: role, Superuser: superuser}, true
+}
+
+func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
+	return func(a *core.App) (http.Handler, error) {
+		guard, ok := a.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", "auth")
+		if !ok || guard == nil {
+			return nil, fmt.Errorf("users guard \"auth\" not found in the app bus; is lariv.users installed?")
+		}
+		inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			actor, ok := actorFromBus(a, r.Context())
+			if !ok {
+				http.Error(w, "unauthenticated", http.StatusUnauthorized)
+				return
+			}
+			if !roleAllowed(actor) {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			handle(a, w, r)
+		})
+		return guard(a, inner), nil
+	}
+}

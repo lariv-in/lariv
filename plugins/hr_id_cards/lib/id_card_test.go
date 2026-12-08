@@ -34,7 +34,7 @@ func sampleIDCardEmployee() hr.Employee {
 
 func TestRenderIDCardDefault(t *testing.T) {
 	data := IDCardContext(sampleIDCardEmployee(), "", "Engineer", "")
-	src, assets, err := RenderIDCard(context.Background(), nil, "", data)
+	src, _, err := RenderIDCard(context.Background(), nil, "", data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,10 +43,25 @@ func TestRenderIDCardDefault(t *testing.T) {
 			t.Fatalf("card missing %q\n%s", want, src)
 		}
 	}
-	if !strings.Contains(assets, idCardLogoName) {
-		t.Fatalf("logo missing from assets %q", assets)
-	}
 	compileIDCard(t, src)
+}
+
+func TestRenderIDCardAppOverride(t *testing.T) {
+	app := &core.App{}
+	SetDefaultCardTemplate(app, `Hello {{ typst .Name }} #image("custom-logo.png")`)
+	AddDefaultCardAsset(app, "custom-logo.png", []byte("png-bytes"))
+
+	data := IDCardContext(sampleIDCardEmployee(), "", "Engineer", "")
+	src, assets, err := RenderIDCard(context.Background(), app, "", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(src, `Hello Asha \<Rao\>`) {
+		t.Fatalf("override template not used:\n%s", src)
+	}
+	if !strings.Contains(assets, "custom-logo.png") {
+		t.Fatalf("override asset missing from assets %q", assets)
+	}
 }
 
 func TestRustIDCardTemplateConverts(t *testing.T) {
@@ -221,16 +236,13 @@ func TestInstallMountsPartialRoutes(t *testing.T) {
 	}
 }
 
-// compileIDCard compiles the card with its logo next to the source.
+// compileIDCard compiles the card with Typst.
 func compileIDCard(t *testing.T, src string) {
 	t.Helper()
 	if _, err := exec.LookPath("typst"); err != nil {
 		t.Skip("typst is not installed")
 	}
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, idCardLogoName), idCardLogo, 0o644); err != nil {
-		t.Fatal(err)
-	}
 	path := filepath.Join(dir, "card.typ")
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
