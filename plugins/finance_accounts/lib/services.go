@@ -119,20 +119,28 @@ func installServices(app *core.App) {
 		if err != nil {
 			return err
 		}
+		handlers := sourceDocHandlers(app)
 		_, err = withTx(ctx, pool, func(tx pgx.Tx) (struct{}, error) {
 			var isMutable bool
-			var sourceDocID int64
+			var sourceDocID, sdDocID int64
+			var sdType string
 			err := tx.QueryRow(ctx, `
-				SELECT j.is_mutable, je.source_doc_id
+				SELECT j.is_mutable, je.source_doc_id, sd.source_doc_type, sd.source_doc_id
 				FROM finance_accounts.journal_entries je
 				JOIN finance_accounts.journals j ON j.id = je.journal_id
+				JOIN finance_accounts.source_docs sd ON sd.id = je.source_doc_id
 				WHERE je.id = $1
-				FOR UPDATE OF je`, entryID).Scan(&isMutable, &sourceDocID)
+				FOR UPDATE OF je`, entryID).Scan(&isMutable, &sourceDocID, &sdType, &sdDocID)
 			if err != nil {
 				return struct{}{}, err
 			}
 			if !isMutable {
 				return struct{}{}, errors.New("journal entry belongs to an immutable journal and cannot be deleted")
+			}
+			if h, ok := handlers[sdType]; ok && h.DeleteSourceDoc != nil && sdDocID > 0 {
+				if err := h.DeleteSourceDoc(ctx, tx, sdDocID); err != nil {
+					return struct{}{}, err
+				}
 			}
 			if _, err := tx.Exec(ctx, `DELETE FROM finance_accounts.journal_entry_items WHERE journal_entry_id = $1`, entryID); err != nil {
 				return struct{}{}, err

@@ -68,8 +68,44 @@ func Install(app *core.App) error {
 		DetailHref: func(a *core.App, id int64) string {
 			return routePath(a, namePostedDetail, "id", strconv.FormatInt(id, 10))
 		},
+		LoadLabel: func(ctx context.Context, id int64) (string, error) {
+			pool, err := poolFromBus(app)
+			if err != nil {
+				return "", err
+			}
+			var num string
+			err = pool.QueryRow(ctx, `SELECT number FROM finance_purchases.posted_purchases WHERE id = $1`, id).Scan(&num)
+			return num, err
+		},
 		GenerateJournalEntryItems: func(ctx context.Context, tx pgx.Tx, id int64) (financeaccounts.GeneratedJournalEntry, error) {
 			return generatePostedPurchaseJournalEntryItems(ctx, app, tx, id)
+		},
+		DeleteSourceDoc: func(ctx context.Context, tx pgx.Tx, id int64) error {
+			if _, err := tx.Exec(ctx, `DELETE FROM finance_purchases.cancelled_purchases WHERE posted_purchase_id = $1`, id); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, `DELETE FROM finance_purchases.posted_purchases WHERE id = $1`, id)
+			return err
+		},
+		DependentDocs: func(ctx context.Context, id int64) ([]financeaccounts.DependentDoc, error) {
+			pool, err := poolFromBus(app)
+			if err != nil {
+				return nil, err
+			}
+			var cid int64
+			var cnum string
+			err = pool.QueryRow(ctx, `SELECT id, number FROM finance_purchases.cancelled_purchases WHERE posted_purchase_id = $1`, id).Scan(&cid, &cnum)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, nil
+			}
+			if err != nil {
+				return nil, err
+			}
+			return []financeaccounts.DependentDoc{{
+				Label: "Cancelled Purchase (will be deleted)",
+				Value: fmt.Sprintf("%s (#%d)", cnum, cid),
+				Href:  routePath(app, nameCancelledDetail, "id", strconv.FormatInt(cid, 10)),
+			}}, nil
 		},
 	}, "finance_accounts", "source_docs", PostedPurchaseSourceDocType)
 
@@ -79,7 +115,20 @@ func Install(app *core.App) error {
 		DetailHref: func(a *core.App, id int64) string {
 			return routePath(a, nameCancelledDetail, "id", strconv.FormatInt(id, 10))
 		},
+		LoadLabel: func(ctx context.Context, id int64) (string, error) {
+			pool, err := poolFromBus(app)
+			if err != nil {
+				return "", err
+			}
+			var num string
+			err = pool.QueryRow(ctx, `SELECT number FROM finance_purchases.cancelled_purchases WHERE id = $1`, id).Scan(&num)
+			return num, err
+		},
 		GenerateJournalEntryItems: generatePurchaseReversalJournalEntryItems,
+		DeleteSourceDoc: func(ctx context.Context, tx pgx.Tx, id int64) error {
+			_, err := tx.Exec(ctx, `DELETE FROM finance_purchases.cancelled_purchases WHERE id = $1`, id)
+			return err
+		},
 	}, "finance_accounts", "source_docs", PurchaseReversalSourceDocType)
 
 	app.SetItem(dashboard.AppTile{

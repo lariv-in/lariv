@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -877,9 +878,80 @@ func journalEntryEditSubmit(app *core.App, w http.ResponseWriter, r *http.Reques
 	http.Redirect(w, r, routePath(app, nameJournalEntryDetail, "id", idStr), http.StatusSeeOther)
 }
 
+func buildSourceDocDeleteFields(ctx context.Context, app *core.App, sdType string, sdDocID int64) []fragments.DetailField {
+	var fields []fragments.DetailField
+	if h, ok := sourceDocHandlers(app)[sdType]; ok && sdDocID > 0 {
+		value := fmt.Sprintf("%s #%d", h.DisplayName, sdDocID)
+		if h.LoadLabel != nil {
+			if lbl, err := h.LoadLabel(ctx, sdDocID); err == nil && lbl != "" {
+				value = fmt.Sprintf("%s (#%d)", lbl, sdDocID)
+			}
+		}
+		href := ""
+		if h.DetailHref != nil {
+			href = h.DetailHref(app, sdDocID)
+		}
+		fields = append(fields, fragments.DetailField{
+			Label: fmt.Sprintf("Source Doc to Delete (%s)", h.DisplayName),
+			Value: value,
+			Href:  href,
+		})
+		if h.DependentDocs != nil {
+			if deps, err := h.DependentDocs(ctx, sdDocID); err == nil {
+				for _, d := range deps {
+					fields = append(fields, fragments.DetailField{
+						Label: d.Label,
+						Value: d.Value,
+						Href:  d.Href,
+					})
+				}
+			}
+		}
+		return fields
+	}
+	if sdType != "" {
+		value := sdType
+		if sdDocID > 0 {
+			value = fmt.Sprintf("%s #%d", sdType, sdDocID)
+		}
+		fields = append(fields, fragments.DetailField{
+			Label: "Source Doc to Delete",
+			Value: value,
+		})
+	}
+	return fields
+}
+
+func journalEntryDeleteFields(ctx context.Context, app *core.App, entryID int64) ([]fragments.DetailField, error) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		return nil, err
+	}
+	var sdType string
+	var sdDocID int64
+	err = pool.QueryRow(ctx, `
+		SELECT sd.source_doc_type, sd.source_doc_id
+		FROM finance_accounts.journal_entries je
+		JOIN finance_accounts.source_docs sd ON sd.id = je.source_doc_id
+		WHERE je.id = $1`, entryID).Scan(&sdType, &sdDocID)
+	if err != nil {
+		return nil, err
+	}
+	return buildSourceDocDeleteFields(ctx, app, sdType, sdDocID), nil
+}
+
 func journalEntryDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	id := parsePositiveInt64(r.PathValue("id"))
 	idStr := formatID(id)
+	fields, err := journalEntryDeleteFields(r.Context(), app, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		internalError(w, "journalEntryDeleteForm", err)
+		return
+	}
 	renderPage(app, w, r, fragments.Page{
 		Title:   "Delete Journal Entry",
 		Sidebar: namedRecordSidebar(app, "journals", fmt.Sprintf("Journal entry #%d", id), "Entry Detail", routePath(app, nameJournalEntryDetail, "id", idStr)),
@@ -889,6 +961,7 @@ func journalEntryDeleteForm(app *core.App, w http.ResponseWriter, r *http.Reques
 			Message: "Delete this mutable journal entry?",
 			Action:  routePath(app, nameJournalEntryDeleteSubmit, "id", idStr),
 			Cancel:  routePath(app, nameJournalEntryDetail, "id", idStr),
+			Fields:  fields,
 		}),
 	})
 }
@@ -898,6 +971,7 @@ func journalEntryDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Requ
 	idStr := formatID(id)
 	delFn, _ := app.GetItem[DeleteMutableJournalEntryFunc](busNamespace, "services", "delete_mutable_journal_entry")
 	if err := delFn(r.Context(), id); err != nil {
+		fields, _ := journalEntryDeleteFields(r.Context(), app, id)
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "Delete Journal Entry",
 			Sidebar: namedRecordSidebar(app, "journals", fmt.Sprintf("Journal entry #%d", id), "Entry Detail", routePath(app, nameJournalEntryDetail, "id", idStr)),
@@ -907,6 +981,7 @@ func journalEntryDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Requ
 				Action:  routePath(app, nameJournalEntryDeleteSubmit, "id", idStr),
 				Cancel:  routePath(app, nameJournalEntryDetail, "id", idStr),
 				Error:   err.Error(),
+				Fields:  fields,
 			}),
 		})
 		return

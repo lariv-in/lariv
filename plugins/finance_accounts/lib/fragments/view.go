@@ -245,6 +245,7 @@ type DeleteConfirmView struct {
 	Error   string
 	Submit  string
 	Variant string
+	Fields  []DetailField
 }
 
 func confirmLabel(v DeleteConfirmView) string {

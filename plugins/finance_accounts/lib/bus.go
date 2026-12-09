@@ -103,6 +103,14 @@ type PreferencesAddon struct {
 	Save func(ctx context.Context, tx pgx.Tx, r *http.Request) error
 }
 
+// DependentDoc describes an extra record that will be deleted or unlinked
+// when a source document is deleted.
+type DependentDoc struct {
+	Label string
+	Value string
+	Href  string
+}
+
 // SourceDocHandler integrates an external document type with source_docs and journal entries.
 type SourceDocHandler struct {
 	Type        string
@@ -114,6 +122,13 @@ type SourceDocHandler struct {
 	// Leave nil for documents whose items are not derived from other data (manual
 	// transactions); regenerating a journal keeps those entries untouched.
 	GenerateJournalEntryItems GenerateJournalEntryItemsFunc
+	// DeleteSourceDoc deletes the backing document id inside the journal entry
+	// deletion transaction, before journal_entry_items, journal_entries, and
+	// source_docs are deleted. Leave nil if the type has no backing row.
+	DeleteSourceDoc func(ctx context.Context, tx pgx.Tx, docID int64) error
+	// DependentDocs returns additional documents or links that will be deleted
+	// or removed when this source document is deleted, for confirmation display.
+	DependentDocs func(ctx context.Context, docID int64) ([]DependentDoc, error)
 }
 
 // GeneratedJournalEntry is the freshly computed posting of one source document.

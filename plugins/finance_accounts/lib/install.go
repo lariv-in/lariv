@@ -1,8 +1,10 @@
 package lib
 
 import (
+	"context"
 	"errors"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/lariv-in/lariv/core"
 	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
@@ -58,6 +60,19 @@ func installBaseExtensions(app *core.App) {
 		DisplayName: "Transaction",
 		DetailHref: func(a *core.App, id int64) string {
 			return routePath(a, nameCustomDocDetail, "id", formatID(id))
+		},
+		LoadLabel: func(ctx context.Context, id int64) (string, error) {
+			pool, err := poolFromBus(app)
+			if err != nil {
+				return "", err
+			}
+			var title string
+			err = pool.QueryRow(ctx, `SELECT title FROM finance_accounts.custom_source_docs WHERE id = $1`, id).Scan(&title)
+			return title, err
+		},
+		DeleteSourceDoc: func(ctx context.Context, tx pgx.Tx, id int64) error {
+			_, err := tx.Exec(ctx, `DELETE FROM finance_accounts.custom_source_docs WHERE id = $1`, id)
+			return err
 		},
 	}, busNamespace, "source_docs", CustomSourceDocType)
 }

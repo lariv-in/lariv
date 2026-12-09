@@ -17,7 +17,9 @@ import (
 	"github.com/lariv-in/lariv/core"
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
+	financecreditnotes "github.com/lariv-in/lariv/plugins/finance_creditnotes/lib"
 	"github.com/lariv-in/lariv/plugins/finance_invoices/lib/fragments"
+	financepayments "github.com/lariv-in/lariv/plugins/finance_payments/lib"
 	financeparties "github.com/lariv-in/lariv/plugins/finance_transacting_parties/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
@@ -25,6 +27,17 @@ import (
 func routeKey(app *core.App, name string) string {
 	k, _ := httplib.Key(app, routeOwner, name)
 	return k
+}
+
+func sourceDocDetailHref(app *core.App, docType string, id int64) string {
+	m, ok := app.GetItem[*map[string]any]("finance_accounts", "source_docs")
+	if !ok || m == nil {
+		return ""
+	}
+	if h, ok := (*m)[docType].(financeaccounts.SourceDocHandler); ok && h.DetailHref != nil {
+		return h.DetailHref(app, id)
+	}
+	return ""
 }
 
 func Install(app *core.App) error {
@@ -71,10 +84,194 @@ func Install(app *core.App) error {
 		DetailHref: func(a *core.App, id int64) string {
 			return routePath(a, namePostedDetail, "id", strconv.FormatInt(id, 10))
 		},
+		LoadLabel: func(ctx context.Context, id int64) (string, error) {
+			pool, err := poolFromBus(app)
+			if err != nil {
+				return "", err
+			}
+			var num string
+			err = pool.QueryRow(ctx, `SELECT number FROM finance_invoices.posted_invoices WHERE id = $1`, id).Scan(&num)
+			return num, err
+		},
 		GenerateJournalEntryItems: func(ctx context.Context, tx pgx.Tx, id int64) (financeaccounts.GeneratedJournalEntry, error) {
 			return generatePostedInvoiceJournalEntryItems(ctx, app, tx, id)
 		},
+		DeleteSourceDoc: func(ctx context.Context, tx pgx.Tx, id int64) error {
+			if _, err := tx.Exec(ctx, `DELETE FROM finance_invoices.paid_invoices WHERE posted_invoice_id = $1`, id); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `DELETE FROM finance_invoices.partially_paid_invoices WHERE posted_invoice_id = $1`, id); err != nil {
+				return err
+			}
+			var creditNoteID int64
+			err := tx.QueryRow(ctx, `SELECT credit_note_id FROM finance_invoices.cancelled_invoices WHERE posted_invoice_id = $1`, id).Scan(&creditNoteID)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `DELETE FROM finance_invoices.cancelled_invoices WHERE posted_invoice_id = $1`, id); err != nil {
+				return err
+			}
+			if err == nil && creditNoteID > 0 {
+				if _, err := tx.Exec(ctx, `DELETE FROM finance_creditnotes.credit_notes WHERE id = $1`, creditNoteID); err != nil {
+					return err
+				}
+			}
+			_, err = tx.Exec(ctx, `DELETE FROM finance_invoices.posted_invoices WHERE id = $1`, id)
+			return err
+		},
+		DependentDocs: func(ctx context.Context, id int64) ([]financeaccounts.DependentDoc, error) {
+			pool, err := poolFromBus(app)
+			if err != nil {
+				return nil, err
+			}
+			var out []financeaccounts.DependentDoc
+			rows, err := pool.Query(ctx, `
+				SELECT 'Paid Invoice Link (will be removed)', p.id, p.number
+				FROM finance_invoices.paid_invoices pi
+				JOIN finance_payments.payments p ON p.id = pi.payment_id
+				WHERE pi.posted_invoice_id = $1
+				UNION ALL
+				SELECT 'Partially Paid Invoice Link (will be removed)', p.id, p.number
+				FROM finance_invoices.partially_paid_invoices pp
+				JOIN finance_payments.payments p ON p.id = pp.payment_id
+				WHERE pp.posted_invoice_id = $1`, id)
+			if err != nil {
+				return nil, err
+			}
+			for rows.Next() {
+				var label, pNum string
+				var pID int64
+				if err := rows.Scan(&label, &pID, &pNum); err != nil {
+					rows.Close()
+					return nil, err
+				}
+				out = append(out, financeaccounts.DependentDoc{
+					Label: label,
+					Value: fmt.Sprintf("%s (#%d)", pNum, pID),
+					Href:  sourceDocDetailHref(app, financepayments.PaymentSourceDocType, pID),
+				})
+			}
+			rows.Close()
+			if err := rows.Err(); err != nil {
+				return nil, err
+			}
+			var cid, cnID int64
+			var cNum, cnNum string
+			err = pool.QueryRow(ctx, `
+				SELECT ci.id, ci.number, cn.id, cn.credit_note_number
+				FROM finance_invoices.cancelled_invoices ci
+				JOIN finance_creditnotes.credit_notes cn ON cn.id = ci.credit_note_id
+				WHERE ci.posted_invoice_id = $1`, id).Scan(&cid, &cNum, &cnID, &cnNum)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return nil, err
+			}
+			if err == nil {
+				out = append(out,
+					financeaccounts.DependentDoc{
+						Label: "Cancelled Invoice (will be deleted)",
+						Value: fmt.Sprintf("%s (#%d)", cNum, cid),
+						Href:  routePath(app, nameCancelledDetail, "id", strconv.FormatInt(cid, 10)),
+					},
+					financeaccounts.DependentDoc{
+						Label: "Credit Note (will be deleted)",
+						Value: fmt.Sprintf("%s (#%d)", cnNum, cnID),
+						Href:  sourceDocDetailHref(app, financecreditnotes.CreditNoteSourceDocType, cnID),
+					},
+				)
+			}
+			return out, nil
+		},
 	}, "finance_accounts", "source_docs", PostedInvoiceSourceDocType)
+
+	if _, ok := app.GetItem[*map[string]any]("finance_creditnotes", "before_delete_hooks"); ok {
+		app.SetItem(financecreditnotes.BeforeDeleteCreditNoteHook(func(ctx context.Context, tx pgx.Tx, creditNoteID int64) error {
+			_, err := tx.Exec(ctx, `DELETE FROM finance_invoices.cancelled_invoices WHERE credit_note_id = $1`, creditNoteID)
+			return err
+		}), "finance_creditnotes", "before_delete_hooks", "finance_invoices")
+	}
+	if _, ok := app.GetItem[*map[string]any]("finance_creditnotes", "preview_delete_hooks"); ok {
+		app.SetItem(financecreditnotes.PreviewDeleteCreditNoteHook(func(ctx context.Context, creditNoteID int64) ([]financeaccounts.DependentDoc, error) {
+			pool, err := poolFromBus(app)
+			if err != nil {
+				return nil, err
+			}
+			var cid int64
+			var cNum string
+			err = pool.QueryRow(ctx, `SELECT id, number FROM finance_invoices.cancelled_invoices WHERE credit_note_id = $1`, creditNoteID).Scan(&cid, &cNum)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, nil
+			}
+			if err != nil {
+				return nil, err
+			}
+			return []financeaccounts.DependentDoc{{
+				Label: "Cancelled Invoice (will be deleted)",
+				Value: fmt.Sprintf("%s (#%d)", cNum, cid),
+				Href:  routePath(app, nameCancelledDetail, "id", strconv.FormatInt(cid, 10)),
+			}}, nil
+		}), "finance_creditnotes", "preview_delete_hooks", "finance_invoices")
+	}
+	if _, ok := app.GetItem[*map[string]any]("finance_payments", "preview_delete_hooks"); ok {
+		app.SetItem(financepayments.PreviewDeletePaymentHook(func(ctx context.Context, paymentID int64) ([]financeaccounts.DependentDoc, error) {
+			pool, err := poolFromBus(app)
+			if err != nil {
+				return nil, err
+			}
+			var out []financeaccounts.DependentDoc
+			rows, err := pool.Query(ctx, `
+				SELECT 'Paid Invoice Link (will be removed)', p.id, p.number
+				FROM finance_invoices.paid_invoices pi
+				JOIN finance_invoices.posted_invoices p ON p.id = pi.posted_invoice_id
+				WHERE pi.payment_id = $1
+				UNION ALL
+				SELECT 'Partially Paid Invoice Link (will be removed)', p.id, p.number
+				FROM finance_invoices.partially_paid_invoices pp
+				JOIN finance_invoices.posted_invoices p ON p.id = pp.posted_invoice_id
+				WHERE pp.payment_id = $1`, paymentID)
+			if err != nil {
+				return nil, err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var label, invNum string
+				var invID int64
+				if err := rows.Scan(&label, &invID, &invNum); err != nil {
+					return nil, err
+				}
+				out = append(out, financeaccounts.DependentDoc{
+					Label: label,
+					Value: fmt.Sprintf("%s (#%d)", invNum, invID),
+					Href:  routePath(app, namePostedDetail, "id", strconv.FormatInt(invID, 10)),
+				})
+			}
+			return out, rows.Err()
+		}), "finance_payments", "preview_delete_hooks", "finance_invoices")
+	}
+
+	if _, ok := app.GetItem[*map[string]any]("finance_payments", "before_delete_hooks"); ok {
+		app.SetItem(financepayments.BeforeDeletePaymentHook(func(ctx context.Context, tx pgx.Tx, paymentID int64) error {
+			var ppID int64
+			err := tx.QueryRow(ctx, `SELECT id FROM finance_invoices.partially_paid_invoices WHERE payment_id = $1`, paymentID).Scan(&ppID)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if err == nil {
+				if _, err := tx.Exec(ctx, `UPDATE finance_invoices.partially_paid_invoices SET prior_partially_paid_invoice_id = NULL WHERE prior_partially_paid_invoice_id = $1`, ppID); err != nil {
+					return err
+				}
+				if _, err := tx.Exec(ctx, `UPDATE finance_invoices.paid_invoices SET prior_partially_paid_invoice_id = NULL WHERE prior_partially_paid_invoice_id = $1`, ppID); err != nil {
+					return err
+				}
+				if _, err := tx.Exec(ctx, `DELETE FROM finance_invoices.partially_paid_invoices WHERE id = $1`, ppID); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.Exec(ctx, `DELETE FROM finance_invoices.paid_invoices WHERE payment_id = $1`, paymentID); err != nil {
+				return err
+			}
+			return nil
+		}), "finance_payments", "before_delete_hooks", "finance_invoices")
+	}
 
 	app.SetItem(financeparties.TransactingPartySidebarLink{
 		Key:   "invoices",

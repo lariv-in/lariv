@@ -206,4 +206,28 @@ func TestListPageContextMenuAndPickerOmission(t *testing.T) {
 	if strings.Contains(pickerBuf.String(), `slot="context-menu"`) {
 		t.Fatalf("PickerPage must not render context-menu:\n%s", pickerBuf.String())
 	}
+
+	var delBuf bytes.Buffer
+	err = fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
+		Title:   "Delete Journal Entry",
+		Message: "Delete this mutable journal entry?",
+		Action:  "/dashboard/finance/journal-entries/1/delete",
+		Fields: []fragments.DetailField{
+			{Label: "Source Doc to Delete (Payment)", Value: "PAY/26-27/1 (#7)", Href: "/dashboard/finance/payments/7"},
+			{Label: "Source Doc to Delete", Value: "p_finance_accounts.ManualEntry #1"},
+		},
+	}).Render(context.Background(), &delBuf)
+	if err != nil {
+		t.Fatalf("DeleteConfirmForm Render: %v", err)
+	}
+	delHTML := delBuf.String()
+	for _, want := range []string{
+		`<lariv-field-text label="Confirm">Delete this mutable journal entry?</lariv-field-text>`,
+		`<lariv-field-link label="Source Doc to Delete (Payment)" href="/dashboard/finance/payments/7">PAY/26-27/1 (#7)</lariv-field-link>`,
+		`<lariv-field-text label="Source Doc to Delete">p_finance_accounts.ManualEntry #1</lariv-field-text>`,
+	} {
+		if !strings.Contains(delHTML, want) {
+			t.Fatalf("DeleteConfirmForm missing %q in:\n%s", want, delHTML)
+		}
+	}
 }

@@ -62,3 +62,39 @@ type GetPaymentFunc = func(ctx context.Context, id int64) (PaymentRecord, error)
 
 // ListCustomerPaymentsFunc is published at finance_payments.services.list_customer_payments.
 type ListCustomerPaymentsFunc = func(ctx context.Context, customerID int64, limit int) ([]PaymentRecord, error)
+
+// BeforeDeletePaymentHook runs inside the payment deletion transaction before
+// deleting the finance_payments.payments row.
+type BeforeDeletePaymentHook = func(ctx context.Context, tx pgx.Tx, paymentID int64) error
+
+func collectBeforeDeleteHooks(app *core.App) []BeforeDeletePaymentHook {
+	m, ok := app.GetItem[*map[string]any](busNamespace, "before_delete_hooks")
+	if !ok || m == nil {
+		return nil
+	}
+	var hooks []BeforeDeletePaymentHook
+	for _, v := range *m {
+		if h, ok := v.(BeforeDeletePaymentHook); ok && h != nil {
+			hooks = append(hooks, h)
+		}
+	}
+	return hooks
+}
+
+// PreviewDeletePaymentHook returns dependent records that will be deleted or
+// unlinked when the payment is deleted.
+type PreviewDeletePaymentHook = func(ctx context.Context, paymentID int64) ([]financeaccounts.DependentDoc, error)
+
+func collectPreviewDeleteHooks(app *core.App) []PreviewDeletePaymentHook {
+	m, ok := app.GetItem[*map[string]any](busNamespace, "preview_delete_hooks")
+	if !ok || m == nil {
+		return nil
+	}
+	var hooks []PreviewDeletePaymentHook
+	for _, v := range *m {
+		if h, ok := v.(PreviewDeletePaymentHook); ok && h != nil {
+			hooks = append(hooks, h)
+		}
+	}
+	return hooks
+}

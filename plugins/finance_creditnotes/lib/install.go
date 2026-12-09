@@ -57,13 +57,45 @@ func Install(app *core.App) error {
 		Save:   savePreferencesAddon,
 	}, "finance_accounts", "preferences_addons", "finance-creditnotes")
 
+	app.SetItem(&map[string]any{}, busNamespace, "before_delete_hooks")
+	app.SetItem(&map[string]any{}, busNamespace, "preview_delete_hooks")
+
 	app.SetItem(financeaccounts.SourceDocHandler{
 		Type:        CreditNoteSourceDocType,
 		DisplayName: "Credit Note",
 		DetailHref: func(a *core.App, id int64) string {
 			return routePath(a, nameDetail, "id", strconv.FormatInt(id, 10))
 		},
+		LoadLabel: func(ctx context.Context, id int64) (string, error) {
+			pool, err := poolFromBus(app)
+			if err != nil {
+				return "", err
+			}
+			var num string
+			err = pool.QueryRow(ctx, `SELECT credit_note_number FROM finance_creditnotes.credit_notes WHERE id = $1`, id).Scan(&num)
+			return num, err
+		},
 		GenerateJournalEntryItems: generateCreditNoteJournalEntryItems,
+		DeleteSourceDoc: func(ctx context.Context, tx pgx.Tx, id int64) error {
+			for _, hook := range collectBeforeDeleteHooks(app) {
+				if err := hook(ctx, tx, id); err != nil {
+					return err
+				}
+			}
+			_, err := tx.Exec(ctx, `DELETE FROM finance_creditnotes.credit_notes WHERE id = $1`, id)
+			return err
+		},
+		DependentDocs: func(ctx context.Context, id int64) ([]financeaccounts.DependentDoc, error) {
+			var out []financeaccounts.DependentDoc
+			for _, hook := range collectPreviewDeleteHooks(app) {
+				deps, err := hook(ctx, id)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, deps...)
+			}
+			return out, nil
+		},
 	}, "finance_accounts", "source_docs", CreditNoteSourceDocType)
 
 	app.SetItem(dashboard.AppTile{

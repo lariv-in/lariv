@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -108,5 +109,38 @@ func TestPaginationHrefsCarryNonDefaultPageSize(t *testing.T) {
 	prev, _ = buildPaginationHrefs("/a", 2, 3, 12, "", "", nil)
 	if strings.Contains(prev, "page_size") {
 		t.Fatalf("default size should be omitted: %q", prev)
+	}
+}
+
+func TestBuildSourceDocDeleteFields(t *testing.T) {
+	app := newTestApp(t)
+	app.SetItem(SourceDocHandler{
+		Type:        "p_finance_payments.Payment",
+		DisplayName: "Payment",
+		DetailHref:  func(_ *core.App, id int64) string { return "/dashboard/finance/payments/7" },
+		LoadLabel:   func(context.Context, int64) (string, error) { return "PAY/26-27/1", nil },
+		DependentDocs: func(context.Context, int64) ([]DependentDoc, error) {
+			return []DependentDoc{{
+				Label: "Paid Invoice Link (will be removed)",
+				Value: "INV/26-27/1 (#3)",
+				Href:  "/dashboard/finance-invoices/posted/3",
+			}}, nil
+		},
+	}, busNamespace, "source_docs", "p_finance_payments.Payment")
+
+	fields := buildSourceDocDeleteFields(context.Background(), app, "p_finance_payments.Payment", 7)
+	if len(fields) != 2 {
+		t.Fatalf("expected 2 fields, got %d: %+v", len(fields), fields)
+	}
+	if fields[0].Label != "Source Doc to Delete (Payment)" || fields[0].Value != "PAY/26-27/1 (#7)" || fields[0].Href != "/dashboard/finance/payments/7" {
+		t.Fatalf("unexpected primary field: %+v", fields[0])
+	}
+	if fields[1].Label != "Paid Invoice Link (will be removed)" || fields[1].Value != "INV/26-27/1 (#3)" || fields[1].Href != "/dashboard/finance-invoices/posted/3" {
+		t.Fatalf("unexpected dependent field: %+v", fields[1])
+	}
+
+	fields = buildSourceDocDeleteFields(context.Background(), app, "p_finance_accounts.ManualEntry", 42)
+	if len(fields) != 1 || fields[0].Label != "Source Doc to Delete" || fields[0].Value != "p_finance_accounts.ManualEntry #42" || fields[0].Href != "" {
+		t.Fatalf("unexpected fallback fields: %+v", fields)
 	}
 }

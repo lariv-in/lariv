@@ -42,3 +42,39 @@ type CreateCreditNoteInput struct {
 
 // CreateCreditNoteFunc is published at finance_creditnotes.services.create_credit_note.
 type CreateCreditNoteFunc = func(ctx context.Context, tx pgx.Tx, in CreateCreditNoteInput) (int64, string, error)
+
+// BeforeDeleteCreditNoteHook runs inside the credit note deletion transaction before
+// deleting the finance_creditnotes.credit_notes row.
+type BeforeDeleteCreditNoteHook = func(ctx context.Context, tx pgx.Tx, creditNoteID int64) error
+
+func collectBeforeDeleteHooks(app *core.App) []BeforeDeleteCreditNoteHook {
+	m, ok := app.GetItem[*map[string]any](busNamespace, "before_delete_hooks")
+	if !ok || m == nil {
+		return nil
+	}
+	var hooks []BeforeDeleteCreditNoteHook
+	for _, v := range *m {
+		if h, ok := v.(BeforeDeleteCreditNoteHook); ok && h != nil {
+			hooks = append(hooks, h)
+		}
+	}
+	return hooks
+}
+
+// PreviewDeleteCreditNoteHook returns dependent records that will be deleted or
+// unlinked when the credit note is deleted.
+type PreviewDeleteCreditNoteHook = func(ctx context.Context, creditNoteID int64) ([]financeaccounts.DependentDoc, error)
+
+func collectPreviewDeleteHooks(app *core.App) []PreviewDeleteCreditNoteHook {
+	m, ok := app.GetItem[*map[string]any](busNamespace, "preview_delete_hooks")
+	if !ok || m == nil {
+		return nil
+	}
+	var hooks []PreviewDeleteCreditNoteHook
+	for _, v := range *m {
+		if h, ok := v.(PreviewDeleteCreditNoteHook); ok && h != nil {
+			hooks = append(hooks, h)
+		}
+	}
+	return hooks
+}
