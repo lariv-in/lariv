@@ -11,9 +11,9 @@ import (
 // columns and that plain text matches its text columns.
 func TestPurchaseSearchCoversEveryColumn(t *testing.T) {
 	want := map[string][]string{
-		"draft":     {"number", "references", "payment_reference", "remarks", "bank_account_id", "delivery_date", "draft_payment_term_id"},
-		"posted":    {"number", "references", "payment_reference", "remarks", "posted_at", "journal_id", "journal_entry_id", "draft_purchase_id"},
-		"cancelled": {"number", "references", "payment_reference", "remarks", "cancelled_at", "reason", "reversed_journal_entry_id", "posted_purchase_id"},
+		"draft":     {"internal_number", "number", "references", "payment_reference", "remarks", "bank_account_id", "delivery_date", "draft_payment_term_id"},
+		"posted":    {"internal_number", "number", "references", "payment_reference", "remarks", "posted_at", "journal_id", "journal_entry_id", "draft_purchase_id"},
+		"cancelled": {"internal_number", "number", "references", "payment_reference", "remarks", "cancelled_at", "reason", "reversed_journal_entry_id", "posted_purchase_id"},
 	}
 	for tab, cols := range want {
 		schema := pgdb.LuceneSchemaJSON(purchaseTabModel(tab))
@@ -23,7 +23,7 @@ func TestPurchaseSearchCoversEveryColumn(t *testing.T) {
 			}
 		}
 		plain := purchasePlainSQL(tab, "x")
-		for _, c := range []string{"number", "payment_reference", "remarks"} {
+		for _, c := range []string{"internal_number", "number", "payment_reference", "remarks"} {
 			if !strings.Contains(plain, "x."+c+"::text") {
 				t.Errorf("%s: plain-text match lacks %s: %s", tab, c, plain)
 			}

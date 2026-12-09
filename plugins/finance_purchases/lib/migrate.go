@@ -3,9 +3,11 @@ package lib
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/lariv-in/lariv/core"
+	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
 )
 
@@ -44,6 +46,121 @@ func installMigration(app *core.App) error {
 		Up:      purchaseReferencesJSONBUp,
 		Down:    purchaseReferencesJSONBDown,
 	})
+	registry.Add(busNamespace, migration.Migration{
+		Name:    "purchase_internal_number",
+		Version: 6,
+		Up:      purchaseInternalNumberUp,
+		Down:    purchaseInternalNumberDown,
+	})
+	return nil
+}
+
+func purchaseInternalNumberUp(ctx context.Context, tx pgx.Tx) error {
+	for _, table := range []string{"draft_purchases", "posted_purchases", "cancelled_purchases"} {
+		if _, err := tx.Exec(ctx, `ALTER TABLE `+table+` ADD COLUMN IF NOT EXISTS internal_number text COLLATE public.natural_sort`); err != nil {
+			return err
+		}
+	}
+
+	var fmtStr string
+	err := tx.QueryRow(ctx, `SELECT COALESCE(NULLIF(purchase_number_format, ''), $1) FROM purchase_preferences WHERE id = 1`, defaultPurchaseNumFmt).Scan(&fmtStr)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if fmtStr == "" {
+		fmtStr = defaultPurchaseNumFmt
+	}
+
+	type rowRef struct {
+		id int64
+		dt time.Time
+	}
+	var drafts []rowRef
+	rows, err := tx.Query(ctx, `SELECT id, datetime FROM draft_purchases WHERE internal_number IS NULL ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var r rowRef
+		if err := rows.Scan(&r.id, &r.dt); err != nil {
+			rows.Close()
+			return err
+		}
+		drafts = append(drafts, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, d := range drafts {
+		var seq int64
+		if err := tx.QueryRow(ctx, `SELECT nextval('purchase_number_seq')`).Scan(&seq); err != nil {
+			return err
+		}
+		num, err := financecommon.RenderNumberTemplate(fmtStr, financecommon.NewNumberTemplateData(seq, d.dt, "PUR"))
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE draft_purchases SET internal_number = $1 WHERE id = $2`, num, d.id); err != nil {
+			return err
+		}
+	}
+
+	if _, err := tx.Exec(ctx, `
+		UPDATE posted_purchases p
+		SET internal_number = d.internal_number
+		FROM draft_purchases d
+		WHERE d.id = p.draft_purchase_id AND p.internal_number IS NULL`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE cancelled_purchases c
+		SET internal_number = p.internal_number
+		FROM posted_purchases p
+		WHERE p.id = c.posted_purchase_id AND c.internal_number IS NULL`); err != nil {
+		return err
+	}
+
+	statements := []string{
+		`ALTER TABLE draft_purchases ALTER COLUMN internal_number SET NOT NULL`,
+		`ALTER TABLE draft_purchases ADD CONSTRAINT draft_purchases_internal_number_key UNIQUE (internal_number)`,
+		`CREATE INDEX IF NOT EXISTS draft_purchases_internal_number_trgm_idx ON draft_purchases USING gin (lower(internal_number) public.gin_trgm_ops)`,
+		`ALTER TABLE posted_purchases ALTER COLUMN internal_number SET NOT NULL`,
+		`ALTER TABLE posted_purchases ADD CONSTRAINT posted_purchases_internal_number_key UNIQUE (internal_number)`,
+		`CREATE INDEX IF NOT EXISTS posted_purchases_internal_number_trgm_idx ON posted_purchases USING gin (lower(internal_number) public.gin_trgm_ops)`,
+		`ALTER TABLE cancelled_purchases ALTER COLUMN internal_number SET NOT NULL`,
+		`ALTER TABLE cancelled_purchases ADD CONSTRAINT cancelled_purchases_internal_number_key UNIQUE (internal_number)`,
+		`CREATE INDEX IF NOT EXISTS cancelled_purchases_internal_number_trgm_idx ON cancelled_purchases USING gin (lower(internal_number) public.gin_trgm_ops)`,
+		`ALTER TABLE posted_purchases DROP CONSTRAINT IF EXISTS posted_purchases_number_key`,
+		`ALTER TABLE cancelled_purchases DROP CONSTRAINT IF EXISTS cancelled_purchases_number_key`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func purchaseInternalNumberDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`DROP INDEX IF EXISTS draft_purchases_internal_number_trgm_idx`,
+		`DROP INDEX IF EXISTS posted_purchases_internal_number_trgm_idx`,
+		`DROP INDEX IF EXISTS cancelled_purchases_internal_number_trgm_idx`,
+		`ALTER TABLE draft_purchases DROP CONSTRAINT IF EXISTS draft_purchases_internal_number_key`,
+		`ALTER TABLE posted_purchases DROP CONSTRAINT IF EXISTS posted_purchases_internal_number_key`,
+		`ALTER TABLE cancelled_purchases DROP CONSTRAINT IF EXISTS cancelled_purchases_internal_number_key`,
+		`ALTER TABLE draft_purchases DROP COLUMN IF EXISTS internal_number`,
+		`ALTER TABLE posted_purchases DROP COLUMN IF EXISTS internal_number`,
+		`ALTER TABLE cancelled_purchases DROP COLUMN IF EXISTS internal_number`,
+		`ALTER TABLE posted_purchases ADD CONSTRAINT posted_purchases_number_key UNIQUE (number)`,
+		`ALTER TABLE cancelled_purchases ADD CONSTRAINT cancelled_purchases_number_key UNIQUE (number)`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

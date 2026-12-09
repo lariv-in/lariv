@@ -14,7 +14,7 @@ func TestPurchaseSearchSchemaAndFilter(t *testing.T) {
 	installModels(app)
 	for _, tab := range []string{"draft", "posted", "cancelled"} {
 		schema := purchaseSearchSchema(app, tab)
-		if !strings.Contains(schema, `"references"`) || !strings.Contains(schema, `"number"`) {
+		if !strings.Contains(schema, `"references"`) || !strings.Contains(schema, `"internal_number"`) || !strings.Contains(schema, `"number"`) {
 			t.Fatalf("%s schema %s lacks fields", tab, schema)
 		}
 	}

@@ -18,6 +18,7 @@ import (
 // Free text is not escaped here: templates pass it through `typst` / `typstStr`.
 type pdfRoot struct {
 	ID               int64       `json:"ID"`
+	InternalNumber   string      `json:"InternalNumber"`
 	Number           string      `json:"Number"`
 	References       [][2]string `json:"References"`
 	PaymentReference string      `json:"PaymentReference"`
@@ -125,16 +126,16 @@ type purchasePDF struct {
 func loadPurchasePDF(ctx context.Context, pool *pgxpool.Pool, tab string, id int64) (purchasePDF, error) {
 	t := purchaseTablesFor(tab)
 
-	var number, payRef, remarks string
+	var internalNumber, number, payRef, remarks string
 	var refs [][2]string
 	var bankAcctID, termID *int64
 	var dt time.Time
 	var delivDate *time.Time
 	var partyID int64
-	err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT COALESCE(number, ''), datetime, delivery_date, transacting_party_id,
+	err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT internal_number, COALESCE(number, ''), datetime, delivery_date, transacting_party_id,
 		COALESCE("references", '[]'::jsonb), COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, ''), %s
 		FROM %s WHERE id = $1`, t.TermColumn, t.Header), id).
-		Scan(&number, &dt, &delivDate, &partyID, &refs, &payRef, &bankAcctID, &remarks, &termID)
+		Scan(&internalNumber, &number, &dt, &delivDate, &partyID, &refs, &payRef, &bankAcctID, &remarks, &termID)
 	if err != nil {
 		return purchasePDF{}, fmt.Errorf("load %s %d: %w", t.Header, id, err)
 	}
@@ -150,6 +151,7 @@ func loadPurchasePDF(ctx context.Context, pool *pgxpool.Pool, tab string, id int
 	dtInLoc := dt.In(usersLib.LocationFromContext(ctx))
 	root := pdfRoot{
 		ID:               id,
+		InternalNumber:   internalNumber,
 		Number:           number,
 		References:       refs,
 		PaymentReference: payRef,
@@ -215,7 +217,10 @@ func loadPurchasePDF(ctx context.Context, pool *pgxpool.Pool, tab string, id int
 	})
 
 	grand := subtotal.Add(documentTaxTotal(subtotal, root.Lines, root.Taxes))
-	title := number
+	title := internalNumber
+	if title == "" {
+		title = number
+	}
 	if title == "" {
 		title = fmt.Sprintf("#%d", id)
 	}

@@ -73,6 +73,7 @@ type DraftPurchaseInput struct {
 	TransactingPartyID int64
 	Datetime           time.Time
 	DeliveryDate       *time.Time
+	InternalNumber     string
 	Number             string
 	References         [][2]string
 	PaymentReference   string
@@ -86,6 +87,7 @@ type DraftPurchaseInput struct {
 type PurchaseSummary struct {
 	ID                 int64
 	Kind               string
+	InternalNumber     string
 	Number             string
 	TransactingPartyID int64
 	Datetime           time.Time

@@ -13,7 +13,7 @@ templ HubPage(v HubView) {
 		}
 		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } default-columns={ v.DefaultColumns } page-size={ pageSizeText(v.PageSize) }>
 			<lariv-input-text slot="search" name="sort" value={ v.Sort } hidden></lariv-input-text>
-			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search purchases, e.g. number:PUR-1 AND references:PO"></lariv-codemirror-singleline>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search purchases, e.g. internal_number:PUR-1 AND references:PO"></lariv-codemirror-singleline>
 			if v.CreateHref != "" {
 				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label={ v.CreateLabel } shape="square" size="sm" variant="plain"></lariv-button-modal>
 			}
@@ -21,6 +21,9 @@ templ HubPage(v HubView) {
 			<div slot="displays" data-view="list">
 				<lariv-table-list-content>
 					<lariv-table-row header>
+						if colEnabled(v.Enabled, "internal_number") {
+							@sortLink(v.SortInternalNumber, "Internal Number")
+						}
 						if colEnabled(v.Enabled, "number") {
 							@sortLink(v.SortNumber, "Number")
 						}
@@ -54,6 +57,9 @@ templ HubPage(v HubView) {
 					</lariv-table-row>
 					for _, row := range v.Rows {
 						<lariv-table-row href={ row.Href }>
+							if colEnabled(v.Enabled, "internal_number") {
+								<span>{ row.InternalNumber }</span>
+							}
 							if colEnabled(v.Enabled, "number") {
 								<span>{ row.Number }</span>
 							}
@@ -155,6 +161,7 @@ templ DetailPage(v DetailView) {
 			}
 		</lariv-detail-header>
 		<lariv-detail>
+			<lariv-field-text label="Internal Number">{ v.InternalNumber }</lariv-field-text>
 			<lariv-field-text label="Number">{ v.Number }</lariv-field-text>
 			<lariv-field-text label="Transacting party">{ v.TransactingParty }</lariv-field-text>
 			<lariv-field-text label="Date">{ v.Date }</lariv-field-text>
@@ -257,7 +264,8 @@ templ DraftForm(v DraftFormView) {
 			<lariv-input-foreign-key id="bank_account" name="bank_account_id" label="Bank Account" value={ v.BankAccountID } display={ v.BankAccountDisplay } href="/dashboard/bank-accounts/pick?for=bank_account" placeholder="Select bank account…"></lariv-input-foreign-key>
 			<lariv-input-foreign-key id="vnode" name="vnode_id" label="Attachment" value={ v.VNodeID } display={ v.VNodeDisplay } href={ v.VNodePicker } placeholder="Select file…"></lariv-input-foreign-key>
 			<lariv-input-datetime name="datetime" label="Date & Time" value={ v.Datetime } required></lariv-input-datetime>
-			<lariv-input-text name="number" label="Number (optional)" value={ v.Number }></lariv-input-text>
+			<lariv-input-text name="internal_number" label="Internal Number (auto if blank)" value={ v.InternalNumber }></lariv-input-text>
+			<lariv-input-text name="number" label="Purchase Number" value={ v.Number }></lariv-input-text>
 			<lariv-input-key-value name="references" label="References" value={ v.ReferencesJSON }></lariv-input-key-value>
 			<lariv-input-textarea name="remarks" label="Remarks" value={ v.Remarks }></lariv-input-textarea>
 			<lariv-input-invoice-lines id="lines" name="lines" label="Line Items" value={ v.LinesJSON }></lariv-input-invoice-lines>

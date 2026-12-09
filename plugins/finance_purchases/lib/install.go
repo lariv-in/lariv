@@ -74,7 +74,7 @@ func Install(app *core.App) error {
 				return "", err
 			}
 			var num string
-			err = pool.QueryRow(ctx, `SELECT number FROM finance_purchases.posted_purchases WHERE id = $1`, id).Scan(&num)
+			err = pool.QueryRow(ctx, `SELECT internal_number FROM finance_purchases.posted_purchases WHERE id = $1`, id).Scan(&num)
 			return num, err
 		},
 		GenerateJournalEntryItems: func(ctx context.Context, tx pgx.Tx, id int64) (financeaccounts.GeneratedJournalEntry, error) {
@@ -94,7 +94,7 @@ func Install(app *core.App) error {
 			}
 			var cid int64
 			var cnum string
-			err = pool.QueryRow(ctx, `SELECT id, number FROM finance_purchases.cancelled_purchases WHERE posted_purchase_id = $1`, id).Scan(&cid, &cnum)
+			err = pool.QueryRow(ctx, `SELECT id, internal_number FROM finance_purchases.cancelled_purchases WHERE posted_purchase_id = $1`, id).Scan(&cid, &cnum)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil, nil
 			}
@@ -121,7 +121,7 @@ func Install(app *core.App) error {
 				return "", err
 			}
 			var num string
-			err = pool.QueryRow(ctx, `SELECT number FROM finance_purchases.cancelled_purchases WHERE id = $1`, id).Scan(&num)
+			err = pool.QueryRow(ctx, `SELECT internal_number FROM finance_purchases.cancelled_purchases WHERE id = $1`, id).Scan(&num)
 			return num, err
 		},
 		GenerateJournalEntryItems: generatePurchaseReversalJournalEntryItems,
@@ -166,7 +166,7 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 		bankDisp = financecommon.BankAccountLabel(ctx, pool, *defaultBankAcctID)
 	}
 	return fmt.Sprintf(
-		`<lariv-input-text name="purchase_number_format" label="Purchase Number Format" value="%s"></lariv-input-text>`+
+		`<lariv-input-text name="purchase_number_format" label="Internal Purchase Number Format" value="%s"></lariv-input-text>`+
 			`<lariv-input-foreign-key id="purchase_default_bank_account" name="default_bank_account_id" label="Default Bank Account" value="%s" display="%s" href="/dashboard/bank-accounts/pick?for=purchase_default_bank_account" placeholder="Select bank account…"></lariv-input-foreign-key>`+
 			`<lariv-input-code-textarea name="purchase_pdf_template" label="Purchase Typst Template" language="typst" value="%s"></lariv-input-code-textarea>`,
 		html.EscapeString(fmtStr), html.EscapeString(bankVal), html.EscapeString(bankDisp), html.EscapeString(tmplStr),

@@ -15,7 +15,7 @@ func Install(app *core.App) error {
 		return errors.New("app is nil")
 	}
 	if regCtx, ok := app.GetItem[scriptenv.RegisterContextualFunc]("script_env", "services", "register_contextual"); ok && regCtx != nil {
-		regCtx("search_purchases", `search_purchases({ tab?, query?, limit? }) -> { results: [{ id, kind, number, total }] }`, func(_ scriptenv.Ctx) scriptenv.Binding {
+		regCtx("search_purchases", `search_purchases({ tab?, query?, limit? }) -> { results: [{ id, kind, internal_number, number, total }] }`, func(_ scriptenv.Ctx) scriptenv.Binding {
 			return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 				var tab, q string
 				limit := 20
@@ -39,10 +39,11 @@ func Install(app *core.App) error {
 				results := make([]map[string]any, 0, len(rows))
 				for _, r := range rows {
 					results = append(results, map[string]any{
-						"id":     r.ID,
-						"kind":   r.Kind,
-						"number": r.Number,
-						"total":  r.Total.String(),
+						"id":              r.ID,
+						"kind":            r.Kind,
+						"internal_number": r.InternalNumber,
+						"number":          r.Number,
+						"total":           r.Total.String(),
 					})
 				}
 				return map[string]any{"results": results}, nil

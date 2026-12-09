@@ -90,6 +90,7 @@ func TestPurchaseRoutesAndValidation422(t *testing.T) {
 
 func TestPurchaseHubDefaultColumns(t *testing.T) {
 	purchaseSpecs := []webcomponents.ColumnSpec{
+		{Key: "internal_number", Label: "Internal Number", Default: true},
 		{Key: "number", Label: "Number", Default: true},
 		{Key: "transacting_party", Label: "Transacting party", Default: true},
 		{Key: "date", Label: "Date", Default: true},
@@ -106,8 +107,8 @@ func TestPurchaseHubDefaultColumns(t *testing.T) {
 		t.Fatalf("encoded = %q, want empty", encoded)
 	}
 	defaultCols := webcomponents.DefaultColumns(purchaseSpecs)
-	if defaultCols != "number,transacting_party,date,total" {
-		t.Fatalf("DefaultColumns = %q, want number,transacting_party,date,total", defaultCols)
+	if defaultCols != "internal_number,number,transacting_party,date,total" {
+		t.Fatalf("DefaultColumns = %q, want internal_number,number,transacting_party,date,total", defaultCols)
 	}
 	var buf bytes.Buffer
 	err := fragments.HubPage(fragments.HubView{
@@ -119,6 +120,7 @@ func TestPurchaseHubDefaultColumns(t *testing.T) {
 		Enabled:        enabled,
 		Rows: []fragments.HubRow{{
 			Href:             "/dashboard/finance-purchases/i/1",
+			InternalNumber:   "PUR/26-27/1",
 			Number:           "PO-1",
 			TransactingParty: "Acme Vendor",
 			Date:             "2026-01-01",
@@ -134,8 +136,9 @@ func TestPurchaseHubDefaultColumns(t *testing.T) {
 	}
 	html := buf.String()
 	for _, want := range []string{
-		`default-columns="number,transacting_party,date,total"`,
+		`default-columns="internal_number,number,transacting_party,date,total"`,
 		`data-column="references"`,
+		`<span>PUR/26-27/1</span>`,
 		`<span>PO-1</span>`,
 		`<span>Acme Vendor</span>`,
 		`<span>2026-01-01</span>`,

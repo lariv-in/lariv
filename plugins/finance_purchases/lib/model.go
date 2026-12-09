@@ -68,6 +68,7 @@ func buildPurchaseModel(app *core.App, key string) *pgdb.Model {
 			&pgdb.Field[*time.Time]{Column: "cancelled_at"},
 		)
 	}
+	fields = append(fields, &pgdb.Field[string]{Column: "internal_number", Required: true})
 	numberRequired := key != "draft_purchase"
 	if numberRequired {
 		fields = append(fields, &pgdb.Field[string]{Column: "number", Required: true})
@@ -110,7 +111,7 @@ func buildPurchaseModel(app *core.App, key string) *pgdb.Model {
 	return &pgdb.Model{
 		Schema:             "finance_purchases",
 		Table:              purchaseTable(key),
-		DefaultSearchField: "number",
+		DefaultSearchField: "internal_number",
 		Fields:             fields,
 	}
 }

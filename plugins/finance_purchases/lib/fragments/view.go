@@ -58,6 +58,7 @@ type HubRow struct {
 	Href             string
 	EditHref         string
 	DeleteHref       string
+	InternalNumber   string
 	Number           string
 	TransactingParty string
 	Date             string
@@ -90,6 +91,7 @@ type HubView struct {
 	PageSize             int
 	PrevHref             string
 	NextHref             string
+	SortInternalNumber   financecommon.SortHeader
 	SortNumber           financecommon.SortHeader
 	SortTransactingParty financecommon.SortHeader
 	SortDate             financecommon.SortHeader
@@ -116,6 +118,7 @@ type DetailLineRow struct {
 
 type DetailView struct {
 	Title            string
+	InternalNumber   string
 	Number           string
 	TransactingParty string
 	Date             string
@@ -150,6 +153,7 @@ type DraftFormView struct {
 	VNodeID                string
 	VNodeDisplay           string
 	VNodePicker            string
+	InternalNumber         string
 	Number                 string
 	ReferencesJSON         string
 	Datetime               string
