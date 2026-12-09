@@ -121,25 +121,29 @@ templ PaymentForm(v FormView) {
 				name="transacting_party_id"
 				label="Transacting party"
 				value={ v.TransactingPartyID }
+				display={ v.TransactingPartyDisplay }
 				href={ v.TransactingPartyPicker }
 				placeholder="Select transacting party…"
 			></lariv-input-foreign-key>
 			<lariv-input-text name="amount" label="Amount" value={ v.Amount } required></lariv-input-text>
 			<lariv-input-datetime name="datetime" label="Date & Time" value={ v.Datetime } required></lariv-input-datetime>
-			<lariv-input-foreign-key
+			<lariv-input-many-to-many
 				id="taxes"
 				name="tax_ids"
 				label="Withholding Taxes"
 				value={ v.TaxIDs }
+				displays={ v.TaxDisplays }
 				href={ v.TaxPicker }
-				multi
+				create-href={ v.TaxCreate }
+				table-href={ v.TaxSelected }
 				placeholder="Select taxes…"
-			></lariv-input-foreign-key>
+			></lariv-input-many-to-many>
 			<lariv-input-foreign-key
 				id="journal"
 				name="journal_id"
 				label="Journal (optional)"
 				value={ v.JournalID }
+				display={ v.JournalDisplay }
 				href={ v.JournalPicker }
 				placeholder="Select journal…"
 			></lariv-input-foreign-key>

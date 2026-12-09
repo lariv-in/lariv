@@ -457,21 +457,54 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func transactingPartyLabel(app *core.App, ctx context.Context, id int64) string {
+	if id <= 0 {
+		return ""
+	}
+	if fn, ok := app.GetItem[customer.TransactingPartyDisplayNameFunc]("transacting_party", "services", "display_name"); ok && fn != nil {
+		if name := fn(ctx, id); name != "" {
+			return name
+		}
+	}
+	if getCust, ok := app.GetItem[customer.GetTransactingPartyFunc]("transacting_party", "services", "get_transacting_party"); ok && getCust != nil {
+		if c, err := getCust(ctx, id); err == nil {
+			return c.Name
+		}
+	}
+	return ""
+}
+
+func journalLabel(app *core.App, ctx context.Context, id int64) string {
+	if id <= 0 {
+		return ""
+	}
+	if fn, ok := app.GetItem[financeaccounts.JournalLabelsFunc]("finance_accounts", "services", "journal_labels"); ok && fn != nil {
+		if jm, err := fn(ctx, []int64{id}); err == nil {
+			return jm[id]
+		}
+	}
+	return ""
+}
+
 func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	partyIDStr := strings.TrimSpace(r.URL.Query().Get("TransactingPartyID"))
 	renderPage(app, w, r, fragments.Page{
 		Title:   "New Payment",
 		Sidebar: accountingSidebar(app),
 		Modal:   true,
 		Main: fragments.PaymentForm(fragments.FormView{
-			Title:                  "New Payment",
-			Action:                 webcomponents.WithFor(routePath(app, nameCreateSubmit), r),
-			Cancel:                 routePath(app, nameList),
-			TransactingPartyID:     r.URL.Query().Get("TransactingPartyID"),
-			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
-			Datetime:               financecommon.FormatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())),
-			TaxPicker:              "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
-			JournalPicker:          "/dashboard/finance/journals/select?for=journal",
-			LinesJSON:              "[]",
+			Title:                   "New Payment",
+			Action:                  webcomponents.WithFor(routePath(app, nameCreateSubmit), r),
+			Cancel:                  routePath(app, nameList),
+			TransactingPartyID:      partyIDStr,
+			TransactingPartyDisplay: transactingPartyLabel(app, r.Context(), parsePositiveInt64(partyIDStr)),
+			TransactingPartyPicker:  "/dashboard/transacting-parties/pick?for=transacting_party",
+			Datetime:                financecommon.FormatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())),
+			TaxPicker:               "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
+			TaxCreate:               "/dashboard/finance-taxes/create",
+			TaxSelected:             "/dashboard/finance-taxes/selected",
+			JournalPicker:           "/dashboard/finance/journals/select?for=journal",
+			LinesJSON:               "[]",
 		}),
 	})
 }
@@ -486,23 +519,31 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	linesRaw := strings.TrimSpace(r.FormValue("lines"))
 
 	renderErr := func(msg string) {
+		resolvedLines := linesRaw
+		if pool, err := poolFromBus(app); err == nil && pool != nil {
+			resolvedLines = financecommon.ResolveJournalLinesJSON(r.Context(), pool, linesRaw)
+		}
 		renderFormError(app, w, r, fragments.Page{
 			Title:   "New Payment",
 			Sidebar: accountingSidebar(app),
 			Main: fragments.PaymentForm(fragments.FormView{
-				Title:                  "New Payment",
-				Action:                 webcomponents.WithFor(routePath(app, nameCreateSubmit), r),
-				Cancel:                 routePath(app, nameList),
-				Error:                  msg,
-				TransactingPartyID:     r.FormValue("transacting_party_id"),
-				TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
-				Amount:                 amtStr,
-				Datetime:               dtStr,
-				TaxIDs:                 r.FormValue("tax_ids"),
-				TaxPicker:              "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
-				JournalID:              r.FormValue("journal_id"),
-				JournalPicker:          "/dashboard/finance/journals/select?for=journal",
-				LinesJSON:              linesRaw,
+				Title:                   "New Payment",
+				Action:                  webcomponents.WithFor(routePath(app, nameCreateSubmit), r),
+				Cancel:                  routePath(app, nameList),
+				Error:                   msg,
+				TransactingPartyID:      r.FormValue("transacting_party_id"),
+				TransactingPartyDisplay: transactingPartyLabel(app, r.Context(), cid),
+				TransactingPartyPicker:  "/dashboard/transacting-parties/pick?for=transacting_party",
+				Amount:                  amtStr,
+				Datetime:                dtStr,
+				TaxIDs:                  r.FormValue("tax_ids"),
+				TaxPicker:               "/dashboard/finance-taxes/multi-select?multi=1&for=taxes",
+				TaxCreate:               "/dashboard/finance-taxes/create",
+				TaxSelected:             "/dashboard/finance-taxes/selected",
+				JournalID:               r.FormValue("journal_id"),
+				JournalDisplay:          journalLabel(app, r.Context(), jid),
+				JournalPicker:           "/dashboard/finance/journals/select?for=journal",
+				LinesJSON:               resolvedLines,
 			}),
 		})
 	}

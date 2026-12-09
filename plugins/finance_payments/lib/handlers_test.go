@@ -10,9 +10,11 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
+	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	codemirror "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
+	customer "github.com/lariv-in/lariv/plugins/transacting_party/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
@@ -83,5 +85,54 @@ func TestPaymentRoutesAndValidation422(t *testing.T) {
 	r.Handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnprocessableEntity || strings.Contains(rec.Body.String(), "<lariv-modal>") {
 		t.Fatalf("POST invalid status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	app.SetItem(customer.TransactingPartyDisplayNameFunc(func(_ context.Context, id int64) string {
+		if id == 42 {
+			return "Acme Corp"
+		}
+		return ""
+	}), "transacting_party", "services", "display_name")
+	app.SetItem(financeaccounts.JournalLabelsFunc(func(_ context.Context, ids []int64) (map[int64]string, error) {
+		out := map[int64]string{}
+		for _, id := range ids {
+			if id == 7 {
+				out[id] = "Bank Journal"
+			}
+		}
+		return out, nil
+	}), "finance_accounts", "services", "journal_labels")
+
+	createKey, _ := httplib.Key(app, routeOwner, nameCreate)
+	createRoute, _ := routes[createKey](app)
+	getReq := httptest.NewRequest(http.MethodGet, routePath(app, nameCreate)+"?TransactingPartyID=42", nil)
+	getReq.Header.Set("X-Test-User", "1:admin:1")
+	getReq.Header.Set("Sec-Fetch-Dest", "empty")
+	getRec := httptest.NewRecorder()
+	createRoute.Handler.ServeHTTP(getRec, getReq)
+	getBody := getRec.Body.String()
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("GET create status=%d", getRec.Code)
+	}
+	if !strings.Contains(getBody, `<lariv-input-many-to-many id="taxes" name="tax_ids"`) ||
+		!strings.Contains(getBody, `table-href="/dashboard/finance-taxes/selected"`) {
+		t.Fatalf("expected many-to-many tax picker in create form, got: %s", getBody)
+	}
+	if !strings.Contains(getBody, `display="Acme Corp"`) {
+		t.Fatalf("expected transacting party display name in create form, got: %s", getBody)
+	}
+
+	errReq := httptest.NewRequest(http.MethodPost, routePath(app, nameCreateSubmit), strings.NewReader("transacting_party_id=42&journal_id=7&amount=-10&datetime=bad"))
+	errReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	errReq.Header.Set("X-Test-User", "1:admin:1")
+	errReq.Header.Set("Sec-Fetch-Dest", "empty")
+	errRec := httptest.NewRecorder()
+	r.Handler.ServeHTTP(errRec, errReq)
+	errBody := errRec.Body.String()
+	if errRec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("POST invalid with labels status=%d", errRec.Code)
+	}
+	if !strings.Contains(errBody, `display="Acme Corp"`) || !strings.Contains(errBody, `display="Bank Journal"`) {
+		t.Fatalf("expected party and journal display labels on 422 re-render, got: %s", errBody)
 	}
 }

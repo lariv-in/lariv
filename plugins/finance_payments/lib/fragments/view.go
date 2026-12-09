@@ -97,19 +97,24 @@ type DetailView struct {
 }
 
 type FormView struct {
-	Title                  string
-	Action                 string
-	Cancel                 string
-	Error                  string
-	TransactingPartyID     string
-	TransactingPartyPicker string
-	Amount                 string
-	Datetime               string
-	TaxIDs                 string
-	TaxPicker              string
-	JournalID              string
-	JournalPicker          string
-	LinesJSON              string
+	Title                   string
+	Action                  string
+	Cancel                  string
+	Error                   string
+	TransactingPartyID      string
+	TransactingPartyDisplay string
+	TransactingPartyPicker  string
+	Amount                  string
+	Datetime                string
+	TaxIDs                  string
+	TaxDisplays             string
+	TaxPicker               string
+	TaxCreate               string
+	TaxSelected             string
+	JournalID               string
+	JournalDisplay          string
+	JournalPicker           string
+	LinesJSON               string
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
