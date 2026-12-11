@@ -28,6 +28,16 @@ export async function fetchFragment(url, init = {}) {
     location.assign(response.url);
     return null;
   }
+  if (
+    response.status === 404 &&
+    method === "GET" &&
+    !init.body &&
+    new URL(target, location.href).origin === location.origin
+  ) {
+    if (await recoverFrom404(url)) {
+      return null;
+    }
+  }
   return await fragmentFromResponse(response.status, await response.text());
 }
 
@@ -70,12 +80,161 @@ export function postFragment(url, body, { method = "POST", onUploadProgress } = 
 
 let navSeq = 0;
 
+const NAV_HISTORY_KEY = "lariv:navHistory";
+const MAX_NAV_HISTORY = 50;
+let memoryNavHistory = { entries: [], index: -1 };
+
+function routeKey(url) {
+  const u = new URL(url, location.href);
+  return u.origin + u.pathname + u.search;
+}
+
+function readNavHistory() {
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      const raw = sessionStorage.getItem(NAV_HISTORY_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed?.entries) && typeof parsed.index === "number") {
+          const index = Math.max(-1, Math.min(parsed.index, parsed.entries.length - 1));
+          return { entries: parsed.entries.filter((e) => typeof e === "string"), index };
+        }
+      }
+    }
+  } catch {}
+  return {
+    entries: [...memoryNavHistory.entries],
+    index: Math.max(-1, Math.min(memoryNavHistory.index, memoryNavHistory.entries.length - 1)),
+  };
+}
+
+function writeNavHistory(state) {
+  let entries = state.entries;
+  let index = state.index;
+  if (entries.length > MAX_NAV_HISTORY) {
+    const excess = entries.length - MAX_NAV_HISTORY;
+    entries = entries.slice(excess);
+    index = Math.max(-1, index - excess);
+  }
+  const next = { entries, index };
+  memoryNavHistory = next;
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem(NAV_HISTORY_KEY, JSON.stringify(next));
+    }
+  } catch {}
+}
+
+function recordNavHistory(url, { replace = false, pop = false } = {}) {
+  let u;
+  try {
+    u = new URL(url, location.href);
+  } catch {
+    return;
+  }
+  if (u.origin !== location.origin) return;
+  if (u.protocol !== "http:" && u.protocol !== "https:") return;
+
+  const href = u.toString();
+  const state = readNavHistory();
+  if (pop) {
+    let found = -1;
+    for (let i = Math.min(state.index, state.entries.length - 1); i >= 0; i--) {
+      if (state.entries[i] === href) {
+        found = i;
+        break;
+      }
+    }
+    if (found === -1) {
+      found = state.entries.lastIndexOf(href);
+    }
+    if (found !== -1) {
+      state.index = found;
+    } else {
+      state.entries = state.entries.slice(0, state.index + 1);
+      state.entries.push(href);
+      state.index = state.entries.length - 1;
+    }
+  } else if (replace) {
+    if (state.index >= 0 && state.index < state.entries.length) {
+      state.entries[state.index] = href;
+    } else {
+      state.entries.push(href);
+      state.index = state.entries.length - 1;
+    }
+  } else {
+    if (state.index >= 0 && state.entries[state.index] === href) return;
+    state.entries = state.entries.slice(0, state.index + 1);
+    state.entries.push(href);
+    state.index = state.entries.length - 1;
+  }
+  writeNavHistory(state);
+}
+
+/**
+ * Search backwards through recorded same-origin history using bodyless GET
+ * requests to find the last page that does not return 404, and navigate to it.
+ */
+async function recoverFrom404(failedUrl, expectedSeq = navSeq) {
+  let failed;
+  try {
+    failed = new URL(failedUrl, location.href);
+  } catch {
+    return false;
+  }
+  if (failed.origin !== location.origin) return false;
+
+  const state = readNavHistory();
+  const currentIndex = Math.min(state.index, state.entries.length - 1);
+  const probed404 = new Set([routeKey(failed.toString())]);
+
+  for (let i = currentIndex; i >= 0; i--) {
+    let candidateURL;
+    try {
+      candidateURL = new URL(state.entries[i], location.href);
+    } catch {
+      continue;
+    }
+    if (candidateURL.origin !== location.origin) continue;
+    if (candidateURL.protocol !== "http:" && candidateURL.protocol !== "https:") continue;
+
+    const key = routeKey(candidateURL.toString());
+    if (probed404.has(key)) continue;
+
+    let probe;
+    try {
+      probe = await fetch(navURL(candidateURL.toString()), { method: "GET" });
+    } catch {
+      continue;
+    }
+    if (expectedSeq !== navSeq) return false;
+
+    if (probe.status !== 404) {
+      const stepsBack = currentIndex - i;
+      state.index = i;
+      writeNavHistory(state);
+      if (stepsBack > 0) {
+        history.go(-stepsBack);
+      } else {
+        await navigateTo(candidateURL.toString(), {
+          pushState: false,
+          replaceState: true,
+          allow404Fallback: false,
+        });
+      }
+      return true;
+    }
+    probed404.add(key);
+  }
+  return false;
+}
+
 /**
  * Navigate to a same-origin page using the /nav/... partial endpoint, swapping
  * <lariv-layout-sidebar slot="main"> in place inside the persistent <lariv-layout-topbar>.
  * Falls back to full browser navigation when the response or current page lacks the shell.
  */
-export async function navigateTo(url, { pushState = true, replaceState = false } = {}) {
+export async function navigateTo(url, { pushState = true, replaceState = false, allow404Fallback = true } = {}) {
   const dest = new URL(url, location.href);
   if (dest.origin !== location.origin) {
     location.assign(dest.toString());
@@ -97,6 +256,13 @@ export async function navigateTo(url, { pushState = true, replaceState = false }
     return;
   }
   if (seq !== navSeq) return;
+  if (response.status === 404 && allow404Fallback) {
+    const responseOrigin = new URL(response.url || dest.toString(), location.href).origin;
+    if (responseOrigin === location.origin && (await recoverFrom404(dest.toString(), seq))) {
+      return;
+    }
+    if (seq !== navSeq) return;
+  }
   if (response.redirected || !response.ok) {
     location.assign(response.redirected ? response.url : dest.toString());
     return;
@@ -132,13 +298,18 @@ export async function navigateTo(url, { pushState = true, replaceState = false }
 
   if (replaceState) {
     history.replaceState({ larivNav: true }, "", dest.toString());
+    recordNavHistory(dest.toString(), { replace: true });
   } else if (pushState) {
     history.pushState({ larivNav: true }, "", dest.toString());
+    recordNavHistory(dest.toString());
+  } else {
+    recordNavHistory(dest.toString(), { pop: true });
   }
 }
 
 if (typeof window !== "undefined" && !window.__larivNavInstalled) {
   window.__larivNavInstalled = true;
+  recordNavHistory(location.href);
 
   document.addEventListener("click", (e) => {
     if (e.defaultPrevented || e.button !== 0) return;
@@ -177,6 +348,7 @@ if (typeof window !== "undefined" && !window.__larivNavInstalled) {
   });
 
   window.addEventListener("popstate", () => {
+    recordNavHistory(location.href, { pop: true });
     navigateTo(location.href, { pushState: false });
   });
 }
