@@ -26,10 +26,22 @@ const (
 	nameHistoryPrune   = "history_prune"
 	nameDelete         = "delete"
 	nameDeleteSubmit   = "delete_submit"
+	nameDuplicate      = "duplicate"
 	nameExportHTML     = "export_html"
 	namePreview        = "preview"
 	namePrefsGet       = "preferences_get"
 	namePrefsPost      = "preferences_post"
+	nameTagList        = "tags_list"
+	nameTagListQuery   = "tags_list_query"
+	nameTagCreate      = "tags_create"
+	nameTagCreatePost  = "tags_create_submit"
+	nameTagSelect      = "tags_select"
+	nameTagSelectQuery = "tags_select_query"
+	nameTagDetail      = "tags_detail"
+	nameTagEdit        = "tags_edit"
+	nameTagEditPost    = "tags_edit_submit"
+	nameTagDelete      = "tags_delete"
+	nameTagDeletePost  = "tags_delete_submit"
 )
 
 type handlerFunc func(app *core.App, w http.ResponseWriter, r *http.Request)
@@ -50,6 +62,17 @@ func routeTable() []routeSpec {
 		{nameCreateSubmit, http.MethodPost, "/dashboard/documents/create", createSubmit, false},
 		{namePrefsGet, http.MethodGet, "/dashboard/documents/preferences", preferencesForm, true},
 		{namePrefsPost, http.MethodPost, "/dashboard/documents/preferences", preferencesSubmit, false},
+		{nameTagList, http.MethodGet, "/dashboard/document-tags", tagListPage, true},
+		{nameTagListQuery, httplib.MethodQuery, "/dashboard/document-tags", tagListPage, true},
+		{nameTagCreate, http.MethodGet, "/dashboard/document-tags/create", tagCreateForm, true},
+		{nameTagCreatePost, http.MethodPost, "/dashboard/document-tags/create", tagCreateSubmit, false},
+		{nameTagSelect, http.MethodGet, "/dashboard/document-tags/select", tagSelectPage, true},
+		{nameTagSelectQuery, httplib.MethodQuery, "/dashboard/document-tags/select", tagSelectPage, true},
+		{nameTagDetail, http.MethodGet, "/dashboard/document-tags/{id}", tagDetailPage, true},
+		{nameTagEdit, http.MethodGet, "/dashboard/document-tags/{id}/edit", tagEditForm, true},
+		{nameTagEditPost, http.MethodPost, "/dashboard/document-tags/{id}/edit", tagEditSubmit, false},
+		{nameTagDelete, http.MethodGet, "/dashboard/document-tags/{id}/delete", tagDeleteForm, true},
+		{nameTagDeletePost, http.MethodPost, "/dashboard/document-tags/{id}/delete", tagDeleteSubmit, false},
 		{namePreview, http.MethodPost, "/dashboard/documents/preview", previewHTMLHandler, false},
 		{nameDetail, http.MethodGet, "/dashboard/documents/{id}", detailPage, true},
 		{nameDetailSubmit, http.MethodPost, "/dashboard/documents/{id}", detailSubmit, false},
@@ -60,6 +83,7 @@ func routeTable() []routeSpec {
 		{nameHistoryRestore, http.MethodPost, "/dashboard/documents/{id}/history/{revId}/restore", historyRestoreSubmit, false},
 		{nameDelete, http.MethodGet, "/dashboard/documents/{id}/delete", deleteForm, true},
 		{nameDeleteSubmit, http.MethodPost, "/dashboard/documents/{id}/delete", deleteSubmit, false},
+		{nameDuplicate, http.MethodPost, "/dashboard/documents/{id}/duplicate", duplicateSubmit, false},
 		{nameExportHTML, http.MethodGet, "/dashboard/documents/{id}/export/html", exportHTMLHandler, false},
 	}
 }

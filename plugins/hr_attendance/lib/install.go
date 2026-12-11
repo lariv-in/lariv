@@ -1,6 +1,7 @@
 package lib
 
 import (
+	_ "embed"
 	"net/http"
 
 	"github.com/lariv-in/lariv/core"
@@ -8,7 +9,11 @@ import (
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
+
+//go:embed js/lariv-attendance-punch.js
+var attendancePunchComponentSource string
 
 const (
 	AllowView   = "hr_attendance.view"
@@ -33,7 +38,17 @@ var routes = []struct {
 	{"delete_submit", http.MethodPost, "/dashboard/hr/attendances/{id}/delete", deleteSubmit, "hr_attendance.mutate"},
 }
 
+func registerComponents(app *core.App) error {
+	return webcomponents.Register(app, webcomponents.Component{
+		Tag:    "lariv-attendance-punch",
+		Source: attendancePunchComponentSource,
+	})
+}
+
 func Install(app *core.App) error {
+	if err := registerComponents(app); err != nil {
+		return err
+	}
 	if err := installFragments(app); err != nil {
 		return err
 	}

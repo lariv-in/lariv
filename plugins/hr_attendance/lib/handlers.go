@@ -209,16 +209,37 @@ func renderListWithPunchError(app *core.App, w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	var openPunchStartedAt, autoTimeoutAt string
+	var openPunchStartedAt, autoTimeoutAt, autoTimeoutISO string
 	if hasOpen {
 		openPunchStartedAt = openStartedAt.In(loc).Format("2006-01-02 15:04")
 		if shiftDuration := loadShiftDuration(r.Context(), app, pool); shiftDuration > 0 {
-			autoTimeoutAt = openStartedAt.Add(shiftDuration).In(loc).Format("2006-01-02 15:04")
+			timeoutAt := openStartedAt.Add(shiftDuration)
+			autoTimeoutAt = timeoutAt.In(loc).Format("2006-01-02 15:04")
+			autoTimeoutISO = timeoutAt.UTC().Format(time.RFC3339)
+		}
+	}
+
+	enabled := map[string]bool{
+		"id":         true,
+		"user":       true,
+		"started_at": true,
+		"ended_at":   true,
+	}
+	if raw := strings.TrimSpace(vals.Get("columns")); raw != "" {
+		parsed := map[string]bool{}
+		for c := range strings.SplitSeq(raw, ",") {
+			if col := strings.TrimSpace(c); col != "" {
+				parsed[col] = true
+			}
+		}
+		if len(parsed) > 0 {
+			enabled = parsed
 		}
 	}
 
 	view := fragments.AttendanceListView{
 		Rows:               rows,
+		Enabled:            enabled,
 		Query:              q,
 		Schema:             search.Schema,
 		Error:              search.Error,
@@ -234,11 +255,16 @@ func renderListWithPunchError(app *core.App, w http.ResponseWriter, r *http.Requ
 		HasOpenPunch:       hasOpen,
 		OpenPunchStartedAt: openPunchStartedAt,
 		AutoTimeoutAt:      autoTimeoutAt,
+		AutoTimeoutISO:     autoTimeoutISO,
 		PunchError:         punchErr,
+	}
+	main := fragments.AttendanceList(view)
+	if r.Method == httplib.MethodQuery {
+		main = fragments.AttendanceTableForm(view)
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "Attendance",
-		Main:  fragments.AttendanceList(view),
+		Main:  main,
 	})
 }
 
@@ -291,7 +317,14 @@ func applyPunch(app *core.App, w http.ResponseWriter, r *http.Request, service s
 	}
 	if fn, ok := app.GetItem[hrPunchFunc]("hr", "services", service); ok && fn != nil {
 		if _, err := fn(r.Context(), uid, loc); err != nil {
-			renderListWithPunchError(app, w, r, err.Error())
+			label := "Punch In"
+			if service == "punch_out" {
+				label = "Punch Out"
+			}
+			renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
+				Title: "Attendance",
+				Main:  fragments.PunchForm(path(app, service, 0), label, err.Error(), true),
+			})
 			return
 		}
 	}

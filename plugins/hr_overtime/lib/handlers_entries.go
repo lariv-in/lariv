@@ -1,0 +1,597 @@
+package lib
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/lariv-in/lariv/core"
+	hr "github.com/lariv-in/lariv/plugins/hr/lib"
+	"github.com/lariv-in/lariv/plugins/hr_overtime/lib/fragments"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+var overtimeQueueColumnSpecs = []webcomponents.ColumnSpec{
+	{Key: "employee", Label: "Employee", Default: true},
+	{Key: "work_date", Label: "Date", Default: true},
+	{Key: "day_type", Label: "Day Type", Default: true},
+	{Key: "worked", Label: "Worked", Default: true},
+	{Key: "overtime", Label: "Overtime", Default: true},
+	{Key: "payout", Label: "Payout", Default: true},
+	{Key: "co", Label: "CO", Default: true},
+	{Key: "status", Label: "Status", Default: true},
+}
+
+func overtimeEntrySearchModel() *pgdb.Model {
+	return &pgdb.Model{Schema: "hr_overtime", Table: "hr_overtime_entries", DefaultSearchField: "day_type", Fields: []pgdb.ModelField{
+		&pgdb.Field[int64]{Column: "id", Required: true, HasDef: true},
+		&pgdb.Field[*time.Time]{Column: "created_at"},
+		&pgdb.Field[*time.Time]{Column: "updated_at"},
+		&pgdb.Field[int64]{Column: "user_id", Required: true},
+		&pgdb.Field[time.Time]{Column: "work_date", Required: true},
+		&pgdb.Field[string]{Column: "day_type", Required: true},
+		&pgdb.Field[int64]{Column: "worked_duration", Required: true},
+		&pgdb.Field[int64]{Column: "expected_duration", Required: true},
+		&pgdb.Field[int64]{Column: "overtime_duration", Required: true},
+		&pgdb.Field[int64]{Column: "undertime_duration", Required: true},
+		&pgdb.Field[float64]{Column: "multiplier", Required: true},
+		&pgdb.Field[int64]{Column: "weighted_overtime", Required: true},
+		&pgdb.Field[float64]{Column: "proposed_co", Required: true},
+		&pgdb.Field[float64]{Column: "approved_co", Required: true},
+		&pgdb.Field[string]{Column: "status", Required: true},
+		&pgdb.Field[*int64]{Column: "decided_by_id"},
+		&pgdb.Field[*time.Time]{Column: "decided_at"},
+		&pgdb.Field[string]{Column: "decision_note", Required: true},
+	}}
+}
+
+func overtimeQueueOrderSQL(sort string) string {
+	desc := strings.HasPrefix(sort, "-")
+	key := strings.TrimPrefix(sort, "-")
+	dir := "ASC"
+	if desc {
+		dir = "DESC"
+	}
+	switch key {
+	case "employee":
+		return fmt.Sprintf("COALESCE(NULLIF(u.name,''), u.email, 'User #' || e.user_id::text) %s, e.work_date DESC, e.id DESC", dir)
+	case "work_date":
+		return fmt.Sprintf("e.work_date %s, e.id DESC", dir)
+	case "day_type":
+		return fmt.Sprintf("e.day_type %s, e.work_date DESC, e.id DESC", dir)
+	case "worked":
+		return fmt.Sprintf("e.worked_duration %s, e.work_date DESC, e.id DESC", dir)
+	case "overtime":
+		return fmt.Sprintf("e.weighted_overtime %s, e.work_date DESC, e.id DESC", dir)
+	case "co":
+		return fmt.Sprintf("(CASE WHEN e.status = 'approved' THEN e.approved_co ELSE e.proposed_co END) %s, e.work_date DESC, e.id DESC", dir)
+	case "status":
+		return fmt.Sprintf("e.status %s, e.work_date DESC, e.id DESC", dir)
+	default:
+		return "e.work_date DESC, e.id DESC"
+	}
+}
+
+func toggleOvertimeSort(current, col string) string {
+	if current == col {
+		return "-" + col
+	}
+	return col
+}
+
+func overtimeSortDir(current, col string) string {
+	switch current {
+	case col:
+		return "asc"
+	case "-" + col:
+		return "desc"
+	default:
+		return ""
+	}
+}
+
+func overtimeQueueURL(basePath, q, sort string, page int, columns string, pageSize int) string {
+	v := url.Values{}
+	if q != "" {
+		v.Set("q", q)
+	}
+	if sort != "" {
+		v.Set("sort", sort)
+	}
+	if page > 1 {
+		v.Set("page", strconv.Itoa(page))
+	}
+	if columns != "" {
+		v.Set("columns", columns)
+	}
+	if pageSize > 0 && pageSize != webcomponents.PageSizeChoices[0] {
+		v.Set("page_size", strconv.Itoa(pageSize))
+	}
+	enc := v.Encode()
+	if enc == "" {
+		return basePath
+	}
+	return basePath + "?" + enc
+}
+
+func overtimeQueueRedirect(app *core.App, w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, path(app, "queue_pending", 0), http.StatusSeeOther)
+}
+
+func overtimePending(app *core.App, w http.ResponseWriter, r *http.Request) {
+	renderOvertimeQueue(app, w, r, "pending", "Overtime Pending", "overtime_pending")
+}
+
+func overtimeApprovedQueue(app *core.App, w http.ResponseWriter, r *http.Request) {
+	renderOvertimeQueue(app, w, r, "approved", "Overtime Approved", "overtime_approved_queue")
+}
+
+func overtimeRejectedQueue(app *core.App, w http.ResponseWriter, r *http.Request) {
+	renderOvertimeQueue(app, w, r, "rejected", "Overtime Rejected", "overtime_rejected_queue")
+}
+
+func overtimePayouts(app *core.App, w http.ResponseWriter, r *http.Request) {
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	actorID, isSuper := actorInfo(app, r)
+	canMutate := isSuper || hr.Allowed(app, AllowMutate, func() string {
+		if a, ok := hr.CurrentActor(app, r.Context()); ok {
+			return a.Role
+		}
+		return ""
+	}())
+	var filterUID int64
+	if !isSuper && !canMutate {
+		filterUID = actorID
+	}
+	payoutSums, totApprovedPay, totPendingPay, err := LoadOvertimePayoutSummaries(r.Context(), app, pool, filterUID)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	var payoutRows []fragments.OvertimePayoutRow
+	for _, s := range payoutSums {
+		baseStr := "-"
+		if s.BaseSalary > 0 {
+			baseStr = FormatINR(s.BaseSalary)
+		}
+		rateStr := "-"
+		if s.HourlyRate > 0 {
+			rateStr = FormatINR(s.HourlyRate)
+		}
+		payoutRows = append(payoutRows, fragments.OvertimePayoutRow{
+			EmployeeName:   s.EmployeeName,
+			BaseSalary:     baseStr,
+			HourlyRate:     rateStr,
+			ApprovedOT:     formatSignedDuration(s.ApprovedOT),
+			ApprovedPayout: FormatINR(s.ApprovedPayout),
+			PendingOT:      formatSignedDuration(s.PendingOT),
+			PendingPayout:  FormatINR(s.PendingPayout),
+		})
+	}
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title: "Overtime Payouts",
+		Menu:  "overtime_payouts",
+		Main: fragments.OvertimePayouts(fragments.OvertimePayoutsView{
+			Title:               "Overtime Payout Summary (from Base Salary)",
+			Rows:                payoutRows,
+			TotalApprovedPayout: FormatINR(totApprovedPay),
+			TotalPendingPayout:  FormatINR(totPendingPay),
+		}),
+	})
+}
+
+func renderOvertimeQueue(app *core.App, w http.ResponseWriter, r *http.Request, statusFilter, title, menuKey string) {
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+
+	actorID, isSuper := actorInfo(app, r)
+	canMutate := isSuper || hr.Allowed(app, AllowMutate, func() string {
+		if a, ok := hr.CurrentActor(app, r.Context()); ok {
+			return a.Role
+		}
+		return ""
+	}())
+
+	action := path(app, "queue_pending", 0)
+	if statusFilter == "approved" {
+		action = path(app, "queue_approved", 0)
+	} else if statusFilter == "rejected" {
+		action = path(app, "queue_rejected", 0)
+	}
+	vals := requestValues(r)
+	q := trimQ(vals)
+	sort := strings.TrimSpace(vals.Get("sort"))
+	colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(vals.Get("columns"), overtimeQueueColumnSpecs)
+
+	from := `
+		FROM hr_overtime.hr_overtime_entries e
+		LEFT JOIN users.users u ON u.id = e.user_id
+		WHERE e.status = $1`
+	args := []any{statusFilter}
+	if !isSuper && !canMutate {
+		from += ` AND e.user_id = $2`
+		args = append(args, actorID)
+	}
+
+	search, err := hr.NewListSearch(r.Context(), pool, overtimeEntrySearchModel(), q)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	cond, args := search.Condition("e", args, func(n int) string {
+		return fmt.Sprintf("(LOWER(COALESCE(u.name, '')) LIKE $%d OR LOWER(COALESCE(u.email, '')) LIKE $%d)", n, n)
+	})
+	if cond != "" {
+		from += " AND " + cond
+	}
+
+	var total int64
+	if err := pool.QueryRow(r.Context(), `SELECT COUNT(*)`+from, args...).Scan(&total); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	pg := newPaging(action, vals, total)
+
+	query := `
+		SELECT e.id, e.user_id, COALESCE(NULLIF(u.name,''), u.email, 'User #' || e.user_id::text),
+		       to_char(e.work_date, 'YYYY-MM-DD'), e.day_type,
+		       e.worked_duration, e.expected_duration, e.weighted_overtime,
+		       CASE WHEN e.status = 'approved' THEN e.approved_co::double precision ELSE e.proposed_co::double precision END,
+		       initcap(e.status)` + from +
+		fmt.Sprintf(` ORDER BY %s LIMIT $%d OFFSET $%d`, overtimeQueueOrderSQL(sort), len(args)+1, len(args)+2)
+	args = append(args, pg.PageSize, pg.Offset())
+
+	rs, err := pool.Query(r.Context(), query, args...)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	defer rs.Close()
+
+	var filterUID int64
+	if !isSuper && !canMutate {
+		filterUID = actorID
+	}
+	payoutSums, _, _, _ := LoadOvertimePayoutSummaries(r.Context(), app, pool, filterUID)
+	rateByUser := make(map[int64]float64, len(payoutSums))
+	for _, s := range payoutSums {
+		rateByUser[s.UserID] = s.HourlyRate
+	}
+
+	var rows []fragments.OvertimeEntryRow
+	for rs.Next() {
+		var id, uid, workedNanos, expNanos, otNanos int64
+		var uname, workDate, dayType, st string
+		var coVal float64
+		if err := rs.Scan(&id, &uid, &uname, &workDate, &dayType, &workedNanos, &expNanos, &otNanos, &coVal, &st); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		idStr := strconv.FormatInt(id, 10)
+		payoutStr := "-"
+		if rate := rateByUser[uid]; rate > 0 {
+			payoutStr = FormatINR(computePayout(time.Duration(otNanos), rate))
+		}
+		row := fragments.OvertimeEntryRow{
+			ID:         idStr,
+			UserName:   uname,
+			WorkDate:   workDate,
+			DayType:    dayType,
+			Worked:     formatSignedDuration(time.Duration(workedNanos)),
+			Expected:   formatSignedDuration(time.Duration(expNanos)),
+			Overtime:   formatSignedDuration(time.Duration(otNanos)),
+			Payout:     payoutStr,
+			ProposedCO: formatLeaveFloat(coVal),
+			Status:     st,
+			Href:       path(app, "queue_detail", id),
+		}
+		if canMutate || actorMayApprove(r.Context(), pool, actorID, isSuper, uid) {
+			row.ApproveHref = path(app, "queue_approve", id)
+			row.RejectHref = path(app, "queue_reject", id)
+			row.RevokeHref = path(app, "queue_revoke", id)
+		}
+		rows = append(rows, row)
+	}
+
+	notice := ""
+	if scanned := strings.TrimSpace(r.URL.Query().Get("scanned")); scanned != "" {
+		notice = fmt.Sprintf("Scan complete: %s pending overtime entries recalculated from current schedules and attendances.", scanned)
+	}
+
+	sortHeader := func(key, label string) fragments.QueueSortHeader {
+		return fragments.QueueSortHeader{
+			Label: label,
+			Href:  overtimeQueueURL(action, q, toggleOvertimeSort(sort, key), 1, colEncoded, pg.PageSize),
+			Dir:   overtimeSortDir(sort, key),
+		}
+	}
+
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title: title,
+		Menu:  menuKey,
+		Main: fragments.OvertimeQueue(fragments.OvertimeQueueView{
+			Title:           title,
+			Action:          action,
+			StatusFilter:    statusFilter,
+			Query:           q,
+			Schema:          search.Schema,
+			Sort:            sort,
+			Error:           search.Error,
+			Columns:         colOpts,
+			Enabled:         colEnabled,
+			EmployeeSort:    sortHeader("employee", "Employee"),
+			DateSort:        sortHeader("work_date", "Date"),
+			DayTypeSort:     sortHeader("day_type", "Day Type"),
+			WorkedSort:      sortHeader("worked", "Worked"),
+			OvertimeSort:    sortHeader("overtime", "Overtime"),
+			COSort:          sortHeader("co", "CO"),
+			StatusSort:      sortHeader("status", "Status"),
+			ScanHref:        path(app, "queue_scan", 0),
+			BulkApproveHref: path(app, "queue_bulk_approve", 0),
+			BulkRejectHref:  path(app, "queue_bulk_reject", 0),
+			CanDecide:       canMutate || isSuper,
+			Notice:          notice,
+			Rows:            rows,
+			Page:            pg.Page,
+			Pages:           pg.Pages,
+			PageSize:        pg.PageSize,
+			PrevHref:        pg.PrevHref,
+			NextHref:        pg.NextHref,
+		}),
+	})
+}
+
+func queueDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	var uid, workedNanos, expNanos, otNanos, underNanos, weightedNanos int64
+	var uname, workDate, dayType, st, decidedBy, decidedAt, note string
+	var mult, proposedCO, approvedCO float64
+	err = pool.QueryRow(r.Context(), `
+		SELECT e.user_id, COALESCE(NULLIF(u.name,''), u.email, 'User #' || e.user_id::text),
+		       to_char(e.work_date, 'YYYY-MM-DD'), e.day_type, initcap(e.status),
+		       e.worked_duration, e.expected_duration, e.overtime_duration, e.undertime_duration,
+		       e.multiplier::double precision, e.weighted_overtime,
+		       e.proposed_co::double precision, e.approved_co::double precision,
+		       COALESCE(NULLIF(d.name,''), d.email, ''),
+		       COALESCE(to_char(e.decided_at, 'YYYY-MM-DD HH24:MI'), ''),
+		       COALESCE(e.decision_note, '')
+		FROM hr_overtime.hr_overtime_entries e
+		LEFT JOIN users.users u ON u.id = e.user_id
+		LEFT JOIN users.users d ON d.id = e.decided_by_id
+		WHERE e.id = $1`, id).
+		Scan(&uid, &uname, &workDate, &dayType, &st,
+			&workedNanos, &expNanos, &otNanos, &underNanos,
+			&mult, &weightedNanos, &proposedCO, &approvedCO,
+			&decidedBy, &decidedAt, &note)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	actorID, isSuper := actorInfo(app, r)
+	canMutate := isSuper || hr.Allowed(app, AllowMutate, func() string {
+		if a, ok := hr.CurrentActor(app, r.Context()); ok {
+			return a.Role
+		}
+		return ""
+	}())
+	canDecide := canMutate || actorMayApprove(r.Context(), pool, actorID, isSuper, uid)
+	if !isSuper && !canDecide && uid != actorID {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	_, hourlyRate := loadUserHourlyRate(r.Context(), app, pool, uid)
+	rateStr := "Not set"
+	payoutStr := "-"
+	if hourlyRate > 0 {
+		rateStr = FormatINR(hourlyRate) + "/hr"
+		payoutStr = FormatINR(computePayout(time.Duration(weightedNanos), hourlyRate))
+	}
+
+	menuKey := "overtime_pending"
+	if st == "Approved" {
+		menuKey = "overtime_approved_queue"
+	} else if st == "Rejected" {
+		menuKey = "overtime_rejected_queue"
+	}
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title: "Overtime Entry #" + strconv.FormatInt(id, 10),
+		Menu:  menuKey,
+		Sidebar: hr.RecordMenu(app, menuKey, "Overtime: "+uname+" ("+workDate+")", []hr.RecordLink{
+			{Title: "Detail", Href: path(app, "queue_detail", id), Active: true},
+		}),
+		Main: fragments.OvertimeEntryDetail(fragments.OvertimeEntryDetailView{
+			Title:            "Overtime Entry #" + strconv.FormatInt(id, 10),
+			UserName:         uname,
+			WorkDate:         workDate,
+			DayType:          dayType,
+			Status:           st,
+			Worked:           formatSignedDuration(time.Duration(workedNanos)),
+			Expected:         formatSignedDuration(time.Duration(expNanos)),
+			Overtime:         formatSignedDuration(time.Duration(otNanos)),
+			Undertime:        formatSignedDuration(time.Duration(underNanos)),
+			Multiplier:       strconv.FormatFloat(mult, 'f', -1, 64) + "x",
+			WeightedOvertime: formatSignedDuration(time.Duration(weightedNanos)),
+			HourlyRate:       rateStr,
+			Payout:           payoutStr,
+			ProposedCO:       formatLeaveFloat(proposedCO),
+			ApprovedCO:       formatLeaveFloat(approvedCO),
+			DecidedBy:        decidedBy,
+			DecidedAt:        decidedAt,
+			DecisionNote:     note,
+			CanDecide:        canDecide,
+			ApproveHref:      path(app, "queue_approve", id),
+			RejectHref:       path(app, "queue_reject", id),
+			RevokeHref:       path(app, "queue_revoke", id),
+			QueueHref:        path(app, "queue", 0),
+		}),
+	})
+}
+
+func queueScanSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	count, err := DetectPendingOvertime(r.Context(), app, pool)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("%s?scanned=%d", path(app, "queue_pending", 0), count), http.StatusSeeOther)
+}
+
+func parseMultipartOrForm(r *http.Request) error {
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		return r.ParseMultipartForm(32 << 20)
+	}
+	return r.ParseForm()
+}
+
+func queueApproveForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	var proposedCO float64
+	if err := pool.QueryRow(r.Context(), `SELECT proposed_co::double precision FROM hr_overtime.hr_overtime_entries WHERE id = $1`, id).Scan(&proposedCO); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title: "Approve overtime",
+		Modal: true,
+		Main:  fragments.OvertimeEntryApproveForm(path(app, "queue_approve", id), formatLeaveFloat(proposedCO), ""),
+	})
+}
+
+func queueApproveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	_ = parseMultipartOrForm(r)
+	var coOverride *float64
+	if raw := strings.TrimSpace(r.PostForm.Get("approved_co")); raw != "" {
+		v, err := strconv.ParseFloat(raw, 64)
+		if err != nil || v < 0 {
+			http.Error(w, "invalid approved_co", http.StatusUnprocessableEntity)
+			return
+		}
+		coOverride = &v
+	}
+	note := strings.TrimSpace(r.PostForm.Get("decision_note"))
+	actorID, _ := actorInfo(app, r)
+	if err := ApproveOvertimeEntry(r.Context(), app, pool, id, actorID, coOverride, note); err != nil {
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	http.Redirect(w, r, path(app, "queue_detail", id), http.StatusSeeOther)
+}
+
+func queueRejectForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title: "Reject overtime",
+		Modal: true,
+		Main:  fragments.OvertimeEntryRejectForm(path(app, "queue_reject", id), ""),
+	})
+}
+
+func queueRejectSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	_ = parseMultipartOrForm(r)
+	note := strings.TrimSpace(r.PostForm.Get("decision_note"))
+	actorID, _ := actorInfo(app, r)
+	if err := RejectOvertimeEntry(r.Context(), pool, id, actorID, note); err != nil {
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	http.Redirect(w, r, path(app, "queue_detail", id), http.StatusSeeOther)
+}
+
+func queueRevokeForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title: "Revoke overtime decision",
+		Modal: true,
+		Main:  fragments.ConfirmAction("Revoke decision", path(app, "queue_revoke", id), "Revoke this decision and reset the entry to Pending?", "Revoke", ""),
+	})
+}
+
+func queueRevokeSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if err := RevokeOvertimeEntry(r.Context(), app, pool, id); err != nil {
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	http.Redirect(w, r, path(app, "queue_pending", 0), http.StatusSeeOther)
+}
+
+func queueBulkDecideSubmit(app *core.App, w http.ResponseWriter, r *http.Request, fn func(pool *pgxpool.Pool, id, actorID int64)) {
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if err := parseMultipartOrForm(r); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	actorID, _ := actorInfo(app, r)
+	ids := append([]string{}, r.PostForm["id"]...)
+	ids = append(ids, r.PostForm["entry_ids"]...)
+	for _, raw := range ids {
+		id, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+		if err != nil || id <= 0 {
+			continue
+		}
+		fn(pool, id, actorID)
+	}
+	http.Redirect(w, r, path(app, "queue_pending", 0), http.StatusSeeOther)
+}
+
+func queueBulkApproveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	queueBulkDecideSubmit(app, w, r, func(pool *pgxpool.Pool, id, actorID int64) {
+		_ = ApproveOvertimeEntry(r.Context(), app, pool, id, actorID, nil, "Bulk approved")
+	})
+}
+
+func queueBulkRejectSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	queueBulkDecideSubmit(app, w, r, func(pool *pgxpool.Pool, id, actorID int64) {
+		_ = RejectOvertimeEntry(r.Context(), pool, id, actorID, "Bulk rejected")
+	})
+}

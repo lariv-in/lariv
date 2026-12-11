@@ -9,6 +9,7 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
+	hrleaves "github.com/lariv-in/lariv/plugins/hr_leaves/lib"
 	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
@@ -145,15 +146,26 @@ func installScriptBindings(app *core.App) {
 		})
 	})
 
-	regCtx("leave_journal_balances", `leave_journal_balances({ user_id? }) -> { casual, sick, privilege }`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("leave_journal_balances", `leave_journal_balances({ user_id? }) -> { <code: balance> }`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			uid := extractUserID(c, args)
 			if uid <= 0 {
 				return nil, errors.New("leave_journal_balances requires a positive user_id")
 			}
+			if fn, ok := c.App.GetItem[hrleaves.LeaveBalancesFunc]("hr_leaves", "services", "leave_balances"); ok && fn != nil {
+				bals, err := fn(c.Context, uid)
+				if err != nil {
+					return nil, err
+				}
+				out := make(map[string]any, len(bals))
+				for _, b := range bals {
+					out[b.Code] = b.Balance
+				}
+				return out, nil
+			}
 			fn, ok := c.App.GetItem[hr.LeaveJournalBalancesFunc]("hr", "services", "leave_journal_balances")
 			if !ok || fn == nil {
-				return nil, errors.New("hr.services.leave_journal_balances not available")
+				return nil, errors.New("hr_leaves.services.leave_balances not available")
 			}
 			b, err := fn(c.Context, uid)
 			if err != nil {

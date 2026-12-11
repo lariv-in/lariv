@@ -6,7 +6,7 @@ export class LarivDocumentDirtyForm extends HTMLElement {
 
   #onChange = (e) => {
     const dirty = this.#sync();
-    if (e && (e.type === "input" || e.type === "change")) {
+    if (e && (e.type === "input" || e.type === "change" || e.type === "lariv-selection-changed")) {
       if (dirty) {
         this.#setStatus("Unsaved changes");
         this.#scheduleAutosave();
@@ -43,6 +43,7 @@ export class LarivDocumentDirtyForm extends HTMLElement {
     }
     this.addEventListener("input", this.#onChange);
     this.addEventListener("change", this.#onChange);
+    this.addEventListener("lariv-selection-changed", this.#onChange);
     this.addEventListener("lariv-form-submitting", this.#onSubmitting);
     document.addEventListener("visibilitychange", this.#onVisibilityChange);
     window.addEventListener("pagehide", this.#onPageHide);
@@ -53,6 +54,7 @@ export class LarivDocumentDirtyForm extends HTMLElement {
     this.#clearTimers();
     this.removeEventListener("input", this.#onChange);
     this.removeEventListener("change", this.#onChange);
+    this.removeEventListener("lariv-selection-changed", this.#onChange);
     this.removeEventListener("lariv-form-submitting", this.#onSubmitting);
     document.removeEventListener("visibilitychange", this.#onVisibilityChange);
     window.removeEventListener("pagehide", this.#onPageHide);
@@ -73,14 +75,22 @@ export class LarivDocumentDirtyForm extends HTMLElement {
     );
   }
 
+  #fieldValueString(el) {
+    if (Array.isArray(el.value)) {
+      return el.value.map((v) => String(v)).sort().join(",");
+    }
+    if (typeof el.value === "string") {
+      return el.value;
+    }
+    return el.getAttribute("value") ?? "";
+  }
+
   #isDirty() {
     for (const el of this.#editableFields()) {
       const saved = el.hasAttribute("data-saved-value")
         ? (el.getAttribute("data-saved-value") ?? "")
         : (el.getAttribute("value") ?? "");
-      const current = typeof el.value === "string"
-        ? el.value
-        : (el.getAttribute("value") ?? "");
+      const current = this.#fieldValueString(el);
       if (current !== saved) {
         return true;
       }
@@ -165,8 +175,14 @@ export class LarivDocumentDirtyForm extends HTMLElement {
     for (const el of this.querySelectorAll("[name]")) {
       const name = el.getAttribute("name");
       if (!name) continue;
-      const val = typeof el.value === "string" ? el.value : (el.getAttribute("value") ?? "");
-      fd.append(name, val);
+      if (Array.isArray(el.value)) {
+        for (const item of el.value) {
+          fd.append(name, String(item));
+        }
+      } else {
+        const val = typeof el.value === "string" ? el.value : (el.getAttribute("value") ?? "");
+        fd.append(name, val);
+      }
     }
 
     this.#inFlight = true;
@@ -194,6 +210,8 @@ export class LarivDocumentDirtyForm extends HTMLElement {
         document_number: data.document_number ?? "",
         issued_date: data.issued_date ?? "",
         content: data.content ?? "",
+        lua_script: data.lua_script ?? "",
+        tags: data.tags ?? "",
       };
       for (const el of this.#editableFields()) {
         const name = el.getAttribute("name");

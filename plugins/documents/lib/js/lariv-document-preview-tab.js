@@ -6,6 +6,8 @@ export class LarivDocumentPreviewTab extends HTMLElement {
   #reqSeq = 0;
   #debounceTimer = null;
   #hasLoaded = false;
+  #pendingScroll = null;
+  #cleanupScrollRestore = null;
 
   #onTabChange = (e) => {
     const key = this.getAttribute("data-tab") || "preview";
@@ -59,6 +61,12 @@ iframe {
 <iframe sandbox="allow-same-origin allow-scripts"></iframe>`;
       this.#statusEl = this.shadowRoot.querySelector(".status");
       this.#iframe = this.shadowRoot.querySelector("iframe");
+      this.#iframe?.addEventListener("load", () => {
+        if (!this.#pendingScroll) return;
+        const target = this.#pendingScroll;
+        this.#pendingScroll = null;
+        this.#restoreScroll(target);
+      });
     }
 
     const tabEditor = this.closest("lariv-milkdown-crepe");
@@ -87,6 +95,8 @@ iframe {
       clearTimeout(this.#debounceTimer);
       this.#debounceTimer = null;
     }
+    this.#cleanupScrollRestore?.();
+    this.#cleanupScrollRestore = null;
     this.#editor?.removeEventListener("lariv-milkdown-tab-change", this.#onTabChange);
     this.#listenTarget?.removeEventListener("input", this.#onInput);
     this.#listenTarget?.removeEventListener("change", this.#onInput);
@@ -112,6 +122,7 @@ iframe {
     const form = this.closest("lariv-form") || document.getElementById("document-detail-form");
     const docNumberEl = form?.querySelector('[name="document_number"]');
     const issuedDateEl = form?.querySelector('[name="issued_date"]');
+    const luaScriptEl = form?.querySelector('[name="lua_script"]');
     const editorVal = typeof this.#editor?.value === "string"
       ? this.#editor.value
       : (this.#editor?.getAttribute("value") ?? "");
@@ -119,6 +130,7 @@ iframe {
     const fd = new FormData();
     fd.append("document_number", typeof docNumberEl?.value === "string" ? docNumberEl.value : (docNumberEl?.getAttribute("value") ?? ""));
     fd.append("issued_date", typeof issuedDateEl?.value === "string" ? issuedDateEl.value : (issuedDateEl?.getAttribute("value") ?? ""));
+    fd.append("lua_script", typeof luaScriptEl?.value === "string" ? luaScriptEl.value : (luaScriptEl?.getAttribute("value") ?? ""));
     fd.append("content", typeof contentOverride === "string" ? contentOverride : editorVal);
 
     if (this.#statusEl && !this.#hasLoaded) {
@@ -141,6 +153,14 @@ iframe {
         }
         return;
       }
+      this.#cleanupScrollRestore?.();
+      this.#cleanupScrollRestore = null;
+      const win = this.#iframe.contentWindow;
+      if (this.#hasLoaded && win) {
+        this.#pendingScroll = { left: win.scrollX, top: win.scrollY };
+      } else {
+        this.#pendingScroll = null;
+      }
       this.#hasLoaded = true;
       if (this.#statusEl) {
         this.#statusEl.hidden = true;
@@ -153,6 +173,62 @@ iframe {
         this.#statusEl.hidden = false;
       }
     }
+  }
+
+  #restoreScroll(target) {
+    this.#cleanupScrollRestore?.();
+    this.#cleanupScrollRestore = null;
+
+    const win = this.#iframe?.contentWindow;
+    const doc = this.#iframe?.contentDocument;
+    if (!win || !doc) return;
+
+    const apply = () => {
+      win.scrollTo({ left: target.left, top: target.top, behavior: "instant" });
+      return Math.abs(win.scrollY - target.top) <= 1 && Math.abs(win.scrollX - target.left) <= 1;
+    };
+
+    if (apply()) return;
+
+    let observer = null;
+    let timer = null;
+    const stop = () => {
+      observer?.disconnect();
+      observer = null;
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      win.removeEventListener("wheel", stop);
+      win.removeEventListener("touchstart", stop);
+      win.removeEventListener("keydown", stop);
+      if (this.#cleanupScrollRestore === stop) {
+        this.#cleanupScrollRestore = null;
+      }
+    };
+    this.#cleanupScrollRestore = stop;
+
+    win.addEventListener("wheel", stop, { passive: true, once: true });
+    win.addEventListener("touchstart", stop, { passive: true, once: true });
+    win.addEventListener("keydown", stop, { passive: true, once: true });
+
+    if (typeof ResizeObserver === "function") {
+      observer = new ResizeObserver(() => {
+        if (apply()) stop();
+      });
+      if (doc.documentElement) observer.observe(doc.documentElement);
+      if (doc.body) observer.observe(doc.body);
+    }
+
+    doc.fonts?.ready?.then(() => {
+      if (this.#cleanupScrollRestore === stop && apply()) stop();
+    });
+
+    requestAnimationFrame(() => {
+      if (this.#cleanupScrollRestore === stop && apply()) stop();
+    });
+
+    timer = setTimeout(stop, 2000);
   }
 }
 

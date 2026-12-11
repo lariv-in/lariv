@@ -3,6 +3,10 @@ package fragments
 import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 
 templ ListPage(v ListView) {
+	@DocumentsTable(v)
+}
+
+templ DocumentsTable(v ListView) {
 	<lariv-form method="QUERY" action={ v.Action }>
 		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
 		if v.Error != "" {
@@ -35,6 +39,9 @@ templ ListPage(v ListView) {
 						if colEnabled(v.Enabled, "issued_date") {
 							<a data-lariv-sort href={ v.IssuedDateHref }>Issued Date</a>
 						}
+						if colEnabled(v.Enabled, "tags") {
+							<span>Tags</span>
+						}
 						if colEnabled(v.Enabled, "created_at") {
 							<a data-lariv-sort href={ v.CreatedHref }>Created</a>
 						}
@@ -52,6 +59,13 @@ templ ListPage(v ListView) {
 							}
 							if colEnabled(v.Enabled, "issued_date") {
 								<span>{ row.IssuedDate }</span>
+							}
+							if colEnabled(v.Enabled, "tags") {
+								<span style="display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center;">
+									for _, tag := range row.Tags {
+										@tagTableBadge(tag.Name, tag.Color)
+									}
+								</span>
 							}
 							if colEnabled(v.Enabled, "created_at") {
 								<span>{ row.Created }</span>
@@ -76,6 +90,24 @@ templ ListPage(v ListView) {
 	</lariv-form>
 }
 
+templ tagBadge(label, color string) {
+	<span style={ tagBadgeStyle(color) }>
+		if color != "" {
+			<span style={ tagDotStyle(color) }></span>
+		}
+		<span>{ label }</span>
+	</span>
+}
+
+templ tagTableBadge(label, color string) {
+	<span style={ tagTableBadgeStyle(color) }>
+		if color != "" {
+			<span style={ tagDotStyle(color) }></span>
+		}
+		<span>{ label }</span>
+	</span>
+}
+
 templ tableColumnPicker(columns []webcomponents.ColumnOption) {
 	<lariv-table-enabled-columns slot="actions">
 		for _, col := range columns {
@@ -93,6 +125,9 @@ templ DetailPage(v DetailView) {
 			if v.PrintHTMLHref != "" {
 				<lariv-document-print-button src={ v.PrintHTMLHref } icon="file-type-pdf" aria-label="Export PDF" title="Export PDF" shape="square" variant="plain"></lariv-document-print-button>
 			}
+			if v.DuplicateAction != "" {
+				<lariv-button-post action={ v.DuplicateAction } icon="copy" aria-label="Duplicate" title="Duplicate" shape="square" variant="plain"></lariv-button-post>
+			}
 			if v.DeleteHref != "" {
 				<lariv-button-modal href={ v.DeleteHref } icon="trash" aria-label="Delete" title="Delete" shape="square" variant="error"></lariv-button-modal>
 			}
@@ -108,13 +143,27 @@ templ DetailForm(v DetailView) {
 			<lariv-input-text name="expected_updated_at" value={ v.ExpectedUpdatedAt } hidden></lariv-input-text>
 			<lariv-input-text name="document_number" label="Document Number" value={ v.DocumentNumber } { savedValueAttrs(v.Error != "", v.SavedDocumentNumber)... }></lariv-input-text>
 			<lariv-input-date name="issued_date" label="Issued Date" value={ v.IssuedDate } { savedValueAttrs(v.Error != "", v.SavedIssuedDate)... }></lariv-input-date>
+			<lariv-input-many-to-many
+				id="tags"
+				name="tags"
+				label="Tags"
+				items={ v.TagsJSON }
+				href={ v.TagsHref }
+				create-href={ v.TagsCreateHref }
+				placeholder="Select tags…"
+				data-saved-value={ v.SavedTags }
+			></lariv-input-many-to-many>
 			if v.PreviewAction != "" {
 				<lariv-document-editor-layout>
-					<lariv-milkdown-crepe name="content" label="Content" value={ v.Content } placeholder="Write your document in Markdown..." { savedValueAttrs(v.Error != "", v.SavedContent)... }>
-						<lariv-document-preview-tab slot="tab" data-tab="preview" data-label="Preview" preview-action={ v.PreviewAction }></lariv-document-preview-tab>
-					</lariv-milkdown-crepe>
+					<lariv-container-column>
+						@luaScriptDropdown(v.LuaScript, v.SavedLuaScript, v.Error != "", false)
+						<lariv-milkdown-crepe name="content" label="Content" value={ v.Content } placeholder="Write your document in Markdown..." { savedValueAttrs(v.Error != "", v.SavedContent)... }>
+							<lariv-document-preview-tab slot="tab" data-tab="preview" data-label="Preview" preview-action={ v.PreviewAction }></lariv-document-preview-tab>
+						</lariv-milkdown-crepe>
+					</lariv-container-column>
 				</lariv-document-editor-layout>
 			} else {
+				@luaScriptDropdown(v.LuaScript, v.SavedLuaScript, v.Error != "", false)
 				<lariv-milkdown-crepe name="content" label="Content" value={ v.Content } placeholder="Write your document in Markdown..." { savedValueAttrs(v.Error != "", v.SavedContent)... }></lariv-milkdown-crepe>
 			}
 		</lariv-container-column>
@@ -170,6 +219,116 @@ templ HistoryDetailPage(v HistoryDetailView) {
 		<lariv-field-subtitle>{ v.CreatedAt } · { v.Source } · { v.Author }</lariv-field-subtitle>
 		<lariv-input-text label="Document Number" value={ v.DocumentNumber } readonly></lariv-input-text>
 		<lariv-input-date label="Issued Date" value={ v.IssuedDate } readonly></lariv-input-date>
+		@luaScriptDropdown(v.LuaScript, "", false, true)
 		<lariv-milkdown-crepe label="Content" value={ v.Content } readonly></lariv-milkdown-crepe>
+	</lariv-container-column>
+}
+
+templ TagTable(v TagTableView) {
+	<lariv-container-column>
+		<lariv-form method="QUERY" action={ v.Action }>
+			if v.Error != "" {
+				<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+			}
+			<input type="hidden" name="columns" value={ v.ColumnsEncoded }/>
+			<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+			<lariv-table slot="body" title="Document Tags" views="list" view="list" storage-key="documents-tags" page-size={ webcomponents.PageSizeText(v.PageSize) }>
+				<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search tags" style="width: min(24rem, 100%)"></lariv-codemirror-singleline>
+				@tableColumnPicker(v.Columns)
+				if v.CreateHref != "" {
+					<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New tag" shape="square" size="sm" variant="plain"></lariv-button-modal>
+				}
+				<div slot="displays" data-view="list">
+					<lariv-table-list-content>
+						<lariv-table-row header>
+							if colEnabled(v.Enabled, "name") {
+								<a data-lariv-sort href={ v.NameHref }>Name</a>
+							}
+							if colEnabled(v.Enabled, "color") {
+								<a data-lariv-sort href={ v.ColorHref }>Color</a>
+							}
+						</lariv-table-row>
+						for _, row := range v.Rows {
+							<lariv-table-row href={ row.Href }>
+								if colEnabled(v.Enabled, "name") {
+									@tagTableBadge(row.Name, row.Color)
+								}
+								if colEnabled(v.Enabled, "color") {
+									<lariv-field-color value={ row.Color }></lariv-field-color>
+								}
+								if row.EditHref != "" || row.DeleteHref != "" {
+									<div slot="context-menu">
+										if row.EditHref != "" {
+											<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+										}
+										if row.DeleteHref != "" {
+											<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+										}
+									</div>
+								}
+							</lariv-table-row>
+						}
+					</lariv-table-list-content>
+					if len(v.Rows) == 0 {
+						<lariv-field-subtitle>No tags yet.</lariv-field-subtitle>
+					}
+				</div>
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+			</lariv-table>
+		</lariv-form>
+	</lariv-container-column>
+}
+
+templ TagDetail(v TagDetailView) {
+	<lariv-detail>
+		<lariv-container-column>
+			<lariv-detail-header title={ v.Name }>
+				if v.EditHref != "" {
+					<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="outline" fit></lariv-button-modal>
+				}
+			</lariv-detail-header>
+			<lariv-field-text label="Tag">
+				@tagBadge(v.Name, v.Color)
+			</lariv-field-text>
+			<lariv-field-color label="Color" value={ v.Color }></lariv-field-color>
+			@DocumentsTable(v.Documents)
+		</lariv-container-column>
+	</lariv-detail>
+}
+
+templ TagSelect(v TagSelectView) {
+	<lariv-container-column>
+		<lariv-form method="QUERY" action={ v.Action }>
+			<input type="hidden" name="for" value={ v.For }/>
+			<input type="hidden" name="sort" value={ v.Sort }/>
+			<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+			if v.Error != "" {
+				<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+			}
+			<lariv-table slot="body" title="Select Tags" views="list" view="list" page-size={ webcomponents.PageSizeText(v.PageSize) }>
+				<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search tags" style="width: min(24rem, 100%)"></lariv-codemirror-singleline>
+				if v.CreateHref != "" {
+					<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New tag" shape="square" size="sm" variant="plain"></lariv-button-modal>
+				}
+				<div slot="displays" data-view="list">
+					<lariv-table-list-content>
+						<lariv-table-row header>
+							<span>Name</span>
+							<span>Color</span>
+						</lariv-table-row>
+						for _, row := range v.Rows {
+							<lariv-table-row for={ v.For } value={ row.IDText } display={ row.Name } color={ row.Color } multi>
+								@tagTableBadge(row.Name, row.Color)
+								<lariv-field-color value={ row.Color }></lariv-field-color>
+							</lariv-table-row>
+						}
+					</lariv-table-list-content>
+					if len(v.Rows) == 0 {
+						<lariv-field-subtitle>No tags yet.</lariv-field-subtitle>
+					}
+				</div>
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+			</lariv-table>
+		</lariv-form>
 	</lariv-container-column>
 }

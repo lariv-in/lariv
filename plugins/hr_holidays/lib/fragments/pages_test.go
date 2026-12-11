@@ -45,3 +45,34 @@ func TestHolidayListContextMenu(t *testing.T) {
 		t.Fatalf("expected 1 context-menu, got %d", got)
 	}
 }
+
+func TestOffBlockAndScheduleDetailRender(t *testing.T) {
+	var buf bytes.Buffer
+	if err := OffBlockDetail(OffBlockDetailView{
+		Title: "Power Outage",
+		Scope: "All Users (Global)",
+		Kind:  "Paid Off (Excused)",
+		Start: "2026-12-10 14:00",
+		End:   "2026-12-10 16:00",
+	}).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "Power Outage") {
+		t.Fatalf("missing title in OffBlockDetail: %s", buf.String())
+	}
+
+	buf.Reset()
+	if err := WorkScheduleDetail(WorkScheduleDetailView{
+		Name:                "Default",
+		IsDefault:           "Yes",
+		Timezone:            "Asia/Kolkata",
+		WeeklyOffDays:       "Sun",
+		WeekendOTMultiplier: "1.5x",
+		HolidayOTMultiplier: "2x",
+	}).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "Asia/Kolkata") {
+		t.Fatalf("missing timezone in WorkScheduleDetail: %s", buf.String())
+	}
+}

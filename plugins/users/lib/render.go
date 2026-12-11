@@ -132,6 +132,13 @@ func installFragments(app *core.App) error {
 			return err
 		}
 	}
+	if _, ok := app.GetItem[*map[string]webcomponents.TopbarButton](webcomponents.TopbarButtonsKey); ok {
+		return webcomponents.AddTopbarButton(app, webcomponents.TopbarButton{
+			Key:      "users.account",
+			Order:    1000,
+			Fragment: fragments.FragTopbar,
+		})
+	}
 	return nil
 }
 

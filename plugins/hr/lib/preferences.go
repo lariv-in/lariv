@@ -37,15 +37,24 @@ func savePreferences(ctx context.Context, pool *pgxpool.Pool, p Preferences) err
 	if _, err := tx.Exec(ctx, `INSERT INTO hr.hr_preferences (id, created_at) VALUES (1, now()) ON CONFLICT (id) DO NOTHING`); err != nil {
 		return err
 	}
+	tz := DefaultLeaveTimezone
+	if p.DefaultTimezone != nil && strings.TrimSpace(*p.DefaultTimezone) != "" {
+		tz = strings.TrimSpace(*p.DefaultTimezone)
+		if !TimezoneIsValid(tz) {
+			return &ValidationError{Msg: "default timezone must be a valid IANA timezone (e.g. Asia/Kolkata)"}
+		}
+	}
 	_, err = tx.Exec(ctx, `UPDATE hr.hr_preferences SET
 		employee_id_format = $1,
 		attendance_range_meters = $2,
 		attendance_position = CASE WHEN $3::double precision IS NULL OR $4::double precision IS NULL THEN NULL
 			ELSE public.ST_SetSRID(public.ST_MakePoint($4, $3), 4326)::public.geography END,
 		shift_duration = $5,
+		default_timezone = $6,
+		default_schedule_id = $7,
 		updated_at = now()
 		WHERE id = 1`,
-		nullableTrimmed(p.EmployeeIDFormat), p.AttendanceRangeMeters, p.AttendanceLatitude, p.AttendanceLongitude, shiftDurationNanos)
+		nullableTrimmed(p.EmployeeIDFormat), p.AttendanceRangeMeters, p.AttendanceLatitude, p.AttendanceLongitude, shiftDurationNanos, tz, p.DefaultScheduleID)
 	if err != nil {
 		return err
 	}

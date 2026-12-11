@@ -14,6 +14,7 @@ import (
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
 	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	"github.com/lariv-in/lariv/plugins/documents/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	codemirror "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
 	milkdown "github.com/lariv-in/lariv/plugins/lariv_milkdown/lib"
@@ -321,5 +322,156 @@ func TestAutosaveValidationAndTimestampHelpers(t *testing.T) {
 	var a, b int64 = 7, 7
 	if !sameActor(&a, &b) || sameActor(&a, nil) {
 		t.Fatal("unexpected sameActor result")
+	}
+}
+
+func TestPreviewHTMLWithLuaScript(t *testing.T) {
+	app := newTestApp(t)
+	h := routeHandler(t, app, namePreview)
+
+	form := url.Values{
+		"document_number": {"DOC-LUA-1"},
+		"issued_date":     {"2026-12-11"},
+		"lua_script":      {`return { greeting = "Welcome", items = { "one", "two" } }`},
+		"content":         {"# {{.greeting}}\n\n{{range .items}}- {{.}}\n{{end}}"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/dashboard/documents/preview", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Test-User", "1:admin:0")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, want := range []string{"DOC-LUA-1", "Welcome", "<li>one</li>", "<li>two</li>"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("preview body missing %q:\n%s", want, body)
+		}
+	}
+
+	// Bad Lua script should return 422 with an error message.
+	badForm := url.Values{
+		"document_number": {"DOC-LUA-1"},
+		"lua_script":      {`return "not-a-table"`},
+		"content":         {"hello"},
+	}
+	badReq := httptest.NewRequest(http.MethodPost, "/dashboard/documents/preview", strings.NewReader(badForm.Encode()))
+	badReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	badReq.Header.Set("X-Test-User", "1:admin:0")
+	badRec := httptest.NewRecorder()
+	h.ServeHTTP(badRec, badReq)
+	if badRec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("bad lua status = %d, want %d", badRec.Code, http.StatusUnprocessableEntity)
+	}
+}
+
+func TestDuplicateButtonAndRoute(t *testing.T) {
+	app := newTestApp(t)
+	view := buildDetailView(app, Document{ID: 7, DocumentNumber: "DOC-7"}, nil, nil, "7", "DOC-7", "2026-12-11", "# Hi", "return {}", "")
+	if view.DuplicateAction != "/dashboard/documents/7/duplicate" {
+		t.Fatalf("DuplicateAction = %q, want /dashboard/documents/7/duplicate", view.DuplicateAction)
+	}
+
+	var buf strings.Builder
+	if err := fragments.DetailPage(view).Render(context.Background(), &buf); err != nil {
+		t.Fatalf("DetailPage render: %v", err)
+	}
+	html := buf.String()
+	if !strings.Contains(html, `<lariv-button-post action="/dashboard/documents/7/duplicate"`) || !strings.Contains(html, `icon="copy"`) {
+		t.Fatalf("DetailPage missing duplicate button:\n%s", html)
+	}
+
+	h := routeHandler(t, app, nameDuplicate)
+	req := httptest.NewRequest(http.MethodPost, "/dashboard/documents/invalid/duplicate", nil)
+	req.SetPathValue("id", "invalid")
+	req.Header.Set("X-Test-User", "1:admin:0")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("invalid id status = %d, want %d", rec.Code, http.StatusSeeOther)
+	}
+}
+
+func TestDocumentTagHelpersAndMarkup(t *testing.T) {
+	u24, ok := hexToU24("#ef4444")
+	if !ok || u24ToHex(u24) != "#ef4444" {
+		t.Fatalf("hex round-trip failed: ok=%v hex=%q", ok, u24ToHex(u24))
+	}
+	if _, ok := hexToU24("not-hex"); ok {
+		t.Fatal("expected invalid hex to fail")
+	}
+
+	ids := parseTagIDs([]string{"3,1", "2", "1", "bad"})
+	if len(ids) != 3 || ids[0] != 1 || ids[1] != 2 || ids[2] != 3 {
+		t.Fatalf("parseTagIDs = %v, want [1 2 3]", ids)
+	}
+
+	tags := []DocumentTag{{ID: 2, Name: "Urgent", Color: 0x00ef4444}, {ID: 1, Name: "Invoice", Color: 0x0022c55e}}
+	if got := joinTagIDs(tags); got != "1,2" {
+		t.Fatalf("joinTagIDs = %q, want 1,2", got)
+	}
+	if got := encodeDocumentTagsJSON(tags); !strings.Contains(got, `"Urgent"`) || !strings.Contains(got, `"#ef4444"`) {
+		t.Fatalf("encodeDocumentTagsJSON = %s", got)
+	}
+
+	var listBuf strings.Builder
+	if err := fragments.ListPage(fragments.ListView{
+		Action: "/dashboard/documents",
+		Rows: []fragments.DocumentRow{{
+			IDText:         "1",
+			DocumentNumber: "DOC-1",
+			Tags:           []fragments.TagBadge{{Name: "Urgent", Color: "#ef4444"}},
+		}},
+	}).Render(context.Background(), &listBuf); err != nil {
+		t.Fatalf("ListPage render: %v", err)
+	}
+	if !strings.Contains(listBuf.String(), "Urgent") || !strings.Contains(listBuf.String(), "#ef4444") {
+		t.Fatalf("ListPage missing tag badge:\n%s", listBuf.String())
+	}
+
+	var tagDetailBuf strings.Builder
+	if err := fragments.TagDetail(fragments.TagDetailView{
+		Name:     "Urgent",
+		Color:    "#ef4444",
+		EditHref: "/dashboard/documents/tags/2/edit",
+		Documents: fragments.ListView{
+			Action:     "/dashboard/documents/tags/2",
+			CreateHref: "/dashboard/documents/create?tag_id=2",
+		},
+	}).Render(context.Background(), &tagDetailBuf); err != nil {
+		t.Fatalf("TagDetail render: %v", err)
+	}
+	if !strings.Contains(tagDetailBuf.String(), `/dashboard/documents/create?tag_id=2`) {
+		t.Fatalf("TagDetail missing pre-set tag create href:\n%s", tagDetailBuf.String())
+	}
+
+	var tagSelectBuf strings.Builder
+	if err := fragments.TagSelect(fragments.TagSelectView{
+		Action:     "/dashboard/document-tags/select",
+		CreateHref: "/dashboard/document-tags/create?for=tags",
+		For:        "tags",
+	}).Render(context.Background(), &tagSelectBuf); err != nil {
+		t.Fatalf("TagSelect render: %v", err)
+	}
+	if !strings.Contains(tagSelectBuf.String(), `/dashboard/document-tags/create?for=tags`) {
+		t.Fatalf("TagSelect missing create button:\n%s", tagSelectBuf.String())
+	}
+}
+
+func TestRouteTableMountsWithoutServeMuxConflict(t *testing.T) {
+	mux := http.NewServeMux()
+	noop := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	for _, spec := range routeTable() {
+		mux.Handle(spec.method+" "+spec.path, noop)
+		if !spec.partial {
+			continue
+		}
+		if spec.method == http.MethodGet || spec.method == httplib.MethodQuery {
+			mux.Handle(spec.method+" "+httplib.PartialPath(spec.path), noop)
+		}
+		if spec.method == http.MethodGet {
+			mux.Handle(spec.method+" "+httplib.NavPath(spec.path), noop)
+		}
 	}
 }

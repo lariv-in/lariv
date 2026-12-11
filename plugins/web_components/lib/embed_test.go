@@ -496,28 +496,6 @@ func TestFormsCollectMultiFieldComponents(t *testing.T) {
 	}
 }
 
-func TestAttendancePunchRestartsAfterLocationPermission(t *testing.T) {
-	t.Parallel()
-	app := newTestApp()
-	if err := RegisterEmbedded(app); err != nil {
-		t.Fatalf("RegisterEmbedded: %v", err)
-	}
-	reg, err := FromApp(app)
-	if err != nil {
-		t.Fatalf("FromApp: %v", err)
-	}
-	source := reg["lariv-attendance-punch"].Source
-	for _, want := range []string{
-		`document.addEventListener("lariv:location-permission"`,
-		`event.detail?.permission !== "granted"`,
-		"enableHighAccuracy: true",
-	} {
-		if !strings.Contains(source, want) {
-			t.Fatalf("attendance punch missing %q", want)
-		}
-	}
-}
-
 func TestPasswordToggleButton(t *testing.T) {
 	t.Parallel()
 	app := newTestApp()

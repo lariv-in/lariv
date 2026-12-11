@@ -88,12 +88,6 @@ func employeeTemplateCtx(e Employee) map[string]any {
 		}
 		return ""
 	}
-	clock := func(t *time.Time) string {
-		if t != nil {
-			return t.Format("15:04:05")
-		}
-		return ""
-	}
 	stamp := func(t *time.Time) string {
 		if t != nil {
 			return t.Format(time.RFC3339)
@@ -151,8 +145,6 @@ func employeeTemplateCtx(e Employee) map[string]any {
 		"qualifications":             str(e.Qualifications),
 		"date_of_joining":            date(e.DateOfJoining),
 		"probation_end_date":         date(e.ProbationEndDate),
-		"work_start":                 clock(e.WorkStart),
-		"work_end":                   clock(e.WorkEnd),
 		"base_salary":                str(e.BaseSalary),
 		"hourly_wage":                str(e.HourlyWage),
 		// joined is the year of joining as text, a shortcut for joined[:4].

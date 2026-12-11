@@ -38,6 +38,18 @@ func installMigration(app *core.App) error {
 		Up:      addDocumentRevisionsUp,
 		Down:    addDocumentRevisionsDown,
 	})
+	registry.Add("documents", migration.Migration{
+		Name:    "add_lua_script",
+		Version: 5,
+		Up:      addLuaScriptUp,
+		Down:    addLuaScriptDown,
+	})
+	registry.Add("documents", migration.Migration{
+		Name:    "add_document_tags",
+		Version: 6,
+		Up:      addDocumentTagsUp,
+		Down:    addDocumentTagsDown,
+	})
 	return nil
 }
 
@@ -141,4 +153,67 @@ func addDocumentRevisionsUp(ctx context.Context, tx pgx.Tx) error {
 func addDocumentRevisionsDown(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `DROP TABLE IF EXISTS document_revisions`)
 	return err
+}
+
+func addLuaScriptUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE documents ADD COLUMN IF NOT EXISTS lua_script text NOT NULL DEFAULT ''`,
+		`ALTER TABLE document_revisions ADD COLUMN IF NOT EXISTS lua_script text NOT NULL DEFAULT ''`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addLuaScriptDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE document_revisions DROP COLUMN IF EXISTS lua_script`,
+		`ALTER TABLE documents DROP COLUMN IF EXISTS lua_script`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addDocumentTagsUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`CREATE TABLE IF NOT EXISTS document_tags (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz,
+			updated_at timestamptz,
+			name text NOT NULL UNIQUE,
+			color integer NOT NULL DEFAULT 6514417
+		)`,
+		`CREATE TABLE IF NOT EXISTS document_tag_links (
+			document_id bigint NOT NULL REFERENCES documents(id) ON DELETE CASCADE ON UPDATE CASCADE,
+			tag_id bigint NOT NULL REFERENCES document_tags(id) ON DELETE CASCADE ON UPDATE CASCADE,
+			PRIMARY KEY (document_id, tag_id)
+		)`,
+		`CREATE INDEX IF NOT EXISTS document_tag_links_tag_id_idx ON document_tag_links (tag_id)`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addDocumentTagsDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`DROP TABLE IF EXISTS document_tag_links`,
+		`DROP TABLE IF EXISTS document_tags`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
 }

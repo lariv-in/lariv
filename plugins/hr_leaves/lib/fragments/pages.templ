@@ -17,10 +17,11 @@ const (
 type pageCtxKey struct{}
 
 type Page struct {
-	Title string
-	Menu  string
-	Main  templ.Component
-	Modal bool
+	Title   string
+	Menu    string
+	Sidebar templ.Component
+	Main    templ.Component
+	Modal   bool
 }
 
 func WithPage(ctx context.Context, p Page) context.Context {
@@ -54,7 +55,11 @@ templ Shell(app *core.App, ctx context.Context, page Page) {
 templ Nav(app *core.App, page Page) {
 	<lariv-layout-sidebar slot="main" data-lariv-title={ page.Title + " - Lariv" }>
 		<div slot="sidebar">
-			@hr.Menu(app, page.Menu)
+			if page.Sidebar != nil {
+				@page.Sidebar
+			} else {
+				@hr.Menu(app, page.Menu)
+			}
 		</div>
 		<div slot="main">
 			if page.Main != nil {
@@ -165,6 +170,8 @@ type LeaveDetailView struct {
 	Title               string
 	UserName            string
 	Date                string
+	WorkingDays         string
+	DayPart             string
 	LeaveType           string
 	Reason              string
 	Status              string
@@ -173,6 +180,7 @@ type LeaveDetailView struct {
 	DeleteHref          string
 	ApproveHref         string
 	RejectHref          string
+	RevokeApprovalHref  string
 	RevokeRejectionHref string
 }
 
@@ -183,6 +191,9 @@ templ LeaveDetail(v LeaveDetailView) {
 		}
 		if v.RejectHref != "" {
 			<lariv-button-modal href={ v.RejectHref } icon="x" aria-label="Reject" title="Reject" shape="square" variant="plain"></lariv-button-modal>
+		}
+		if v.RevokeApprovalHref != "" {
+			<lariv-button-modal href={ v.RevokeApprovalHref } icon="rotate-ccw" aria-label="Revoke approval" title="Revoke approval" shape="square" variant="plain"></lariv-button-modal>
 		}
 		if v.RevokeRejectionHref != "" {
 			<lariv-button-modal href={ v.RevokeRejectionHref } icon="rotate-ccw" aria-label="Revoke rejection" title="Revoke rejection" shape="square" variant="plain"></lariv-button-modal>
@@ -195,7 +206,13 @@ templ LeaveDetail(v LeaveDetailView) {
 		<lariv-container-column>
 			<lariv-field-text label="User">{ v.UserName }</lariv-field-text>
 			<lariv-field-text label="Status">{ v.Status }</lariv-field-text>
-			<lariv-field-text label="Date">{ v.Date }</lariv-field-text>
+			<lariv-field-text label="Dates">{ v.Date }</lariv-field-text>
+			if v.WorkingDays != "" {
+				<lariv-field-text label="Working Days">{ v.WorkingDays }</lariv-field-text>
+			}
+			if v.DayPart != "" && v.DayPart != "full" {
+				<lariv-field-text label="Day Part">{ v.DayPart }</lariv-field-text>
+			}
 			<lariv-field-text label="Leave Type">{ v.LeaveType }</lariv-field-text>
 			if v.Reason != "" {
 				<lariv-field-text label="Reason">{ v.Reason }</lariv-field-text>
@@ -207,16 +224,24 @@ templ LeaveDetail(v LeaveDetailView) {
 	</lariv-detail>
 }
 
+type LeaveTypeOption struct {
+	Code  string
+	Label string
+}
+
 type LeaveFormView struct {
 	Title      string
 	Action     string
 	DeleteHref string
 	UserID     string
-	Date      string
-	LeaveType string
-	Reason    string
-	Users     []UserOption
-	Error     string
+	StartDate  string
+	EndDate    string
+	DayPart    string
+	LeaveType  string
+	Reason     string
+	Users      []UserOption
+	LeaveTypes []LeaveTypeOption
+	Error      string
 }
 
 templ LeaveForm(v LeaveFormView) {
@@ -231,11 +256,18 @@ templ LeaveForm(v LeaveFormView) {
 				<option value={ u.ID }>{ u.Label }</option>
 			}
 		</lariv-input-select>
-		<lariv-input-date slot="inputs" name="date" label="Date" value={ v.Date } required></lariv-input-date>
+		<lariv-input-date slot="inputs" name="start_date" label="Start Date" value={ v.StartDate } required></lariv-input-date>
+		<lariv-input-date slot="inputs" name="end_date" label="End Date (optional, defaults to Start Date)" value={ v.EndDate }></lariv-input-date>
+		<lariv-input-select slot="inputs" name="day_part" label="Day Part (single day)" value={ v.DayPart }>
+			<option value="full">Full Day(s)</option>
+			<option value="first_half">First Half (0.5 day)</option>
+			<option value="second_half">Second Half (0.5 day)</option>
+		</lariv-input-select>
 		<lariv-input-select slot="inputs" name="leave_type" label="Leave Type" value={ v.LeaveType } required>
-			<option value="casual">casual</option>
-			<option value="sick">sick</option>
-			<option value="privilege">privilege</option>
+			<option value="">-</option>
+			for _, lt := range v.LeaveTypes {
+				<option value={ lt.Code }>{ lt.Label }</option>
+			}
 		</lariv-input-select>
 		<lariv-input-textarea slot="inputs" name="reason" label="Reason" value={ v.Reason }></lariv-input-textarea>
 		<lariv-button-submit slot="actions">Save</lariv-button-submit>

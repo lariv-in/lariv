@@ -77,6 +77,12 @@ type EmployeeFormView struct {
 	ManagerHref string
 	Roles       []string
 	IsCreate    bool
+	Schedules   []ScheduleOption
+}
+
+type ScheduleOption struct {
+	ID    string
+	Label string
 }
 
 // EmployeeValues carries editable employee fields.
@@ -111,8 +117,7 @@ type EmployeeValues struct {
 	Verified                 bool
 	DateOfJoining            string
 	ProbationEndDate         string
-	WorkStart                string
-	WorkEnd                  string
+	ScheduleID               string
 	BaseSalary               string
 	HourlyWage               string
 	ManagerID                string
@@ -135,9 +140,26 @@ templ EmployeeForm(v EmployeeFormView) {
 		<lariv-input-text slot="inputs" name="name" label="Name" value={ v.E.Name } required></lariv-input-text>
 		<lariv-input-text slot="inputs" name="mobile" label="Mobile" value={ v.E.Mobile } required></lariv-input-text>
 		<lariv-input-text slot="inputs" name="email" label="Email" value={ v.E.Email } required></lariv-input-text>
+		if v.CanEditAdmin {
+			<lariv-label-newline slot="inputs" title="Employment">
+				<lariv-input-text name="employee_code" label="Employee code" value={ v.E.EmployeeCode }></lariv-input-text>
+				<lariv-input-select name="schedule_id" label="Work schedule" value={ v.E.ScheduleID }>
+					<option value="">Use company default</option>
+					for _, s := range v.Schedules {
+						<option value={ s.ID }>{ s.Label }</option>
+					}
+				</lariv-input-select>
+				<lariv-input-text name="base_salary" label="Base salary" value={ v.E.BaseSalary }></lariv-input-text>
+				<lariv-input-text name="hourly_wage" label="Hourly wage" value={ v.E.HourlyWage }></lariv-input-text>
+				<lariv-input-date name="date_of_joining" label="Date of joining" value={ v.E.DateOfJoining }></lariv-input-date>
+				<lariv-input-date name="probation_end_date" label="Probation end" value={ v.E.ProbationEndDate }></lariv-input-date>
+				<lariv-input-foreign-key id="manager_id" name="manager_id" label="Manager" value={ v.E.ManagerID } display={ v.E.ManagerDisplay } href={ v.ManagerHref } placeholder="Select user…"></lariv-input-foreign-key>
+				<lariv-input-checkbox name="verified" label="Verified" checked?={ v.E.Verified }></lariv-input-checkbox>
+			</lariv-label-newline>
+		}
 		<lariv-label-newline slot="inputs" title="Profile">
 			<lariv-input-text name="fathers_name" label="Father's name" value={ v.E.FathersName }></lariv-input-text>
-			<lariv-input-text name="date_of_birth" label="Date of birth" value={ v.E.DateOfBirth } placeholder="YYYY-MM-DD"></lariv-input-text>
+			<lariv-input-date name="date_of_birth" label="Date of birth" value={ v.E.DateOfBirth }></lariv-input-date>
 			<lariv-input-select name="gender" label="Gender" value={ v.E.Gender }>
 				<option value="">-</option><option value="male">male</option><option value="female">female</option><option value="other">other</option><option value="prefer_not_to_say">prefer not to say</option>
 			</lariv-input-select>
@@ -194,19 +216,6 @@ templ EmployeeForm(v EmployeeFormView) {
 		<lariv-input-file slot="inputs" name="resume_file" label="Resume" accept=".pdf,.doc,.docx"></lariv-input-file>
 		if v.E.ResumeHref != "" {
 			<lariv-field-link slot="inputs" label="Current resume" href={ v.E.ResumeHref }>Download</lariv-field-link>
-		}
-		if v.CanEditAdmin {
-			<lariv-label-newline slot="inputs" title="Employment">
-				<lariv-input-text name="employee_code" label="Employee code" value={ v.E.EmployeeCode }></lariv-input-text>
-				<lariv-input-date name="date_of_joining" label="Date of joining" value={ v.E.DateOfJoining }></lariv-input-date>
-				<lariv-input-date name="probation_end_date" label="Probation end" value={ v.E.ProbationEndDate }></lariv-input-date>
-				<lariv-input-time name="work_start" label="Work start" value={ v.E.WorkStart }></lariv-input-time>
-				<lariv-input-time name="work_end" label="Work end" value={ v.E.WorkEnd }></lariv-input-time>
-				<lariv-input-text name="base_salary" label="Base salary" value={ v.E.BaseSalary }></lariv-input-text>
-				<lariv-input-text name="hourly_wage" label="Hourly wage" value={ v.E.HourlyWage }></lariv-input-text>
-				<lariv-input-foreign-key id="manager_id" name="manager_id" label="Manager" value={ v.E.ManagerID } display={ v.E.ManagerDisplay } href={ v.ManagerHref } placeholder="Select user…"></lariv-input-foreign-key>
-				<lariv-input-checkbox name="verified" label="Verified" checked?={ v.E.Verified }></lariv-input-checkbox>
-			</lariv-label-newline>
 		}
 		<lariv-button-submit slot="actions">Save</lariv-button-submit>
 	</lariv-form>

@@ -96,7 +96,7 @@ const IDCardFormatHint = "Go text/template that must render valid Typst source. 
 	"CreatedAt/CreatedAtDisplay, UpdatedAt/UpdatedAtDisplay, FathersName, DateOfBirth, Gender, MaritalStatus, Nationality, IsDisabled, IsDisabledLabel, " +
 	"DisabilityType, PhotographVnodeId, BloodGroup, IdentificationMark, PresentAddress, PresentPinCode, PermanentAddress, PermanentPinCode, " +
 	"EmergencyContactName/Relation/Mobile, PfNumber, AadharNumber, PanNumber, AadharVnodeId, PanVnodeId, PassportVnodeId, " +
-	"AccountHolderName, AccountNumber, AccountIfscCode, AccountType, Qualifications, DateOfJoining, ProbationEndDate, WorkStart, WorkEnd, BaseSalary, HourlyWage, AztecCode, SignatureVnodeId. " +
+	"AccountHolderName, AccountNumber, AccountIfscCode, AccountType, Qualifications, DateOfJoining, ProbationEndDate, BaseSalary, HourlyWage, AztecCode, SignatureVnodeId. " +
 	"Text fields are empty when unset. Dates are DD/MM/YYYY and times HH:MM:SS. " +
 	"Print text with `typst` in markup or `typstStr` inside a Typst string: {{ typst .Name }}. " +
 	"vnodeImage turns a filesystem file id into a file name for #image: {{ vnodeImage .PhotographVnodeId }}."
@@ -126,12 +126,6 @@ func IDCardContext(e hr.Employee, manager, role, aztecFile string) map[string]an
 			return ""
 		}
 		return t.Format(financecommon.PDFDateFormat)
-	}
-	clock := func(t *time.Time) string {
-		if t == nil {
-			return ""
-		}
-		return t.Format("15:04:05")
 	}
 	stamp := func(t *time.Time) string {
 		if t == nil {
@@ -170,7 +164,7 @@ func IDCardContext(e hr.Employee, manager, role, aztecFile string) map[string]an
 		"AccountHolderName": str(e.AccountHolderName), "AccountNumber": str(e.AccountNumber),
 		"AccountIfscCode": str(e.AccountIFSCCode), "AccountType": str(e.AccountType), "AccountTypeCode": code(str(e.AccountType)),
 		"Qualifications": str(e.Qualifications), "DateOfJoining": day(e.DateOfJoining),
-		"ProbationEndDate": day(e.ProbationEndDate), "WorkStart": clock(e.WorkStart), "WorkEnd": clock(e.WorkEnd),
+		"ProbationEndDate": day(e.ProbationEndDate),
 		"BaseSalary": str(e.BaseSalary), "HourlyWage": str(e.HourlyWage),
 		"AztecCode": aztecFile,
 	}

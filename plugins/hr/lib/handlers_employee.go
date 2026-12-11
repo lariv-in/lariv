@@ -92,7 +92,7 @@ func employeeDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if actorAllowed(app, AllowEmployeeMutate, actor) {
 		editHref = routePath(app, nameEmpEdit, strconv.FormatInt(id, 10))
 	}
-	fields := employeeDetailFields(emp)
+	fields := employeeDetailFieldsWithDB(ctx, pool, emp)
 	var actions []templ.Component
 	for _, act := range EmployeeDetailActions(app) {
 		if act.Render != nil {
@@ -232,8 +232,7 @@ func employeeSelfEditSubmit(app *core.App, w http.ResponseWriter, r *http.Reques
 	profile.EmployeeCode = ""
 	profile.DateOfJoining = ""
 	profile.ProbationEndDate = ""
-	profile.WorkStart = ""
-	profile.WorkEnd = ""
+	profile.ScheduleID = existing.ScheduleID
 	profile.BaseSalary = ""
 	profile.HourlyWage = ""
 	if err := saveEmployeeProfile(ctx, app, pool, existing, person, profile, files, false); err != nil {

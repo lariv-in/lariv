@@ -38,6 +38,7 @@ func TestAccountantSidebar(t *testing.T) {
 		`href="/dashboard/hr/attendances"`,
 		`href="/dashboard/hr/leaves/applications"`,
 		`href="/dashboard/hr/overtime/applications"`,
+		`<lariv-sidebar-menu-dropdown title="Calendar" open>`,
 		`<lariv-sidebar-menu-dropdown title="Leaves">`,
 		`<lariv-sidebar-menu-dropdown title="Overtime">`,
 		"Holidays",

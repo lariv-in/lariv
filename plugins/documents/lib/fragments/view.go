@@ -67,11 +67,18 @@ type SidebarItem struct {
 	Active bool
 }
 
+// TagBadge is one document tag pill rendered in tables and detail views.
+type TagBadge struct {
+	Name  string
+	Color string
+}
+
 // DocumentRow is one row in the document list.
 type DocumentRow struct {
 	IDText         string
 	DocumentNumber string
 	IssuedDate     string
+	Tags           []TagBadge
 	Created        string
 	Updated        string
 	Href           string
@@ -112,10 +119,17 @@ type DetailView struct {
 	DocumentNumber      string
 	IssuedDate          string
 	Content             string
+	LuaScript           string
+	TagsJSON            string
+	TagsHref            string
+	TagsCreateHref      string
 	SavedDocumentNumber string
 	SavedIssuedDate     string
 	SavedContent        string
+	SavedLuaScript      string
+	SavedTags           string
 	DeleteHref          string
+	DuplicateAction     string
 	ExportHTMLHref      string
 	ExportHTMLFilename  string
 	PrintHTMLHref       string
@@ -156,6 +170,7 @@ type HistoryDetailView struct {
 	DocumentNumber string
 	IssuedDate     string
 	Content        string
+	LuaScript      string
 }
 
 // FormView drives DocumentForm.
@@ -168,6 +183,10 @@ type FormView struct {
 	DocumentNumber string
 	IssuedDate     string
 	Content        string
+	LuaScript      string
+	TagsJSON       string
+	TagsHref       string
+	TagsCreateHref string
 	DeleteHref     string
 }
 
@@ -187,4 +206,72 @@ type PreferencesView struct {
 	Saved                bool
 	DocumentNumberFormat string
 	HTMLTemplate         string
+}
+
+// TagRow is one document tag row in the tag catalog or picker table.
+type TagRow struct {
+	IDText     string
+	Name       string
+	Color      string
+	Href       string
+	EditHref   string
+	DeleteHref string
+}
+
+// TagTableView drives TagTable.
+type TagTableView struct {
+	Action         string
+	CreateHref     string
+	Query          string
+	Schema         string
+	Sort           string
+	ColumnsEncoded string
+	Columns        []webcomponents.ColumnOption
+	Enabled        map[string]bool
+	Rows           []TagRow
+	NameHref       string
+	ColorHref      string
+	Error          string
+	Page           int
+	Pages          int
+	PageSize       int
+	PrevHref       string
+	NextHref       string
+}
+
+// TagFormView drives TagForm.
+type TagFormView struct {
+	Title      string
+	Action     string
+	Cancel     string
+	Submit     string
+	Error      string
+	Name       string
+	Color      string
+	DeleteHref string
+}
+
+// TagDetailView drives TagDetail.
+type TagDetailView struct {
+	Name      string
+	Color     string
+	EditHref  string
+	Documents ListView
+}
+
+// TagSelectView drives TagSelect.
+type TagSelectView struct {
+	Action     string
+	CreateHref string
+	For        string
+	Query    string
+	Schema   string
+	Sort     string
+	Error    string
+	Rows     []TagRow
+	Page     int
+	Pages    int
+	PageSize int
+	PrevHref string
+	NextHref string
 }

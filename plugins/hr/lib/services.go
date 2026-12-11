@@ -11,30 +11,25 @@ import (
 	"github.com/lariv-in/lariv/core"
 )
 
-const employeeColumns = `id, created_at, updated_at, user_id, employee_code, manager_id, name, mobile, email, verified,
+const employeeColumns = `id, created_at, updated_at, user_id, employee_code, manager_id, schedule_id, name, mobile, email, verified,
 	fathers_name, date_of_birth, gender, marital_status, nationality, is_disabled, disability_type,
 	photograph_vnode_id, blood_group::text, identification_mark, present_address, present_pin_code,
 	permanent_address, permanent_pin_code, emergency_contact_name, emergency_contact_relation, emergency_contact_mobile,
 	pf_number, aadhar_number, pan_number, aadhar_vnode_id, pan_vnode_id, passport_vnode_id, resume_vnode_id,
 	account_holder_name, account_number, account_ifsc_code, account_type, qualifications,
-	date_of_joining, probation_end_date, work_start::text, work_end::text, base_salary::text, hourly_wage::text`
+	date_of_joining, probation_end_date, base_salary::text, hourly_wage::text`
 
 func scanEmployee(row pgx.Row) (Employee, error) {
 	var e Employee
-	var workStart, workEnd *string
 	err := row.Scan(
-		&e.ID, &e.CreatedAt, &e.UpdatedAt, &e.UserID, &e.EmployeeCode, &e.ManagerID, &e.Name, &e.Mobile, &e.Email, &e.Verified,
+		&e.ID, &e.CreatedAt, &e.UpdatedAt, &e.UserID, &e.EmployeeCode, &e.ManagerID, &e.ScheduleID, &e.Name, &e.Mobile, &e.Email, &e.Verified,
 		&e.FathersName, &e.DateOfBirth, &e.Gender, &e.MaritalStatus, &e.Nationality, &e.IsDisabled, &e.DisabilityType,
 		&e.PhotographVNodeID, &e.BloodGroup, &e.IdentificationMark, &e.PresentAddress, &e.PresentPinCode,
 		&e.PermanentAddress, &e.PermanentPinCode, &e.EmergencyContactName, &e.EmergencyContactRelation, &e.EmergencyContactMobile,
 		&e.PFNumber, &e.AadharNumber, &e.PANNumber, &e.AadharVNodeID, &e.PANVNodeID, &e.PassportVNodeID, &e.ResumeVNodeID,
 		&e.AccountHolderName, &e.AccountNumber, &e.AccountIFSCCode, &e.AccountType, &e.Qualifications,
-		&e.DateOfJoining, &e.ProbationEndDate, &workStart, &workEnd, &e.BaseSalary, &e.HourlyWage,
+		&e.DateOfJoining, &e.ProbationEndDate, &e.BaseSalary, &e.HourlyWage,
 	)
-	if err == nil {
-		e.WorkStart = parseTimeOfDay(workStart)
-		e.WorkEnd = parseTimeOfDay(workEnd)
-	}
 	return e, err
 }
 
@@ -121,10 +116,10 @@ func loadPreferences(ctx context.Context, pool *pgxpool.Pool) (Preferences, erro
 	err := pool.QueryRow(ctx, `SELECT id, created_at, updated_at, employee_id_format, id_card_format, id_card_signing_key,
 		attendance_range_meters,
 		ST_Y(attendance_position::geometry), ST_X(attendance_position::geometry),
-		shift_duration
+		shift_duration, default_timezone, default_schedule_id
 		FROM hr.hr_preferences WHERE id = 1`).
 		Scan(&p.ID, &p.CreatedAt, &p.UpdatedAt, &p.EmployeeIDFormat, &p.IDCardFormat, &p.IDCardSigningKey,
-			&p.AttendanceRangeMeters, &p.AttendanceLatitude, &p.AttendanceLongitude, &shiftDurationNanos)
+			&p.AttendanceRangeMeters, &p.AttendanceLatitude, &p.AttendanceLongitude, &shiftDurationNanos, &p.DefaultTimezone, &p.DefaultScheduleID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		_, insErr := pool.Exec(ctx, `INSERT INTO hr.hr_preferences (id, created_at, updated_at) VALUES (1, now(), now()) ON CONFLICT (id) DO NOTHING`)
 		if insErr != nil {

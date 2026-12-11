@@ -38,8 +38,7 @@ func employeeModel() *pgdb.Model {
 		optStr("qualifications"),
 		&pgdb.Field[*time.Time]{Column: "date_of_joining"},
 		&pgdb.Field[*time.Time]{Column: "probation_end_date"},
-		&pgdb.Field[*string]{Column: "work_start", Expression: "work_start::text"},
-		&pgdb.Field[*string]{Column: "work_end", Expression: "work_end::text"},
+		&pgdb.Field[*int64]{Column: "schedule_id"},
 		&pgdb.Field[*string]{Column: "base_salary", Expression: "base_salary::text"},
 		&pgdb.Field[*string]{Column: "hourly_wage", Expression: "hourly_wage::text"},
 	}

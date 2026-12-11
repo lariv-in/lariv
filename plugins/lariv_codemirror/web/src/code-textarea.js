@@ -167,6 +167,7 @@ export class LarivInputCodeTextarea extends HTMLElement {
         if (!update.docChanged) return;
         this.internals_.setFormValue(update.state.doc.toString());
         this.#syncValidity();
+        this.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
       }),
       EditorView.contentAttributes.of(contentAttrs),
     ];

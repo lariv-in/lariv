@@ -53,6 +53,78 @@ func installMigration(app *core.App) error {
 			return err
 		},
 	})
+	registry.Add("hr", migration.Migration{
+		Name:    "add_working_hours_to_hr_employees",
+		Version: 4,
+		Up: func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS working_hours bigint`)
+			return err
+		},
+		Down: func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS working_hours`)
+			return err
+		},
+	})
+	registry.Add("hr", migration.Migration{
+		Name:    "add_schedule_and_timezone_to_hr",
+		Version: 5,
+		Up: func(ctx context.Context, tx pgx.Tx) error {
+			stmts := []string{
+				`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS schedule_id bigint`,
+				`ALTER TABLE hr.hr_preferences ADD COLUMN IF NOT EXISTS default_timezone text NOT NULL DEFAULT 'Asia/Kolkata'`,
+				`ALTER TABLE hr.hr_preferences ADD COLUMN IF NOT EXISTS default_schedule_id bigint`,
+			}
+			for _, stmt := range stmts {
+				if _, err := tx.Exec(ctx, stmt); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+		Down: func(ctx context.Context, tx pgx.Tx) error {
+			stmts := []string{
+				`ALTER TABLE hr.hr_preferences DROP COLUMN IF EXISTS default_schedule_id`,
+				`ALTER TABLE hr.hr_preferences DROP COLUMN IF EXISTS default_timezone`,
+				`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS schedule_id`,
+			}
+			for _, stmt := range stmts {
+				if _, err := tx.Exec(ctx, stmt); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	})
+	registry.Add("hr", migration.Migration{
+		Name:    "drop_employee_work_times",
+		Version: 6,
+		Up: func(ctx context.Context, tx pgx.Tx) error {
+			stmts := []string{
+				`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS work_start`,
+				`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS work_end`,
+				`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS working_hours`,
+			}
+			for _, stmt := range stmts {
+				if _, err := tx.Exec(ctx, stmt); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+		Down: func(ctx context.Context, tx pgx.Tx) error {
+			stmts := []string{
+				`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS work_start time`,
+				`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS work_end time`,
+				`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS working_hours bigint`,
+			}
+			for _, stmt := range stmts {
+				if _, err := tx.Exec(ctx, stmt); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	})
 	return nil
 }
 

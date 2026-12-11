@@ -13,6 +13,7 @@ type DocumentWrite struct {
 	DocumentNumber string
 	IssuedDate     *time.Time
 	Content        string
+	LuaScript      string
 }
 
 type (
@@ -40,7 +41,7 @@ func installServices(app *core.App) {
 				return Document{}, err
 			}
 		}
-		return createDocument(ctx, pool, num, input.IssuedDate, input.Content)
+		return createDocument(ctx, pool, num, input.IssuedDate, input.Content, input.LuaScript)
 	}), "documents", "services", "create_document")
 
 	app.SetItem(UpdateDocumentFunc(func(ctx context.Context, id int64, input DocumentWrite) (Document, error) {
@@ -52,7 +53,7 @@ func installServices(app *core.App) {
 		if num == "" {
 			return Document{}, ValidationError{Message: "document_number is required"}
 		}
-		if err := updateDocument(ctx, pool, id, num, input.IssuedDate, input.Content); err != nil {
+		if err := updateDocument(ctx, pool, id, num, input.IssuedDate, input.Content, input.LuaScript); err != nil {
 			return Document{}, err
 		}
 		return getDocument(ctx, pool, id)

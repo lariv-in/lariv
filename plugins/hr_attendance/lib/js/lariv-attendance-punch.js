@@ -68,7 +68,7 @@ class LarivAttendancePunch extends HTMLElement {
     const lonField = this.#field("longitude");
     if (latField) latField.value = lat;
     if (lonField) lonField.value = lon;
-    this.#status("Location ready.");
+    this.#status("");
   }
 
   #status(text) {

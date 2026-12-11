@@ -65,6 +65,15 @@ class LarivModal extends HTMLElement {
       dismiss();
     });
     dialog.showModal();
+    requestAnimationFrame(() => {
+      const firstInput = this.querySelector(
+        'lariv-input-text, lariv-input-select, lariv-input-date, lariv-input-time, lariv-input-datetime, lariv-input-textarea, lariv-input-number, lariv-input-duration, input:not([type="hidden"]), select, textarea'
+      );
+      if (!firstInput) return;
+      const inner = firstInput.shadowRoot?.querySelector('[part="control"], input, select, textarea');
+      if (inner && typeof inner.focus === "function") inner.focus();
+      else if (typeof firstInput.focus === "function") firstInput.focus();
+    });
   }
 }
 

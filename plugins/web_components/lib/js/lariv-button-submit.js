@@ -99,7 +99,12 @@ export class LarivButtonSubmit extends HTMLElement {
 ${this.buttonHTML()}`;
     const label = this.shadowRoot.querySelector('[part="label"]');
     const fallback = this.constructor.defaultLabel ?? "";
-    if (label) label.textContent = this.getAttribute("label") || fallback;
+	if (!this.childNodes) {
+		label.textContent = fallback;
+	}
+	if (label && this.getAttribute("label")) {
+		label.textContent = this.getAttribute("label")
+	}
     const button = this.shadowRoot.querySelector('[part="button"]');
     if (this.hasAttribute("aria-label")) button.setAttribute("aria-label", this.getAttribute("aria-label"));
     this.prepareButton(button);

@@ -44,9 +44,15 @@ var routes = []struct {
 	{"reject_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/reject", reject, "hr_leaves.mutate"},
 	{"revoke_rejection", http.MethodGet, "/dashboard/hr/leaves/{id}/revoke-rejection", revokeRejectionForm, "hr_leaves.mutate"},
 	{"revoke_rejection_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/revoke-rejection", revokeRejection, "hr_leaves.mutate"},
+	{"revoke_approval", http.MethodGet, "/dashboard/hr/leaves/{id}/revoke-approval", revokeApprovalForm, "hr_leaves.mutate"},
+	{"revoke_approval_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/revoke-approval", revokeApprovalSubmit, "hr_leaves.mutate"},
 }
 
 func Install(app *core.App) error {
+	if err := installMigration(app); err != nil {
+		return err
+	}
+	installServices(app)
 	if err := installFragments(app); err != nil {
 		return err
 	}
@@ -108,8 +114,8 @@ func Install(app *core.App) error {
 		}
 		go func() {
 			for {
-				if err := hr.EvaluateDueLeaves(context.Background(), pool); err != nil {
-					log.Printf("hr_leave_calc: leave evaluation failed: %v", err)
+				if err := EvaluateAccruals(context.Background(), a, pool, time.Now().UTC()); err != nil {
+					log.Printf("hr_leaves: leave accrual evaluation failed: %v", err)
 				}
 				time.Sleep(hr.DurationUntilNextHour(time.Now().UTC()))
 			}

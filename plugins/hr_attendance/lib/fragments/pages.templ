@@ -94,8 +94,30 @@ type AttendanceRow struct {
 	DeleteHref    string
 }
 
+type AttendanceColumn struct {
+	Key   string
+	Label string
+}
+
+var attendanceColumns = []AttendanceColumn{
+	{Key: "id", Label: "ID"},
+	{Key: "user", Label: "User"},
+	{Key: "started_at", Label: "Started"},
+	{Key: "ended_at", Label: "Ended"},
+	{Key: "entry_location", Label: "Entry location"},
+	{Key: "exit_location", Label: "Exit location"},
+}
+
+func isAttendanceColEnabled(enabled map[string]bool, key string) bool {
+	if len(enabled) == 0 {
+		return key == "id" || key == "user" || key == "started_at" || key == "ended_at"
+	}
+	return enabled[key]
+}
+
 type AttendanceListView struct {
 	Rows         []AttendanceRow
+	Enabled      map[string]bool
 	Query        string
 	Schema       string
 	Error        string
@@ -106,6 +128,7 @@ type AttendanceListView struct {
 	HasOpenPunch       bool
 	OpenPunchStartedAt string
 	AutoTimeoutAt      string
+	AutoTimeoutISO     string
 	PunchError         string
 	Page         int
 	Pages        int
@@ -120,60 +143,198 @@ templ AttendanceList(v AttendanceListView) {
 			<lariv-container-error message={ v.PunchError }></lariv-container-error>
 		}
 		if v.PunchInHref != "" || v.PunchOutHref != "" {
-			<lariv-container-row>
-				if !v.HasOpenPunch && v.PunchInHref != "" {
-					@punchForm(v.PunchInHref, "Punch In")
+			<style>
+				.hr-attendance-punch-row {
+					display: flex;
+					flex-direction: column;
+					gap: 0.75rem;
+					width: 100%;
 				}
-				if v.HasOpenPunch && v.PunchOutHref != "" {
-					@punchForm(v.PunchOutHref, "Punch Out")
+				@media (min-width: 640px) {
+					.hr-attendance-punch-row {
+						flex-direction: row;
+						align-items: stretch;
+					}
+					.hr-attendance-punch-row lariv-attendance-punch {
+						flex: 1 1 0;
+						min-width: 0;
+					}
 				}
-			</lariv-container-row>
+				.hr-attendance-punch-row lariv-attendance-punch[data-punch-kind="in"][data-punch-active] lariv-button-submit::part(button) {
+					background: #16a34a;
+					border-color: #15803d;
+					color: #ffffff;
+				}
+				.hr-attendance-punch-row lariv-attendance-punch[data-punch-kind="in"][data-punch-active] lariv-button-submit::part(button):hover {
+					background: #15803d;
+				}
+				.hr-attendance-punch-row lariv-attendance-punch[data-punch-kind="out"][data-punch-active] lariv-button-submit::part(button) {
+					background: #fdba74;
+					border-color: #fb923c;
+					color: #431407;
+				}
+				.hr-attendance-punch-row lariv-attendance-punch[data-punch-kind="out"][data-punch-active] lariv-button-submit::part(button):hover {
+					background: #fb923c;
+				}
+				.hr-attendance-punch-row lariv-attendance-punch:not([data-punch-active]) lariv-button-submit::part(button) {
+					background: #9ca3af;
+					border-color: #9ca3af;
+					color: #ffffff;
+					box-shadow: none;
+				}
+				.hr-attendance-punch-row lariv-attendance-punch:not([data-punch-active]) [data-punch-location-status] {
+					visibility: hidden;
+				}
+				.hr-attendance-open-status {
+					display: flex;
+					flex-wrap: wrap;
+					align-items: center;
+					justify-content: space-between;
+					gap: 0.5rem 1rem;
+					margin-top: 0.75rem;
+					padding: 0.75rem 1rem;
+					border-radius: 0.375rem;
+					border: 1px solid color-mix(in srgb, #f59e0b 45%, transparent);
+					background: color-mix(in srgb, #f59e0b 12%, transparent);
+					color: var(--lariv-base-content, #1f2937);
+					font-size: 0.9375rem;
+					font-weight: 500;
+				}
+				.hr-attendance-countdown {
+					font-weight: 700;
+					font-variant-numeric: tabular-nums;
+				}
+			</style>
+			<div class="hr-attendance-punch-row">
+				if v.PunchInHref != "" {
+					@punchForm(v.PunchInHref, "Punch In", "in", !v.HasOpenPunch)
+				}
+				if v.PunchOutHref != "" {
+					@punchForm(v.PunchOutHref, "Punch Out", "out", v.HasOpenPunch)
+				}
+			</div>
 			if v.HasOpenPunch && v.AutoTimeoutAt != "" {
-				<lariv-field-subtitle>Punched in at { v.OpenPunchStartedAt } · Automatic timeout at { v.AutoTimeoutAt }</lariv-field-subtitle>
-			}
-		}
-		<lariv-form method="QUERY" action={ v.Action }>
-			<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
-			if v.Error != "" {
-				<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
-			}
-			<lariv-table slot="body" title="Attendance" views="Grid,list" view="list" storage-key="hr-attendance" page-size={ webcomponents.PageSizeText(v.PageSize) }>
-				<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search attendance"></lariv-codemirror-singleline>
-				<lariv-table-enabled-columns slot="actions"><button type="button" data-reset>Reset</button></lariv-table-enabled-columns>
-				if v.CreateHref != "" {
-					<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" shape="square" size="sm" variant="plain" aria-label="New attendance"></lariv-button-modal>
-				}
-				<div slot="displays" data-view="list">
-					<lariv-table-list-content>
-						<lariv-table-row header>
-							<span>ID</span><span>User</span><span>Started</span><span>Ended</span><span>Entry location</span><span>Exit location</span>
-						</lariv-table-row>
-						for _, row := range v.Rows {
-							<lariv-table-row href={ row.Href }>
-								<span>{ row.ID }</span><span>{ row.UserName }</span><span>{ row.StartedAt }</span><span>{ row.EndedAt }</span><span>{ row.EntryLocation }</span><span>{ row.ExitLocation }</span>
-								if row.EditHref != "" || row.DeleteHref != "" {
-									<div slot="context-menu">
-										if row.EditHref != "" {
-											<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
-										}
-										if row.DeleteHref != "" {
-											<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
-										}
-									</div>
-								}
-							</lariv-table-row>
-						}
-					</lariv-table-list-content>
-					if len(v.Rows) == 0 {
-						<lariv-field-subtitle>No attendance records yet.</lariv-field-subtitle>
+				<div class="hr-attendance-open-status">
+					<span>Punched in at { v.OpenPunchStartedAt } · Automatic timeout at { v.AutoTimeoutAt }</span>
+					if v.AutoTimeoutISO != "" {
+						<span class="hr-attendance-countdown" data-punch-countdown={ v.AutoTimeoutISO }></span>
 					}
 				</div>
-				if v.Pages > 1 {
-					@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
-				}
-			</lariv-table>
-		</lariv-form>
+				<script>
+					if (!window.__hrAttendanceCountdownUpdate) {
+						window.__hrAttendanceCountdownUpdate = function () {
+							var now = Date.now();
+							document.querySelectorAll("[data-punch-countdown]").forEach(function (el) {
+								var iso = el.getAttribute("data-punch-countdown");
+								if (!iso) return;
+								var target = Date.parse(iso);
+								if (isNaN(target)) return;
+								var diffSec = Math.floor((target - now) / 1000);
+								if (diffSec <= 0) {
+									el.textContent = "Timed out";
+									return;
+								}
+								var h = Math.floor(diffSec / 3600);
+								var m = Math.floor((diffSec % 3600) / 60);
+								var s = diffSec % 60;
+								var parts = [];
+								if (h > 0) parts.push(h + "h");
+								if (m > 0 || h > 0) parts.push(String(m).padStart(2, "0") + "m");
+								parts.push(String(s).padStart(2, "0") + "s");
+								el.textContent = "Time remaining: " + parts.join(" ");
+							});
+						};
+						setInterval(window.__hrAttendanceCountdownUpdate, 1000);
+					}
+					window.__hrAttendanceCountdownUpdate();
+				</script>
+			}
+		}
+		@AttendanceTableForm(v)
 	</lariv-container-column>
+}
+
+templ AttendanceTableForm(v AttendanceListView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title="Attendance" views="Grid,list" view="list" storage-key="hr-attendance" default-columns="id,user,started_at,ended_at" page-size={ webcomponents.PageSizeText(v.PageSize) }>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search attendance"></lariv-codemirror-singleline>
+			<lariv-table-enabled-columns slot="actions">
+				for _, col := range attendanceColumns {
+					<label><input type="checkbox" data-column={ col.Key } checked?={ isAttendanceColEnabled(v.Enabled, col.Key) }/> { col.Label }</label>
+				}
+				<button type="button" data-reset>Reset</button>
+			</lariv-table-enabled-columns>
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" shape="square" size="sm" variant="plain" aria-label="New attendance"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if isAttendanceColEnabled(v.Enabled, "id") {
+							<span>ID</span>
+						}
+						if isAttendanceColEnabled(v.Enabled, "user") {
+							<span>User</span>
+						}
+						if isAttendanceColEnabled(v.Enabled, "started_at") {
+							<span>Started</span>
+						}
+						if isAttendanceColEnabled(v.Enabled, "ended_at") {
+							<span>Ended</span>
+						}
+						if isAttendanceColEnabled(v.Enabled, "entry_location") {
+							<span>Entry location</span>
+						}
+						if isAttendanceColEnabled(v.Enabled, "exit_location") {
+							<span>Exit location</span>
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row href={ row.Href }>
+							if isAttendanceColEnabled(v.Enabled, "id") {
+								<span>{ row.ID }</span>
+							}
+							if isAttendanceColEnabled(v.Enabled, "user") {
+								<span>{ row.UserName }</span>
+							}
+							if isAttendanceColEnabled(v.Enabled, "started_at") {
+								<span>{ row.StartedAt }</span>
+							}
+							if isAttendanceColEnabled(v.Enabled, "ended_at") {
+								<span>{ row.EndedAt }</span>
+							}
+							if isAttendanceColEnabled(v.Enabled, "entry_location") {
+								<span>{ row.EntryLocation }</span>
+							}
+							if isAttendanceColEnabled(v.Enabled, "exit_location") {
+								<span>{ row.ExitLocation }</span>
+							}
+							if row.EditHref != "" || row.DeleteHref != "" {
+								<div slot="context-menu">
+									if row.EditHref != "" {
+										<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+									}
+									if row.DeleteHref != "" {
+										<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+									}
+								</div>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No attendance records yet.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+			}
+		</lariv-table>
+	</lariv-form>
 }
 
 type AttendanceDetailView struct {
@@ -244,15 +405,22 @@ templ AttendanceForm(v AttendanceFormView) {
 	</lariv-form>
 }
 
-templ punchForm(action string, label string) {
-	<lariv-attendance-punch>
-		<lariv-form method="POST" action={ action }>
-			<lariv-input-text slot="inputs" name="latitude" hidden></lariv-input-text>
-			<lariv-input-text slot="inputs" name="longitude" hidden></lariv-input-text>
-			<p slot="inputs" data-punch-location-status></p>
-			<lariv-button-submit slot="actions">{ label }</lariv-button-submit>
-		</lariv-form>
+templ punchForm(action string, label string, kind string, active bool) {
+	<lariv-attendance-punch data-punch-kind={ kind } data-punch-active?={ active }>
+		@PunchForm(action, label, "", active)
 	</lariv-attendance-punch>
+}
+
+templ PunchForm(action string, label string, errMsg string, active bool) {
+	<lariv-form method="POST" action={ action }>
+		if errMsg != "" {
+			<lariv-container-error slot="inputs" message={ errMsg }></lariv-container-error>
+		}
+		<lariv-input-text slot="inputs" name="latitude" hidden></lariv-input-text>
+		<lariv-input-text slot="inputs" name="longitude" hidden></lariv-input-text>
+		<p slot="inputs" data-punch-location-status></p>
+		<lariv-button-submit slot="actions" disabled?={ !active }>{ label }</lariv-button-submit>
+	</lariv-form>
 }
 
 templ DeleteConfirm(action string, label string) {

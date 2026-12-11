@@ -195,5 +195,5 @@ func preferencesSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	seeOther(w, r, routePath(app, namePrefs))
+	preferencesForm(app, w, r)
 }

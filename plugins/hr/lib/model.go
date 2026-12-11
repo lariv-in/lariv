@@ -39,6 +39,7 @@ type Employee struct {
 	UserID                   int64
 	EmployeeCode             string
 	ManagerID                *int64
+	ScheduleID               *int64
 	Name                     *string
 	Mobile                   *string
 	Email                    *string
@@ -74,8 +75,6 @@ type Employee struct {
 	Qualifications           *string
 	DateOfJoining            *time.Time
 	ProbationEndDate         *time.Time
-	WorkStart                *time.Time
-	WorkEnd                  *time.Time
 	BaseSalary               *string
 	HourlyWage               *string
 }
@@ -194,6 +193,8 @@ type Preferences struct {
 	AttendanceLatitude    *float64
 	AttendanceLongitude   *float64
 	ShiftDuration         *time.Duration
+	DefaultTimezone       *string
+	DefaultScheduleID     *int64
 	// leave-calculation preferences are stored in hr_leave_calc_preferences, not here.
 }
 

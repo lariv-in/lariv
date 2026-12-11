@@ -108,6 +108,19 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
+	scheduleNames := map[int64]string{}
+	if tab == "employees" {
+		if srs, serr := pool.Query(ctx, `SELECT id, name FROM hr_holidays.hr_work_schedules`); serr == nil {
+			for srs.Next() {
+				var sid int64
+				var sname string
+				if err := srs.Scan(&sid, &sname); err == nil {
+					scheduleNames[sid] = sname
+				}
+			}
+			srs.Close()
+		}
+	}
 	if err == nil {
 		defer rs.Close()
 		fd := rs.FieldDescriptions()
@@ -116,7 +129,34 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 			vals, _ := rs.Values()
 			cells := make([]string, len(vals))
 			for i, v := range vals {
-				cells[i] = cellString(v, loc)
+				col := ""
+				if i < len(columns) {
+					col = columns[i]
+				}
+				switch col {
+				case "date_of_birth", "date_of_joining", "probation_end_date":
+					if t, ok := v.(time.Time); ok {
+						cells[i] = t.Format("2006-01-02")
+					} else {
+						cells[i] = cellString(v, loc)
+					}
+				case "base_salary", "hourly_wage":
+					cells[i] = trimDecimal(cellString(v, loc))
+				case "schedule_id":
+					if id, ok := v.(int64); ok {
+						if name, found := scheduleNames[id]; found {
+							cells[i] = name
+						} else {
+							cells[i] = strconv.FormatInt(id, 10)
+						}
+					} else if v == nil {
+						cells[i] = "Default"
+					} else {
+						cells[i] = cellString(v, loc)
+					}
+				default:
+					cells[i] = cellString(v, loc)
+				}
 			}
 			rowsOut = append(rowsOut, cells)
 			hrefs = append(hrefs, rowHrefFor(tab, app, vals))
@@ -166,8 +206,14 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 
 	enabled := map[string]bool{}
-	for _, c := range columns {
-		enabled[c] = true
+	if tab == "employees" {
+		for _, c := range []string{"employee_code", "name", "mobile", "email", "verified", "date_of_joining", "schedule_id", "base_salary", "hourly_wage"} {
+			enabled[c] = true
+		}
+	} else {
+		for _, c := range columns {
+			enabled[c] = true
+		}
 	}
 	// preserve `columns` if provided
 	if raw := first(vals, "columns"); raw != "" {

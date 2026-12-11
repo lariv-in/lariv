@@ -21,7 +21,7 @@ func TestRequestFormMultipartFilesAndValues(t *testing.T) {
 	_ = mw.WriteField("name", "Ada Lovelace")
 	_ = mw.WriteField("fathers_name", "Lord Byron")
 	_ = mw.WriteField("date_of_joining", "2026-01-15")
-	_ = mw.WriteField("work_start", "09:30")
+	_ = mw.WriteField("schedule_id", "2")
 	_ = mw.WriteField("verified", "1")
 	_ = mw.WriteField("manager_id", "42")
 	_ = mw.WriteField("employee_code", "EMP-042")
@@ -55,7 +55,7 @@ func TestRequestFormMultipartFilesAndValues(t *testing.T) {
 	}
 
 	p := profileFromVals(vals)
-	if p.FathersName != "Lord Byron" || p.DateOfJoining != "2026-01-15" || p.WorkStart != "09:30" || !p.Verified || p.ManagerID == nil || *p.ManagerID != 42 || p.EmployeeCode != "EMP-042" {
+	if p.FathersName != "Lord Byron" || p.DateOfJoining != "2026-01-15" || p.ScheduleID == nil || *p.ScheduleID != 2 || !p.Verified || p.ManagerID == nil || *p.ManagerID != 42 || p.EmployeeCode != "EMP-042" {
 		t.Fatalf("profileFromVals missed fields: %+v", p)
 	}
 }
@@ -174,8 +174,7 @@ func TestEmployeeFormRendersFileInputsAndAdminGating(t *testing.T) {
 		`name="employee_code"`,
 		`<lariv-input-date name="date_of_joining"`,
 		`<lariv-input-date name="probation_end_date"`,
-		`<lariv-input-time name="work_start"`,
-		`<lariv-input-time name="work_end"`,
+		`<lariv-input-select name="schedule_id"`,
 		`<lariv-input-foreign-key id="manager_id" name="manager_id" label="Manager" value="42" display="Grace Hopper" href="/users/select?for=manager_id"`,
 	} {
 		if !strings.Contains(adminHTML, needle) {

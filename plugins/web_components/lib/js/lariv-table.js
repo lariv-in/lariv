@@ -31,6 +31,7 @@ function readStorage(key) {
 }
 
 const pendingPageSizeRestore = new Set();
+const persistedSelections = new Map();
 let activeContextMenuTable = null;
 
 function writeStorage(key, value) {
@@ -39,6 +40,61 @@ function writeStorage(key, value) {
   } catch {
     /* ignore storage failures */
   }
+}
+
+function readSessionStorage(key) {
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionStorage(key, value) {
+  try {
+    sessionStorage.setItem(key, value);
+  } catch {
+    /* ignore storage failures */
+  }
+}
+
+function removeSessionStorage(key) {
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    /* ignore storage failures */
+  }
+}
+
+function loadPersistedSelection(storageKey) {
+  if (!storageKey) return [];
+  if (persistedSelections.has(storageKey)) {
+    return persistedSelections.get(storageKey);
+  }
+  const raw = readSessionStorage(`lariv-table-selection:${storageKey}`);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      persistedSelections.set(storageKey, parsed);
+      return parsed;
+    }
+  } catch {
+    /* ignore invalid JSON */
+  }
+  return [];
+}
+
+function savePersistedSelection(storageKey, items) {
+  if (!storageKey) return;
+  const list = Array.isArray(items) ? items : [];
+  if (list.length === 0) {
+    persistedSelections.delete(storageKey);
+    removeSessionStorage(`lariv-table-selection:${storageKey}`);
+    return;
+  }
+  persistedSelections.set(storageKey, list);
+  writeSessionStorage(`lariv-table-selection:${storageKey}`, JSON.stringify(list));
 }
 
 {
@@ -146,9 +202,15 @@ class LarivTable extends HTMLElement {
       }
     };
     const initChildren = () => {
+      this.#restoreSelection();
       this.#buildGridView(views);
       applyView();
     };
+    this.addEventListener("lariv-selection-changed", (e) => {
+      if (e.target?.localName !== "lariv-selection") return;
+      if (e.detail?.restored) return;
+      savePersistedSelection(this.#selectionStorageKey(), e.detail?.items || []);
+    });
     this.addEventListener("lariv-columns-changed", async (e) => {
       const form = this.#formHost();
       if (form) {
@@ -302,6 +364,17 @@ class LarivTable extends HTMLElement {
           queueMicrotask(() => this.closeContextMenu());
         }
       }
+      const multiRow = e.target.closest?.("lariv-table-row[multi]:not([header]):not([static]):not([for])[value]");
+      if (multiRow && this.contains(multiRow)) {
+        queueMicrotask(() => {
+          const storageKey = this.#selectionStorageKey();
+          const current = new Set(loadPersistedSelection(storageKey).map((item) => String(item?.Key ?? item?.key ?? item?.value ?? item)));
+          const val = String(multiRow.getAttribute("value"));
+          if (multiRow.hasAttribute("data-selected")) current.add(val);
+          else current.delete(val);
+          savePersistedSelection(storageKey, Array.from(current, (Key) => ({ Key, Value: Key })));
+        });
+      }
       const a = e.target.closest("a[href]");
       if (!a || !this.contains(a)) return;
       if (a.hasAttribute("data-lariv-sort") || a.hasAttribute("data-lariv-reload") || a.closest("lariv-table-pagination")) {
@@ -421,6 +494,45 @@ class LarivTable extends HTMLElement {
       return;
     }
     this.openContextMenu(result.nodes, clientX, clientY, row);
+  }
+
+  #selectionStorageKey() {
+    return tableStorageKey(this);
+  }
+
+  #selectionHost() {
+    const inside = this.querySelector("lariv-selection");
+    if (inside) return inside;
+    const forId = this.querySelector("lariv-table-row[multi][for]")?.getAttribute("for");
+    return forId ? document.getElementById(forId) : null;
+  }
+
+  #restoreSelection() {
+    const saved = loadPersistedSelection(this.#selectionStorageKey());
+    if (!saved.length) return;
+    const sel = this.#selectionHost();
+    if (sel) {
+      if (typeof sel.restore !== "function") {
+        if (customElements.get("lariv-selection")) {
+          customElements.upgrade(sel);
+        } else {
+          customElements.whenDefined("lariv-selection").then(() => {
+            if (this.isConnected) this.#restoreSelection();
+          });
+          return;
+        }
+      }
+      if (typeof sel.restore === "function" && (!sel.value || sel.value.length === 0)) {
+        sel.restore(saved);
+      }
+      return;
+    }
+    const selectedKeys = new Set(saved.map((item) => String(item?.Key ?? item?.key ?? item?.value ?? item)));
+    for (const row of this.querySelectorAll("lariv-table-row[multi]:not([header]):not([static]):not([for])[value]")) {
+      if (selectedKeys.has(String(row.getAttribute("value")))) {
+        row.setAttribute("data-selected", "");
+      }
+    }
   }
 
   // The lariv-form whose submit drives this table's paging, or null. A table with the `managed`

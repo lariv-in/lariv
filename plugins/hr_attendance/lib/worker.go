@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
+	hrholidays "github.com/lariv-in/lariv/plugins/hr_holidays/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
@@ -65,21 +66,57 @@ func loadShiftDuration(ctx context.Context, app *core.App, pool *pgxpool.Pool) t
 }
 
 // timeoutExpiredAttendances sets ended_at = now on all open attendance rows where
-// started_at + shift_duration <= now.
+// started_at + effective auto_timeout <= now.
 func timeoutExpiredAttendances(ctx context.Context, app *core.App, pool *pgxpool.Pool, now time.Time) (int64, error) {
-	shiftDuration := loadShiftDuration(ctx, app, pool)
-	if shiftDuration <= 0 {
+	if pool == nil {
 		return 0, nil
 	}
-	cutoff := now.Add(-shiftDuration)
-	tag, err := pool.Exec(ctx,
-		`UPDATE hr.hr_attendances
-		 SET ended_at = $1, updated_at = $1
-		 WHERE ended_at IS NULL AND started_at <= $2`,
-		now, cutoff,
-	)
+	fallbackDuration := loadShiftDuration(ctx, app, pool)
+	var effFn hrholidays.EffectiveScheduleFunc
+	if app != nil {
+		effFn, _ = app.GetItem[hrholidays.EffectiveScheduleFunc]("hr_holidays", "services", "effective_schedule")
+	}
+
+	rows, err := pool.Query(ctx, `SELECT id, user_id, started_at FROM hr.hr_attendances WHERE ended_at IS NULL`)
 	if err != nil {
 		return 0, err
 	}
-	return tag.RowsAffected(), nil
+	type openPunch struct {
+		id        int64
+		userID    int64
+		startedAt time.Time
+	}
+	var open []openPunch
+	for rows.Next() {
+		var p openPunch
+		if err := rows.Scan(&p.id, &p.userID, &p.startedAt); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		open = append(open, p)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+
+	var closed int64
+	for _, p := range open {
+		timeout := fallbackDuration
+		if effFn != nil {
+			if sched, serr := effFn(ctx, p.userID); serr == nil && sched.AutoTimeout != nil && *sched.AutoTimeout > 0 {
+				timeout = *sched.AutoTimeout
+			}
+		}
+		if timeout <= 0 {
+			continue
+		}
+		if !p.startedAt.Add(timeout).After(now) {
+			if _, err := pool.Exec(ctx, `UPDATE hr.hr_attendances SET ended_at = $1, updated_at = $1 WHERE id = $2 AND ended_at IS NULL`, now, p.id); err != nil {
+				return closed, err
+			}
+			closed++
+		}
+	}
+	return closed, nil
 }

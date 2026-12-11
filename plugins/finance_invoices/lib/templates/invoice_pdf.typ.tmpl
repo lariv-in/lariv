@@ -225,7 +225,6 @@
   [
     *{{ if eq .InvoiceType "quotation" }}Quotation No.{{ else }}Invoice No.{{ end }}:* {{ if .Number }}{{ typst .Number }}{{ else }}{{ if eq .InvoiceType "quotation" }}Quotation{{ else if eq .InvoiceType "draft" }}Draft{{ else }}Draft{{ end }} \#{{ .ID }}{{ end }} \
     *Dated:* {{ .DatetimeDisplay }} \
-    *Delivery Date:* {{ if .DeliveryDate }}{{ .DeliveryDate }}{{ else }}—{{ end }}
     {{ range .References }}\
     *{{ typst (index . 0) }}:* {{ typst (index . 1) }}
     {{ end }}

@@ -1,0 +1,133 @@
+package lib
+
+import (
+	"fmt"
+	"math"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/lariv-in/lariv/core"
+	hr "github.com/lariv-in/lariv/plugins/hr/lib"
+	hrleaves "github.com/lariv-in/lariv/plugins/hr_leaves/lib"
+	"github.com/lariv-in/lariv/plugins/hr_overtime/lib/fragments"
+)
+
+func formatLeaveFloat(v float64) string {
+	if math.Abs(v-math.Round(v)) < 1e-6 {
+		return strconv.FormatInt(int64(math.Round(v)), 10)
+	}
+	return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.2f", v), "0"), ".")
+}
+
+func employeeOverview(app *core.App, w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	empID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || empID <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	getEmp, ok := app.GetItem[hr.GetEmployeeFunc]("hr", "services", "get_employee")
+	if !ok || getEmp == nil {
+		http.Error(w, "hr get_employee service not found", http.StatusInternalServerError)
+		return
+	}
+	emp, found, err := getEmp(ctx, empID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	actor, hasActor := hr.CurrentActor(app, ctx)
+	if !hasActor {
+		http.Error(w, "unauthenticated", http.StatusUnauthorized)
+		return
+	}
+	if !actor.Superuser && !hr.Allowed(app, hr.AllowHrPeopleView, actor.Role) && emp.UserID != actor.UserID {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	var balances []hrleaves.LeaveBalanceSummary
+	if fn, ok := app.GetItem[hrleaves.LeaveBalancesFunc]("hr_leaves", "services", "leave_balances"); ok && fn != nil {
+		balances, _ = fn(ctx, emp.UserID)
+	} else {
+		balances, _ = hrleaves.LoadLeaveBalances(ctx, pool, emp.UserID)
+	}
+	var leaveRows []fragments.LeaveSummaryRow
+	for _, b := range balances {
+		leaveRows = append(leaveRows, fragments.LeaveSummaryRow{
+			LeaveType: b.Name,
+			Earned:    formatLeaveFloat(b.Earned),
+			Used:      formatLeaveFloat(b.Used),
+			Balance:   formatLeaveFloat(b.Balance),
+		})
+	}
+
+	var approvedNanos, pendingNanos, undertimeNanos int64
+	_ = pool.QueryRow(ctx, `
+		SELECT
+			COALESCE(SUM(CASE WHEN status = 'approved' THEN weighted_overtime ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN status = 'pending' THEN weighted_overtime ELSE 0 END), 0),
+			COALESCE(SUM(undertime_duration), 0)
+		FROM hr_overtime.hr_overtime_entries
+		WHERE user_id = $1`, emp.UserID).Scan(&approvedNanos, &pendingNanos, &undertimeNanos)
+
+	_, hourlyRate := loadUserHourlyRate(ctx, app, pool, emp.UserID)
+	approvedOT := time.Duration(approvedNanos)
+	pendingOT := time.Duration(pendingNanos)
+	rateStr := "Not set"
+	if hourlyRate > 0 {
+		rateStr = FormatINR(hourlyRate) + "/hr"
+	}
+
+	empName := emp.DisplayName()
+	if empName == "" {
+		empName = fmt.Sprintf("Employee #%d", emp.ID)
+	}
+
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title:   empName + " - Overview",
+		Sidebar: hr.EmployeeMenu(app, ctx, emp.ID, emp.DisplayName(), "overview"),
+		Main: fragments.EmployeeOverview(fragments.EmployeeOverviewView{
+			Title:           "Overview",
+			EmployeeName:    empName,
+			Leaves:          leaveRows,
+			CountedOvertime: formatSignedDuration(approvedOT),
+			IgnoredOvertime: fmt.Sprintf("%s pending / %s undertime", formatSignedDuration(pendingOT), formatSignedDuration(time.Duration(undertimeNanos))),
+			HourlyOTRate:    rateStr,
+			ApprovedPayout:  FormatINR(computePayout(approvedOT, hourlyRate)),
+			PendingPayout:   FormatINR(computePayout(pendingOT, hourlyRate)),
+		}),
+	})
+}
+
+func formatSignedDuration(d time.Duration) string {
+	if d == 0 {
+		return "0m"
+	}
+	sign := ""
+	if d < 0 {
+		sign = "-"
+		d = -d
+	}
+	totalMins := int64(d.Minutes())
+	hours := totalMins / 60
+	mins := totalMins % 60
+	if hours > 0 && mins > 0 {
+		return fmt.Sprintf("%s%dh %dm", sign, hours, mins)
+	}
+	if hours > 0 {
+		return fmt.Sprintf("%s%dh", sign, hours)
+	}
+	return fmt.Sprintf("%s%dm", sign, mins)
+}

@@ -20,7 +20,6 @@ templ Shell(app *core.App, ctx context.Context, p Page) {
 			<lariv-layout-topbar>
 				<div slot="topbar" style="display: flex; align-items: center; gap: 0.5rem;">
 					@webcomponents.TopbarButtons(app)
-					@Child(app, ctx, "lariv.users.topbar")
 				</div>
 				@Nav(p)
 			</lariv-layout-topbar>

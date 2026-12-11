@@ -93,6 +93,9 @@ templ DataTable(v DataTableView) {
 							}
 							if rowHref(v.EditHrefs, ri) != "" || rowHref(v.DeleteHrefs, ri) != "" {
 								<div slot="context-menu">
+									if rowHref(v.Hrefs, ri) != "" {
+										<a href={ templ.SafeURL(rowHref(v.Hrefs, ri)) } style="display:block;padding:.35rem .6rem;text-decoration:none;color:inherit;">View</a>
+									}
 									if rowHref(v.EditHrefs, ri) != "" {
 										<lariv-button-modal href={ rowHref(v.EditHrefs, ri) } label="Edit" variant="plain"></lariv-button-modal>
 									}

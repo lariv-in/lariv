@@ -1,6 +1,8 @@
 package lib
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 
 	"github.com/lariv-in/lariv/core"
@@ -41,12 +43,36 @@ var routes = []struct {
 	{"revoke_approval_submit", http.MethodPost, "/dashboard/hr/overtime/{id}/revoke-approval", revokeApprovalSubmit, "hr_overtime.view"},
 	{"revoke_rejection", http.MethodGet, "/dashboard/hr/overtime/{id}/revoke-rejection", revokeRejectionForm, "hr_overtime.view"},
 	{"revoke_rejection_submit", http.MethodPost, "/dashboard/hr/overtime/{id}/revoke-rejection", revokeRejectionSubmit, "hr_overtime.view"},
+	{"queue", http.MethodGet, "/dashboard/hr/overtime-queue", overtimeQueueRedirect, "hr_overtime.view"},
+	{"queue_pending", http.MethodGet, "/dashboard/hr/overtime-queue/pending", overtimePending, "hr_overtime.view"},
+	{"queue_pending_query", httplib.MethodQuery, "/dashboard/hr/overtime-queue/pending", overtimePending, "hr_overtime.view"},
+	{"queue_approved", http.MethodGet, "/dashboard/hr/overtime-queue/approved", overtimeApprovedQueue, "hr_overtime.view"},
+	{"queue_approved_query", httplib.MethodQuery, "/dashboard/hr/overtime-queue/approved", overtimeApprovedQueue, "hr_overtime.view"},
+	{"queue_rejected", http.MethodGet, "/dashboard/hr/overtime-queue/rejected", overtimeRejectedQueue, "hr_overtime.view"},
+	{"queue_rejected_query", httplib.MethodQuery, "/dashboard/hr/overtime-queue/rejected", overtimeRejectedQueue, "hr_overtime.view"},
+	{"queue_payouts", http.MethodGet, "/dashboard/hr/overtime-queue/payouts", overtimePayouts, "hr_overtime.view"},
+	{"queue_scan", http.MethodPost, "/dashboard/hr/overtime-queue/scan", queueScanSubmit, "hr_overtime.mutate"},
+	{"queue_bulk_approve", http.MethodPost, "/dashboard/hr/overtime-queue/bulk-approve", queueBulkApproveSubmit, "hr_overtime.mutate"},
+	{"queue_bulk_reject", http.MethodPost, "/dashboard/hr/overtime-queue/bulk-reject", queueBulkRejectSubmit, "hr_overtime.mutate"},
+	{"queue_detail", http.MethodGet, "/dashboard/hr/overtime-queue/{id}", queueDetail, "hr_overtime.view"},
+	{"queue_approve_form", http.MethodGet, "/dashboard/hr/overtime-queue/{id}/approve", queueApproveForm, "hr_overtime.mutate"},
+	{"queue_approve", http.MethodPost, "/dashboard/hr/overtime-queue/{id}/approve", queueApproveSubmit, "hr_overtime.mutate"},
+	{"queue_reject_form", http.MethodGet, "/dashboard/hr/overtime-queue/{id}/reject", queueRejectForm, "hr_overtime.mutate"},
+	{"queue_reject", http.MethodPost, "/dashboard/hr/overtime-queue/{id}/reject", queueRejectSubmit, "hr_overtime.mutate"},
+	{"queue_revoke_form", http.MethodGet, "/dashboard/hr/overtime-queue/{id}/revoke", queueRevokeForm, "hr_overtime.mutate"},
+	{"queue_revoke", http.MethodPost, "/dashboard/hr/overtime-queue/{id}/revoke", queueRevokeSubmit, "hr_overtime.mutate"},
+	{"employee_overview", http.MethodGet, "/dashboard/hr/employees/{id}/overview", employeeOverview, "hr_overtime.view"},
 }
 
 func Install(app *core.App) error {
+	if err := installMigration(app); err != nil {
+		return err
+	}
 	if err := installFragments(app); err != nil {
 		return err
 	}
+	installPreferencesAddon(app)
+	installCOWorker(app)
 	for _, spec := range routes {
 		factory := func(a *core.App) (http.Handler, error) {
 			g, ok := a.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", "auth")
@@ -85,11 +111,31 @@ func Install(app *core.App) error {
 	_ = usersLib.SetAllowlist(app, AllowView, []string{})
 	_ = usersLib.SetAllowlist(app, AllowMutate, []string{})
 	app.SetItem(hr.SidebarItem{
-		Key: "overtime_applications", Section: "overtime", Label: "Overtime Applications", URL: routePath(app, "applications"), Order: 60, Icon: "briefcase", Allow: AllowView,
+		Key: "overtime_pending", Section: "overtime", Label: "Overtime Pending", URL: routePath(app, "queue_pending"), Order: 56, Icon: "clock", Allow: AllowView,
+	}, "hr", "sidebar_items", "overtime_pending")
+	app.SetItem(hr.SidebarItem{
+		Key: "overtime_approved_queue", Section: "overtime", Label: "Overtime Approved", URL: routePath(app, "queue_approved"), Order: 57, Icon: "check", Allow: AllowView,
+	}, "hr", "sidebar_items", "overtime_approved_queue")
+	app.SetItem(hr.SidebarItem{
+		Key: "overtime_rejected_queue", Section: "overtime", Label: "Overtime Rejected", URL: routePath(app, "queue_rejected"), Order: 58, Icon: "x", Allow: AllowView,
+	}, "hr", "sidebar_items", "overtime_rejected_queue")
+	app.SetItem(hr.SidebarItem{
+		Key: "overtime_payouts", Section: "overtime", Label: "Overtime Payouts", URL: routePath(app, "queue_payouts"), Order: 59, Icon: "currency-rupee", Allow: AllowView,
+	}, "hr", "sidebar_items", "overtime_payouts")
+	app.SetItem(hr.SidebarItem{
+		Key: "overtime_applications", Section: "overtime", Label: "Manual Applications", URL: routePath(app, "applications"), Order: 60, Icon: "briefcase", Allow: AllowView,
 	}, "hr", "sidebar_items", "overtime_applications")
 	app.SetItem(hr.SidebarItem{
-		Key: "overtime_approved", Section: "overtime", Label: "Overtime Approved", URL: routePath(app, "approved"), Order: 61, Icon: "check", Allow: AllowView,
+		Key: "overtime_approved", Section: "overtime", Label: "Manual Approved", URL: routePath(app, "approved"), Order: 61, Icon: "check", Allow: AllowView,
 	}, "hr", "sidebar_items", "overtime_approved")
+	hr.RegisterEmployeeDetailLink(app, hr.EmployeeDetailLink{
+		Key:   "overview",
+		Title: "Overview",
+		Order: 1,
+		URL: func(app *core.App, ctx context.Context, id int64) (string, error) {
+			return httplib.Path(app, routeOwner, "employee_overview", fmt.Sprint(id))
+		},
+	})
 	apps, ok := app.GetItem[*map[string]any]("dashboard", "apps")
 	if ok && apps != nil {
 		k, _ := httplib.Key(app, routeOwner, "applications")

@@ -17,6 +17,34 @@ func Menu(app *core.App, activeKey string) templ.Component {
 	return hrSidebar(app, activeKey)
 }
 
+// RecordLink is one item in a record-specific sidebar section.
+type RecordLink struct {
+	Title  string
+	Href   string
+	Active bool
+}
+
+// RecordMenu renders a record-specific sidebar section above the shared HR menu.
+func RecordMenu(app *core.App, activeKey, sectionTitle string, links []RecordLink) templ.Component {
+	items := make([]fragments.SidebarItemView, 0, len(links))
+	for _, l := range links {
+		items = append(items, fragments.SidebarItemView{
+			Title:  l.Title,
+			Href:   l.Href,
+			Active: l.Active,
+		})
+	}
+	record := fragments.SidebarSection{Title: sectionTitle, Items: items}
+	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		return fragments.Sidebar(append([]fragments.SidebarSection{record}, hrSections(app, ctx, activeKey)...)).Render(ctx, w)
+	})
+}
+
+// EmployeeMenu renders the employee-record sidebar with activeKey highlighted.
+func EmployeeMenu(app *core.App, ctx context.Context, id int64, name, activeKey string) templ.Component {
+	return employeeRecordSidebar(app, ctx, id, name, activeKey)
+}
+
 // hrSidebar builds the shared HR sidebar from seeded bus items.
 func hrSidebar(app *core.App, activeKey string) templ.Component {
 	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
@@ -143,10 +171,14 @@ func hrSections(app *core.App, ctx context.Context, activeKey string) []fragment
 
 func dropdownSectionTitle(section string) string {
 	switch section {
+	case "holidays":
+		return "Calendar"
 	case "leaves":
 		return "Leaves"
 	case "overtime":
 		return "Overtime"
+	case "off_days":
+		return "Off Days"
 	default:
 		return ""
 	}

@@ -7,6 +7,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// LeaveCO is the compensatory-off leave type.
+const LeaveCO = "co"
+
 func leaveJournalBalances(ctx context.Context, pool *pgxpool.Pool, userID int64) (map[string]int64, error) {
 	rows, err := pool.Query(ctx, `SELECT leave_type, COALESCE(sum(amount),0) FROM hr.hr_leave_journal WHERE user_id = $1 GROUP BY leave_type`, userID)
 	if err != nil {

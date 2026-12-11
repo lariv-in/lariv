@@ -12,6 +12,25 @@ import { navigateTo } from "./lariv-runtime.js";
   }
 }
 
+const CUSTOM_BUTTON_SELECTOR = [
+  "lariv-button-clear",
+  "lariv-button-delete",
+  "lariv-button-download",
+  "lariv-button-link",
+  "lariv-button-modal",
+  "lariv-button-modal-form",
+  "lariv-button-post",
+  "lariv-button-submit",
+  "lariv-selection-action",
+].join(", ");
+
+function isInteractiveTarget(target) {
+  return Boolean(
+    target?.closest("button, input, select, textarea, summary, a[href]") ||
+      target?.closest(CUSTOM_BUTTON_SELECTOR)
+  );
+}
+
 class LarivTableRow extends HTMLElement {
   constructor() {
     super();
@@ -25,7 +44,7 @@ class LarivTableRow extends HTMLElement {
     this.addEventListener("dblclick", (e) => {
       // Multi-select rows use a single click to select, so a double click opens the row's detail page.
       if (!this.hasAttribute("multi") || this.hasAttribute("header")) return;
-      if (e.target.closest("button, input, select, textarea, summary, a[href]")) return;
+      if (isInteractiveTarget(e.target)) return;
       const rowLink = this.#rowLink();
       if (rowLink) {
         rowLink.click();
@@ -69,7 +88,7 @@ class LarivTableRow extends HTMLElement {
     this.addEventListener("click", (e) => {
       // A static row only displays data: clicking it does nothing, so it cannot close an enclosing modal.
       if (this.hasAttribute("header") || this.hasAttribute("static")) return;
-      if (e.target.closest("button, input, select, textarea, summary, a[href]")) return;
+      if (isInteractiveTarget(e.target)) return;
       const multi = this.hasAttribute("multi");
       const forId = this.#forId();
       const value = this.getAttribute("value");
@@ -78,6 +97,7 @@ class LarivTableRow extends HTMLElement {
       if (target) {
         const detail = { value, display, name: target.getAttribute("name") };
         for (const [attr, key] of [
+          ["color", "color"],
           ["percentage", "percentage"],
           ["tax-type", "tax_type"],
         ]) {

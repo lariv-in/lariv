@@ -49,3 +49,27 @@ func TestRequestValuesReadsQueryBody(t *testing.T) {
 		t.Fatal("GET query not read")
 	}
 }
+
+func TestOvertimeQueueSortAndSearchHelpers(t *testing.T) {
+	if got := toggleOvertimeSort("", "work_date"); got != "work_date" {
+		t.Fatalf("toggle empty = %q", got)
+	}
+	if got := toggleOvertimeSort("work_date", "work_date"); got != "-work_date" {
+		t.Fatalf("toggle asc = %q", got)
+	}
+	if got := overtimeSortDir("-work_date", "work_date"); got != "desc" {
+		t.Fatalf("dir = %q", got)
+	}
+	if got := overtimeQueueOrderSQL("overtime"); !strings.Contains(got, "e.weighted_overtime ASC") {
+		t.Fatalf("order sql = %q", got)
+	}
+	if got := overtimeQueueOrderSQL("bogus"); got != "e.work_date DESC, e.id DESC" {
+		t.Fatalf("fallback order sql = %q", got)
+	}
+	if u := overtimeQueueURL("/dashboard/hr/overtime-queue/pending", "alice", "-work_date", 2, "employee,work_date", 25); !strings.Contains(u, "q=alice") || !strings.Contains(u, "sort=-work_date") || !strings.Contains(u, "columns=employee%2Cwork_date") || !strings.Contains(u, "page=2") || !strings.Contains(u, "page_size=25") {
+		t.Fatalf("url = %q", u)
+	}
+	if schema, err := overtimeEntrySearchModel().LuceneSchema(); err != nil || !strings.Contains(schema, "work_date") {
+		t.Fatalf("LuceneSchema = (%q, %v)", schema, err)
+	}
+}

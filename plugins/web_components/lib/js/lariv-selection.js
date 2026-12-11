@@ -29,6 +29,25 @@ export class LarivSelection extends HTMLElement {
     return Array.from(this.#items.keys());
   }
 
+  get items() {
+    return this.#itemList();
+  }
+
+  restore(items) {
+    this.#items.clear();
+    for (const item of items || []) {
+      const key = item?.Key ?? item?.key ?? item?.value;
+      if (key === undefined || key === null) continue;
+      const k = String(key);
+      this.#items.set(k, item?.Value ?? item?.value ?? k);
+    }
+    this.#sync();
+    this.dispatchEvent(new CustomEvent("lariv-selection-changed", {
+      bubbles: true,
+      detail: { name: this.id, items: this.#itemList(), restored: true },
+    }));
+  }
+
   #onToggle(e) {
     const { value, display } = e.detail || {};
     if (value === undefined || value === null) return;

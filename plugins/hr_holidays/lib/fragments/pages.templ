@@ -2,6 +2,8 @@ package fragments
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	"github.com/lariv-in/lariv/core"
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
@@ -17,10 +19,11 @@ const (
 type pageCtxKey struct{}
 
 type Page struct {
-	Title string
-	Menu  string
-	Main  templ.Component
-	Modal bool
+	Title   string
+	Menu    string
+	Sidebar templ.Component
+	Main    templ.Component
+	Modal   bool
 }
 
 func WithPage(ctx context.Context, p Page) context.Context {
@@ -54,7 +57,11 @@ templ Shell(app *core.App, ctx context.Context, page Page) {
 templ Nav(app *core.App, page Page) {
 	<lariv-layout-sidebar slot="main" data-lariv-title={ page.Title + " - Lariv" }>
 		<div slot="sidebar">
-			@hr.Menu(app, page.Menu)
+			if page.Sidebar != nil {
+				@page.Sidebar
+			} else {
+				@hr.Menu(app, page.Menu)
+			}
 		</div>
 		<div slot="main">
 			if page.Main != nil {
@@ -104,7 +111,7 @@ templ HolidayList(app *core.App, rows []HolidayRow, createHref string, importHre
 				<button type="button" data-reset>Reset</button>
 			</lariv-table-enabled-columns>
 			if importHref != "" {
-				<lariv-button-modal slot="actions" href={ importHref } icon="calendar" shape="square" size="sm" variant="plain" aria-label="Import India.gov holidays" title="Import India.gov holidays"></lariv-button-modal>
+				<lariv-button-modal slot="actions" href={ importHref } icon="calendar" shape="square" size="sm" variant="plain" aria-label="Import Indian holidays" title="Import Indian holidays"></lariv-button-modal>
 			}
 			if createHref != "" {
 				<lariv-button-modal slot="actions" href={ createHref } icon="plus" shape="square" size="sm" variant="plain" aria-label="New holiday"></lariv-button-modal>
@@ -142,6 +149,7 @@ templ HolidayList(app *core.App, rows []HolidayRow, createHref string, importHre
 type HolidayRow struct {
 	Title       string
 	Date        string
+	Kind        string
 	Description string
 	Href        string
 	EditHref    string
@@ -151,6 +159,7 @@ type HolidayRow struct {
 type HolidayDetailView struct {
 	Title       string
 	Date        string
+	Kind        string
 	Description string
 	EditHref    string
 	DeleteHref  string
@@ -166,6 +175,9 @@ templ HolidayDetail(v HolidayDetailView) {
 		<lariv-container-column>
 			<lariv-field-text label="Title">{ v.Title }</lariv-field-text>
 			<lariv-field-text label="Date">{ v.Date }</lariv-field-text>
+			if v.Kind != "" {
+				<lariv-field-text label="Kind">{ v.Kind }</lariv-field-text>
+			}
 			if v.Description != "" {
 				<lariv-field-text label="Description">{ v.Description }</lariv-field-text>
 			}
@@ -181,6 +193,11 @@ templ HolidayForm(title string, action string, deleteHref string, h HolidayRow, 
 		<lariv-field-title slot="inputs" label={ title }></lariv-field-title>
 		<lariv-input-text slot="inputs" name="title" label="Title" value={ h.Title } required></lariv-input-text>
 		<lariv-input-date slot="inputs" name="date" label="Date" value={ h.Date } required></lariv-input-date>
+		<lariv-input-select slot="inputs" name="kind" label="Kind" value={ h.Kind }>
+			<option value="public_holiday">Public Holiday (Non-working, OT eligible)</option>
+			<option value="optional_holiday">Optional Holiday</option>
+			<option value="working_override">Working Override (Overrides weekend)</option>
+		</lariv-input-select>
 		<lariv-input-textarea slot="inputs" name="description" label="Description" value={ h.Description }></lariv-input-textarea>
 		<lariv-button-submit slot="actions">Save</lariv-button-submit>
 		if deleteHref != "" {
@@ -189,22 +206,383 @@ templ HolidayForm(title string, action string, deleteHref string, h HolidayRow, 
 	</lariv-form>
 }
 
+type ImportCandidate struct {
+	Index       int
+	Title       string
+	Description string
+	Date        string
+	Exists      bool
+	Checked     bool
+}
+
+func importCandidateLabel(item ImportCandidate) string {
+	var tags []string
+	if item.Description != "" {
+		tags = append(tags, item.Description)
+	}
+	if item.Exists {
+		tags = append(tags, "already imported")
+	}
+	if len(tags) > 0 {
+		return fmt.Sprintf("%s — %s (%s)", item.Date, item.Title, strings.Join(tags, ", "))
+	}
+	return fmt.Sprintf("%s — %s", item.Date, item.Title)
+}
+
 templ HolidayImportForm(action string, year string, errMsg string) {
 	<lariv-form method="POST" action={ action }>
 		if errMsg != "" {
 			<lariv-container-error slot="inputs" message={ errMsg }></lariv-container-error>
 		}
-		<lariv-field-title slot="inputs" label="Import India.gov holidays"></lariv-field-title>
-		<lariv-field-subtitle slot="inputs">Fetches public holidays from india.gov.in for the given year, skipping duplicates.</lariv-field-subtitle>
+		<lariv-field-title slot="inputs" label="Import Indian holidays"></lariv-field-title>
+		<lariv-field-subtitle slot="inputs">Fetches public holidays and observances from Google Calendar for the given year.</lariv-field-subtitle>
 		<lariv-input-number slot="inputs" name="year" label="Year" value={ year } required></lariv-input-number>
-		<lariv-button-submit slot="actions">Import</lariv-button-submit>
+		<lariv-button-submit slot="actions">Fetch holidays</lariv-button-submit>
+	</lariv-form>
+}
+
+templ HolidayImportSelectForm(action string, year string, itemsJSON string, items []ImportCandidate, errMsg string) {
+	<lariv-form method="POST" action={ action }>
+		if errMsg != "" {
+			<lariv-container-error slot="inputs" message={ errMsg }></lariv-container-error>
+		}
+		<lariv-field-title slot="inputs" label={ "Select holidays for " + year }></lariv-field-title>
+		<lariv-field-subtitle slot="inputs">Choose which holidays to import. Official public holidays are pre-selected; already imported entries are unchecked.</lariv-field-subtitle>
+		<lariv-input-text slot="inputs" name="year" value={ year } hidden></lariv-input-text>
+		<lariv-input-text slot="inputs" name="step" value="confirm" hidden></lariv-input-text>
+		<lariv-input-text slot="inputs" name="items" value={ itemsJSON } hidden></lariv-input-text>
+		<div slot="inputs" style="max-height:22rem;overflow-y:auto;display:flex;flex-direction:column;gap:.25rem;">
+			for _, item := range items {
+				<lariv-input-checkbox name={ fmt.Sprintf("pick_%d", item.Index) } label={ importCandidateLabel(item) } checked?={ item.Checked }></lariv-input-checkbox>
+			}
+		</div>
+		<lariv-button-submit slot="actions">Import selected</lariv-button-submit>
 	</lariv-form>
 }
 
 templ DeleteConfirm(action string, label string) {
 	<lariv-form method="POST" action={ action }>
-		<lariv-field-title slot="inputs" label="Delete holiday"></lariv-field-title>
+		<lariv-field-title slot="inputs" label="Confirm delete"></lariv-field-title>
 		<p slot="inputs">Delete { label }?</p>
 		<lariv-button-submit slot="actions" variant="error">Delete</lariv-button-submit>
+	</lariv-form>
+}
+
+type UserOption struct {
+	ID    string
+	Label string
+}
+
+type OffBlockRow struct {
+	ID         string
+	User       string
+	Title      string
+	Kind       string
+	Start      string
+	End        string
+	Href       string
+	EditHref   string
+	DeleteHref string
+}
+
+type OffBlockListView struct {
+	Action     string
+	Query      string
+	Schema     string
+	Error      string
+	CreateHref string
+	Rows       []OffBlockRow
+	Page       int
+	Pages      int
+	PageSize   int
+	PrevHref   string
+	NextHref   string
+}
+
+templ OffBlockList(v OffBlockListView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title="Off Days & Hours" views="Grid,list" view="list" storage-key="hr-off-blocks" page-size={ webcomponents.PageSizeText(v.PageSize) }>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search off days"></lariv-codemirror-singleline>
+			<lariv-table-enabled-columns slot="actions">
+				<label><input type="checkbox" data-column="scope" checked/> Scope</label>
+				<label><input type="checkbox" data-column="title" checked/> Title</label>
+				<label><input type="checkbox" data-column="kind" checked/> Kind</label>
+				<label><input type="checkbox" data-column="start" checked/> Start</label>
+				<label><input type="checkbox" data-column="end" checked/> End</label>
+				<button type="button" data-reset>Reset</button>
+			</lariv-table-enabled-columns>
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" shape="square" size="sm" variant="plain" aria-label="New off block"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header><span>Scope</span><span>Title</span><span>Kind</span><span>Start</span><span>End</span></lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row href={ row.Href }>
+							<span>{ row.User }</span><span>{ row.Title }</span><span>{ row.Kind }</span><span>{ row.Start }</span><span>{ row.End }</span>
+							if row.EditHref != "" || row.DeleteHref != "" {
+								<div slot="context-menu">
+									if row.EditHref != "" {
+										<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+									}
+									if row.DeleteHref != "" {
+										<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+									}
+								</div>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No off days or off hours yet.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+type OffBlockDetailView struct {
+	Title      string
+	Scope      string
+	Kind       string
+	Start      string
+	End        string
+	EditHref   string
+	DeleteHref string
+}
+
+templ OffBlockDetail(v OffBlockDetailView) {
+	<lariv-detail-header title={ v.Title }>
+		if v.EditHref != "" {
+			<lariv-button-modal href={ v.EditHref } icon="pencil" aria-label="Edit" title="Edit" shape="square" variant="plain"></lariv-button-modal>
+		}
+		if v.DeleteHref != "" {
+			<lariv-button-modal href={ v.DeleteHref } icon="trash" aria-label="Delete" title="Delete" shape="square" variant="error"></lariv-button-modal>
+		}
+	</lariv-detail-header>
+	<lariv-detail>
+		<lariv-container-column>
+			<lariv-field-text label="Title">{ v.Title }</lariv-field-text>
+			<lariv-field-text label="Scope">{ v.Scope }</lariv-field-text>
+			<lariv-field-text label="Kind">{ v.Kind }</lariv-field-text>
+			<lariv-field-text label="Start">{ v.Start }</lariv-field-text>
+			<lariv-field-text label="End">{ v.End }</lariv-field-text>
+		</lariv-container-column>
+	</lariv-detail>
+}
+
+type OffBlockFormView struct {
+	Title      string
+	Action     string
+	DeleteHref string
+	UserID     string
+	Name       string
+	Kind       string
+	Start      string
+	End        string
+	Users      []UserOption
+	Error      string
+}
+
+templ OffBlockForm(v OffBlockFormView) {
+	<lariv-form method="POST" action={ v.Action }>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-field-title slot="inputs" label={ v.Title }></lariv-field-title>
+		<lariv-input-select slot="inputs" name="user_id" label="Scope (leave All Users for global)" value={ v.UserID }>
+			<option value="">All Users (Global)</option>
+			for _, u := range v.Users {
+				<option value={ u.ID }>{ u.Label }</option>
+			}
+		</lariv-input-select>
+		<lariv-input-text slot="inputs" name="title" label="Title" value={ v.Name } required></lariv-input-text>
+		<lariv-input-select slot="inputs" name="kind" label="Kind" value={ v.Kind }>
+			<option value="unscheduled_day_off">Unscheduled Day Off (Any work counts as Overtime)</option>
+			<option value="paid_off">Excused Paid Off (Counts toward shift, not Overtime)</option>
+		</lariv-input-select>
+		<lariv-input-datetime slot="inputs" name="start_time" label="Start Time" value={ v.Start } required></lariv-input-datetime>
+		<lariv-input-datetime slot="inputs" name="end_time" label="End Time" value={ v.End } required></lariv-input-datetime>
+		<lariv-button-submit slot="actions">Save</lariv-button-submit>
+		if v.DeleteHref != "" {
+			<lariv-button-modal slot="actions" href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
+		}
+	</lariv-form>
+}
+
+type WorkScheduleRow struct {
+	ID            string
+	Name          string
+	IsDefault     string
+	Timezone      string
+	WeeklyOffDays string
+	Shift         string
+	Href          string
+	EditHref      string
+	DeleteHref    string
+}
+
+type WorkScheduleListView struct {
+	Action     string
+	Query      string
+	Schema     string
+	Error      string
+	CreateHref string
+	Rows       []WorkScheduleRow
+	Page       int
+	Pages      int
+	PageSize   int
+	PrevHref   string
+	NextHref   string
+}
+
+templ WorkScheduleList(v WorkScheduleListView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title="Work Schedules" views="Grid,list" view="list" storage-key="hr-work-schedules" page-size={ webcomponents.PageSizeText(v.PageSize) }>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search schedules"></lariv-codemirror-singleline>
+			<lariv-table-enabled-columns slot="actions">
+				<label><input type="checkbox" data-column="name" checked/> Name</label>
+				<label><input type="checkbox" data-column="default" checked/> Default</label>
+				<label><input type="checkbox" data-column="timezone" checked/> Timezone</label>
+				<label><input type="checkbox" data-column="weekly_off_days" checked/> Weekly Off Days</label>
+				<label><input type="checkbox" data-column="shift" checked/> Shift</label>
+				<button type="button" data-reset>Reset</button>
+			</lariv-table-enabled-columns>
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" shape="square" size="sm" variant="plain" aria-label="New schedule"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header><span>Name</span><span>Default</span><span>Timezone</span><span>Weekly Off Days</span><span>Shift</span></lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row href={ row.Href }>
+							<span>{ row.Name }</span><span>{ row.IsDefault }</span><span>{ row.Timezone }</span><span>{ row.WeeklyOffDays }</span><span>{ row.Shift }</span>
+							if row.EditHref != "" || row.DeleteHref != "" {
+								<div slot="context-menu">
+									if row.EditHref != "" {
+										<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+									}
+									if row.DeleteHref != "" {
+										<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+									}
+								</div>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No work schedules yet.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+type WorkScheduleDetailView struct {
+	Name                string
+	IsDefault           string
+	Timezone            string
+	WeeklyOffDays       string
+	WorkStart           string
+	WorkEnd             string
+	ExpectedHours       string
+	AutoTimeout         string
+	WeekendOTMultiplier string
+	HolidayOTMultiplier string
+	EditHref            string
+	DeleteHref          string
+}
+
+templ WorkScheduleDetail(v WorkScheduleDetailView) {
+	<lariv-detail-header title={ v.Name }>
+		if v.EditHref != "" {
+			<lariv-button-modal href={ v.EditHref } icon="pencil" aria-label="Edit" title="Edit" shape="square" variant="plain"></lariv-button-modal>
+		}
+		if v.DeleteHref != "" {
+			<lariv-button-modal href={ v.DeleteHref } icon="trash" aria-label="Delete" title="Delete" shape="square" variant="error"></lariv-button-modal>
+		}
+	</lariv-detail-header>
+	<lariv-detail>
+		<lariv-container-column>
+			<lariv-field-text label="Name">{ v.Name }</lariv-field-text>
+			<lariv-field-text label="Default">{ v.IsDefault }</lariv-field-text>
+			<lariv-field-text label="Timezone">{ v.Timezone }</lariv-field-text>
+			<lariv-field-text label="Weekly Off Days">{ v.WeeklyOffDays }</lariv-field-text>
+			if v.WorkStart != "" || v.WorkEnd != "" {
+				<lariv-field-text label="Shift Window">{ v.WorkStart } – { v.WorkEnd }</lariv-field-text>
+			}
+			if v.ExpectedHours != "" {
+				<lariv-field-text label="Expected Working Hours">{ v.ExpectedHours }</lariv-field-text>
+			}
+			if v.AutoTimeout != "" {
+				<lariv-field-text label="Attendance Auto-Timeout">{ v.AutoTimeout }</lariv-field-text>
+			}
+			<lariv-field-text label="Weekend OT Multiplier">{ v.WeekendOTMultiplier }</lariv-field-text>
+			<lariv-field-text label="Holiday OT Multiplier">{ v.HolidayOTMultiplier }</lariv-field-text>
+		</lariv-container-column>
+	</lariv-detail>
+}
+
+type WorkScheduleFormView struct {
+	Title               string
+	Action              string
+	DeleteHref          string
+	Name                string
+	IsDefault           bool
+	Timezone            string
+	WeeklyOff           map[int16]bool
+	WorkStart           string
+	WorkEnd             string
+	ExpectedHours       string
+	AutoTimeout         string
+	WeekendOTMultiplier string
+	HolidayOTMultiplier string
+	Error               string
+}
+
+templ WorkScheduleForm(v WorkScheduleFormView) {
+	<lariv-form method="POST" action={ v.Action }>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-field-title slot="inputs" label={ v.Title }></lariv-field-title>
+		<lariv-input-text slot="inputs" name="name" label="Name" value={ v.Name } required></lariv-input-text>
+		<lariv-input-checkbox slot="inputs" name="is_default" label="Default schedule for employees without an override" checked?={ v.IsDefault }></lariv-input-checkbox>
+		<lariv-input-text slot="inputs" name="timezone" label="Timezone (IANA)" value={ v.Timezone } placeholder="Asia/Kolkata" required></lariv-input-text>
+		<lariv-label-newline slot="inputs" title="Weekly Off Days">
+			<div style="display:flex;gap:.75rem;flex-wrap:wrap;">
+				<lariv-input-checkbox name="off_sun" label="Sun" checked?={ v.WeeklyOff[0] }></lariv-input-checkbox>
+				<lariv-input-checkbox name="off_mon" label="Mon" checked?={ v.WeeklyOff[1] }></lariv-input-checkbox>
+				<lariv-input-checkbox name="off_tue" label="Tue" checked?={ v.WeeklyOff[2] }></lariv-input-checkbox>
+				<lariv-input-checkbox name="off_wed" label="Wed" checked?={ v.WeeklyOff[3] }></lariv-input-checkbox>
+				<lariv-input-checkbox name="off_thu" label="Thu" checked?={ v.WeeklyOff[4] }></lariv-input-checkbox>
+				<lariv-input-checkbox name="off_fri" label="Fri" checked?={ v.WeeklyOff[5] }></lariv-input-checkbox>
+				<lariv-input-checkbox name="off_sat" label="Sat" checked?={ v.WeeklyOff[6] }></lariv-input-checkbox>
+			</div>
+		</lariv-label-newline>
+		<lariv-input-time slot="inputs" name="work_start" label="Work Start" value={ v.WorkStart }></lariv-input-time>
+		<lariv-input-time slot="inputs" name="work_end" label="Work End" value={ v.WorkEnd }></lariv-input-time>
+		<lariv-input-duration slot="inputs" name="expected_hours" label="Expected Working Hours (e.g. 8h)" value={ v.ExpectedHours } placeholder="8h"></lariv-input-duration>
+		<lariv-input-duration slot="inputs" name="auto_timeout" label="Attendance Auto-Timeout (e.g. 10h)" value={ v.AutoTimeout } placeholder="10h"></lariv-input-duration>
+		<lariv-input-text slot="inputs" name="weekend_ot_multiplier" label="Weekend OT Multiplier" value={ v.WeekendOTMultiplier } placeholder="1.0"></lariv-input-text>
+		<lariv-input-text slot="inputs" name="holiday_ot_multiplier" label="Holiday OT Multiplier" value={ v.HolidayOTMultiplier } placeholder="1.0"></lariv-input-text>
+		<lariv-button-submit slot="actions">Save</lariv-button-submit>
+		if v.DeleteHref != "" {
+			<lariv-button-modal slot="actions" href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
+		}
 	</lariv-form>
 }

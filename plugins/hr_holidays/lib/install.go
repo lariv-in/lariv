@@ -33,9 +33,31 @@ var routes = []struct {
 	{"edit_submit", http.MethodPost, "/dashboard/hr/holidays/{id}/edit", editSubmit, "hr_holidays.mutate"},
 	{"delete", http.MethodGet, "/dashboard/hr/holidays/{id}/delete", deleteForm, "hr_holidays.mutate"},
 	{"delete_submit", http.MethodPost, "/dashboard/hr/holidays/{id}/delete", deleteSubmit, "hr_holidays.mutate"},
+	{"off_list", http.MethodGet, "/dashboard/hr/off-hours", offList, "hr_holidays.view"},
+	{"off_list_query", httplib.MethodQuery, "/dashboard/hr/off-hours", offList, "hr_holidays.view"},
+	{"off_create", http.MethodGet, "/dashboard/hr/off-hours/create", offCreateForm, "hr_holidays.mutate"},
+	{"off_create_submit", http.MethodPost, "/dashboard/hr/off-hours/create", offCreateSubmit, "hr_holidays.mutate"},
+	{"off_detail", http.MethodGet, "/dashboard/hr/off-hours/{id}", offDetail, "hr_holidays.view"},
+	{"off_edit", http.MethodGet, "/dashboard/hr/off-hours/{id}/edit", offEditForm, "hr_holidays.mutate"},
+	{"off_edit_submit", http.MethodPost, "/dashboard/hr/off-hours/{id}/edit", offEditSubmit, "hr_holidays.mutate"},
+	{"off_delete", http.MethodGet, "/dashboard/hr/off-hours/{id}/delete", offDeleteForm, "hr_holidays.mutate"},
+	{"off_delete_submit", http.MethodPost, "/dashboard/hr/off-hours/{id}/delete", offDeleteSubmit, "hr_holidays.mutate"},
+	{"sched_list", http.MethodGet, "/dashboard/hr/schedules", schedList, "hr_holidays.view"},
+	{"sched_list_query", httplib.MethodQuery, "/dashboard/hr/schedules", schedList, "hr_holidays.view"},
+	{"sched_create", http.MethodGet, "/dashboard/hr/schedules/create", schedCreateForm, "hr_holidays.mutate"},
+	{"sched_create_submit", http.MethodPost, "/dashboard/hr/schedules/create", schedCreateSubmit, "hr_holidays.mutate"},
+	{"sched_detail", http.MethodGet, "/dashboard/hr/schedules/{id}", schedDetail, "hr_holidays.view"},
+	{"sched_edit", http.MethodGet, "/dashboard/hr/schedules/{id}/edit", schedEditForm, "hr_holidays.mutate"},
+	{"sched_edit_submit", http.MethodPost, "/dashboard/hr/schedules/{id}/edit", schedEditSubmit, "hr_holidays.mutate"},
+	{"sched_delete", http.MethodGet, "/dashboard/hr/schedules/{id}/delete", schedDeleteForm, "hr_holidays.mutate"},
+	{"sched_delete_submit", http.MethodPost, "/dashboard/hr/schedules/{id}/delete", schedDeleteSubmit, "hr_holidays.mutate"},
 }
 
 func Install(app *core.App) error {
+	if err := installMigration(app); err != nil {
+		return err
+	}
+	installServices(app)
 	if err := installFragments(app); err != nil {
 		return err
 	}
@@ -87,7 +109,9 @@ func Install(app *core.App) error {
 	_ = usersLib.SetAllowlist(app, AllowImport, []string{})
 	listURL := routePath(app, "list")
 	app.SetItem(hr.SidebarItem{Key: "holidays", Section: "holidays", Label: "Holidays", URL: listURL, Order: 30, Icon: "calendar-days", Allow: AllowView}, "hr", "sidebar_items", "holidays")
-	addTile(app, "p_hr_holidays", "Holidays", "list", "calendar-days", dashboard.PluginTypeAddon)
+	app.SetItem(hr.SidebarItem{Key: "off_blocks", Section: "holidays", Label: "Off Days & Hours", URL: routePath(app, "off_list"), Order: 31, Icon: "clock", Allow: AllowView}, "hr", "sidebar_items", "off_blocks")
+	app.SetItem(hr.SidebarItem{Key: "work_schedules", Section: "holidays", Label: "Work Schedules", URL: routePath(app, "sched_list"), Order: 32, Icon: "calendar", Allow: AllowView}, "hr", "sidebar_items", "work_schedules")
+	addTile(app, "p_hr_holidays", "Calendar & Off Days", "list", "calendar-days", dashboard.PluginTypeAddon)
 	return nil
 }
 

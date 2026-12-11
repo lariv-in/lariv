@@ -171,21 +171,23 @@ func applyAdminEmployment(ctx context.Context, tx pgx.Tx, id int64, p employeePr
 	if p.ManagerID != nil {
 		mgr = *p.ManagerID
 	}
+	var sched any
+	if p.ScheduleID != nil {
+		sched = *p.ScheduleID
+	}
 	_, err := tx.Exec(ctx, `UPDATE hr.hr_employees SET
 		verified = $2,
 		manager_id = $3,
-		employee_code = COALESCE(NULLIF($4,''), employee_code),
-		date_of_joining = NULLIF($5,'')::date,
-		probation_end_date = NULLIF($6,'')::date,
-		work_start = NULLIF($7,'')::time,
-		work_end = NULLIF($8,'')::time,
-		base_salary = NULLIF($9,'')::numeric,
-		hourly_wage = NULLIF($10,'')::numeric,
+		schedule_id = $4,
+		employee_code = COALESCE(NULLIF($5,''), employee_code),
+		date_of_joining = NULLIF($6,'')::date,
+		probation_end_date = NULLIF($7,'')::date,
+		base_salary = NULLIF($8,'')::numeric,
+		hourly_wage = NULLIF($9,'')::numeric,
 		updated_at = now()
 		WHERE id = $1`, id,
-		p.Verified, mgr, code,
+		p.Verified, mgr, sched, code,
 		strings.TrimSpace(p.DateOfJoining), strings.TrimSpace(p.ProbationEndDate),
-		strings.TrimSpace(p.WorkStart), strings.TrimSpace(p.WorkEnd),
 		strings.TrimSpace(p.BaseSalary), strings.TrimSpace(p.HourlyWage))
 	return err
 }
@@ -223,13 +225,12 @@ type employeeProfileInput struct {
 	Qualifications         string
 	DateOfJoining          string
 	ProbationEndDate       string
-	WorkStart              string
-	WorkEnd                string
 	BaseSalary             string
 	HourlyWage             string
 	EmployeeCode           string
 	Verified               bool
 	ManagerID              *int64
+	ScheduleID             *int64
 	PhotographVNodeID      *int64
 	AadharVNodeID          *int64
 	PANVNodeID             *int64

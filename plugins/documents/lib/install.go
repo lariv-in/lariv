@@ -28,6 +28,12 @@ func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
 	}
+	if _, ok := app.GetItem[*Config]("config", BusNamespace); !ok {
+		app.SetItem(&Config{
+			LuaCacheTTL:        defaultLuaCacheTTL.String(),
+			LuaCacheMaxEntries: defaultLuaCacheMaxEntries,
+		}, "config", BusNamespace)
+	}
 	installModels(app)
 	installServices(app)
 	if err := installMigration(app); err != nil {

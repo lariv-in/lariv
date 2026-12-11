@@ -205,8 +205,7 @@ func handleEmployeeGatePost(app *core.App, w http.ResponseWriter, r *http.Reques
 	profile.EmployeeCode = ""
 	profile.DateOfJoining = ""
 	profile.ProbationEndDate = ""
-	profile.WorkStart = ""
-	profile.WorkEnd = ""
+	profile.ScheduleID = nil
 	profile.BaseSalary = ""
 	profile.HourlyWage = ""
 

@@ -1,9 +1,13 @@
 package lib
 
 import (
+	"context"
+	"html/template"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/lariv-in/lariv/core"
 )
 
 func TestRenderDocumentHTMLDefaultTemplate(t *testing.T) {
@@ -14,7 +18,7 @@ func TestRenderDocumentHTMLDefaultTemplate(t *testing.T) {
 		IssuedDate:     &issued,
 		Content:        "# Hello World\n\nThis is **bold** and <script>alert(1)</script>.",
 	}
-	out, err := RenderDocumentHTML(doc, "")
+	out, err := RenderDocumentHTML(context.Background(), nil, doc, "")
 	if err != nil {
 		t.Fatalf("RenderDocumentHTML: %v", err)
 	}
@@ -41,7 +45,7 @@ func TestRenderDocumentHTMLCustomTemplate(t *testing.T) {
 		Content:        "- Item A\n- Item B",
 	}
 	tmpl := `<article data-num="{{.DocumentNumber}}">{{.Content}}</article>`
-	out, err := RenderDocumentHTML(doc, tmpl)
+	out, err := RenderDocumentHTML(context.Background(), nil, doc, tmpl)
 	if err != nil {
 		t.Fatalf("RenderDocumentHTML: %v", err)
 	}
@@ -54,7 +58,7 @@ func TestRenderDocumentHTMLCustomTemplate(t *testing.T) {
 }
 
 func TestRenderDocumentHTMLInvalidTemplate(t *testing.T) {
-	_, err := RenderDocumentHTML(Document{DocumentNumber: "DOC-1"}, "{{.DocumentNumber")
+	_, err := RenderDocumentHTML(context.Background(), nil, Document{DocumentNumber: "DOC-1"}, "{{.DocumentNumber")
 	if err == nil {
 		t.Fatal("expected error for invalid template syntax")
 	}
@@ -74,5 +78,125 @@ func TestSanitizeFilename(t *testing.T) {
 		if got := sanitizeFilename(tc.in, tc.ext); got != tc.want {
 			t.Errorf("sanitizeFilename(%q, %q) = %q, want %q", tc.in, tc.ext, got, tc.want)
 		}
+	}
+}
+
+func TestRenderDocumentHTMLLuaMapsAndLists(t *testing.T) {
+	doc := Document{
+		DocumentNumber: "INV-99",
+		LuaScript: `
+			local total = 0
+			local items = {
+				{ name = "Widget", qty = 2, price = 15 },
+				{ name = "Gadget", qty = 1, price = 30 },
+			}
+			for _, it in ipairs(items) do
+				total = total + it.qty * it.price
+			end
+			return {
+				customer = { name = "Acme Corp" },
+				items = items,
+				total = total,
+			}
+		`,
+		Content: "# Invoice for {{.customer.name}}\n\n{{range .items}}- {{.name}}: {{.qty}} x {{.price}}\n{{end}}\nTotal: **{{.total}}**",
+	}
+	out, err := RenderDocumentHTML(context.Background(), nil, doc, "")
+	if err != nil {
+		t.Fatalf("RenderDocumentHTML: %v", err)
+	}
+	for _, want := range []string{"Invoice for Acme Corp", "Widget: 2 x 15", "Gadget: 1 x 30", "<strong>60</strong>"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestLuaSandboxAndLimits(t *testing.T) {
+	cases := []struct {
+		name   string
+		script string
+	}{
+		{"os blocked", `return { x = os.getenv("PATH") }`},
+		{"io blocked", `return { x = io.open("/etc/passwd") }`},
+		{"require blocked", `return { x = require("os") }`},
+		{"load blocked", `return { x = load("return 1")() }`},
+		{"infinite loop", `while true do end; return {}`},
+		{"non-table return", `return "hello"`},
+		{"syntax error", `return {`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := evalDocumentLua(context.Background(), newLuaCache(), 10*time.Minute, 128, tc.script)
+			if err == nil {
+				t.Fatalf("expected error for %s, got nil", tc.name)
+			}
+		})
+	}
+}
+
+func TestLuaCacheTTLEvictionAndMaxEntries(t *testing.T) {
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	cache := &luaCompileCache{
+		entries: make(map[string]compiledLuaEntry),
+		now:     func() time.Time { return now },
+	}
+
+	if _, err := cache.getOrCompile(`return { a = 1 }`, 10*time.Minute, 2); err != nil {
+		t.Fatalf("compile 1: %v", err)
+	}
+	now = now.Add(1 * time.Minute)
+	if _, err := cache.getOrCompile(`return { a = 2 }`, 10*time.Minute, 2); err != nil {
+		t.Fatalf("compile 2: %v", err)
+	}
+	// Touch entry 1 so entry 2 becomes least recently used.
+	now = now.Add(1 * time.Minute)
+	if _, err := cache.getOrCompile(`return { a = 1 }`, 10*time.Minute, 2); err != nil {
+		t.Fatalf("hit 1: %v", err)
+	}
+	// Adding entry 3 should evict entry 2 (maxEntries = 2).
+	now = now.Add(1 * time.Minute)
+	if _, err := cache.getOrCompile(`return { a = 3 }`, 10*time.Minute, 2); err != nil {
+		t.Fatalf("compile 3: %v", err)
+	}
+	if len(cache.entries) != 2 {
+		t.Fatalf("cache len = %d, want 2", len(cache.entries))
+	}
+	if _, ok := cache.entries[`return { a = 2 }`]; ok {
+		t.Fatalf("expected entry 2 to be evicted by maxEntries")
+	}
+
+	// Advance past 10m TTL from entry 1 and entry 3 creation; both should be evicted.
+	now = now.Add(11 * time.Minute)
+	if _, err := cache.getOrCompile(`return { a = 4 }`, 10*time.Minute, 2); err != nil {
+		t.Fatalf("compile 4: %v", err)
+	}
+	if len(cache.entries) != 1 {
+		t.Fatalf("cache len after TTL eviction = %d, want 1", len(cache.entries))
+	}
+}
+
+func TestDocumentsLuaCacheSettingsFromConfig(t *testing.T) {
+	app := &core.App{}
+	app.SetItem(&Config{
+		LuaCacheTTL:        "5m",
+		LuaCacheMaxEntries: 64,
+	}, "config", BusNamespace)
+	ttl, maxEntries := documentsLuaCacheSettings(app)
+	if ttl != 5*time.Minute || maxEntries != 64 {
+		t.Fatalf("got (%v, %d), want (5m, 64)", ttl, maxEntries)
+	}
+
+	// Verify renderDocumentHTMLWithCache respects custom template + Lua.
+	tmpl, err := template.New("document").Parse(`<div>{{.Content}}</div>`)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	out, err := renderDocumentHTMLWithCache(context.Background(), newLuaCache(), ttl, maxEntries, Document{
+		LuaScript: `return { msg = "configured" }`,
+		Content:   `Hello {{.msg}}`,
+	}, tmpl)
+	if err != nil || !strings.Contains(out, "Hello configured") {
+		t.Fatalf("renderDocumentHTMLWithCache = (%q, %v)", out, err)
 	}
 }

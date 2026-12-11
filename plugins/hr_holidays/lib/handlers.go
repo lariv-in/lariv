@@ -1,12 +1,15 @@
 package lib
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -21,12 +24,10 @@ import (
 )
 
 const (
-	routeOwner     = "hr_holidays"
-	indiaCMSURL    = "https://www.india.gov.in/internal/cms"
-	importPageSize = 100
-	importMaxPages = 20
-	importYearMin  = 2000
-	importYearMax  = 2100
+	routeOwner          = "hr_holidays"
+	indiaHolidaysICSURL = "https://calendar.google.com/calendar/ical/en.indian%23holiday%40group.v.calendar.google.com/public/basic.ics"
+	importYearMin       = 2000
+	importYearMax       = 2100
 )
 
 var errPool = errors.New("pg pool not found")
@@ -123,7 +124,7 @@ func list(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	vals := requestValues(r)
 	q := trimQ(vals)
-	from := ` FROM hr.hr_holidays`
+	from := ` FROM hr_holidays.hr_holidays`
 	search, err := hr.NewListSearch(r.Context(), pool, hr.HolidaySearchModel(), q)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
@@ -141,7 +142,7 @@ func list(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pg := newPaging(action, vals, total)
-	sql := `SELECT id, title, COALESCE(description,''), to_char(date,'YYYY-MM-DD')` + from +
+	sql := `SELECT id, title, COALESCE(description,''), to_char(date,'YYYY-MM-DD'), kind` + from +
 		fmt.Sprintf(` ORDER BY date, id LIMIT $%d OFFSET $%d`, len(args)+1, len(args)+2)
 	args = append(args, pg.PageSize, pg.Offset())
 
@@ -156,12 +157,12 @@ func list(app *core.App, w http.ResponseWriter, r *http.Request) {
 	var out []fragments.HolidayRow
 	for rs.Next() {
 		var id int64
-		var t, d, ds string
-		if err := rs.Scan(&id, &t, &d, &ds); err != nil {
+		var t, d, ds, kind string
+		if err := rs.Scan(&id, &t, &d, &ds, &kind); err != nil {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		row := fragments.HolidayRow{Title: t, Description: d, Date: ds, Href: path(app, "detail", id)}
+		row := fragments.HolidayRow{Title: t, Description: d, Date: ds, Kind: kind, Href: path(app, "detail", id)}
 		if canMutate {
 			row.EditHref = path(app, "edit", id)
 			row.DeleteHref = path(app, "delete", id)
@@ -174,6 +175,7 @@ func list(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "Holidays",
+		Menu:  "holidays",
 		Main: fragments.HolidayList(app, out, path(app, "create", 0), path(app, "import", 0), fragments.HolidayListView{
 			Action: action, Query: q, Schema: search.Schema, Error: search.Error,
 			Page: pg.Page, Pages: pg.Pages, PageSize: pg.PageSize, PrevHref: pg.PrevHref, NextHref: pg.NextHref,
@@ -195,22 +197,26 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	if err := r.ParseForm(); err != nil {
+	if err := parseMultipartOrForm(r); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
 	title := strings.TrimSpace(r.PostForm.Get("title"))
 	date := strings.TrimSpace(r.PostForm.Get("date"))
+	kind := strings.TrimSpace(r.PostForm.Get("kind"))
+	if kind != HolidayPublic && kind != HolidayOptional && kind != HolidayWorkingOverride {
+		kind = HolidayPublic
+	}
 	desc := strings.TrimSpace(r.PostForm.Get("description"))
 	if title == "" || date == "" {
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title: "New holiday",
-			Main:  fragments.HolidayForm("New holiday", path(app, "create_submit", 0), "", fragments.HolidayRow{Title: title, Date: date, Description: desc}, "title and date required"),
+			Main:  fragments.HolidayForm("New holiday", path(app, "create_submit", 0), "", fragments.HolidayRow{Title: title, Date: date, Kind: kind, Description: desc}, "title and date required"),
 		})
 		return
 	}
 	var id int64
-	err = pool.QueryRow(r.Context(), `INSERT INTO hr.hr_holidays (created_at,updated_at,title,description,date) VALUES (now(),now(),$1,$2,$3::date) RETURNING id`, title, desc, date).Scan(&id)
+	err = pool.QueryRow(r.Context(), `INSERT INTO hr_holidays.hr_holidays (created_at,updated_at,title,description,date,kind) VALUES (now(),now(),$1,$2,$3::date,$4) RETURNING id`, title, desc, date, kind).Scan(&id)
 	if err != nil {
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title: "New holiday",
@@ -228,8 +234,8 @@ func detail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	var t, d, ds string
-	err = pool.QueryRow(r.Context(), `SELECT title,COALESCE(description,''),to_char(date,'YYYY-MM-DD') FROM hr.hr_holidays WHERE id=$1`, id).Scan(&t, &d, &ds)
+	var t, d, ds, kind string
+	err = pool.QueryRow(r.Context(), `SELECT title,COALESCE(description,''),to_char(date,'YYYY-MM-DD'),kind FROM hr_holidays.hr_holidays WHERE id=$1`, id).Scan(&t, &d, &ds, &kind)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -239,6 +245,7 @@ func detail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Main: fragments.HolidayDetail(fragments.HolidayDetailView{
 			Title:       t,
 			Date:        ds,
+			Kind:        kind,
 			Description: d,
 			EditHref:    path(app, "edit", id),
 			DeleteHref:  path(app, "delete", id),
@@ -254,7 +261,7 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var h fragments.HolidayRow
-	err = pool.QueryRow(r.Context(), `SELECT title,COALESCE(description,''),to_char(date,'YYYY-MM-DD') FROM hr.hr_holidays WHERE id=$1`, id).Scan(&h.Title, &h.Description, &h.Date)
+	err = pool.QueryRow(r.Context(), `SELECT title,COALESCE(description,''),to_char(date,'YYYY-MM-DD'),kind FROM hr_holidays.hr_holidays WHERE id=$1`, id).Scan(&h.Title, &h.Description, &h.Date, &h.Kind)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -273,14 +280,18 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	if err := r.ParseForm(); err != nil {
+	if err := parseMultipartOrForm(r); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
 	title := strings.TrimSpace(r.PostForm.Get("title"))
 	date := strings.TrimSpace(r.PostForm.Get("date"))
+	kind := strings.TrimSpace(r.PostForm.Get("kind"))
+	if kind != HolidayPublic && kind != HolidayOptional && kind != HolidayWorkingOverride {
+		kind = HolidayPublic
+	}
 	desc := strings.TrimSpace(r.PostForm.Get("description"))
-	row := fragments.HolidayRow{Title: title, Date: date, Description: desc}
+	row := fragments.HolidayRow{Title: title, Date: date, Kind: kind, Description: desc}
 	if title == "" || date == "" {
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title: "Edit holiday",
@@ -288,7 +299,7 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	_, err = pool.Exec(r.Context(), `UPDATE hr.hr_holidays SET title=$2,description=$3,date=$4::date,updated_at=now() WHERE id=$1`, id, title, desc, date)
+	_, err = pool.Exec(r.Context(), `UPDATE hr_holidays.hr_holidays SET title=$2,description=$3,date=$4::date,kind=$5,updated_at=now() WHERE id=$1`, id, title, desc, date, kind)
 	if err != nil {
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title: "Edit holiday",
@@ -315,7 +326,7 @@ func deleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	_, _ = pool.Exec(r.Context(), `DELETE FROM hr.hr_holidays WHERE id=$1`, id)
+	_, _ = pool.Exec(r.Context(), `DELETE FROM hr_holidays.hr_holidays WHERE id=$1`, id)
 	http.Redirect(w, r, path(app, "list", 0), http.StatusSeeOther)
 }
 
@@ -335,10 +346,11 @@ func importSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	yearStr := strings.TrimSpace(r.FormValue("year"))
+	action := path(app, "import_submit", 0)
 	renderErr := func(msg string) {
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title: "Import holidays",
-			Main:  fragments.HolidayImportForm(path(app, "import_submit", 0), yearStr, msg),
+			Main:  fragments.HolidayImportForm(action, yearStr, msg),
 		})
 	}
 	year, err := strconv.Atoi(yearStr)
@@ -346,11 +358,97 @@ func importSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderErr(fmt.Sprintf("year must be between %d and %d", importYearMin, importYearMax))
 		return
 	}
-	if _, err := importIndiaHolidays(r.Context(), pool, year); err != nil {
+
+	if strings.TrimSpace(r.FormValue("step")) == "confirm" {
+		itemsJSON := r.FormValue("items")
+		var items []indiaHoliday
+		if err := json.Unmarshal([]byte(itemsJSON), &items); err != nil {
+			renderErr("invalid holiday selection payload; please fetch again")
+			return
+		}
+		existing, err := existingHolidayKeys(r.Context(), pool, year)
+		if err != nil {
+			renderErr(err.Error())
+			return
+		}
+		candidates := make([]fragments.ImportCandidate, 0, len(items))
+		var selected []indiaHoliday
+		for i, item := range items {
+			_, exists := existing[item.Date+"|"+item.Title]
+			checked := r.FormValue(fmt.Sprintf("pick_%d", i)) != ""
+			if checked {
+				selected = append(selected, item)
+			}
+			candidates = append(candidates, fragments.ImportCandidate{
+				Index:       i,
+				Title:       item.Title,
+				Description: item.Description,
+				Date:        item.Date,
+				Exists:      exists,
+				Checked:     checked,
+			})
+		}
+		if len(selected) == 0 {
+			renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
+				Title: "Import holidays",
+				Main:  fragments.HolidayImportSelectForm(action, yearStr, itemsJSON, candidates, "select at least one holiday to import"),
+			})
+			return
+		}
+		if _, err := insertIndiaHolidays(r.Context(), pool, year, selected); err != nil {
+			renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
+				Title: "Import holidays",
+				Main:  fragments.HolidayImportSelectForm(action, yearStr, itemsJSON, candidates, err.Error()),
+			})
+			return
+		}
+		http.Redirect(w, r, path(app, "list", 0), http.StatusSeeOther)
+		return
+	}
+
+	client := &http.Client{Timeout: 30 * time.Second}
+	incoming, err := fetchIndiaHolidays(r.Context(), client, indiaHolidaysICSURL, year)
+	if err != nil {
 		renderErr(err.Error())
 		return
 	}
-	http.Redirect(w, r, path(app, "list", 0), http.StatusSeeOther)
+	if len(incoming) == 0 {
+		renderErr(fmt.Sprintf("no holidays found for %d", year))
+		return
+	}
+	sort.Slice(incoming, func(i, j int) bool {
+		if incoming[i].Date != incoming[j].Date {
+			return incoming[i].Date < incoming[j].Date
+		}
+		return incoming[i].Title < incoming[j].Title
+	})
+	existing, err := existingHolidayKeys(r.Context(), pool, year)
+	if err != nil {
+		renderErr(err.Error())
+		return
+	}
+	itemsJSON, err := json.Marshal(incoming)
+	if err != nil {
+		renderErr(err.Error())
+		return
+	}
+	candidates := make([]fragments.ImportCandidate, 0, len(incoming))
+	for i, item := range incoming {
+		_, exists := existing[item.Date+"|"+item.Title]
+		isPublic := strings.Contains(strings.ToLower(item.Description), "public holiday")
+		candidates = append(candidates, fragments.ImportCandidate{
+			Index:       i,
+			Title:       item.Title,
+			Description: item.Description,
+			Date:        item.Date,
+			Exists:      exists,
+			Checked:     !exists && isPublic,
+		})
+	}
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title: "Import holidays",
+		Main:  fragments.HolidayImportSelectForm(action, yearStr, string(itemsJSON), candidates, ""),
+	})
 }
 
 type indiaHoliday struct {
@@ -359,110 +457,153 @@ type indiaHoliday struct {
 	Date        string
 }
 
-type indiaCMSResponse struct {
-	Data struct {
-		Data []struct {
-			Attributes struct {
-				Title       string `json:"title"`
-				Date        string `json:"date"`
-				HolidayType string `json:"holiday_type"`
-				Description string `json:"description"`
-			} `json:"attributes"`
-		} `json:"data"`
-		Meta struct {
-			Pagination struct {
-				PageCount int `json:"pageCount"`
-			} `json:"pagination"`
-		} `json:"meta"`
-	} `json:"data"`
-}
-
-func fetchIndiaCalendarPage(ctx context.Context, client *http.Client, year, page int) ([]indiaHoliday, int, error) {
-	route := fmt.Sprintf("/api/calendar-holidays?filters[date][$gte]=%d-01-01&filters[date][$lte]=%d-12-31&pagination[page]=%d&pagination[pageSize]=%d", year, year, page, importPageSize)
-	payload, err := json.Marshal(map[string]string{"route": route})
+func fetchIndiaHolidays(ctx context.Context, client *http.Client, icsURL string, year int) ([]indiaHoliday, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, icsURL, nil)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, indiaCMSURL, bytes.NewReader(payload))
-	if err != nil {
-		return nil, 0, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Origin", "https://www.india.gov.in")
-	req.Header.Set("Referer", "https://www.india.gov.in/calendar")
-	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+	req.Header.Set("Accept", "text/calendar, text/plain;q=0.9, */*;q=0.8")
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, 0, fmt.Errorf("calendar request failed: %w", err)
+		return nil, fmt.Errorf("calendar request failed: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, 0, fmt.Errorf("calendar request failed: %s", resp.Status)
+		return nil, fmt.Errorf("calendar request failed: %s", resp.Status)
 	}
-	var parsed indiaCMSResponse
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
-		return nil, 0, errors.New("calendar response was not valid json")
+	return parseICSHolidays(resp.Body, year)
+}
+
+func parseICSHolidays(r io.Reader, year int) ([]indiaHoliday, error) {
+	lines, err := unfoldICSLines(r)
+	if err != nil {
+		return nil, fmt.Errorf("calendar response could not be read: %w", err)
 	}
-	out := make([]indiaHoliday, 0, len(parsed.Data.Data))
-	for _, item := range parsed.Data.Data {
-		title := strings.TrimSpace(item.Attributes.Title)
-		date := strings.TrimSpace(item.Attributes.Date)
-		if len(date) > 10 {
-			date = date[:10]
-		}
-		if title == "" || date == "" {
+
+	yearPrefix := fmt.Sprintf("%04d-", year)
+	var out []indiaHoliday
+	inEvent := false
+	var summary, description, dateStr string
+
+	for _, line := range lines {
+		switch line {
+		case "BEGIN:VEVENT":
+			inEvent = true
+			summary, description, dateStr = "", "", ""
+			continue
+		case "END:VEVENT":
+			if inEvent && summary != "" && strings.HasPrefix(dateStr, yearPrefix) {
+				out = append(out, indiaHoliday{
+					Title:       summary,
+					Description: cleanICSDescription(description),
+					Date:        dateStr,
+				})
+			}
+			inEvent = false
 			continue
 		}
-		desc := formatIndiaHolidayDescription(item.Attributes.HolidayType, item.Attributes.Description)
-		out = append(out, indiaHoliday{Title: title, Description: desc, Date: date})
-	}
-	return out, parsed.Data.Meta.Pagination.PageCount, nil
-}
-
-func formatIndiaHolidayDescription(rawType, rawExtra string) string {
-	norm := strings.ToLower(strings.TrimSpace(rawType))
-	kind := strings.TrimSpace(rawType)
-	switch {
-	case norm == "":
-		kind = ""
-	case strings.Contains(norm, "gazetted"):
-		kind = "Gazetted holiday"
-	case strings.Contains(norm, "restricted"):
-		kind = "Restricted holiday"
-	}
-	extra := strings.TrimSpace(rawExtra)
-	switch {
-	case kind != "" && extra != "":
-		return kind + ". " + extra
-	case kind != "":
-		return kind
-	default:
-		return extra
-	}
-}
-
-func importIndiaHolidays(ctx context.Context, pool *pgxpool.Pool, year int) (int, error) {
-	client := &http.Client{Timeout: 30 * time.Second}
-	var incoming []indiaHoliday
-	for page := 1; page <= importMaxPages; page++ {
-		items, pageCount, err := fetchIndiaCalendarPage(ctx, client, year, page)
-		if err != nil {
-			return 0, err
+		if !inEvent {
+			continue
 		}
-		incoming = append(incoming, items...)
-		if page >= pageCount {
-			break
+
+		colonIdx := strings.IndexByte(line, ':')
+		if colonIdx < 0 {
+			continue
+		}
+		propName := line[:colonIdx]
+		if semiIdx := strings.IndexByte(propName, ';'); semiIdx >= 0 {
+			propName = propName[:semiIdx]
+		}
+		propName = strings.ToUpper(strings.TrimSpace(propName))
+		value := line[colonIdx+1:]
+
+		switch propName {
+		case "DTSTART":
+			if parsed, ok := parseICSDate(value); ok {
+				dateStr = parsed
+			}
+		case "SUMMARY":
+			summary = strings.TrimSpace(unescapeICSText(value))
+		case "DESCRIPTION":
+			description = strings.TrimSpace(unescapeICSText(value))
 		}
 	}
+	return out, nil
+}
 
+func unfoldICSLines(r io.Reader) ([]string, error) {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	var lines []string
+	for scanner.Scan() {
+		line := strings.TrimRight(scanner.Text(), "\r")
+		if len(line) > 0 && (line[0] == ' ' || line[0] == '\t') && len(lines) > 0 {
+			lines[len(lines)-1] += line[1:]
+			continue
+		}
+		lines = append(lines, line)
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	return lines, nil
+}
+
+func parseICSDate(raw string) (string, bool) {
+	raw = strings.TrimSpace(raw)
+	if len(raw) < 8 {
+		return "", false
+	}
+	t, err := time.Parse("20060102", raw[:8])
+	if err != nil {
+		return "", false
+	}
+	return t.Format("2006-01-02"), true
+}
+
+func unescapeICSText(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		if s[i] != '\\' || i+1 >= len(s) {
+			b.WriteByte(s[i])
+			continue
+		}
+		i++
+		switch s[i] {
+		case 'n', 'N':
+			b.WriteByte('\n')
+		case ',', ';', '\\':
+			b.WriteByte(s[i])
+		default:
+			b.WriteByte('\\')
+			b.WriteByte(s[i])
+		}
+	}
+	return b.String()
+}
+
+func cleanICSDescription(raw string) string {
+	var kept []string
+	for _, line := range strings.Split(raw, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "To hide observances,") {
+			continue
+		}
+		kept = append(kept, trimmed)
+	}
+	return strings.Join(kept, " ")
+}
+
+func existingHolidayKeys(ctx context.Context, pool *pgxpool.Pool, year int) (map[string]struct{}, error) {
 	startDate := fmt.Sprintf("%d-01-01", year)
 	endDate := fmt.Sprintf("%d-12-31", year)
-	rs, err := pool.Query(ctx, `SELECT to_char(date,'YYYY-MM-DD'), title FROM hr.hr_holidays WHERE date >= $1::date AND date <= $2::date`, startDate, endDate)
+	rs, err := pool.Query(ctx, `SELECT to_char(date,'YYYY-MM-DD'), title FROM hr_holidays.hr_holidays WHERE date >= $1::date AND date <= $2::date`, startDate, endDate)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
+	defer rs.Close()
 	existing := make(map[string]struct{})
 	for rs.Next() {
 		var ds, t string
@@ -470,7 +611,14 @@ func importIndiaHolidays(ctx context.Context, pool *pgxpool.Pool, year int) (int
 			existing[ds+"|"+strings.TrimSpace(t)] = struct{}{}
 		}
 	}
-	rs.Close()
+	return existing, rs.Err()
+}
+
+func insertIndiaHolidays(ctx context.Context, pool *pgxpool.Pool, year int, incoming []indiaHoliday) (int, error) {
+	existing, err := existingHolidayKeys(ctx, pool, year)
+	if err != nil {
+		return 0, err
+	}
 
 	inserted := 0
 	for _, h := range incoming {
@@ -480,7 +628,7 @@ func importIndiaHolidays(ctx context.Context, pool *pgxpool.Pool, year int) (int
 		}
 		existing[key] = struct{}{}
 		if _, err := pool.Exec(ctx,
-			`INSERT INTO hr.hr_holidays (created_at, updated_at, title, description, date) VALUES (now(), now(), $1, $2, $3::date)`,
+			`INSERT INTO hr_holidays.hr_holidays (created_at, updated_at, title, description, date, kind) VALUES (now(), now(), $1, $2, $3::date, 'public_holiday')`,
 			h.Title, h.Description, h.Date); err != nil {
 			return inserted, err
 		}

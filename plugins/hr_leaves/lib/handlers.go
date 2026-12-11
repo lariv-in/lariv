@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -157,36 +158,28 @@ func renderLeavesList(app *core.App, w http.ResponseWriter, r *http.Request, mod
 	actorID, isSuper := actorInfo(app, r)
 
 	from := `
-		FROM hr.hr_leave_applications l
+		FROM hr_leaves.hr_leave_applications l
 		LEFT JOIN users.users u ON u.id = l.applied_by_id
-		LEFT JOIN hr.hr_approved_leaves al ON al.leave_application_id = l.id
-		LEFT JOIN hr.hr_rejected_leaves rl ON rl.leave_application_id = l.id
 		WHERE 1=1`
 
 	var args []any
 	argIdx := 1
 	switch mode {
-	case "all":
-		if !isSuper {
-			from += fmt.Sprintf(` AND l.applied_by_id = $%d`, argIdx)
-			args = append(args, actorID)
-			argIdx++
-		}
-	case "applications":
+	case "all", "applications":
 		if !isSuper {
 			from += fmt.Sprintf(` AND l.applied_by_id = $%d`, argIdx)
 			args = append(args, actorID)
 			argIdx++
 		}
 	case "approved":
-		from += ` AND al.id IS NOT NULL`
+		from += ` AND l.status = 'approved'`
 		if !isSuper {
 			from += fmt.Sprintf(` AND l.applied_by_id = $%d`, argIdx)
 			args = append(args, actorID)
 			argIdx++
 		}
 	case "rejected":
-		from += ` AND rl.id IS NOT NULL`
+		from += ` AND l.status = 'rejected'`
 		if !isSuper {
 			from += fmt.Sprintf(` AND l.applied_by_id = $%d`, argIdx)
 			args = append(args, actorID)
@@ -213,14 +206,11 @@ func renderLeavesList(app *core.App, w http.ResponseWriter, r *http.Request, mod
 	}
 	pg := newPaging(action, vals, total)
 	sql := `SELECT l.id, COALESCE(u.name, 'User #' || l.applied_by_id::text),
-		to_char(l.date, 'YYYY-MM-DD'),
+		CASE WHEN l.start_date = l.end_date THEN to_char(l.start_date, 'YYYY-MM-DD')
+		     ELSE to_char(l.start_date, 'YYYY-MM-DD') || ' – ' || to_char(l.end_date, 'YYYY-MM-DD') END,
 		l.leave_type,
-		CASE
-			WHEN al.id IS NOT NULL THEN 'Approved'
-			WHEN rl.id IS NOT NULL THEN 'Rejected'
-			ELSE 'Pending'
-		END AS status` + from +
-		fmt.Sprintf(` ORDER BY l.date DESC, l.id DESC LIMIT $%d OFFSET $%d`, argIdx, argIdx+1)
+		initcap(l.status) AS status` + from +
+		fmt.Sprintf(` ORDER BY l.start_date DESC, l.id DESC LIMIT $%d OFFSET $%d`, argIdx, argIdx+1)
 	args = append(args, pg.PageSize, pg.Offset())
 
 	rs, err := pool.Query(r.Context(), sql, args...)
@@ -241,7 +231,7 @@ func renderLeavesList(app *core.App, w http.ResponseWriter, r *http.Request, mod
 			ID:        id,
 			UserName:  uname,
 			Date:      d,
-			LeaveType: lt,
+			LeaveType: LeaveTypeName(lt),
 			Status:    st,
 			Href:      path(app, "detail", id),
 		}
@@ -293,6 +283,19 @@ func loadUsers(ctx context.Context, pool *pgxpool.Pool) []fragments.UserOption {
 	return out
 }
 
+func loadLeaveTypeOptions() []fragments.LeaveTypeOption {
+	var out []fragments.LeaveTypeOption
+	for _, lt := range LeaveTypes {
+		if lt.IsActive {
+			out = append(out, fragments.LeaveTypeOption{
+				Code:  lt.Code,
+				Label: lt.Name,
+			})
+		}
+	}
+	return out
+}
+
 func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, err := poolOf(app)
 	if err != nil {
@@ -307,13 +310,21 @@ func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Title: "New leave application",
 		Modal: true,
 		Main: fragments.LeaveForm(fragments.LeaveFormView{
-			Title:     "New leave application",
-			Action:    path(app, "create_submit", 0),
-			UserID:    defaultUID,
-			LeaveType: "casual",
-			Users:     loadUsers(r.Context(), pool),
+			Title:      "New leave application",
+			Action:     path(app, "create_submit", 0),
+			UserID:     defaultUID,
+			DayPart:    DayPartFull,
+			Users:      loadUsers(r.Context(), pool),
+			LeaveTypes: loadLeaveTypeOptions(),
 		}),
 	})
+}
+
+func parseMultipartOrForm(r *http.Request) error {
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		return r.ParseMultipartForm(32 << 20)
+	}
+	return r.ParseForm()
 }
 
 func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -322,27 +333,38 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	if err := r.ParseForm(); err != nil {
+	if err := parseMultipartOrForm(r); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
 	uidStr := strings.TrimSpace(r.PostForm.Get("applied_by_id"))
-	dateStr := strings.TrimSpace(r.PostForm.Get("date"))
-	leaveType := strings.TrimSpace(r.PostForm.Get("leave_type"))
+	startStr := strings.TrimSpace(r.PostForm.Get("start_date"))
+	endStr := strings.TrimSpace(r.PostForm.Get("end_date"))
+	if endStr == "" {
+		endStr = startStr
+	}
+	dayPart := strings.TrimSpace(r.PostForm.Get("day_part"))
+	if dayPart == "" {
+		dayPart = DayPartFull
+	}
+	ltCode := strings.TrimSpace(r.PostForm.Get("leave_type"))
 	reason := strings.TrimSpace(r.PostForm.Get("reason"))
 
 	renderErr := func(msg string) {
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title: "New leave application",
 			Main: fragments.LeaveForm(fragments.LeaveFormView{
-				Title:     "New leave application",
-				Action:    path(app, "create_submit", 0),
-				UserID:    uidStr,
-				Date:      dateStr,
-				LeaveType: leaveType,
-				Reason:    reason,
-				Users:     loadUsers(r.Context(), pool),
-				Error:     msg,
+				Title:      "New leave application",
+				Action:     path(app, "create_submit", 0),
+				UserID:     uidStr,
+				StartDate:  startStr,
+				EndDate:    endStr,
+				DayPart:    dayPart,
+				LeaveType:  ltCode,
+				Reason:     reason,
+				Users:      loadUsers(r.Context(), pool),
+				LeaveTypes: loadLeaveTypeOptions(),
+				Error:      msg,
 			}),
 		})
 	}
@@ -352,20 +374,45 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderErr("user is required")
 		return
 	}
-	if dateStr == "" {
-		renderErr("date is required")
+	if ltCode == "" {
+		renderErr("leave type is required")
 		return
 	}
-	if leaveType != "casual" && leaveType != "sick" && leaveType != "privilege" {
-		renderErr("invalid leave_type")
+	lt, found := GetLeaveType(ltCode)
+	if !found || !lt.IsActive {
+		renderErr("invalid leave type")
+		return
+	}
+	sd, err := time.Parse("2006-01-02", startStr)
+	if err != nil {
+		renderErr("valid start date is required")
+		return
+	}
+	ed, err := time.Parse("2006-01-02", endStr)
+	if err != nil {
+		renderErr("valid end date is required")
+		return
+	}
+	if (dayPart == DayPartFirstHalf || dayPart == DayPartSecondHalf) && !lt.AllowHalfDay {
+		renderErr("half-day leave is not allowed for " + lt.Name)
+		return
+	}
+	workingDays, err := ComputeWorkingDays(r.Context(), app, pool, uid, sd, ed, dayPart, lt.SandwichWeekendsHolidays)
+	if err != nil {
+		renderErr(err.Error())
+		return
+	}
+	if workingDays <= 0 {
+		renderErr("selected dates have 0 working days")
 		return
 	}
 
 	var id int64
 	err = pool.QueryRow(r.Context(),
-		`INSERT INTO hr.hr_leave_applications (created_at, updated_at, applied_by_id, date, reason, leave_type)
-		 VALUES (now(), now(), $1, $2::date, $3, $4) RETURNING id`,
-		uid, dateStr, reason, leaveType).Scan(&id)
+		`INSERT INTO hr_leaves.hr_leave_applications
+		 (created_at, updated_at, applied_by_id, leave_type, start_date, end_date, day_part, working_days, reason, status)
+		 VALUES (now(), now(), $1, $2, $3::date, $4::date, $5, $6, $7, 'pending') RETURNING id`,
+		uid, lt.Code, startStr, endStr, dayPart, workingDays, reason).Scan(&id)
 	if err != nil {
 		renderErr(err.Error())
 		return
@@ -381,23 +428,20 @@ func detail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var uid int64
-	var uname, d, lt, reason, status, rejReason string
+	var uname, d, dayPart, ltCode, reason, status, rejReason string
+	var workingDays float64
 	err = pool.QueryRow(r.Context(),
 		`SELECT l.applied_by_id, COALESCE(u.name, 'User #' || l.applied_by_id::text),
-		 to_char(l.date, 'YYYY-MM-DD'),
+		 CASE WHEN l.start_date = l.end_date THEN to_char(l.start_date, 'YYYY-MM-DD')
+		      ELSE to_char(l.start_date, 'YYYY-MM-DD') || ' – ' || to_char(l.end_date, 'YYYY-MM-DD') END,
+		 l.day_part, l.working_days::double precision,
 		 l.leave_type,
 		 COALESCE(l.reason, ''),
-		 CASE
-			WHEN al.id IS NOT NULL THEN 'Approved'
-			WHEN rl.id IS NOT NULL THEN 'Rejected'
-			ELSE 'Pending'
-		 END,
-		 COALESCE(rl.reason, '')
-		 FROM hr.hr_leave_applications l
+		 initcap(l.status),
+		 COALESCE(l.decision_reason, '')
+		 FROM hr_leaves.hr_leave_applications l
 		 LEFT JOIN users.users u ON u.id = l.applied_by_id
-		 LEFT JOIN hr.hr_approved_leaves al ON al.leave_application_id = l.id
-		 LEFT JOIN hr.hr_rejected_leaves rl ON rl.leave_application_id = l.id
-		 WHERE l.id = $1`, id).Scan(&uid, &uname, &d, &lt, &reason, &status, &rejReason)
+		 WHERE l.id = $1`, id).Scan(&uid, &uname, &d, &dayPart, &workingDays, &ltCode, &reason, &status, &rejReason)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -414,7 +458,9 @@ func detail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Title:           "Leave #" + strconv.FormatInt(id, 10),
 		UserName:        uname,
 		Date:            d,
-		LeaveType:       lt,
+		WorkingDays:     formatDays(workingDays),
+		DayPart:         dayPart,
+		LeaveType:       LeaveTypeName(ltCode),
 		Reason:          reason,
 		Status:          status,
 		RejectionReason: rejReason,
@@ -428,6 +474,9 @@ func detail(app *core.App, w http.ResponseWriter, r *http.Request) {
 			v.RejectHref = path(app, "reject", id)
 		}
 	case "Approved":
+		if canApprove {
+			v.RevokeApprovalHref = path(app, "revoke_approval", id)
+		}
 	case "Rejected":
 		if canApprove {
 			v.RevokeRejectionHref = path(app, "revoke_rejection", id)
@@ -448,10 +497,10 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var uid int64
-	var d, lt, reason string
+	var sd, ed, dayPart, ltCode, reason string
 	err = pool.QueryRow(r.Context(),
-		`SELECT applied_by_id, to_char(date, 'YYYY-MM-DD'), leave_type, COALESCE(reason, '')
-		 FROM hr.hr_leave_applications WHERE id = $1`, id).Scan(&uid, &d, &lt, &reason)
+		`SELECT applied_by_id, to_char(start_date, 'YYYY-MM-DD'), to_char(end_date, 'YYYY-MM-DD'), day_part, leave_type, COALESCE(reason, '')
+		 FROM hr_leaves.hr_leave_applications WHERE id = $1`, id).Scan(&uid, &sd, &ed, &dayPart, &ltCode, &reason)
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -468,11 +517,14 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:      "Edit leave application",
 			Action:     path(app, "edit_submit", id),
 			DeleteHref: path(app, "delete", id),
-			UserID:    strconv.FormatInt(uid, 10),
-			Date:      d,
-			LeaveType: lt,
-			Reason:    reason,
-			Users:     loadUsers(r.Context(), pool),
+			UserID:     strconv.FormatInt(uid, 10),
+			StartDate:  sd,
+			EndDate:    ed,
+			DayPart:    dayPart,
+			LeaveType:  ltCode,
+			Reason:     reason,
+			Users:      loadUsers(r.Context(), pool),
+			LeaveTypes: loadLeaveTypeOptions(),
 		}),
 	})
 }
@@ -486,7 +538,8 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	actorID, isSuper := actorInfo(app, r)
 	var existingUID int64
-	if err := pool.QueryRow(r.Context(), `SELECT applied_by_id FROM hr.hr_leave_applications WHERE id = $1`, id).Scan(&existingUID); err != nil {
+	var status string
+	if err := pool.QueryRow(r.Context(), `SELECT applied_by_id, status FROM hr_leaves.hr_leave_applications WHERE id = $1`, id).Scan(&existingUID, &status); err != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -494,27 +547,43 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	if err := r.ParseForm(); err != nil {
+	if status != StatusPending {
+		http.Error(w, "only pending applications can be edited", http.StatusUnprocessableEntity)
+		return
+	}
+	if err := parseMultipartOrForm(r); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
 	uidStr := strings.TrimSpace(r.PostForm.Get("applied_by_id"))
-	dateStr := strings.TrimSpace(r.PostForm.Get("date"))
-	leaveType := strings.TrimSpace(r.PostForm.Get("leave_type"))
+	startStr := strings.TrimSpace(r.PostForm.Get("start_date"))
+	endStr := strings.TrimSpace(r.PostForm.Get("end_date"))
+	if endStr == "" {
+		endStr = startStr
+	}
+	dayPart := strings.TrimSpace(r.PostForm.Get("day_part"))
+	if dayPart == "" {
+		dayPart = DayPartFull
+	}
+	ltCode := strings.TrimSpace(r.PostForm.Get("leave_type"))
 	reason := strings.TrimSpace(r.PostForm.Get("reason"))
 
 	renderErr := func(msg string) {
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title: "Edit leave application",
 			Main: fragments.LeaveForm(fragments.LeaveFormView{
-				Title:     "Edit leave application",
-				Action:    path(app, "edit_submit", id),
-				UserID:    uidStr,
-				Date:      dateStr,
-				LeaveType: leaveType,
-				Reason:    reason,
-				Users:     loadUsers(r.Context(), pool),
-				Error:     msg,
+				Title:      "Edit leave application",
+				Action:     path(app, "edit_submit", id),
+				DeleteHref: path(app, "delete", id),
+				UserID:     uidStr,
+				StartDate:  startStr,
+				EndDate:    endStr,
+				DayPart:    dayPart,
+				LeaveType:  ltCode,
+				Reason:     reason,
+				Users:      loadUsers(r.Context(), pool),
+				LeaveTypes: loadLeaveTypeOptions(),
+				Error:      msg,
 			}),
 		})
 	}
@@ -524,18 +593,44 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderErr("user is required")
 		return
 	}
-	if dateStr == "" {
-		renderErr("date is required")
+	if ltCode == "" {
+		renderErr("leave type is required")
 		return
 	}
-	if leaveType != "casual" && leaveType != "sick" && leaveType != "privilege" {
-		renderErr("invalid leave_type")
+	lt, found := GetLeaveType(ltCode)
+	if !found || !lt.IsActive {
+		renderErr("invalid leave type")
+		return
+	}
+	sd, err := time.Parse("2006-01-02", startStr)
+	if err != nil {
+		renderErr("valid start date is required")
+		return
+	}
+	ed, err := time.Parse("2006-01-02", endStr)
+	if err != nil {
+		renderErr("valid end date is required")
+		return
+	}
+	if (dayPart == DayPartFirstHalf || dayPart == DayPartSecondHalf) && !lt.AllowHalfDay {
+		renderErr("half-day leave is not allowed for " + lt.Name)
+		return
+	}
+	workingDays, err := ComputeWorkingDays(r.Context(), app, pool, uid, sd, ed, dayPart, lt.SandwichWeekendsHolidays)
+	if err != nil {
+		renderErr(err.Error())
+		return
+	}
+	if workingDays <= 0 {
+		renderErr("selected dates have 0 working days")
 		return
 	}
 
 	_, err = pool.Exec(r.Context(),
-		`UPDATE hr.hr_leave_applications SET applied_by_id=$2, date=$3::date, leave_type=$4, reason=$5, updated_at=now() WHERE id=$1`,
-		id, uid, dateStr, leaveType, reason)
+		`UPDATE hr_leaves.hr_leave_applications
+		 SET applied_by_id=$2, leave_type=$3, start_date=$4::date, end_date=$5::date, day_part=$6, working_days=$7, reason=$8, updated_at=now()
+		 WHERE id=$1`,
+		id, uid, lt.Code, startStr, endStr, dayPart, workingDays, reason)
 	if err != nil {
 		renderErr(err.Error())
 		return
@@ -552,7 +647,7 @@ func deleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	actorID, isSuper := actorInfo(app, r)
 	var uid int64
-	if err := pool.QueryRow(r.Context(), `SELECT applied_by_id FROM hr.hr_leave_applications WHERE id = $1`, id).Scan(&uid); err != nil {
+	if err := pool.QueryRow(r.Context(), `SELECT applied_by_id FROM hr_leaves.hr_leave_applications WHERE id = $1`, id).Scan(&uid); err != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -576,7 +671,7 @@ func deleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	actorID, isSuper := actorInfo(app, r)
 	var uid int64
-	if err := pool.QueryRow(r.Context(), `SELECT applied_by_id FROM hr.hr_leave_applications WHERE id = $1`, id).Scan(&uid); err != nil {
+	if err := pool.QueryRow(r.Context(), `SELECT applied_by_id FROM hr_leaves.hr_leave_applications WHERE id = $1`, id).Scan(&uid); err != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -584,7 +679,7 @@ func deleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	_, _ = pool.Exec(r.Context(), `DELETE FROM hr.hr_leave_applications WHERE id = $1`, id)
+	_, _ = pool.Exec(r.Context(), `DELETE FROM hr_leaves.hr_leave_applications WHERE id = $1`, id)
 	http.Redirect(w, r, path(app, "applications", 0), http.StatusSeeOther)
 }
 
@@ -599,14 +694,17 @@ func approveForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 func approve(app *core.App, w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if fn, ok := app.GetItem[func(context.Context, int64, int64) error]("hr", "services", "approve_leave"); ok && fn != nil {
-		if err := fn(r.Context(), id, userID(app, r)); err != nil {
-			renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
-				Title: "Approve leave",
-				Main:  fragments.ConfirmAction("Approve leave", path(app, "approve_submit", id), "Approve this leave application?", "Approve", err.Error()),
-			})
-			return
-		}
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if err := approveLeave(r.Context(), pool, id, userID(app, r)); err != nil {
+		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
+			Title: "Approve leave",
+			Main:  fragments.ConfirmAction("Approve leave", path(app, "approve_submit", id), "Approve this leave application?", "Approve", err.Error()),
+		})
+		return
 	}
 	http.Redirect(w, r, path(app, "detail", id), http.StatusSeeOther)
 }
@@ -622,21 +720,24 @@ func rejectForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 func reject(app *core.App, w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
 	var reason *string
-	_ = r.ParseForm()
+	_ = parseMultipartOrForm(r)
 	if v := strings.TrimSpace(r.PostForm.Get("reason")); v != "" {
 		reason = &v
 	} else if v := strings.TrimSpace(r.URL.Query().Get("reason")); v != "" {
 		reason = &v
 	}
-	if fn, ok := app.GetItem[func(context.Context, int64, int64, *string) error]("hr", "services", "reject_leave"); ok && fn != nil {
-		if err := fn(r.Context(), id, userID(app, r), reason); err != nil {
-			renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
-				Title: "Reject leave",
-				Main:  fragments.RejectForm(path(app, "reject_submit", id), err.Error()),
-			})
-			return
-		}
+	if err := rejectLeave(r.Context(), pool, id, userID(app, r), reason); err != nil {
+		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
+			Title: "Reject leave",
+			Main:  fragments.RejectForm(path(app, "reject_submit", id), err.Error()),
+		})
+		return
 	}
 	http.Redirect(w, r, path(app, "detail", id), http.StatusSeeOther)
 }
@@ -652,14 +753,43 @@ func revokeRejectionForm(app *core.App, w http.ResponseWriter, r *http.Request) 
 
 func revokeRejection(app *core.App, w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if fn, ok := app.GetItem[func(context.Context, int64) error]("hr", "services", "revoke_rejection"); ok && fn != nil {
-		if err := fn(r.Context(), id); err != nil {
-			renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
-				Title: "Revoke leave rejection",
-				Main:  fragments.ConfirmAction("Revoke rejection", path(app, "revoke_rejection_submit", id), "Revoke rejection for this leave application?", "Revoke", err.Error()),
-			})
-			return
-		}
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if err := revokeLeaveDecision(r.Context(), pool, id); err != nil {
+		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
+			Title: "Revoke leave rejection",
+			Main:  fragments.ConfirmAction("Revoke rejection", path(app, "revoke_rejection_submit", id), "Revoke rejection for this leave application?", "Revoke", err.Error()),
+		})
+		return
+	}
+	http.Redirect(w, r, path(app, "detail", id), http.StatusSeeOther)
+}
+
+func revokeApprovalForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title: "Revoke leave approval",
+		Modal: true,
+		Main:  fragments.ConfirmAction("Revoke approval", path(app, "revoke_approval_submit", id), "Revoke approval and restore leave balance?", "Revoke", ""),
+	})
+}
+
+func revokeApprovalSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if err := revokeLeaveDecision(r.Context(), pool, id); err != nil {
+		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
+			Title: "Revoke leave approval",
+			Main:  fragments.ConfirmAction("Revoke approval", path(app, "revoke_approval_submit", id), "Revoke approval and restore leave balance?", "Revoke", err.Error()),
+		})
+		return
 	}
 	http.Redirect(w, r, path(app, "detail", id), http.StatusSeeOther)
 }
