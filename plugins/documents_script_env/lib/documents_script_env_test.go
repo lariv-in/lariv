@@ -25,20 +25,47 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 	var created documents.DocumentWrite
 	app.SetItem(documents.CreateDocumentFunc(func(_ context.Context, input documents.DocumentWrite) (documents.Document, error) {
 		created = input
-		return documents.Document{ID: 7, DocumentNumber: "DOC-2026-7", Content: input.Content}, nil
+		return documents.Document{
+			ID:             7,
+			DocumentNumber: "DOC-2026-7",
+			Content:        input.Content,
+			LuaScript:      input.LuaScript,
+			TagIDs:         input.TagIDs,
+		}, nil
 	}), "documents", "services", "create_document")
 
+	var updated documents.DocumentWrite
 	app.SetItem(documents.UpdateDocumentFunc(func(_ context.Context, id int64, input documents.DocumentWrite) (documents.Document, error) {
-		return documents.Document{ID: id, DocumentNumber: input.DocumentNumber, Content: input.Content}, nil
+		updated = input
+		return documents.Document{
+			ID:             id,
+			DocumentNumber: input.DocumentNumber,
+			Content:        input.Content,
+			LuaScript:      input.LuaScript,
+			TagIDs:         input.TagIDs,
+		}, nil
 	}), "documents", "services", "update_document")
 
 	app.SetItem(documents.GetDocumentFunc(func(_ context.Context, id int64) (documents.Document, error) {
 		issued := time.Date(2026, time.December, 7, 0, 0, 0, 0, time.UTC)
-		return documents.Document{ID: id, DocumentNumber: "DOC-2026-7", IssuedDate: &issued, Content: "# Hello"}, nil
+		return documents.Document{
+			ID:             id,
+			DocumentNumber: "DOC-2026-7",
+			IssuedDate:     &issued,
+			Content:        "# Hello",
+			LuaScript:      "return { ok = true }",
+			TagIDs:         []int64{2, 5},
+		}, nil
 	}), "documents", "services", "get_document")
 
 	app.SetItem(documents.SearchDocumentsFunc(func(_ context.Context, query string, limit int) ([]documents.Document, error) {
-		return []documents.Document{{ID: 7, DocumentNumber: "DOC-2026-7", Content: "# Hello"}}, nil
+		return []documents.Document{{
+			ID:             7,
+			DocumentNumber: "DOC-2026-7",
+			Content:        "# Hello",
+			LuaScript:      "return {}",
+			TagIDs:         []int64{2},
+		}}, nil
 	}), "documents", "services", "search_documents")
 
 	var deletedID int64
@@ -46,6 +73,36 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 		deletedID = id
 		return nil
 	}), "documents", "services", "delete_document")
+
+	var createdTagName, createdTagColor string
+	app.SetItem(documents.CreateDocumentTagFunc(func(_ context.Context, name, color string) (documents.DocumentTag, error) {
+		createdTagName = name
+		createdTagColor = color
+		return documents.DocumentTag{ID: 11, Name: name, Color: 0x00ff0000}, nil
+	}), "documents", "services", "create_document_tag")
+
+	var updatedTagID int64
+	var updatedTagName, updatedTagColor string
+	app.SetItem(documents.UpdateDocumentTagFunc(func(_ context.Context, id int64, name, color string) (documents.DocumentTag, error) {
+		updatedTagID = id
+		updatedTagName = name
+		updatedTagColor = color
+		return documents.DocumentTag{ID: id, Name: name, Color: 0x0000ff00}, nil
+	}), "documents", "services", "update_document_tag")
+
+	app.SetItem(documents.GetDocumentTagFunc(func(_ context.Context, id int64) (documents.DocumentTag, error) {
+		return documents.DocumentTag{ID: id, Name: "Invoice", Color: 0x006366f1}, nil
+	}), "documents", "services", "get_document_tag")
+
+	app.SetItem(documents.SearchDocumentTagsFunc(func(_ context.Context, query string, limit int) ([]documents.DocumentTag, error) {
+		return []documents.DocumentTag{{ID: 11, Name: "Invoice", Color: 0x006366f1}}, nil
+	}), "documents", "services", "search_document_tags")
+
+	var deletedTagID int64
+	app.SetItem(documents.DeleteDocumentTagFunc(func(_ context.Context, id int64) error {
+		deletedTagID = id
+		return nil
+	}), "documents", "services", "delete_document_tag")
 
 	if err := Install(app); err != nil {
 		t.Fatalf("Install: %v", err)
@@ -56,7 +113,10 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 		t.Fatal("script_env registry missing")
 	}
 	names := reg.AllNames()
-	for _, want := range []string{"create_document", "update_document", "get_document", "search_documents"} {
+	for _, want := range []string{
+		"create_document", "update_document", "get_document", "search_documents",
+		"create_document_tag", "update_document_tag", "get_document_tag", "search_document_tags",
+	} {
 		if !slices.Contains(names, want) {
 			t.Fatalf("expected %s in script_env names: %v", want, names)
 		}
@@ -65,10 +125,10 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 	res, err := scriptenv.Run(
 		scriptenv.Ctx{Context: context.Background(), App: app},
 		reg,
-		`return lariv.create_document({ document_number = "DOC-7", issued_date = "2026-12-07", content = "# Hi" })`,
+		`return lariv.create_document({ document_number = "DOC-7", issued_date = "2026-12-07", content = "# Hi", lua_script = "return { x = 1 }", tag_ids = { 2, 5 } })`,
 		scriptenv.DefaultLimits,
 	)
-	if err != nil || created.DocumentNumber != "DOC-7" || created.IssuedDate == nil || created.IssuedDate.Format("2006-01-02") != "2026-12-07" || created.Content != "# Hi" || (res != int64(7) && res != float64(7)) {
+	if err != nil || created.DocumentNumber != "DOC-7" || created.IssuedDate == nil || created.IssuedDate.Format("2006-01-02") != "2026-12-07" || created.Content != "# Hi" || created.LuaScript != "return { x = 1 }" || !slices.Equal(created.TagIDs, []int64{2, 5}) || !created.ReplaceTags || (res != int64(7) && res != float64(7)) {
 		t.Fatalf("create_document = (%#v, %v), created=%+v, want 7", res, err, created)
 	}
 
@@ -93,47 +153,120 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 	res, err = scriptenv.Run(
 		scriptenv.Ctx{Context: context.Background(), App: app},
 		reg,
-		`return lariv.update_document({ id = 7, document_number = "DOC-7B", content = "Updated" })`,
+		`return lariv.update_document({ id = 7, document_number = "DOC-7B", content = "Updated", lua_script = "return { y = 2 }" })`,
 		scriptenv.DefaultLimits,
 	)
-	if err != nil || (res != int64(7) && res != float64(7)) {
-		t.Fatalf("update_document = (%#v, %v), want 7", res, err)
+	if err != nil || updated.LuaScript != "return { y = 2 }" || updated.ReplaceTags || (res != int64(7) && res != float64(7)) {
+		t.Fatalf("update_document (no tag_ids) = (%#v, %v), updated=%+v, want 7", res, err, updated)
+	}
+
+	res, err = scriptenv.Run(
+		scriptenv.Ctx{Context: context.Background(), App: app},
+		reg,
+		`return lariv.update_document({ id = 7, document_number = "DOC-7C", tag_ids = {} })`,
+		scriptenv.DefaultLimits,
+	)
+	if err != nil || !updated.ReplaceTags || len(updated.TagIDs) != 0 || (res != int64(7) && res != float64(7)) {
+		t.Fatalf("update_document (empty tag_ids) = (%#v, %v), updated=%+v, want 7", res, err, updated)
 	}
 
 	docRes, err := scriptenv.Run(
 		scriptenv.Ctx{Context: context.Background(), App: app},
 		reg,
-		`local d = lariv.get_document({ id = 7 }); return d.document_number .. ":" .. d.issued_date`,
+		`local d = lariv.get_document({ id = 7 }); return d.document_number .. ":" .. d.issued_date .. ":" .. d.lua_script .. ":" .. #d.tag_ids`,
 		scriptenv.DefaultLimits,
 	)
-	if err != nil || docRes != "DOC-2026-7:2026-12-07" {
-		t.Fatalf("get_document = (%#v, %v), want DOC-2026-7:2026-12-07", docRes, err)
+	if err != nil || docRes != "DOC-2026-7:2026-12-07:return { ok = true }:2" {
+		t.Fatalf("get_document = (%#v, %v), want DOC-2026-7:2026-12-07:return { ok = true }:2", docRes, err)
 	}
 
 	searchRes, err := scriptenv.Run(
 		scriptenv.Ctx{Context: context.Background(), App: app},
 		reg,
-		`local s = lariv.search_documents({ query = "DOC" }); return #s.results`,
+		`local s = lariv.search_documents({ query = "DOC" }); return #s.results .. ":" .. s.results[1].lua_script .. ":" .. #s.results[1].tag_ids`,
 		scriptenv.DefaultLimits,
 	)
-	if err != nil || (searchRes != int64(1) && searchRes != float64(1)) {
-		t.Fatalf("search_documents = (%#v, %v), want 1", searchRes, err)
+	if err != nil || searchRes != "1:return {}:1" {
+		t.Fatalf("search_documents = (%#v, %v), want 1:return {}:1", searchRes, err)
+	}
+
+	// Document tag script_env tests
+	tagIDRes, err := scriptenv.Run(
+		scriptenv.Ctx{Context: context.Background(), App: app},
+		reg,
+		`return lariv.create_document_tag({ name = "Invoice", color = "#ff0000" })`,
+		scriptenv.DefaultLimits,
+	)
+	if err != nil || createdTagName != "Invoice" || createdTagColor != "#ff0000" || (tagIDRes != int64(11) && tagIDRes != float64(11)) {
+		t.Fatalf("create_document_tag = (%#v, %v), name=%q color=%q", tagIDRes, err, createdTagName, createdTagColor)
+	}
+
+	if _, err := scriptenv.Run(
+		scriptenv.Ctx{Context: context.Background(), App: app},
+		reg,
+		`return lariv.update_document_tag({ id = 0, name = "Invoice" })`,
+		scriptenv.DefaultLimits,
+	); err == nil || !strings.Contains(err.Error(), "positive document tag id") {
+		t.Fatalf("update_document_tag invalid id error = %v", err)
+	}
+
+	tagUpdRes, err := scriptenv.Run(
+		scriptenv.Ctx{Context: context.Background(), App: app},
+		reg,
+		`return lariv.update_document_tag({ id = 11, name = "Receipt", color = "#00ff00" })`,
+		scriptenv.DefaultLimits,
+	)
+	if err != nil || updatedTagID != 11 || updatedTagName != "Receipt" || updatedTagColor != "#00ff00" || (tagUpdRes != int64(11) && tagUpdRes != float64(11)) {
+		t.Fatalf("update_document_tag = (%#v, %v), id=%d name=%q color=%q", tagUpdRes, err, updatedTagID, updatedTagName, updatedTagColor)
+	}
+
+	tagGetRes, err := scriptenv.Run(
+		scriptenv.Ctx{Context: context.Background(), App: app},
+		reg,
+		`local t = lariv.get_document_tag({ id = 11 }); return t.name .. ":" .. t.color`,
+		scriptenv.DefaultLimits,
+	)
+	if err != nil || tagGetRes != "Invoice:#6366f1" {
+		t.Fatalf("get_document_tag = (%#v, %v), want Invoice:#6366f1", tagGetRes, err)
+	}
+
+	tagSearchRes, err := scriptenv.Run(
+		scriptenv.Ctx{Context: context.Background(), App: app},
+		reg,
+		`local s = lariv.search_document_tags({ query = "Inv" }); return #s.results .. ":" .. s.results[1].name .. ":" .. s.results[1].color`,
+		scriptenv.DefaultLimits,
+	)
+	if err != nil || tagSearchRes != "1:Invoice:#6366f1" {
+		t.Fatalf("search_document_tags = (%#v, %v), want 1:Invoice:#6366f1", tagSearchRes, err)
 	}
 
 	hitls := llmassistant.ListHITLBindings(app)
-	var delBinding *llmassistant.HITLBinding
+	var delDocBinding, delTagBinding *llmassistant.HITLBinding
 	for i := range hitls {
-		if hitls[i].Name == "delete_document" {
-			delBinding = &hitls[i]
+		switch hitls[i].Name {
+		case "delete_document":
+			delDocBinding = &hitls[i]
+		case "delete_document_tag":
+			delTagBinding = &hitls[i]
 		}
 	}
-	if delBinding == nil {
+	if delDocBinding == nil {
 		t.Fatal("expected delete_document HITL binding")
 	}
-	if _, err := delBinding.Run(context.Background(), app, nil, []any{map[string]any{}}); err == nil || !strings.Contains(err.Error(), "positive document id") {
+	if _, err := delDocBinding.Run(context.Background(), app, nil, []any{map[string]any{}}); err == nil || !strings.Contains(err.Error(), "positive document id") {
 		t.Errorf("delete_document missing id error = %v, want positive document id", err)
 	}
-	if _, err := delBinding.Run(context.Background(), app, nil, []any{map[string]any{"id": int64(7)}}); err != nil || deletedID != 7 {
+	if _, err := delDocBinding.Run(context.Background(), app, nil, []any{map[string]any{"id": int64(7)}}); err != nil || deletedID != 7 {
 		t.Errorf("delete_document valid id err=%v, deletedID=%d", err, deletedID)
+	}
+
+	if delTagBinding == nil {
+		t.Fatal("expected delete_document_tag HITL binding")
+	}
+	if _, err := delTagBinding.Run(context.Background(), app, nil, []any{map[string]any{}}); err == nil || !strings.Contains(err.Error(), "positive document tag id") {
+		t.Errorf("delete_document_tag missing id error = %v, want positive document tag id", err)
+	}
+	if _, err := delTagBinding.Run(context.Background(), app, nil, []any{map[string]any{"id": int64(11)}}); err != nil || deletedTagID != 11 {
+		t.Errorf("delete_document_tag valid id err=%v, deletedTagID=%d", err, deletedTagID)
 	}
 }

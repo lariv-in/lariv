@@ -27,7 +27,6 @@ templ DocumentPage(app *core.App, ctx context.Context, title string, main string
 			<lariv-layout-topbar>
 				<div slot="topbar" style="display: flex; align-items: center; gap: 0.5rem;">
 					@webcomponents.TopbarButtons(app)
-					@Child(app, ctx, UsersTopbar)
 				</div>
 				@NavPage(app, ctx, title, main)
 			</lariv-layout-topbar>

@@ -16,9 +16,6 @@ const (
 	fragNav      = "lariv.dashboard.nav"
 	fragApps     = "lariv.dashboard.apps"
 
-	// fragTopbar is users' topbar fragment, referenced by name.
-	fragTopbar = "lariv.users.topbar"
-
 	appGridTag = "lariv-app-grid"
 )
 
@@ -52,9 +49,8 @@ func renderDocument(app *core.App, ctx context.Context) templ.Component {
 		return fragments.Fail(err)
 	}
 	return webcomponents.Document(app, reg, fragments.Page(app, ctx, fragments.PageView{
-		Title:      "Lariv",
-		TopbarFrag: fragTopbar,
-		AppsFrag:   fragApps,
+		Title:    "Lariv",
+		AppsFrag: fragApps,
 	}))
 }
 

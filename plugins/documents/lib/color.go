@@ -10,6 +10,11 @@ const (
 	defaultTagColor = 0x006366f1
 )
 
+// FormatTagColor formats a 24-bit RGB tag color as a #rrggbb hex string.
+func FormatTagColor(color int32) string {
+	return u24ToHex(uint32(color))
+}
+
 func u24ToHex(color uint32) string {
 	return fmt.Sprintf("#%06x", color&tagColorMask)
 }

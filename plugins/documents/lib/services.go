@@ -14,6 +14,8 @@ type DocumentWrite struct {
 	IssuedDate     *time.Time
 	Content        string
 	LuaScript      string
+	TagIDs         []int64
+	ReplaceTags    bool
 }
 
 type (
@@ -22,6 +24,11 @@ type (
 	GetDocumentFunc             func(ctx context.Context, id int64) (Document, error)
 	SearchDocumentsFunc         func(ctx context.Context, query string, limit int) ([]Document, error)
 	DeleteDocumentFunc          func(ctx context.Context, id int64) error
+	CreateDocumentTagFunc       func(ctx context.Context, name, color string) (DocumentTag, error)
+	UpdateDocumentTagFunc       func(ctx context.Context, id int64, name, color string) (DocumentTag, error)
+	GetDocumentTagFunc          func(ctx context.Context, id int64) (DocumentTag, error)
+	SearchDocumentTagsFunc      func(ctx context.Context, query string, limit int) ([]DocumentTag, error)
+	DeleteDocumentTagFunc       func(ctx context.Context, id int64) error
 	ListDocumentRevisionsFunc   func(ctx context.Context, documentID int64, limit, offset int) ([]DocumentRevision, int64, error)
 	GetDocumentRevisionFunc     func(ctx context.Context, documentID, revisionID int64) (DocumentRevision, error)
 	RestoreDocumentRevisionFunc func(ctx context.Context, documentID, revisionID int64, actorID *int64) (Document, error)
@@ -41,7 +48,12 @@ func installServices(app *core.App) {
 				return Document{}, err
 			}
 		}
-		return createDocument(ctx, pool, num, input.IssuedDate, input.Content, input.LuaScript)
+		doc, err := createDocumentWithActorAndTags(ctx, pool, num, input.IssuedDate, input.Content, input.LuaScript, nil, input.TagIDs)
+		if err != nil {
+			return Document{}, err
+		}
+		doc.TagIDs = normalizeTagIDs(input.TagIDs)
+		return doc, nil
 	}), "documents", "services", "create_document")
 
 	app.SetItem(UpdateDocumentFunc(func(ctx context.Context, id int64, input DocumentWrite) (Document, error) {
@@ -53,10 +65,16 @@ func installServices(app *core.App) {
 		if num == "" {
 			return Document{}, ValidationError{Message: "document_number is required"}
 		}
-		if err := updateDocument(ctx, pool, id, num, input.IssuedDate, input.Content, input.LuaScript); err != nil {
+		doc, err := updateDocumentWithRevisionAndTags(ctx, pool, id, num, input.IssuedDate, input.Content, input.LuaScript, input.TagIDs, input.ReplaceTags, RevisionSourceManual, nil, nil)
+		if err != nil {
 			return Document{}, err
 		}
-		return getDocument(ctx, pool, id)
+		tags, err := listTagsForDocument(ctx, pool, doc.ID)
+		if err != nil {
+			return Document{}, err
+		}
+		doc.TagIDs = tagIDsFromTags(tags)
+		return doc, nil
 	}), "documents", "services", "update_document")
 
 	app.SetItem(GetDocumentFunc(func(ctx context.Context, id int64) (Document, error) {
@@ -64,7 +82,16 @@ func installServices(app *core.App) {
 		if err != nil {
 			return Document{}, err
 		}
-		return getDocument(ctx, pool, id)
+		doc, err := getDocument(ctx, pool, id)
+		if err != nil {
+			return Document{}, err
+		}
+		tags, err := listTagsForDocument(ctx, pool, doc.ID)
+		if err != nil {
+			return Document{}, err
+		}
+		doc.TagIDs = tagIDsFromTags(tags)
+		return doc, nil
 	}), "documents", "services", "get_document")
 
 	app.SetItem(SearchDocumentsFunc(func(ctx context.Context, query string, limit int) ([]Document, error) {
@@ -80,7 +107,21 @@ func installServices(app *core.App) {
 			limit = 20
 		}
 		rows, _, err := listDocuments(ctx, pool, model, query, "", 1, limit, nil)
-		return rows, err
+		if err != nil || len(rows) == 0 {
+			return rows, err
+		}
+		docIDs := make([]int64, len(rows))
+		for i := range rows {
+			docIDs[i] = rows[i].ID
+		}
+		byDoc, err := listTagsForDocuments(ctx, pool, docIDs)
+		if err != nil {
+			return nil, err
+		}
+		for i := range rows {
+			rows[i].TagIDs = tagIDsFromTags(byDoc[rows[i].ID])
+		}
+		return rows, nil
 	}), "documents", "services", "search_documents")
 
 	app.SetItem(DeleteDocumentFunc(func(ctx context.Context, id int64) error {
@@ -90,6 +131,59 @@ func installServices(app *core.App) {
 		}
 		return deleteDocument(ctx, pool, id)
 	}), "documents", "services", "delete_document")
+
+	app.SetItem(CreateDocumentTagFunc(func(ctx context.Context, name, color string) (DocumentTag, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return DocumentTag{}, err
+		}
+		trimmedName, parsedColor, err := parseTagInput(name, color)
+		if err != nil {
+			return DocumentTag{}, err
+		}
+		return insertDocumentTag(ctx, pool, trimmedName, parsedColor)
+	}), "documents", "services", "create_document_tag")
+
+	app.SetItem(UpdateDocumentTagFunc(func(ctx context.Context, id int64, name, color string) (DocumentTag, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return DocumentTag{}, err
+		}
+		trimmedName, parsedColor, err := parseTagInput(name, color)
+		if err != nil {
+			return DocumentTag{}, err
+		}
+		return updateDocumentTag(ctx, pool, id, trimmedName, parsedColor)
+	}), "documents", "services", "update_document_tag")
+
+	app.SetItem(GetDocumentTagFunc(func(ctx context.Context, id int64) (DocumentTag, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return DocumentTag{}, err
+		}
+		return findDocumentTag(ctx, pool, id)
+	}), "documents", "services", "get_document_tag")
+
+	app.SetItem(SearchDocumentTagsFunc(func(ctx context.Context, query string, limit int) ([]DocumentTag, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return nil, err
+		}
+		model, _ := documentTagModel(app)
+		if limit <= 0 {
+			limit = 20
+		}
+		rows, _, err := listDocumentTags(ctx, pool, model, query, "", 1, limit)
+		return rows, err
+	}), "documents", "services", "search_document_tags")
+
+	app.SetItem(DeleteDocumentTagFunc(func(ctx context.Context, id int64) error {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return err
+		}
+		return deleteDocumentTag(ctx, pool, id)
+	}), "documents", "services", "delete_document_tag")
 
 	app.SetItem(ListDocumentRevisionsFunc(func(ctx context.Context, documentID int64, limit, offset int) ([]DocumentRevision, int64, error) {
 		pool, err := poolFromBus(app)
@@ -122,4 +216,31 @@ func installServices(app *core.App) {
 		}
 		return pruneAutosaveRevisions(ctx, pool, documentID)
 	}), "documents", "services", "prune_autosave_revisions")
+}
+
+func tagIDsFromTags(tags []DocumentTag) []int64 {
+	if len(tags) == 0 {
+		return nil
+	}
+	ids := make([]int64, len(tags))
+	for i, t := range tags {
+		ids[i] = t.ID
+	}
+	return ids
+}
+
+func parseTagInput(name, color string) (string, int32, error) {
+	trimmedName := strings.TrimSpace(name)
+	if trimmedName == "" {
+		return "", 0, ValidationError{Message: "Tag name is required."}
+	}
+	trimmedColor := strings.TrimSpace(color)
+	if trimmedColor == "" {
+		return trimmedName, defaultTagColor, nil
+	}
+	u24, ok := hexToU24(trimmedColor)
+	if !ok {
+		return "", 0, ValidationError{Message: "Color must be a 6-digit hex code (e.g. #6366f1)."}
+	}
+	return trimmedName, int32(u24), nil
 }

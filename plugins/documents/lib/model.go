@@ -17,6 +17,7 @@ type Document struct {
 	IssuedDate     *time.Time
 	Content        string
 	LuaScript      string
+	TagIDs         []int64
 }
 
 // DocumentRevision is one row of documents.document_revisions.

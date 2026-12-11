@@ -14,8 +14,3 @@ const (
 	FragForbidden    = "lariv.otp.forbidden"
 	FragSidebar      = "lariv.otp.sidebar"
 )
-
-// Users fragments reused as page chrome. They are referenced by name only.
-const (
-	UsersTopbar = "lariv.users.topbar"
-)

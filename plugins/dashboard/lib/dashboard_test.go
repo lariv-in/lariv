@@ -72,7 +72,14 @@ func newTestApp(t *testing.T) *core.App {
 	app.SetItem(optionalStub, "users", "guards", "optional_auth")
 	app.SetItem(roleStub, "users", "current_role")
 	addRoute(t, app, "users", "login", "/users/login")
-	if err := httplib.Register(app, fragTopbar, httplib.HTMLFragFunc(renderTopbarStub)); err != nil {
+	if err := httplib.Register(app, "lariv.users.topbar", httplib.HTMLFragFunc(renderTopbarStub)); err != nil {
+		t.Fatal(err)
+	}
+	if err := webcomponents.AddTopbarButton(app, webcomponents.TopbarButton{
+		Key:      "users.account",
+		Order:    1000,
+		Fragment: "lariv.users.topbar",
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := Install(app); err != nil {

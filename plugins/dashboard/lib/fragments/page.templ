@@ -15,7 +15,6 @@ templ Page(app *core.App, ctx context.Context, v PageView) {
 			<lariv-layout-topbar>
 				<div slot="topbar" style="display: flex; align-items: center; gap: 0.5rem;">
 					@webcomponents.TopbarButtons(app)
-					@Child(app, ctx, v.TopbarFrag)
 				</div>
 				<div slot="main">
 					@Child(app, ctx, v.AppsFrag)

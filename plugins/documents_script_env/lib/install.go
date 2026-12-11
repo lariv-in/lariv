@@ -30,7 +30,7 @@ func installScriptBindings(app *core.App) {
 		return
 	}
 
-	regCtx("create_document", `create_document({ document_number?, issued_date?, content? }) -> int  // new document id. document_number is auto-generated from preferences if omitted. issued_date is YYYY-MM-DD.`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("create_document", `create_document({ document_number?, issued_date?, content?, lua_script?, tag_ids? }) -> int  // new document id. document_number is auto-generated from preferences if omitted. issued_date is YYYY-MM-DD.`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			var obj map[string]any
 			if len(args) > 0 && args[0] != nil {
@@ -40,7 +40,7 @@ func installScriptBindings(app *core.App) {
 					return nil, err
 				}
 			}
-			input, err := parseDocumentWrite(obj)
+			input, err := parseDocumentWrite(obj, false)
 			if err != nil {
 				return nil, err
 			}
@@ -56,7 +56,7 @@ func installScriptBindings(app *core.App) {
 		})
 	})
 
-	regCtx("update_document", `update_document({ id, document_number, issued_date?, content? }) -> int  // updated document id (full replace). issued_date is YYYY-MM-DD.`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("update_document", `update_document({ id, document_number, issued_date?, content?, lua_script?, tag_ids? }) -> int  // updated document id (full replace; tag_ids preserves existing tags if omitted). issued_date is YYYY-MM-DD.`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			obj, err := requireObjectArg("update_document", args)
 			if err != nil {
@@ -66,7 +66,7 @@ func installScriptBindings(app *core.App) {
 			if !ok || id <= 0 {
 				return nil, errors.New("update_document requires a positive document id")
 			}
-			input, err := parseDocumentWrite(obj)
+			input, err := parseDocumentWrite(obj, true)
 			if err != nil {
 				return nil, err
 			}
@@ -85,15 +85,11 @@ func installScriptBindings(app *core.App) {
 		})
 	})
 
-	regCtx("get_document", `get_document({ id }) -> { id, document_number, issued_date, content }`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("get_document", `get_document({ id }) -> { id, document_number, issued_date, content, lua_script, tag_ids }`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
-			obj, err := requireObjectArg("get_document", args)
+			id, err := parseIDArg("get_document", "document", args)
 			if err != nil {
 				return nil, err
-			}
-			id, ok := asInt64(obj["id"])
-			if !ok || id <= 0 {
-				return nil, errors.New("get_document requires a positive document id")
 			}
 			getFn, ok := c.App.GetItem[documents.GetDocumentFunc]("documents", "services", "get_document")
 			if !ok || getFn == nil {
@@ -107,25 +103,9 @@ func installScriptBindings(app *core.App) {
 		})
 	})
 
-	regCtx("search_documents", `search_documents({ query?, limit? }) -> { results: [{ id, document_number, issued_date, content }] }`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("search_documents", `search_documents({ query?, limit? }) -> { results: [{ id, document_number, issued_date, content, lua_script, tag_ids }] }`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
-			var query string
-			limit := 20
-			if len(args) > 0 && args[0] != nil {
-				obj, err := requireObjectArg("search_documents", args)
-				if err != nil {
-					return nil, err
-				}
-				query, _ = obj["query"].(string)
-				if v, exists := obj["limit"]; exists && v != nil {
-					if l, ok := asInt64(v); ok && l > 0 {
-						if l > 50 {
-							l = 50
-						}
-						limit = int(l)
-					}
-				}
-			}
+			query, limit := parseSearchArgs(args)
 			searchFn, ok := c.App.GetItem[documents.SearchDocumentsFunc]("documents", "services", "search_documents")
 			if !ok || searchFn == nil {
 				return nil, errors.New("documents.services.search_documents not available")
@@ -141,6 +121,89 @@ func installScriptBindings(app *core.App) {
 			return map[string]any{"results": results}, nil
 		})
 	})
+
+	// Document tag bindings
+
+	regCtx("create_document_tag", `create_document_tag({ name, color? }) -> int  // new tag id. color is a 6-digit hex string (e.g. #6366f1).`, func(_ scriptenv.Ctx) scriptenv.Binding {
+		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
+			obj, err := requireObjectArg("create_document_tag", args)
+			if err != nil {
+				return nil, err
+			}
+			name, _ := obj["name"].(string)
+			color, _ := obj["color"].(string)
+			fn, ok := c.App.GetItem[documents.CreateDocumentTagFunc]("documents", "services", "create_document_tag")
+			if !ok || fn == nil {
+				return nil, errors.New("documents.services.create_document_tag not available")
+			}
+			t, err := fn(c.Context, name, color)
+			if err != nil {
+				return nil, err
+			}
+			return t.ID, nil
+		})
+	})
+
+	regCtx("update_document_tag", `update_document_tag({ id, name, color? }) -> int  // updated tag id. color is a 6-digit hex string (e.g. #6366f1).`, func(_ scriptenv.Ctx) scriptenv.Binding {
+		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
+			obj, err := requireObjectArg("update_document_tag", args)
+			if err != nil {
+				return nil, err
+			}
+			id, ok := asInt64(obj["id"])
+			if !ok || id <= 0 {
+				return nil, errors.New("update_document_tag requires a positive document tag id")
+			}
+			name, _ := obj["name"].(string)
+			color, _ := obj["color"].(string)
+			fn, ok := c.App.GetItem[documents.UpdateDocumentTagFunc]("documents", "services", "update_document_tag")
+			if !ok || fn == nil {
+				return nil, errors.New("documents.services.update_document_tag not available")
+			}
+			t, err := fn(c.Context, id, name, color)
+			if err != nil {
+				return nil, err
+			}
+			return t.ID, nil
+		})
+	})
+
+	regCtx("get_document_tag", `get_document_tag({ id }) -> { id, name, color }`, func(_ scriptenv.Ctx) scriptenv.Binding {
+		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
+			id, err := parseIDArg("get_document_tag", "document tag", args)
+			if err != nil {
+				return nil, err
+			}
+			fn, ok := c.App.GetItem[documents.GetDocumentTagFunc]("documents", "services", "get_document_tag")
+			if !ok || fn == nil {
+				return nil, errors.New("documents.services.get_document_tag not available")
+			}
+			t, err := fn(c.Context, id)
+			if err != nil {
+				return nil, err
+			}
+			return documentTagMap(t), nil
+		})
+	})
+
+	regCtx("search_document_tags", `search_document_tags({ query?, limit? }) -> { results: [{ id, name, color }] }`, func(_ scriptenv.Ctx) scriptenv.Binding {
+		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
+			query, limit := parseSearchArgs(args)
+			fn, ok := c.App.GetItem[documents.SearchDocumentTagsFunc]("documents", "services", "search_document_tags")
+			if !ok || fn == nil {
+				return nil, errors.New("documents.services.search_document_tags not available")
+			}
+			rows, err := fn(c.Context, query, limit)
+			if err != nil {
+				return nil, err
+			}
+			results := make([]map[string]any, 0, len(rows))
+			for _, t := range rows {
+				results = append(results, documentTagMap(t))
+			}
+			return map[string]any{"results": results}, nil
+		})
+	})
 }
 
 func installHITLBindings(app *core.App) {
@@ -152,13 +215,9 @@ func installHITLBindings(app *core.App) {
 		Name: "delete_document",
 		Doc:  "delete_document({ id }) -> { deleted, id }  // requires human approval",
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
-			obj, err := requireObjectArg("delete_document", args)
+			id, err := parseIDArg("delete_document", "document", args)
 			if err != nil {
 				return nil, err
-			}
-			id, ok := asInt64(obj["id"])
-			if !ok || id <= 0 {
-				return nil, errors.New("delete_document requires a positive document id")
 			}
 			delFn, ok := app.GetItem[documents.DeleteDocumentFunc]("documents", "services", "delete_document")
 			if !ok || delFn == nil {
@@ -170,14 +229,34 @@ func installHITLBindings(app *core.App) {
 			return map[string]any{"deleted": true, "id": id}, nil
 		},
 	})
+
+	regHITL(llmassistant.HITLBinding{
+		Name: "delete_document_tag",
+		Doc:  "delete_document_tag({ id }) -> { deleted, id }  // requires human approval. Removes the tag from documents.",
+		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
+			id, err := parseIDArg("delete_document_tag", "document tag", args)
+			if err != nil {
+				return nil, err
+			}
+			delFn, ok := app.GetItem[documents.DeleteDocumentTagFunc]("documents", "services", "delete_document_tag")
+			if !ok || delFn == nil {
+				return nil, errors.New("documents.services.delete_document_tag not available")
+			}
+			if err := delFn(ctx, id); err != nil {
+				return nil, err
+			}
+			return map[string]any{"deleted": true, "id": id}, nil
+		},
+	})
 }
 
-func parseDocumentWrite(obj map[string]any) (documents.DocumentWrite, error) {
+func parseDocumentWrite(obj map[string]any, isUpdate bool) (documents.DocumentWrite, error) {
 	if obj == nil {
-		return documents.DocumentWrite{}, nil
+		return documents.DocumentWrite{ReplaceTags: !isUpdate}, nil
 	}
 	docNumber, _ := obj["document_number"].(string)
 	content, _ := obj["content"].(string)
+	luaScript, _ := obj["lua_script"].(string)
 	var issuedDate *time.Time
 	if raw, exists := obj["issued_date"]; exists && raw != nil {
 		s, ok := raw.(string)
@@ -194,10 +273,14 @@ func parseDocumentWrite(obj map[string]any) (documents.DocumentWrite, error) {
 			issuedDate = &utc
 		}
 	}
+	tagIDs, hasTags := parseInt64Slice(obj["tag_ids"])
 	return documents.DocumentWrite{
 		DocumentNumber: strings.TrimSpace(docNumber),
 		IssuedDate:     issuedDate,
 		Content:        content,
+		LuaScript:      luaScript,
+		TagIDs:         tagIDs,
+		ReplaceTags:    !isUpdate || hasTags,
 	}, nil
 }
 
@@ -206,11 +289,79 @@ func documentMap(d documents.Document) map[string]any {
 	if d.IssuedDate != nil {
 		issuedDate = d.IssuedDate.UTC().Format("2006-01-02")
 	}
+	tagIDs := d.TagIDs
+	if tagIDs == nil {
+		tagIDs = []int64{}
+	}
 	return map[string]any{
 		"id":              d.ID,
 		"document_number": d.DocumentNumber,
 		"issued_date":     issuedDate,
 		"content":         d.Content,
+		"lua_script":      d.LuaScript,
+		"tag_ids":         tagIDs,
+	}
+}
+
+func documentTagMap(t documents.DocumentTag) map[string]any {
+	return map[string]any{
+		"id":    t.ID,
+		"name":  t.Name,
+		"color": documents.FormatTagColor(t.Color),
+	}
+}
+
+func parseIDArg(name, noun string, args []any) (int64, error) {
+	obj, err := requireObjectArg(name, args)
+	if err != nil {
+		return 0, err
+	}
+	id, ok := asInt64(obj["id"])
+	if !ok || id <= 0 {
+		return 0, fmt.Errorf("%s requires a positive %s id", name, noun)
+	}
+	return id, nil
+}
+
+func parseSearchArgs(args []any) (string, int) {
+	var query string
+	limit := 20
+	if len(args) > 0 && args[0] != nil {
+		if obj, ok := args[0].(map[string]any); ok {
+			query, _ = obj["query"].(string)
+			if v, exists := obj["limit"]; exists && v != nil {
+				if l, ok := asInt64(v); ok && l > 0 {
+					if l > 50 {
+						l = 50
+					}
+					limit = int(l)
+				}
+			}
+		}
+	}
+	return query, limit
+}
+
+func parseInt64Slice(v any) ([]int64, bool) {
+	if v == nil {
+		return nil, false
+	}
+	switch raw := v.(type) {
+	case []any:
+		out := make([]int64, 0, len(raw))
+		for _, item := range raw {
+			if n, ok := asInt64(item); ok && n > 0 {
+				out = append(out, n)
+			}
+		}
+		return out, true
+	case map[string]any:
+		if len(raw) == 0 {
+			return []int64{}, true
+		}
+		return nil, false
+	default:
+		return nil, false
 	}
 }
 
