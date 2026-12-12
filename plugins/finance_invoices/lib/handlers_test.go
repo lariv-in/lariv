@@ -112,4 +112,30 @@ func TestInvoiceRoutesAndValidation422(t *testing.T) {
 	if !strings.Contains(rec2.Body.String(), `display="Acme Corp"`) {
 		t.Fatalf("expected transacting_party display attribute on re-render, got:\n%s", rec2.Body.String())
 	}
+
+	draftKey, _ := httplib.Key(app, routeOwner, nameDraftCreate)
+	draftRoute, _ := routes[draftKey](app)
+	draftReq := httptest.NewRequest(http.MethodGet, routePath(app, nameDraftCreate), nil)
+	draftReq.Header.Set("X-Test-User", "1:admin:1")
+	draftRec := httptest.NewRecorder()
+	draftRoute.Handler.ServeHTTP(draftRec, draftReq)
+	if draftRec.Code != http.StatusOK {
+		t.Fatalf("GET draft create status=%d body=%s", draftRec.Code, draftRec.Body.String())
+	}
+	if !strings.Contains(draftRec.Body.String(), `<lariv-input-key-value name="references" label="References" value="[]"`) {
+		t.Fatalf("expected default empty references on draft create form, got:\n%s", draftRec.Body.String())
+	}
+
+	quotKey, _ := httplib.Key(app, routeOwner, nameQuotationCreate)
+	quotRoute, _ := routes[quotKey](app)
+	quotReq := httptest.NewRequest(http.MethodGet, routePath(app, nameQuotationCreate), nil)
+	quotReq.Header.Set("X-Test-User", "1:admin:1")
+	quotRec := httptest.NewRecorder()
+	quotRoute.Handler.ServeHTTP(quotRec, quotReq)
+	if quotRec.Code != http.StatusOK {
+		t.Fatalf("GET quotation create status=%d body=%s", quotRec.Code, quotRec.Body.String())
+	}
+	if !strings.Contains(quotRec.Body.String(), `<lariv-input-key-value name="references" label="References" value="[]"`) {
+		t.Fatalf("expected default empty references on quotation create form, got:\n%s", quotRec.Body.String())
+	}
 }

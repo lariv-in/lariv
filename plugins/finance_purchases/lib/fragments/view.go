@@ -122,6 +122,7 @@ type DetailView struct {
 	Number           string
 	TransactingParty string
 	Date             string
+	DeliveryDate     string
 	References       [][2]string
 	VNode            string
 	VNodeHref        string
@@ -157,6 +158,7 @@ type DraftFormView struct {
 	Number                 string
 	ReferencesJSON         string
 	Datetime               string
+	DeliveryDate           string
 	Remarks                string
 	LinesJSON              string
 }

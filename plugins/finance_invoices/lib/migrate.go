@@ -38,6 +38,12 @@ func installMigration(app *core.App) error {
 		Up:      invoiceEwayToReferencesUp,
 		Down:    invoiceEwayToReferencesDown,
 	})
+	registry.Add(busNamespace, migration.Migration{
+		Name:    "invoice_preferences_default_references",
+		Version: 5,
+		Up:      invoicePreferencesDefaultReferencesUp,
+		Down:    invoicePreferencesDefaultReferencesDown,
+	})
 	return nil
 }
 
@@ -67,6 +73,16 @@ func invoicePreferencesCompanyDown(ctx context.Context, tx pgx.Tx) error {
 		}
 	}
 	return nil
+}
+
+func invoicePreferencesDefaultReferencesUp(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `ALTER TABLE invoice_preferences ADD COLUMN IF NOT EXISTS default_references jsonb NOT NULL DEFAULT '[]'::jsonb`)
+	return err
+}
+
+func invoicePreferencesDefaultReferencesDown(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `ALTER TABLE invoice_preferences DROP COLUMN IF EXISTS default_references`)
+	return err
 }
 
 func invoiceReferencesJSONBUp(ctx context.Context, tx pgx.Tx) error {

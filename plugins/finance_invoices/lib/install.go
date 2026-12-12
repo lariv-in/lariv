@@ -310,9 +310,10 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 	}
 	var fmtStr, quotFmtStr, tmplStr string
 	var companyID *int64
+	var defaultRefs [][2]string
 	err = pool.QueryRow(ctx, `
-		SELECT COALESCE(invoice_number_format, ''), COALESCE(quotation_number_format, ''), COALESCE(invoice_pdf_template, ''), company_id
-		FROM finance_invoices.invoice_preferences WHERE id = 1`).Scan(&fmtStr, &quotFmtStr, &tmplStr, &companyID)
+		SELECT COALESCE(invoice_number_format, ''), COALESCE(quotation_number_format, ''), COALESCE(invoice_pdf_template, ''), company_id, COALESCE(default_references, '[]'::jsonb)
+		FROM finance_invoices.invoice_preferences WHERE id = 1`).Scan(&fmtStr, &quotFmtStr, &tmplStr, &companyID, &defaultRefs)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return "", err
 	}
@@ -335,8 +336,9 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 		`<lariv-input-text name="invoice_number_format" label="Invoice Number Format" value="%s"></lariv-input-text>`+
 			`<lariv-input-text name="quotation_number_format" label="Quotation Number Format" value="%s"></lariv-input-text>`+
 			`<lariv-input-foreign-key id="invoice_company" name="company_id" label="Company" value="%s" display="%s" href="%s?for=invoice_company" placeholder="Select a company…"></lariv-input-foreign-key>`+
+			`<lariv-input-key-value name="default_references" label="Default Invoice Reference Field" value="%s"></lariv-input-key-value>`+
 			`<lariv-input-code-textarea name="invoice_pdf_template" label="Invoice Typst Template" language="typst" value="%s"></lariv-input-code-textarea>`,
-		html.EscapeString(fmtStr), html.EscapeString(quotFmtStr), html.EscapeString(companyVal), html.EscapeString(companyDisp), html.EscapeString(companyHref), html.EscapeString(tmplStr),
+		html.EscapeString(fmtStr), html.EscapeString(quotFmtStr), html.EscapeString(companyVal), html.EscapeString(companyDisp), html.EscapeString(companyHref), html.EscapeString(financecommon.MarshalReferencesJSON(defaultRefs)), html.EscapeString(tmplStr),
 	), nil
 }
 
@@ -360,12 +362,16 @@ func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error
 	if id := parsePositiveInt64(r.FormValue("company_id")); id > 0 {
 		companyID = &id
 	}
+	defaultRefs, err := financecommon.ParseReferencesJSON(r.FormValue("default_references"))
+	if err != nil {
+		return fmt.Errorf("default_references: %w", err)
+	}
 	tmplStr := r.FormValue("invoice_pdf_template")
-	_, err := tx.Exec(ctx, `
-		INSERT INTO finance_invoices.invoice_preferences (id, created_at, updated_at, invoice_number_format, quotation_number_format, company_id, invoice_pdf_template)
-		VALUES (1, now(), now(), $1, $2, $3, NULLIF($4, ''))
-		ON CONFLICT (id) DO UPDATE SET updated_at = now(), invoice_number_format = EXCLUDED.invoice_number_format, quotation_number_format = EXCLUDED.quotation_number_format, company_id = EXCLUDED.company_id, invoice_pdf_template = EXCLUDED.invoice_pdf_template`,
-		fmtStr, quotFmtStr, companyID, tmplStr)
+	_, err = tx.Exec(ctx, `
+		INSERT INTO finance_invoices.invoice_preferences (id, created_at, updated_at, invoice_number_format, quotation_number_format, company_id, invoice_pdf_template, default_references)
+		VALUES (1, now(), now(), $1, $2, $3, NULLIF($4, ''), $5)
+		ON CONFLICT (id) DO UPDATE SET updated_at = now(), invoice_number_format = EXCLUDED.invoice_number_format, quotation_number_format = EXCLUDED.quotation_number_format, company_id = EXCLUDED.company_id, invoice_pdf_template = EXCLUDED.invoice_pdf_template, default_references = EXCLUDED.default_references`,
+		fmtStr, quotFmtStr, companyID, tmplStr, defaultRefs)
 	return err
 }
 

@@ -178,6 +178,7 @@ type InvoiceFormView struct {
 	Number                  string
 	ReferencesJSON          string
 	Datetime                string
+	DeliveryDate            string
 	Remarks                 string
 	LinesJSON               string
 	// Addons are the form addon sections, rendered below the line items editor in order.

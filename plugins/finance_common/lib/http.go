@@ -114,3 +114,24 @@ func FormatDatetimeLocal(t time.Time, loc *time.Location) string {
 	}
 	return t.In(loc).Format("2006-01-02T15:04")
 }
+
+// ParseOptionalDate parses an optional YYYY-MM-DD date string, returning nil when blank.
+func ParseOptionalDate(raw string) (*time.Time, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return nil, nil
+	}
+	t, err := time.Parse("2006-01-02", s)
+	if err != nil {
+		return nil, fmt.Errorf("invalid date %q (expected YYYY-MM-DD)", raw)
+	}
+	return &t, nil
+}
+
+// FormatOptionalDate formats an optional date as YYYY-MM-DD, returning "" when nil.
+func FormatOptionalDate(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return t.Format("2006-01-02")
+}

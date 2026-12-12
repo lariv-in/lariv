@@ -273,6 +273,7 @@ templ InvoiceForm(v InvoiceFormView) {
 			<lariv-input-foreign-key id="transacting_party" name="transacting_party_id" label="Transacting party" value={ v.TransactingPartyID } display={ v.TransactingPartyDisplay } href={ v.TransactingPartyPicker } placeholder="Select transacting party…"></lariv-input-foreign-key>
 			<lariv-input-foreign-key id="bank_account" name="bank_account_id" label="Bank Account" value={ v.BankAccountID } display={ v.BankAccountDisplay } href="/dashboard/bank-accounts/pick?for=bank_account" placeholder="Select bank account…"></lariv-input-foreign-key>
 			<lariv-input-datetime name="datetime" label="Date & Time" value={ v.Datetime } required></lariv-input-datetime>
+			<lariv-input-date name="delivery_date" label="Delivery Date" value={ v.DeliveryDate }></lariv-input-date>
 			<lariv-input-text name="number" label="Number (optional)" value={ v.Number }></lariv-input-text>
 			<lariv-input-key-value name="references" label="References" value={ v.ReferencesJSON }></lariv-input-key-value>
 			<lariv-input-textarea name="remarks" label="Remarks" value={ v.Remarks }></lariv-input-textarea>

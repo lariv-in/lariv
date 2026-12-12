@@ -99,3 +99,20 @@ func TestHubPageContextMenu(t *testing.T) {
 		t.Fatalf("expected 1 context-menu slot (omitted on immutable row), got %d in:\n%s", got, html)
 	}
 }
+
+func TestInvoiceFormHasDeliveryDate(t *testing.T) {
+	var buf bytes.Buffer
+	if err := InvoiceForm(InvoiceFormView{
+		Title:        "New Draft Invoice",
+		Action:       "/dashboard/finance/invoices/drafts/create",
+		Submit:       "Create Draft",
+		Datetime:     "2026-12-11T10:00",
+		DeliveryDate: "2026-12-15",
+	}).Render(context.Background(), &buf); err != nil {
+		t.Fatalf("InvoiceForm Render: %v", err)
+	}
+	want := `<lariv-input-date name="delivery_date" label="Delivery Date" value="2026-12-15"></lariv-input-date>`
+	if !strings.Contains(buf.String(), want) {
+		t.Fatalf("InvoiceForm missing %q in:\n%s", want, buf.String())
+	}
+}

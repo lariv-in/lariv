@@ -329,6 +329,18 @@ func defaultInvoiceBankAccount(ctx context.Context, app *core.App) (string, stri
 	return strconv.FormatInt(*id, 10), financecommon.BankAccountLabel(ctx, pool, *id)
 }
 
+func defaultInvoiceReferences(ctx context.Context, app *core.App) string {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		return "[]"
+	}
+	var refs [][2]string
+	if err := pool.QueryRow(ctx, `SELECT COALESCE(default_references, '[]'::jsonb) FROM finance_invoices.invoice_preferences WHERE id = 1`).Scan(&refs); err != nil {
+		return "[]"
+	}
+	return financecommon.MarshalReferencesJSON(refs)
+}
+
 func optInt64Ptr(v int64) *int64 {
 	if v <= 0 {
 		return nil
@@ -350,6 +362,7 @@ func draftCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
 			BankAccountID:          baID,
 			BankAccountDisplay:     baDisp,
+			ReferencesJSON:         defaultInvoiceReferences(r.Context(), app),
 			Datetime:               financecommon.FormatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())),
 			LinesJSON:              "[]",
 			Addons:                 renderFormAddons(r.Context(), app, 0),
@@ -375,6 +388,7 @@ func quotationCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) 
 			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
 			BankAccountID:          baID,
 			BankAccountDisplay:     baDisp,
+			ReferencesJSON:         defaultInvoiceReferences(r.Context(), app),
 			Datetime:               financecommon.FormatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())),
 			LinesJSON:              "[]",
 		}),
@@ -389,6 +403,7 @@ func handleDocCreate(app *core.App, w http.ResponseWriter, r *http.Request, kind
 	_ = financecommon.ParseRequestForm(r)
 	cid := parsePositiveInt64(r.FormValue("transacting_party_id"))
 	dtStr := strings.TrimSpace(r.FormValue("datetime"))
+	delivStr := strings.TrimSpace(r.FormValue("delivery_date"))
 	linesRaw := strings.TrimSpace(r.FormValue("lines"))
 	action := webcomponents.WithFor(routePath(app, nameDraftCreateSub), r)
 	cancel := routePath(app, nameDraftsList)
@@ -425,6 +440,7 @@ func handleDocCreate(app *core.App, w http.ResponseWriter, r *http.Request, kind
 				Number:                  r.FormValue("number"),
 				ReferencesJSON:          r.FormValue("references"),
 				Datetime:                dtStr,
+				DeliveryDate:            delivStr,
 				Remarks:                 r.FormValue("remarks"),
 				LinesJSON:               linesRaw,
 				Addons:                  addonSections,
@@ -438,6 +454,11 @@ func handleDocCreate(app *core.App, w http.ResponseWriter, r *http.Request, kind
 	dt, err := financecommon.ParseDatetime(dtStr, usersLib.Location(app, r.Context()))
 	if err != nil {
 		renderErr("Date & Time must be valid RFC3339.")
+		return
+	}
+	delivDate, err := financecommon.ParseOptionalDate(delivStr)
+	if err != nil {
+		renderErr("Delivery Date must be valid YYYY-MM-DD.")
 		return
 	}
 	var lines []LineInput
@@ -460,6 +481,7 @@ func handleDocCreate(app *core.App, w http.ResponseWriter, r *http.Request, kind
 		TransactingPartyID: cid,
 		BankAccountID:      optInt64Ptr(baID),
 		Datetime:           dt,
+		DeliveryDate:       delivDate,
 		Number:             r.FormValue("number"),
 		References:         refs,
 		Remarks:            r.FormValue("remarks"),
@@ -832,9 +854,10 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	var cid int64
 	var bankAcctID *int64
 	var dt time.Time
+	var delivDate *time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT COALESCE(number, ''), COALESCE("references", '[]'::jsonb), COALESCE(remarks, ''), transacting_party_id, bank_account_id, datetime
-		FROM finance_invoices.draft_invoices WHERE id = $1`, id).Scan(&num, &refs, &rem, &cid, &bankAcctID, &dt)
+		SELECT COALESCE(number, ''), COALESCE("references", '[]'::jsonb), COALESCE(remarks, ''), transacting_party_id, bank_account_id, datetime, delivery_date
+		FROM finance_invoices.draft_invoices WHERE id = $1`, id).Scan(&num, &refs, &rem, &cid, &bankAcctID, &dt, &delivDate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -875,6 +898,7 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Number:                  num,
 			ReferencesJSON:          financecommon.MarshalReferencesJSON(refs),
 			Datetime:                financecommon.FormatDatetimeLocal(dt, usersLib.Location(app, r.Context())),
+			DeliveryDate:            financecommon.FormatOptionalDate(delivDate),
 			Remarks:                 rem,
 			LinesJSON:               string(lb),
 			Addons:                  renderFormAddons(r.Context(), app, id),
@@ -892,6 +916,7 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	_ = financecommon.ParseRequestForm(r)
 	cid := parsePositiveInt64(r.FormValue("transacting_party_id"))
 	dtStr := strings.TrimSpace(r.FormValue("datetime"))
+	delivStr := strings.TrimSpace(r.FormValue("delivery_date"))
 	linesRaw := strings.TrimSpace(r.FormValue("lines"))
 	renderErr := func(msg string) {
 		renderFormError(app, w, r, fragments.Page{
@@ -911,6 +936,7 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				Number:                  r.FormValue("number"),
 				ReferencesJSON:          r.FormValue("references"),
 				Datetime:                dtStr,
+				DeliveryDate:            delivStr,
 				Remarks:                 r.FormValue("remarks"),
 				LinesJSON:               linesRaw,
 				Addons:                  renderFormAddons(r.Context(), app, id),
@@ -924,6 +950,11 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	dt, err := financecommon.ParseDatetime(dtStr, usersLib.Location(app, r.Context()))
 	if err != nil {
 		renderErr("Date & Time must be valid RFC3339.")
+		return
+	}
+	delivDate, err := financecommon.ParseOptionalDate(delivStr)
+	if err != nil {
+		renderErr("Delivery Date must be valid YYYY-MM-DD.")
 		return
 	}
 	var lines []LineInput
@@ -945,6 +976,7 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		TransactingPartyID: cid,
 		BankAccountID:      optInt64Ptr(parsePositiveInt64(r.FormValue("bank_account_id"))),
 		Datetime:           dt,
+		DeliveryDate:       delivDate,
 		Number:             r.FormValue("number"),
 		References:         refs,
 		Remarks:            r.FormValue("remarks"),
@@ -1415,10 +1447,11 @@ func quotationEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	var cid int64
 	var bankAcctID *int64
 	var dt time.Time
+	var delivDate *time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT COALESCE(number, ''), COALESCE("references", '[]'::jsonb), COALESCE(remarks, ''), transacting_party_id, bank_account_id, datetime
+		SELECT COALESCE(number, ''), COALESCE("references", '[]'::jsonb), COALESCE(remarks, ''), transacting_party_id, bank_account_id, datetime, delivery_date
 		FROM finance_invoices.quotation_invoices WHERE id = $1`, id).
-		Scan(&num, &refs, &rem, &cid, &bankAcctID, &dt)
+		Scan(&num, &refs, &rem, &cid, &bankAcctID, &dt, &delivDate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -1456,6 +1489,7 @@ func quotationEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Number:                  num,
 			ReferencesJSON:          financecommon.MarshalReferencesJSON(refs),
 			Datetime:                financecommon.FormatDatetimeLocal(dt, usersLib.Location(app, r.Context())),
+			DeliveryDate:            financecommon.FormatOptionalDate(delivDate),
 			Remarks:                 rem,
 			LinesJSON:               string(linesJSON),
 		}),
@@ -1472,6 +1506,7 @@ func quotationEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 	_ = financecommon.ParseRequestForm(r)
 	cid := parsePositiveInt64(r.FormValue("transacting_party_id"))
 	dtStr := strings.TrimSpace(r.FormValue("datetime"))
+	delivStr := strings.TrimSpace(r.FormValue("delivery_date"))
 	linesRaw := strings.TrimSpace(r.FormValue("lines"))
 	renderErr := func(msg string) {
 		renderFormError(app, w, r, fragments.Page{
@@ -1491,6 +1526,7 @@ func quotationEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 				Number:                  r.FormValue("number"),
 				ReferencesJSON:          r.FormValue("references"),
 				Datetime:                dtStr,
+				DeliveryDate:            delivStr,
 				Remarks:                 r.FormValue("remarks"),
 				LinesJSON:               linesRaw,
 			}),
@@ -1503,6 +1539,11 @@ func quotationEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 	dt, err := financecommon.ParseDatetime(dtStr, usersLib.Location(app, r.Context()))
 	if err != nil {
 		renderErr("Date & Time must be valid.")
+		return
+	}
+	delivDate, err := financecommon.ParseOptionalDate(delivStr)
+	if err != nil {
+		renderErr("Delivery Date must be valid YYYY-MM-DD.")
 		return
 	}
 	var lines []LineInput
@@ -1524,6 +1565,7 @@ func quotationEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 		TransactingPartyID: cid,
 		BankAccountID:      optInt64Ptr(parsePositiveInt64(r.FormValue("bank_account_id"))),
 		Datetime:           dt,
+		DeliveryDate:       delivDate,
 		Number:             r.FormValue("number"),
 		References:         refs,
 		Remarks:            r.FormValue("remarks"),

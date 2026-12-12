@@ -86,6 +86,19 @@ func TestPurchaseRoutesAndValidation422(t *testing.T) {
 	if rec.Code != http.StatusUnprocessableEntity || strings.Contains(rec.Body.String(), "<lariv-modal>") {
 		t.Fatalf("POST invalid status=%d body=%s", rec.Code, rec.Body.String())
 	}
+
+	draftKey, _ := httplib.Key(app, routeOwner, nameDraftCreate)
+	draftRoute, _ := routes[draftKey](app)
+	draftReq := httptest.NewRequest(http.MethodGet, routePath(app, nameDraftCreate), nil)
+	draftReq.Header.Set("X-Test-User", "1:admin:1")
+	draftRec := httptest.NewRecorder()
+	draftRoute.Handler.ServeHTTP(draftRec, draftReq)
+	if draftRec.Code != http.StatusOK {
+		t.Fatalf("GET draft create status=%d body=%s", draftRec.Code, draftRec.Body.String())
+	}
+	if !strings.Contains(draftRec.Body.String(), `<lariv-input-key-value name="references" label="References" value="[]"`) {
+		t.Fatalf("expected default empty references on draft create form, got:\n%s", draftRec.Body.String())
+	}
 }
 
 func TestPurchaseHubDefaultColumns(t *testing.T) {

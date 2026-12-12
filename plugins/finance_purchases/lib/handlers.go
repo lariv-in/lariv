@@ -249,6 +249,18 @@ func defaultPurchaseBankAccount(ctx context.Context, app *core.App) (string, str
 	return strconv.FormatInt(*id, 10), financecommon.BankAccountLabel(ctx, pool, *id)
 }
 
+func defaultPurchaseReferences(ctx context.Context, app *core.App) string {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		return "[]"
+	}
+	var refs [][2]string
+	if err := pool.QueryRow(ctx, `SELECT COALESCE(default_references, '[]'::jsonb) FROM finance_purchases.purchase_preferences WHERE id = 1`).Scan(&refs); err != nil {
+		return "[]"
+	}
+	return financecommon.MarshalReferencesJSON(refs)
+}
+
 func optInt64Ptr(v int64) *int64 {
 	if v <= 0 {
 		return nil
@@ -271,6 +283,7 @@ func draftCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			BankAccountID:          baID,
 			BankAccountDisplay:     baDisp,
 			VNodePicker:            vnodePickerHref(app),
+			ReferencesJSON:         defaultPurchaseReferences(r.Context(), app),
 			Datetime:               financecommon.FormatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())),
 			LinesJSON:              "[]",
 		}),
@@ -281,6 +294,7 @@ func draftCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	_ = financecommon.ParseRequestForm(r)
 	vid := parsePositiveInt64(r.FormValue("transacting_party_id"))
 	dtStr := strings.TrimSpace(r.FormValue("datetime"))
+	delivStr := strings.TrimSpace(r.FormValue("delivery_date"))
 	linesRaw := strings.TrimSpace(r.FormValue("lines"))
 	renderErr := func(msg string) {
 		renderFormError(app, w, r, fragments.Page{
@@ -300,6 +314,7 @@ func draftCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				Number:                 r.FormValue("number"),
 				ReferencesJSON:         r.FormValue("references"),
 				Datetime:               dtStr,
+				DeliveryDate:           delivStr,
 				Remarks:                r.FormValue("remarks"),
 				LinesJSON:              linesRaw,
 			}),
@@ -312,6 +327,11 @@ func draftCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	dt, err := financecommon.ParseDatetime(dtStr, usersLib.Location(app, r.Context()))
 	if err != nil {
 		renderErr("Date & Time must be valid RFC3339.")
+		return
+	}
+	delivDate, err := financecommon.ParseOptionalDate(delivStr)
+	if err != nil {
+		renderErr("Delivery Date must be valid YYYY-MM-DD.")
 		return
 	}
 	var lines []LineInput
@@ -336,6 +356,7 @@ func draftCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		BankAccountID:      optInt64Ptr(baID),
 		VNodeID:            optInt64Ptr(vnodeID),
 		Datetime:           dt,
+		DeliveryDate:       delivDate,
 		InternalNumber:     r.FormValue("internal_number"),
 		Number:             r.FormValue("number"),
 		References:         refs,
@@ -366,10 +387,11 @@ func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	var vid int64
 	var vnodeID *int64
 	var dt time.Time
+	var delivDate *time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT d.internal_number, COALESCE(d.number, ''), COALESCE(d."references", '[]'::jsonb), COALESCE(d.remarks, ''), d.transacting_party_id, d.vnode_id, d.datetime
+		SELECT d.internal_number, COALESCE(d.number, ''), COALESCE(d."references", '[]'::jsonb), COALESCE(d.remarks, ''), d.transacting_party_id, d.vnode_id, d.datetime, d.delivery_date
 		FROM finance_purchases.draft_purchases d WHERE d.id = $1`, id).
-		Scan(&internalNum, &num, &refs, &rem, &vid, &vnodeID, &dt)
+		Scan(&internalNum, &num, &refs, &rem, &vid, &vnodeID, &dt, &delivDate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -406,6 +428,7 @@ func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Number:           num,
 			TransactingParty: transactingPartyLabel(app, r, vid),
 			Date:             dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
+			DeliveryDate:     financecommon.FormatOptionalDate(delivDate),
 			References:       refs,
 			VNode:            vnodeName,
 			VNodeHref:        vnodeHref,
@@ -503,9 +526,10 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	var vid int64
 	var bankAcctID, vnodeID *int64
 	var dt time.Time
+	var delivDate *time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT internal_number, COALESCE(number, ''), COALESCE("references", '[]'::jsonb), COALESCE(remarks, ''), transacting_party_id, bank_account_id, vnode_id, datetime
-		FROM finance_purchases.draft_purchases WHERE id = $1`, id).Scan(&internalNum, &num, &refs, &rem, &vid, &bankAcctID, &vnodeID, &dt)
+		SELECT internal_number, COALESCE(number, ''), COALESCE("references", '[]'::jsonb), COALESCE(remarks, ''), transacting_party_id, bank_account_id, vnode_id, datetime, delivery_date
+		FROM finance_purchases.draft_purchases WHERE id = $1`, id).Scan(&internalNum, &num, &refs, &rem, &vid, &bankAcctID, &vnodeID, &dt, &delivDate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -554,6 +578,7 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Number:                 num,
 			ReferencesJSON:         financecommon.MarshalReferencesJSON(refs),
 			Datetime:               financecommon.FormatDatetimeLocal(dt, usersLib.Location(app, r.Context())),
+			DeliveryDate:           financecommon.FormatOptionalDate(delivDate),
 			Remarks:                rem,
 			LinesJSON:              string(lb),
 		}),
@@ -566,6 +591,7 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	_ = financecommon.ParseRequestForm(r)
 	vid := parsePositiveInt64(r.FormValue("transacting_party_id"))
 	dtStr := strings.TrimSpace(r.FormValue("datetime"))
+	delivStr := strings.TrimSpace(r.FormValue("delivery_date"))
 	linesRaw := strings.TrimSpace(r.FormValue("lines"))
 	renderErr := func(msg string) {
 		renderFormError(app, w, r, fragments.Page{
@@ -585,6 +611,7 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				Number:                 r.FormValue("number"),
 				ReferencesJSON:         r.FormValue("references"),
 				Datetime:               dtStr,
+				DeliveryDate:           delivStr,
 				Remarks:                r.FormValue("remarks"),
 				LinesJSON:              linesRaw,
 			}),
@@ -597,6 +624,11 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	dt, err := financecommon.ParseDatetime(dtStr, usersLib.Location(app, r.Context()))
 	if err != nil {
 		renderErr("Date & Time must be valid RFC3339.")
+		return
+	}
+	delivDate, err := financecommon.ParseOptionalDate(delivStr)
+	if err != nil {
+		renderErr("Delivery Date must be valid YYYY-MM-DD.")
 		return
 	}
 	var lines []LineInput
@@ -621,6 +653,7 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		BankAccountID:      optInt64Ptr(baID),
 		VNodeID:            optInt64Ptr(vnodeID),
 		Datetime:           dt,
+		DeliveryDate:       delivDate,
 		InternalNumber:     r.FormValue("internal_number"),
 		Number:             r.FormValue("number"),
 		References:         refs,
@@ -789,10 +822,11 @@ func postedDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	var vid, jeID int64
 	var vnodeID *int64
 	var dt time.Time
+	var delivDate *time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT p.internal_number, p.number, COALESCE(p."references", '[]'::jsonb), COALESCE(p.remarks, ''), p.transacting_party_id, p.vnode_id, p.datetime, p.journal_entry_id
+		SELECT p.internal_number, p.number, COALESCE(p."references", '[]'::jsonb), COALESCE(p.remarks, ''), p.transacting_party_id, p.vnode_id, p.datetime, p.delivery_date, p.journal_entry_id
 		FROM finance_purchases.posted_purchases p WHERE p.id = $1`, id).
-		Scan(&internalNum, &num, &refs, &rem, &vid, &vnodeID, &dt, &jeID)
+		Scan(&internalNum, &num, &refs, &rem, &vid, &vnodeID, &dt, &delivDate, &jeID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -829,6 +863,7 @@ func postedDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Number:           num,
 			TransactingParty: transactingPartyLabel(app, r, vid),
 			Date:             dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
+			DeliveryDate:     financecommon.FormatOptionalDate(delivDate),
 			References:       refs,
 			VNode:            vnodeName,
 			VNodeHref:        vnodeHref,
@@ -907,10 +942,11 @@ func cancelledDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 	var vid, revID int64
 	var vnodeID *int64
 	var dt time.Time
+	var delivDate *time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT c.internal_number, c.number, COALESCE(c."references", '[]'::jsonb), COALESCE(c.reason, ''), c.transacting_party_id, c.vnode_id, c.datetime, c.reversed_journal_entry_id
+		SELECT c.internal_number, c.number, COALESCE(c."references", '[]'::jsonb), COALESCE(c.reason, ''), c.transacting_party_id, c.vnode_id, c.datetime, c.delivery_date, c.reversed_journal_entry_id
 		FROM finance_purchases.cancelled_purchases c WHERE c.id = $1`, id).
-		Scan(&internalNum, &num, &refs, &rem, &vid, &vnodeID, &dt, &revID)
+		Scan(&internalNum, &num, &refs, &rem, &vid, &vnodeID, &dt, &delivDate, &revID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -947,6 +983,7 @@ func cancelledDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 			Number:           num,
 			TransactingParty: transactingPartyLabel(app, r, vid),
 			Date:             dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
+			DeliveryDate:     financecommon.FormatOptionalDate(delivDate),
 			References:       refs,
 			VNode:            vnodeName,
 			VNodeHref:        vnodeHref,

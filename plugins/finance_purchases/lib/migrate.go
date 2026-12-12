@@ -52,7 +52,23 @@ func installMigration(app *core.App) error {
 		Up:      purchaseInternalNumberUp,
 		Down:    purchaseInternalNumberDown,
 	})
+	registry.Add(busNamespace, migration.Migration{
+		Name:    "purchase_preferences_default_references",
+		Version: 7,
+		Up:      purchasePreferencesDefaultReferencesUp,
+		Down:    purchasePreferencesDefaultReferencesDown,
+	})
 	return nil
+}
+
+func purchasePreferencesDefaultReferencesUp(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `ALTER TABLE purchase_preferences ADD COLUMN IF NOT EXISTS default_references jsonb NOT NULL DEFAULT '[]'::jsonb`)
+	return err
+}
+
+func purchasePreferencesDefaultReferencesDown(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `ALTER TABLE purchase_preferences DROP COLUMN IF EXISTS default_references`)
+	return err
 }
 
 func purchaseInternalNumberUp(ctx context.Context, tx pgx.Tx) error {
