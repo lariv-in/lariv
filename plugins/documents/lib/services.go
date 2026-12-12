@@ -15,8 +15,18 @@ type DocumentWrite struct {
 	IssuedDate     *time.Time
 	Content        string
 	LuaScript      string
+	TemplateID     *int64
 	TagIDs         []int64
 	ReplaceTags    bool
+}
+
+// DocumentTemplateWrite holds the fields for creating or updating a DocumentTemplate.
+type DocumentTemplateWrite struct {
+	Name                 string
+	DocumentNumberFormat string
+	HTMLTemplate         string
+	TagIDs               []int64
+	ReplaceTags          bool
 }
 
 type (
@@ -34,6 +44,11 @@ type (
 	GetDocumentRevisionFunc     func(ctx context.Context, documentID, revisionID int64) (DocumentRevision, error)
 	RestoreDocumentRevisionFunc func(ctx context.Context, documentID, revisionID int64, actorID *int64) (Document, error)
 	PruneAutosaveRevisionsFunc  func(ctx context.Context, documentID int64) (int64, error)
+	CreateDocumentTemplateFunc  func(ctx context.Context, input DocumentTemplateWrite) (DocumentTemplate, error)
+	UpdateDocumentTemplateFunc  func(ctx context.Context, id int64, input DocumentTemplateWrite) (DocumentTemplate, error)
+	GetDocumentTemplateFunc     func(ctx context.Context, id int64) (DocumentTemplate, error)
+	SearchDocumentTemplatesFunc func(ctx context.Context, query string, limit int) ([]DocumentTemplate, error)
+	DeleteDocumentTemplateFunc  func(ctx context.Context, id int64) error
 )
 
 func installServices(app *core.App) {
@@ -44,12 +59,12 @@ func installServices(app *core.App) {
 		}
 		num := strings.TrimSpace(input.DocumentNumber)
 		if num == "" {
-			num, err = nextDocumentNumber(ctx, pool)
+			num, err = nextDocumentNumber(ctx, pool, input.TemplateID)
 			if err != nil {
 				return Document{}, err
 			}
 		}
-		doc, err := createDocumentWithActorAndTags(ctx, pool, num, strings.TrimSpace(input.RevisionNumber), input.IssuedDate, input.Content, input.LuaScript, nil, input.TagIDs)
+		doc, err := createDocumentFull(ctx, pool, num, strings.TrimSpace(input.RevisionNumber), input.IssuedDate, input.Content, input.LuaScript, input.TemplateID, nil, input.TagIDs)
 		if err != nil {
 			return Document{}, err
 		}
@@ -66,7 +81,7 @@ func installServices(app *core.App) {
 		if num == "" {
 			return Document{}, ValidationError{Message: "document_number is required"}
 		}
-		doc, err := updateDocumentWithRevisionAndTags(ctx, pool, id, num, strings.TrimSpace(input.RevisionNumber), input.IssuedDate, input.Content, input.LuaScript, input.TagIDs, input.ReplaceTags, RevisionSourceManual, nil, nil)
+		doc, err := updateDocumentFull(ctx, pool, id, num, strings.TrimSpace(input.RevisionNumber), input.IssuedDate, input.Content, input.LuaScript, input.TemplateID, input.TemplateID != nil, input.TagIDs, input.ReplaceTags, RevisionSourceManual, nil, nil)
 		if err != nil {
 			return Document{}, err
 		}
@@ -217,6 +232,54 @@ func installServices(app *core.App) {
 		}
 		return pruneAutosaveRevisions(ctx, pool, documentID)
 	}), "documents", "services", "prune_autosave_revisions")
+
+	app.SetItem(CreateDocumentTemplateFunc(func(ctx context.Context, input DocumentTemplateWrite) (DocumentTemplate, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return DocumentTemplate{}, err
+		}
+		return insertDocumentTemplate(ctx, pool, input.Name, input.DocumentNumberFormat, input.HTMLTemplate, input.TagIDs)
+	}), "documents", "services", "create_document_template")
+
+	app.SetItem(UpdateDocumentTemplateFunc(func(ctx context.Context, id int64, input DocumentTemplateWrite) (DocumentTemplate, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return DocumentTemplate{}, err
+		}
+		return updateDocumentTemplate(ctx, pool, id, input.Name, input.DocumentNumberFormat, input.HTMLTemplate, input.TagIDs, input.ReplaceTags)
+	}), "documents", "services", "update_document_template")
+
+	app.SetItem(GetDocumentTemplateFunc(func(ctx context.Context, id int64) (DocumentTemplate, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return DocumentTemplate{}, err
+		}
+		return findDocumentTemplate(ctx, pool, id)
+	}), "documents", "services", "get_document_template")
+
+	app.SetItem(SearchDocumentTemplatesFunc(func(ctx context.Context, query string, limit int) ([]DocumentTemplate, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return nil, err
+		}
+		model, err := documentTemplateModel(app)
+		if err != nil {
+			return nil, err
+		}
+		if limit <= 0 {
+			limit = 20
+		}
+		rows, _, err := listDocumentTemplates(ctx, pool, model, query, "", 1, limit)
+		return rows, err
+	}), "documents", "services", "search_document_templates")
+
+	app.SetItem(DeleteDocumentTemplateFunc(func(ctx context.Context, id int64) error {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return err
+		}
+		return deleteDocumentTemplate(ctx, pool, id)
+	}), "documents", "services", "delete_document_template")
 }
 
 func tagIDsFromTags(tags []DocumentTag) []int64 {

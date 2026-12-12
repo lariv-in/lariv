@@ -118,6 +118,10 @@ type DetailView struct {
 	PreviewAction       string
 	ExpectedUpdatedAt   string
 	Error               string
+	TemplateID          string
+	TemplateDisplay     string
+	TemplateHref        string
+	TemplateCreateHref  string
 	DocumentNumber      string
 	RevisionNumber      string
 	IssuedDate          string
@@ -126,6 +130,7 @@ type DetailView struct {
 	TagsJSON            string
 	TagsHref            string
 	TagsCreateHref      string
+	SavedTemplateID     string
 	SavedDocumentNumber string
 	SavedRevisionNumber string
 	SavedIssuedDate     string
@@ -181,20 +186,25 @@ type HistoryDetailView struct {
 
 // FormView drives DocumentForm.
 type FormView struct {
-	Title          string
-	Action         string
-	Cancel         string
-	Submit         string
-	Error          string
-	DocumentNumber string
-	RevisionNumber string
-	IssuedDate     string
-	Content        string
-	LuaScript      string
-	TagsJSON       string
-	TagsHref       string
-	TagsCreateHref string
-	DeleteHref     string
+	Title                string
+	Action               string
+	Cancel               string
+	Submit               string
+	Error                string
+	TemplateID           string
+	TemplateDisplay      string
+	TemplateHref         string
+	TemplateCreateHref   string
+	TemplateDefaultsHref string
+	DocumentNumber       string
+	RevisionNumber       string
+	IssuedDate           string
+	Content              string
+	LuaScript            string
+	TagsJSON             string
+	TagsHref             string
+	TagsCreateHref       string
+	DeleteHref           string
 }
 
 // DeleteView drives DeleteConfirm.
@@ -208,11 +218,13 @@ type DeleteView struct {
 
 // PreferencesView drives PreferencesForm.
 type PreferencesView struct {
-	Action               string
-	Error                string
-	Saved                bool
-	DocumentNumberFormat string
-	HTMLTemplate         string
+	Action                    string
+	Error                     string
+	Saved                     bool
+	DefaultTemplateID         string
+	DefaultTemplateDisplay    string
+	DefaultTemplateHref       string
+	DefaultTemplateCreateHref string
 }
 
 // TagRow is one document tag row in the tag catalog or picker table.
@@ -281,4 +293,82 @@ type TagSelectView struct {
 	PageSize int
 	PrevHref string
 	NextHref string
+}
+
+// TemplateRow is one document template row in the template catalog or picker table.
+type TemplateRow struct {
+	IDText               string
+	Name                 string
+	DocumentNumberFormat string
+	Tags                 []TagBadge
+	Href                 string
+	EditHref             string
+	DuplicateAction      string
+	DeleteHref           string
+}
+
+// TemplateTableView drives TemplateTable.
+type TemplateTableView struct {
+	Action                   string
+	CreateHref               string
+	Query                    string
+	Schema                   string
+	Sort                     string
+	ColumnsEncoded           string
+	Columns                  []webcomponents.ColumnOption
+	Enabled                  map[string]bool
+	Rows                     []TemplateRow
+	NameHref                 string
+	DocumentNumberFormatHref string
+	Error                    string
+	Page                     int
+	Pages                    int
+	PageSize                 int
+	PrevHref                 string
+	NextHref                 string
+}
+
+// TemplateFormView drives TemplateForm.
+type TemplateFormView struct {
+	Title                string
+	Action               string
+	Cancel               string
+	Submit               string
+	Error                string
+	Name                 string
+	DocumentNumberFormat string
+	HTMLTemplate         string
+	TagsJSON             string
+	TagsHref             string
+	TagsCreateHref       string
+	DeleteHref           string
+}
+
+// TemplateDetailView drives TemplateDetail.
+type TemplateDetailView struct {
+	IDText               string
+	Name                 string
+	DocumentNumberFormat string
+	HTMLTemplate         string
+	Tags                 []TagBadge
+	EditHref             string
+	DuplicateAction      string
+	DeleteHref           string
+}
+
+// TemplateSelectView drives TemplateSelect.
+type TemplateSelectView struct {
+	Action     string
+	CreateHref string
+	For        string
+	Query      string
+	Schema     string
+	Sort       string
+	Error      string
+	Rows       []TemplateRow
+	Page       int
+	Pages      int
+	PageSize   int
+	PrevHref   string
+	NextHref   string
 }

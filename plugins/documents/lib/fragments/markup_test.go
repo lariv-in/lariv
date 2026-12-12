@@ -126,7 +126,13 @@ func TestDocumentsMarkup(t *testing.T) {
 		t.Fatal(err)
 	}
 	formHTML := buf.String()
-	if !strings.Contains(formHTML, `<lariv-input-text name="document_number" label="Document Number" value="DOC-005"`) {
+	if !strings.Contains(formHTML, `<lariv-document-template-sync`) {
+		t.Errorf("missing lariv-document-template-sync wrapper:\n%s", formHTML)
+	}
+	if !strings.Contains(formHTML, `<lariv-input-foreign-key id="template" name="template_id" label="Document Template"`) {
+		t.Errorf("missing template_id foreign-key input:\n%s", formHTML)
+	}
+	if !strings.Contains(formHTML, `<lariv-input-text id="document_number" name="document_number" label="Document Number" value="DOC-005"`) {
 		t.Errorf("missing document_number input:\n%s", formHTML)
 	}
 	if !strings.Contains(formHTML, `<lariv-input-text name="revision_number" label="Revision Number" value="1"`) {
@@ -141,19 +147,60 @@ func TestDocumentsMarkup(t *testing.T) {
 
 	buf.Reset()
 	err = PreferencesForm(PreferencesView{
-		Action:               "/dashboard/documents/preferences",
-		DocumentNumberFormat: "DOC-{{YYYY}}-{{SEQ}}",
-		HTMLTemplate:         "<html>{{.DocumentNumber}}</html>",
+		Action:                 "/dashboard/documents/preferences",
+		DefaultTemplateID:      "1",
+		DefaultTemplateDisplay: "Default",
+		DefaultTemplateHref:    "/dashboard/document-templates/select",
 	}).Render(context.Background(), &buf)
 	if err != nil {
 		t.Fatal(err)
 	}
 	prefsHTML := buf.String()
-	if !strings.Contains(prefsHTML, `<lariv-input-text name="document_number_format" label="Document Number Format" value="DOC-{{YYYY}}-{{SEQ}}"`) {
-		t.Errorf("missing document_number_format input:\n%s", prefsHTML)
+	if !strings.Contains(prefsHTML, `<lariv-input-foreign-key id="default_template" name="default_template_id" label="Default Document Template" value="1" display="Default" href="/dashboard/document-templates/select"`) {
+		t.Errorf("missing default_template_id foreign-key input:\n%s", prefsHTML)
 	}
-	if !strings.Contains(prefsHTML, `<lariv-input-code-textarea name="html_template" label="HTML Export Template" language="html"`) {
-		t.Errorf("missing html_template code textarea:\n%s", prefsHTML)
+
+	buf.Reset()
+	err = TemplateForm(TemplateFormView{
+		Title:                "New template",
+		Action:               "/dashboard/document-templates/create",
+		Submit:               "Create",
+		Name:                 "Invoice",
+		DocumentNumberFormat: "INV-{{YYYY}}-{{SEQ}}",
+		HTMLTemplate:         "<html>{{.DocumentNumber}}</html>",
+		TagsJSON:             "[]",
+		TagsHref:             "/dashboard/document-tags/select",
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmplFormHTML := buf.String()
+	for _, want := range []string{
+		`<lariv-input-text name="name" label="Name" value="Invoice" required>`,
+		`<lariv-input-text name="document_number_format" label="Document Number Format" value="INV-{{YYYY}}-{{SEQ}}"`,
+		`<lariv-input-many-to-many id="template_tags" name="tags" label="Tags"`,
+		`<lariv-input-code-textarea name="html_template" label="HTML Export Template" language="html"`,
+	} {
+		if !strings.Contains(tmplFormHTML, want) {
+			t.Errorf("TemplateForm missing %q:\n%s", want, tmplFormHTML)
+		}
+	}
+
+	buf.Reset()
+	err = TemplateDetail(TemplateDetailView{
+		IDText:               "3",
+		Name:                 "Invoice",
+		DocumentNumberFormat: "INV-{{YYYY}}-{{SEQ}}",
+		DuplicateAction:      "/dashboard/document-templates/3/duplicate",
+		EditHref:             "/dashboard/document-templates/3/edit",
+		DeleteHref:           "/dashboard/document-templates/3/delete",
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmplDetailHTML := buf.String()
+	if !strings.Contains(tmplDetailHTML, `<lariv-button-post slot="actions" action="/dashboard/document-templates/3/duplicate" icon="copy" aria-label="Duplicate" title="Duplicate" shape="square" variant="plain"></lariv-button-post>`) {
+		t.Errorf("TemplateDetail missing duplicate button:\n%s", tmplDetailHTML)
 	}
 
 	buf.Reset()

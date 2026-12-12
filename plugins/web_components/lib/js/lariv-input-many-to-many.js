@@ -89,6 +89,14 @@ class LarivInputManyToMany extends HTMLElement {
     return this.#items;
   }
 
+  set items(next) {
+    this.#items = Array.isArray(next)
+      ? next.map((i) => this.#item(i.Key ?? i.value, i.Value ?? i.display, i.Color ?? i.color, i))
+      : [];
+    this.#page = 1;
+    this.#commitSelection();
+  }
+
   #readItems() {
     try {
       const parsed = JSON.parse(this.getAttribute("items") || "[]");

@@ -157,6 +157,21 @@ func TestToolRegistryAndScriptEnv(t *testing.T) {
 		}
 	}
 
+	getDef, _ := GetTool(app, "get_script_env")
+	for _, query := range []string{"read_vnode", "lariv.read_vnode"} {
+		gres, err := getDef.Execute(context.Background(), app, ToolContext{UserID: 1}, json.RawMessage(`{"name":"`+query+`"}`))
+		if err != nil {
+			t.Fatalf("get_script_env(%q) failed: %v", query, err)
+		}
+		gm := gres.(map[string]any)
+		if gm["name"] != "lariv.read_vnode" {
+			t.Fatalf("get_script_env(%q) name = %v, want lariv.read_vnode", query, gm["name"])
+		}
+		if doc, _ := gm["doc"].(string); !strings.HasPrefix(doc, "lariv.read_vnode(") {
+			t.Fatalf("get_script_env(%q) doc = %q, want prefix lariv.read_vnode(", query, doc)
+		}
+	}
+
 	regCtx, _ := app.GetItem[scriptenv.RegisterContextualFunc]("script_env", "services", "register_contextual")
 	var gotUserID int64
 	regCtx("probe_user", "probe_user() -> int", func(_ scriptenv.Ctx) scriptenv.Binding {

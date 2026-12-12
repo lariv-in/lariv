@@ -56,6 +56,12 @@ func installMigration(app *core.App) error {
 		Up:      addRevisionNumberUp,
 		Down:    addRevisionNumberDown,
 	})
+	registry.Add("documents", migration.Migration{
+		Name:    "add_document_templates",
+		Version: 8,
+		Up:      addDocumentTemplatesUp,
+		Down:    addDocumentTemplatesDown,
+	})
 	return nil
 }
 
@@ -241,6 +247,70 @@ func addRevisionNumberDown(ctx context.Context, tx pgx.Tx) error {
 	statements := []string{
 		`ALTER TABLE document_revisions DROP COLUMN IF EXISTS revision_number`,
 		`ALTER TABLE documents DROP COLUMN IF EXISTS revision_number`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addDocumentTemplatesUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`CREATE TABLE IF NOT EXISTS document_templates (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz,
+			updated_at timestamptz,
+			name text NOT NULL UNIQUE,
+			document_number_format text,
+			html_template text
+		)`,
+		`CREATE TABLE IF NOT EXISTS document_template_tag_links (
+			template_id bigint NOT NULL REFERENCES document_templates(id) ON DELETE CASCADE ON UPDATE CASCADE,
+			tag_id bigint NOT NULL REFERENCES document_tags(id) ON DELETE CASCADE ON UPDATE CASCADE,
+			PRIMARY KEY (template_id, tag_id)
+		)`,
+		`CREATE INDEX IF NOT EXISTS document_template_tag_links_tag_id_idx ON document_template_tag_links (tag_id)`,
+		`ALTER TABLE documents ADD COLUMN IF NOT EXISTS template_id bigint REFERENCES document_templates(id) ON DELETE SET NULL ON UPDATE CASCADE`,
+		`CREATE INDEX IF NOT EXISTS documents_template_id_idx ON documents (template_id)`,
+		`ALTER TABLE document_preferences ADD COLUMN IF NOT EXISTS default_template_id bigint REFERENCES document_templates(id) ON DELETE SET NULL ON UPDATE CASCADE`,
+		`WITH migrated AS (
+			INSERT INTO document_templates (created_at, updated_at, name, document_number_format, html_template)
+			SELECT COALESCE(created_at, now()), COALESCE(updated_at, now()), 'Default', document_number_format, html_template
+			FROM document_preferences
+			WHERE id = 1
+			ON CONFLICT (name) DO NOTHING
+			RETURNING id
+		)
+		UPDATE document_preferences
+		SET default_template_id = (SELECT id FROM migrated), updated_at = now()
+		WHERE id = 1 AND EXISTS (SELECT 1 FROM migrated)`,
+		`ALTER TABLE document_preferences DROP COLUMN IF EXISTS document_number_format`,
+		`ALTER TABLE document_preferences DROP COLUMN IF EXISTS html_template`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addDocumentTemplatesDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE document_preferences ADD COLUMN IF NOT EXISTS document_number_format text`,
+		`ALTER TABLE document_preferences ADD COLUMN IF NOT EXISTS html_template text`,
+		`UPDATE document_preferences p
+		SET document_number_format = t.document_number_format,
+		    html_template = t.html_template
+		FROM document_templates t
+		WHERE p.id = 1 AND p.default_template_id = t.id`,
+		`ALTER TABLE document_preferences DROP COLUMN IF EXISTS default_template_id`,
+		`DROP INDEX IF EXISTS documents_template_id_idx`,
+		`ALTER TABLE documents DROP COLUMN IF EXISTS template_id`,
+		`DROP TABLE IF EXISTS document_template_tag_links`,
+		`DROP TABLE IF EXISTS document_templates`,
 	}
 	for _, stmt := range statements {
 		if _, err := tx.Exec(ctx, stmt); err != nil {

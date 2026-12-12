@@ -40,8 +40,21 @@ const (
 	nameTagDetail      = "tags_detail"
 	nameTagEdit        = "tags_edit"
 	nameTagEditPost    = "tags_edit_submit"
-	nameTagDelete      = "tags_delete"
-	nameTagDeletePost  = "tags_delete_submit"
+	nameTagDelete         = "tags_delete"
+	nameTagDeletePost     = "tags_delete_submit"
+	nameTemplateList      = "templates_list"
+	nameTemplateListQuery = "templates_list_query"
+	nameTemplateCreate    = "templates_create"
+	nameTemplateCreatePost = "templates_create_submit"
+	nameTemplateSelect    = "templates_select"
+	nameTemplateSelectQuery = "templates_select_query"
+	nameTemplateDetail    = "templates_detail"
+	nameTemplateEdit      = "templates_edit"
+	nameTemplateEditPost  = "templates_edit_submit"
+	nameTemplateDelete     = "templates_delete"
+	nameTemplateDeletePost = "templates_delete_submit"
+	nameTemplateDuplicate  = "templates_duplicate"
+	nameTemplateDefaults   = "template_defaults"
 )
 
 type handlerFunc func(app *core.App, w http.ResponseWriter, r *http.Request)
@@ -73,6 +86,19 @@ func routeTable() []routeSpec {
 		{nameTagEditPost, http.MethodPost, "/dashboard/document-tags/{id}/edit", tagEditSubmit, false},
 		{nameTagDelete, http.MethodGet, "/dashboard/document-tags/{id}/delete", tagDeleteForm, true},
 		{nameTagDeletePost, http.MethodPost, "/dashboard/document-tags/{id}/delete", tagDeleteSubmit, false},
+		{nameTemplateList, http.MethodGet, "/dashboard/document-templates", templateListPage, true},
+		{nameTemplateListQuery, httplib.MethodQuery, "/dashboard/document-templates", templateListPage, true},
+		{nameTemplateCreate, http.MethodGet, "/dashboard/document-templates/create", templateCreateForm, true},
+		{nameTemplateCreatePost, http.MethodPost, "/dashboard/document-templates/create", templateCreateSubmit, false},
+		{nameTemplateSelect, http.MethodGet, "/dashboard/document-templates/select", templateSelectPage, true},
+		{nameTemplateSelectQuery, httplib.MethodQuery, "/dashboard/document-templates/select", templateSelectPage, true},
+		{nameTemplateDetail, http.MethodGet, "/dashboard/document-templates/{id}", templateDetailPage, true},
+		{nameTemplateEdit, http.MethodGet, "/dashboard/document-templates/{id}/edit", templateEditForm, true},
+		{nameTemplateEditPost, http.MethodPost, "/dashboard/document-templates/{id}/edit", templateEditSubmit, false},
+		{nameTemplateDelete, http.MethodGet, "/dashboard/document-templates/{id}/delete", templateDeleteForm, true},
+		{nameTemplateDeletePost, http.MethodPost, "/dashboard/document-templates/{id}/delete", templateDeleteSubmit, false},
+		{nameTemplateDuplicate, http.MethodPost, "/dashboard/document-templates/{id}/duplicate", templateDuplicateSubmit, false},
+		{nameTemplateDefaults, http.MethodGet, "/dashboard/documents/template-defaults", templateDefaultsHandler, false},
 		{namePreview, http.MethodPost, "/dashboard/documents/preview", previewHTMLHandler, false},
 		{nameDetail, http.MethodGet, "/dashboard/documents/{id}", detailPage, true},
 		{nameDetailSubmit, http.MethodPost, "/dashboard/documents/{id}", detailSubmit, false},

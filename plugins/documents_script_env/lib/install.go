@@ -13,8 +13,8 @@ import (
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 )
 
-// Install registers document CRUD bindings in script_env and the HITL-gated
-// delete_document binding in llm_assistant.
+// Install registers document, tag, and template CRUD bindings in script_env
+// and HITL-gated delete bindings in llm_assistant.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -30,7 +30,7 @@ func installScriptBindings(app *core.App) {
 		return
 	}
 
-	regCtx("create_document", `create_document({ document_number?, revision_number?, issued_date?, content?, lua_script?, tag_ids? }) -> int  // new document id. document_number is auto-generated from preferences if omitted. issued_date is YYYY-MM-DD.`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("create_document", `create_document({ document_number?, revision_number?, issued_date?, content?, lua_script?, template_id?, tag_ids? }) -> int  // new document id. document_number is auto-generated from template/preferences if omitted. issued_date is YYYY-MM-DD.`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			var obj map[string]any
 			if len(args) > 0 && args[0] != nil {
@@ -56,7 +56,7 @@ func installScriptBindings(app *core.App) {
 		})
 	})
 
-	regCtx("update_document", `update_document({ id, document_number, revision_number?, issued_date?, content?, lua_script?, tag_ids? }) -> int  // updated document id (full replace; tag_ids preserves existing tags if omitted). issued_date is YYYY-MM-DD.`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("update_document", `update_document({ id, document_number, revision_number?, issued_date?, content?, lua_script?, template_id?, tag_ids? }) -> int  // updated document id (full replace; template_id and tag_ids preserve existing values if omitted). issued_date is YYYY-MM-DD.`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			obj, err := requireObjectArg("update_document", args)
 			if err != nil {
@@ -85,7 +85,7 @@ func installScriptBindings(app *core.App) {
 		})
 	})
 
-	regCtx("get_document", `get_document({ id }) -> { id, document_number, revision_number, issued_date, content, lua_script, tag_ids, created_at, updated_at }`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("get_document", `get_document({ id }) -> { id, document_number, revision_number, issued_date, content, lua_script, template_id, tag_ids, created_at, updated_at }`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			id, err := parseIDArg("get_document", "document", args)
 			if err != nil {
@@ -103,7 +103,7 @@ func installScriptBindings(app *core.App) {
 		})
 	})
 
-	regCtx("search_documents", `search_documents({ query?, limit? }) -> { results: [{ id, document_number, revision_number, issued_date, content, lua_script, tag_ids, created_at, updated_at }] }`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("search_documents", `search_documents({ query?, limit? }) -> { results: [{ id, document_number, revision_number, issued_date, content, lua_script, template_id, tag_ids, created_at, updated_at }] }`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			query, limit := parseSearchArgs(args)
 			searchFn, ok := c.App.GetItem[documents.SearchDocumentsFunc]("documents", "services", "search_documents")
@@ -204,6 +204,93 @@ func installScriptBindings(app *core.App) {
 			return map[string]any{"results": results}, nil
 		})
 	})
+
+	// Document template bindings
+
+	regCtx("create_document_template", `create_document_template({ name, document_number_format?, html_template?, tag_ids? }) -> int  // new document template id.`, func(_ scriptenv.Ctx) scriptenv.Binding {
+		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
+			obj, err := requireObjectArg("create_document_template", args)
+			if err != nil {
+				return nil, err
+			}
+			input := parseDocumentTemplateWrite(obj, false)
+			if input.Name == "" {
+				return nil, errors.New("name is required")
+			}
+			fn, ok := c.App.GetItem[documents.CreateDocumentTemplateFunc]("documents", "services", "create_document_template")
+			if !ok || fn == nil {
+				return nil, errors.New("documents.services.create_document_template not available")
+			}
+			tmpl, err := fn(c.Context, input)
+			if err != nil {
+				return nil, err
+			}
+			return tmpl.ID, nil
+		})
+	})
+
+	regCtx("update_document_template", `update_document_template({ id, name, document_number_format?, html_template?, tag_ids? }) -> int  // updated document template id (full replace; tag_ids preserves existing tags if omitted).`, func(_ scriptenv.Ctx) scriptenv.Binding {
+		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
+			obj, err := requireObjectArg("update_document_template", args)
+			if err != nil {
+				return nil, err
+			}
+			id, ok := asInt64(obj["id"])
+			if !ok || id <= 0 {
+				return nil, errors.New("update_document_template requires a positive document template id")
+			}
+			input := parseDocumentTemplateWrite(obj, true)
+			if input.Name == "" {
+				return nil, errors.New("name is required")
+			}
+			fn, ok := c.App.GetItem[documents.UpdateDocumentTemplateFunc]("documents", "services", "update_document_template")
+			if !ok || fn == nil {
+				return nil, errors.New("documents.services.update_document_template not available")
+			}
+			tmpl, err := fn(c.Context, id, input)
+			if err != nil {
+				return nil, err
+			}
+			return tmpl.ID, nil
+		})
+	})
+
+	regCtx("get_document_template", `get_document_template({ id }) -> { id, name, document_number_format, html_template, tag_ids, created_at, updated_at }`, func(_ scriptenv.Ctx) scriptenv.Binding {
+		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
+			id, err := parseIDArg("get_document_template", "document template", args)
+			if err != nil {
+				return nil, err
+			}
+			fn, ok := c.App.GetItem[documents.GetDocumentTemplateFunc]("documents", "services", "get_document_template")
+			if !ok || fn == nil {
+				return nil, errors.New("documents.services.get_document_template not available")
+			}
+			tmpl, err := fn(c.Context, id)
+			if err != nil {
+				return nil, err
+			}
+			return documentTemplateMap(tmpl), nil
+		})
+	})
+
+	regCtx("search_document_templates", `search_document_templates({ query?, limit? }) -> { results: [{ id, name, document_number_format, html_template, tag_ids, created_at, updated_at }] }`, func(_ scriptenv.Ctx) scriptenv.Binding {
+		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
+			query, limit := parseSearchArgs(args)
+			fn, ok := c.App.GetItem[documents.SearchDocumentTemplatesFunc]("documents", "services", "search_document_templates")
+			if !ok || fn == nil {
+				return nil, errors.New("documents.services.search_document_templates not available")
+			}
+			rows, err := fn(c.Context, query, limit)
+			if err != nil {
+				return nil, err
+			}
+			results := make([]map[string]any, 0, len(rows))
+			for _, tmpl := range rows {
+				results = append(results, documentTemplateMap(tmpl))
+			}
+			return map[string]any{"results": results}, nil
+		})
+	})
 }
 
 func installHITLBindings(app *core.App) {
@@ -248,6 +335,25 @@ func installHITLBindings(app *core.App) {
 			return map[string]any{"deleted": true, "id": id}, nil
 		},
 	})
+
+	regHITL(llmassistant.HITLBinding{
+		Name: "delete_document_template",
+		Doc:  "delete_document_template({ id }) -> { deleted, id }  // requires human approval",
+		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
+			id, err := parseIDArg("delete_document_template", "document template", args)
+			if err != nil {
+				return nil, err
+			}
+			delFn, ok := app.GetItem[documents.DeleteDocumentTemplateFunc]("documents", "services", "delete_document_template")
+			if !ok || delFn == nil {
+				return nil, errors.New("documents.services.delete_document_template not available")
+			}
+			if err := delFn(ctx, id); err != nil {
+				return nil, err
+			}
+			return map[string]any{"deleted": true, "id": id}, nil
+		},
+	})
 }
 
 func parseDocumentWrite(obj map[string]any, isUpdate bool) (documents.DocumentWrite, error) {
@@ -274,6 +380,14 @@ func parseDocumentWrite(obj map[string]any, isUpdate bool) (documents.DocumentWr
 			issuedDate = &utc
 		}
 	}
+	var templateID *int64
+	if raw, exists := obj["template_id"]; exists && raw != nil {
+		id, ok := asInt64(raw)
+		if !ok || id <= 0 {
+			return documents.DocumentWrite{}, errors.New("template_id must be a positive integer")
+		}
+		templateID = &id
+	}
 	tagIDs, hasTags := parseInt64Slice(obj["tag_ids"])
 	return documents.DocumentWrite{
 		DocumentNumber: strings.TrimSpace(docNumber),
@@ -281,9 +395,24 @@ func parseDocumentWrite(obj map[string]any, isUpdate bool) (documents.DocumentWr
 		IssuedDate:     issuedDate,
 		Content:        content,
 		LuaScript:      luaScript,
+		TemplateID:     templateID,
 		TagIDs:         tagIDs,
 		ReplaceTags:    !isUpdate || hasTags,
 	}, nil
+}
+
+func parseDocumentTemplateWrite(obj map[string]any, isUpdate bool) documents.DocumentTemplateWrite {
+	name, _ := obj["name"].(string)
+	docNumFormat, _ := obj["document_number_format"].(string)
+	htmlTmpl, _ := obj["html_template"].(string)
+	tagIDs, hasTags := parseInt64Slice(obj["tag_ids"])
+	return documents.DocumentTemplateWrite{
+		Name:                 strings.TrimSpace(name),
+		DocumentNumberFormat: strings.TrimSpace(docNumFormat),
+		HTMLTemplate:         htmlTmpl,
+		TagIDs:               tagIDs,
+		ReplaceTags:          !isUpdate || hasTags,
+	}
 }
 
 func documentMap(d documents.Document) map[string]any {
@@ -291,14 +420,12 @@ func documentMap(d documents.Document) map[string]any {
 	if d.IssuedDate != nil {
 		issuedDate = d.IssuedDate.UTC().Format("2006-01-02")
 	}
-	var createdAt any
-	if d.CreatedAt != nil {
-		createdAt = d.CreatedAt.UTC().Format(time.RFC3339Nano)
+	var templateID any
+	if d.TemplateID != nil {
+		templateID = *d.TemplateID
 	}
-	var updatedAt any
-	if d.UpdatedAt != nil {
-		updatedAt = d.UpdatedAt.UTC().Format(time.RFC3339Nano)
-	}
+	createdAt := formatOptionalTime(d.CreatedAt)
+	updatedAt := formatOptionalTime(d.UpdatedAt)
 	tagIDs := d.TagIDs
 	if tagIDs == nil {
 		tagIDs = []int64{}
@@ -310,10 +437,34 @@ func documentMap(d documents.Document) map[string]any {
 		"issued_date":     issuedDate,
 		"content":         d.Content,
 		"lua_script":      d.LuaScript,
+		"template_id":     templateID,
 		"tag_ids":         tagIDs,
 		"created_at":      createdAt,
 		"updated_at":      updatedAt,
 	}
+}
+
+func documentTemplateMap(t documents.DocumentTemplate) map[string]any {
+	tagIDs := t.TagIDs
+	if tagIDs == nil {
+		tagIDs = []int64{}
+	}
+	return map[string]any{
+		"id":                     t.ID,
+		"name":                   t.Name,
+		"document_number_format": t.DocumentNumberFormat,
+		"html_template":          t.HTMLTemplate,
+		"tag_ids":                tagIDs,
+		"created_at":             formatOptionalTime(t.CreatedAt),
+		"updated_at":             formatOptionalTime(t.UpdatedAt),
+	}
+}
+
+func formatOptionalTime(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	return t.UTC().Format(time.RFC3339Nano)
 }
 
 func documentTagMap(t documents.DocumentTag) map[string]any {

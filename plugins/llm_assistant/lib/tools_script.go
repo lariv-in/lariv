@@ -100,16 +100,37 @@ func getScriptEnvTool() ToolDefinition {
 			if err := json.Unmarshal(raw, &args); err != nil {
 				return nil, err
 			}
+			lookupName := strings.TrimPrefix(strings.TrimSpace(args.Name), "lariv.")
+			if lookupName == "" {
+				return nil, errors.New("binding not found")
+			}
 			var docs []string
 			if fn, ok := app.GetItem[func() []string]("script_env", "services", "binding_docs"); ok && fn != nil {
 				docs = fn()
 			}
+			matchedDoc := ""
 			for _, d := range docs {
-				if strings.HasPrefix(d, args.Name+"(") || strings.Contains(d, args.Name) {
-					return map[string]any{"name": args.Name, "doc": d}, nil
+				if strings.HasPrefix(d, lookupName+"(") || strings.HasPrefix(d, lookupName+" ") || d == lookupName ||
+					strings.HasPrefix(d, "lariv."+lookupName+"(") || strings.HasPrefix(d, "lariv."+lookupName+" ") || d == "lariv."+lookupName {
+					matchedDoc = d
+					break
 				}
 			}
-			return nil, errors.New("binding not found")
+			if matchedDoc == "" {
+				for _, d := range docs {
+					if strings.Contains(d, lookupName) {
+						matchedDoc = d
+						break
+					}
+				}
+			}
+			if matchedDoc == "" {
+				return nil, errors.New("binding not found")
+			}
+			if !strings.HasPrefix(matchedDoc, "lariv.") {
+				matchedDoc = "lariv." + matchedDoc
+			}
+			return map[string]any{"name": "lariv." + lookupName, "doc": matchedDoc}, nil
 		},
 		FormatArgs:     formatGetScriptEnvArgs,
 		FormatResponse: formatGetScriptEnvResponse,

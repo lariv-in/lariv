@@ -34,29 +34,50 @@ func formatDocumentNumber(format string, dt time.Time, seq int64) string {
 	).Replace(format)
 }
 
+func templateNumberFormat(ctx context.Context, pool *pgxpool.Pool, templateID *int64) (string, error) {
+	if pool == nil || templateID == nil || *templateID <= 0 {
+		return defaultDocumentNumberFormat, nil
+	}
+	tmpl, err := findDocumentTemplate(ctx, pool, *templateID)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(tmpl.DocumentNumberFormat) == "" {
+		return defaultDocumentNumberFormat, nil
+	}
+	return tmpl.DocumentNumberFormat, nil
+}
+
 // previewNextDocumentNumber computes the next document number without consuming the sequence.
-func previewNextDocumentNumber(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+func previewNextDocumentNumber(ctx context.Context, pool *pgxpool.Pool, templateID *int64) (string, error) {
 	if pool == nil {
 		return formatDocumentNumber(defaultDocumentNumberFormat, time.Now().UTC(), 1), nil
 	}
-	prefs, err := loadPreferences(ctx, pool)
+	format, err := templateNumberFormat(ctx, pool, templateID)
 	if err != nil {
 		return "", err
+	}
+	return previewNextDocumentNumberForFormat(ctx, pool, format)
+}
+
+func previewNextDocumentNumberForFormat(ctx context.Context, pool *pgxpool.Pool, format string) (string, error) {
+	if pool == nil {
+		return formatDocumentNumber(format, time.Now().UTC(), 1), nil
 	}
 	var nextSeq int64 = 1
 	var count int64
 	if err := pool.QueryRow(ctx, `SELECT COALESCE(MAX(id), 0) + 1 FROM documents.documents`).Scan(&count); err == nil && count > nextSeq {
 		nextSeq = count
 	}
-	return formatDocumentNumber(prefs.DocumentNumberFormat, time.Now().UTC(), nextSeq), nil
+	return formatDocumentNumber(format, time.Now().UTC(), nextSeq), nil
 }
 
 // nextDocumentNumber allocates a sequence value and formats the next document number.
-func nextDocumentNumber(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+func nextDocumentNumber(ctx context.Context, pool *pgxpool.Pool, templateID *int64) (string, error) {
 	if pool == nil {
 		return formatDocumentNumber(defaultDocumentNumberFormat, time.Now().UTC(), 1), nil
 	}
-	prefs, err := loadPreferences(ctx, pool)
+	format, err := templateNumberFormat(ctx, pool, templateID)
 	if err != nil {
 		return "", err
 	}
@@ -64,5 +85,5 @@ func nextDocumentNumber(ctx context.Context, pool *pgxpool.Pool) (string, error)
 	if err := pool.QueryRow(ctx, `SELECT nextval('documents.document_number_seq')`).Scan(&seq); err != nil {
 		return "", err
 	}
-	return formatDocumentNumber(prefs.DocumentNumberFormat, time.Now().UTC(), seq), nil
+	return formatDocumentNumber(format, time.Now().UTC(), seq), nil
 }

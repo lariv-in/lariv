@@ -66,6 +66,10 @@ func createDocumentWithActor(ctx context.Context, pool *pgxpool.Pool, docNumber,
 }
 
 func createDocumentWithActorAndTags(ctx context.Context, pool *pgxpool.Pool, docNumber, revisionNumber string, issuedDate *time.Time, content, luaScript string, actorID *int64, tagIDs []int64) (Document, error) {
+	return createDocumentFull(ctx, pool, docNumber, revisionNumber, issuedDate, content, luaScript, nil, actorID, tagIDs)
+}
+
+func createDocumentFull(ctx context.Context, pool *pgxpool.Pool, docNumber, revisionNumber string, issuedDate *time.Time, content, luaScript string, templateID, actorID *int64, tagIDs []int64) (Document, error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return Document{}, err
@@ -75,11 +79,11 @@ func createDocumentWithActorAndTags(ctx context.Context, pool *pgxpool.Pool, doc
 	now := time.Now().UTC()
 	var doc Document
 	err = tx.QueryRow(ctx, `
-		INSERT INTO documents.documents (created_at, updated_at, document_number, revision_number, issued_date, content, lua_script)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		RETURNING id, created_at, updated_at, document_number, revision_number, issued_date, content, lua_script`,
-		now, now, docNumber, revisionNumber, issuedDate, content, luaScript,
-	).Scan(&doc.ID, &doc.CreatedAt, &doc.UpdatedAt, &doc.DocumentNumber, &doc.RevisionNumber, &doc.IssuedDate, &doc.Content, &doc.LuaScript)
+		INSERT INTO documents.documents (created_at, updated_at, document_number, revision_number, issued_date, content, lua_script, template_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		RETURNING id, created_at, updated_at, document_number, revision_number, issued_date, content, lua_script, template_id`,
+		now, now, docNumber, revisionNumber, issuedDate, content, luaScript, templateID,
+	).Scan(&doc.ID, &doc.CreatedAt, &doc.UpdatedAt, &doc.DocumentNumber, &doc.RevisionNumber, &doc.IssuedDate, &doc.Content, &doc.LuaScript, &doc.TemplateID)
 	if isUniqueViolation(err) {
 		return Document{}, ValidationError{Message: "A document with this document number already exists."}
 	}
@@ -101,10 +105,10 @@ func createDocumentWithActorAndTags(ctx context.Context, pool *pgxpool.Pool, doc
 func getDocument(ctx context.Context, pool *pgxpool.Pool, id int64) (Document, error) {
 	var doc Document
 	err := pool.QueryRow(ctx, `
-		SELECT id, created_at, updated_at, document_number, revision_number, issued_date, content, lua_script
+		SELECT id, created_at, updated_at, document_number, revision_number, issued_date, content, lua_script, template_id
 		FROM documents.documents
 		WHERE id = $1`, id,
-	).Scan(&doc.ID, &doc.CreatedAt, &doc.UpdatedAt, &doc.DocumentNumber, &doc.RevisionNumber, &doc.IssuedDate, &doc.Content, &doc.LuaScript)
+	).Scan(&doc.ID, &doc.CreatedAt, &doc.UpdatedAt, &doc.DocumentNumber, &doc.RevisionNumber, &doc.IssuedDate, &doc.Content, &doc.LuaScript, &doc.TemplateID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Document{}, NotFoundError{Message: "document not found"}
 	}
@@ -147,6 +151,26 @@ func updateDocumentWithRevisionAndTags(
 	actorID *int64,
 	expectedUpdatedAt *time.Time,
 ) (Document, error) {
+	return updateDocumentFull(ctx, pool, id, docNumber, revisionNumber, issuedDate, content, luaScript, nil, false, tagIDs, syncTags, source, actorID, expectedUpdatedAt)
+}
+
+func updateDocumentFull(
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	id int64,
+	docNumber string,
+	revisionNumber string,
+	issuedDate *time.Time,
+	content string,
+	luaScript string,
+	templateID *int64,
+	syncTemplate bool,
+	tagIDs []int64,
+	syncTags bool,
+	source string,
+	actorID *int64,
+	expectedUpdatedAt *time.Time,
+) (Document, error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return Document{}, err
@@ -155,11 +179,11 @@ func updateDocumentWithRevisionAndTags(
 
 	var current Document
 	err = tx.QueryRow(ctx, `
-		SELECT id, created_at, updated_at, document_number, revision_number, issued_date, content, lua_script
+		SELECT id, created_at, updated_at, document_number, revision_number, issued_date, content, lua_script, template_id
 		FROM documents.documents
 		WHERE id = $1
 		FOR UPDATE`, id,
-	).Scan(&current.ID, &current.CreatedAt, &current.UpdatedAt, &current.DocumentNumber, &current.RevisionNumber, &current.IssuedDate, &current.Content, &current.LuaScript)
+	).Scan(&current.ID, &current.CreatedAt, &current.UpdatedAt, &current.DocumentNumber, &current.RevisionNumber, &current.IssuedDate, &current.Content, &current.LuaScript, &current.TemplateID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Document{}, NotFoundError{Message: "document not found"}
 	}
@@ -180,8 +204,14 @@ func updateDocumentWithRevisionAndTags(
 		tagsChanged = !slices.Equal(existingTags, normalizeTagIDs(tagIDs))
 	}
 
+	nextTemplateID := current.TemplateID
+	if syncTemplate {
+		nextTemplateID = templateID
+	}
+	templateChanged := syncTemplate && !sameActor(current.TemplateID, nextTemplateID)
+
 	fieldsChanged := current.DocumentNumber != docNumber || current.RevisionNumber != revisionNumber || !sameDate(current.IssuedDate, issuedDate) || current.Content != content || current.LuaScript != luaScript
-	if !fieldsChanged && !tagsChanged {
+	if !fieldsChanged && !tagsChanged && !templateChanged {
 		if err := tx.Commit(ctx); err != nil {
 			return Document{}, err
 		}
@@ -192,11 +222,11 @@ func updateDocumentWithRevisionAndTags(
 	var updated Document
 	err = tx.QueryRow(ctx, `
 		UPDATE documents.documents
-		SET document_number = $1, revision_number = $2, issued_date = $3, content = $4, lua_script = $5, updated_at = $6
-		WHERE id = $7
-		RETURNING id, created_at, updated_at, document_number, revision_number, issued_date, content, lua_script`,
-		docNumber, revisionNumber, issuedDate, content, luaScript, now, id,
-	).Scan(&updated.ID, &updated.CreatedAt, &updated.UpdatedAt, &updated.DocumentNumber, &updated.RevisionNumber, &updated.IssuedDate, &updated.Content, &updated.LuaScript)
+		SET document_number = $1, revision_number = $2, issued_date = $3, content = $4, lua_script = $5, template_id = $6, updated_at = $7
+		WHERE id = $8
+		RETURNING id, created_at, updated_at, document_number, revision_number, issued_date, content, lua_script, template_id`,
+		docNumber, revisionNumber, issuedDate, content, luaScript, nextTemplateID, now, id,
+	).Scan(&updated.ID, &updated.CreatedAt, &updated.UpdatedAt, &updated.DocumentNumber, &updated.RevisionNumber, &updated.IssuedDate, &updated.Content, &updated.LuaScript, &updated.TemplateID)
 	if isUniqueViolation(err) {
 		return Document{}, ValidationError{Message: "A document with this document number already exists."}
 	}
@@ -330,9 +360,9 @@ func restoreDocumentRevision(ctx context.Context, pool *pgxpool.Pool, documentID
 		UPDATE documents.documents
 		SET document_number = $1, revision_number = $2, issued_date = $3, content = $4, lua_script = $5, updated_at = $6
 		WHERE id = $7
-		RETURNING id, created_at, updated_at, document_number, revision_number, issued_date, content, lua_script`,
+		RETURNING id, created_at, updated_at, document_number, revision_number, issued_date, content, lua_script, template_id`,
 		rev.DocumentNumber, rev.RevisionNumber, rev.IssuedDate, rev.Content, rev.LuaScript, now, documentID,
-	).Scan(&updated.ID, &updated.CreatedAt, &updated.UpdatedAt, &updated.DocumentNumber, &updated.RevisionNumber, &updated.IssuedDate, &updated.Content, &updated.LuaScript)
+	).Scan(&updated.ID, &updated.CreatedAt, &updated.UpdatedAt, &updated.DocumentNumber, &updated.RevisionNumber, &updated.IssuedDate, &updated.Content, &updated.LuaScript, &updated.TemplateID)
 	if isUniqueViolation(err) {
 		return Document{}, ValidationError{Message: "A document with this document number already exists."}
 	}
@@ -442,6 +472,7 @@ func listDocuments(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, l
 		{"issued_date", "d.issued_date", func(d *Document) any { return &d.IssuedDate }},
 		{"content", "d.content", func(d *Document) any { return &d.Content }},
 		{"lua_script", "d.lua_script", func(d *Document) any { return &d.LuaScript }},
+		{"template_id", "d.template_id", func(d *Document) any { return &d.TemplateID }},
 		{"created_at", "d.created_at", func(d *Document) any { return &d.CreatedAt }},
 		{"updated_at", "d.updated_at", func(d *Document) any { return &d.UpdatedAt }},
 	}

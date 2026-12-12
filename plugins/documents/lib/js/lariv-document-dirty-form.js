@@ -6,7 +6,7 @@ export class LarivDocumentDirtyForm extends HTMLElement {
 
   #onChange = (e) => {
     const dirty = this.#sync();
-    if (e && (e.type === "input" || e.type === "change" || e.type === "lariv-selection-changed")) {
+    if (e && (e.type === "input" || e.type === "change" || e.type === "lariv-selection-changed" || e.type === "lariv-select")) {
       if (dirty) {
         this.#setStatus("Unsaved changes");
         this.#scheduleAutosave();
@@ -44,6 +44,7 @@ export class LarivDocumentDirtyForm extends HTMLElement {
     this.addEventListener("input", this.#onChange);
     this.addEventListener("change", this.#onChange);
     this.addEventListener("lariv-selection-changed", this.#onChange);
+    this.addEventListener("lariv-select", this.#onChange);
     this.addEventListener("lariv-form-submitting", this.#onSubmitting);
     document.addEventListener("visibilitychange", this.#onVisibilityChange);
     window.addEventListener("pagehide", this.#onPageHide);
@@ -55,6 +56,7 @@ export class LarivDocumentDirtyForm extends HTMLElement {
     this.removeEventListener("input", this.#onChange);
     this.removeEventListener("change", this.#onChange);
     this.removeEventListener("lariv-selection-changed", this.#onChange);
+    this.removeEventListener("lariv-select", this.#onChange);
     this.removeEventListener("lariv-form-submitting", this.#onSubmitting);
     document.removeEventListener("visibilitychange", this.#onVisibilityChange);
     window.removeEventListener("pagehide", this.#onPageHide);
@@ -207,6 +209,7 @@ export class LarivDocumentDirtyForm extends HTMLElement {
       }
 
       const savedMap = {
+        template_id: data.template_id ?? "",
         document_number: data.document_number ?? "",
         revision_number: data.revision_number ?? "",
         issued_date: data.issued_date ?? "",

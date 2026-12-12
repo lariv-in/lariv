@@ -16,7 +16,8 @@ package lib
 // Writes:
 //
 //	documents.default_html_template string, optional default HTML template override
-//	models.documents.document       *pgdb.Model for documents.documents
-//	models.documents.preferences   *pgdb.Model for documents.document_preferences
+//	models.documents.document          *pgdb.Model for documents.documents
+//	models.documents.document_template *pgdb.Model for documents.document_templates
+//	models.documents.preferences       *pgdb.Model for documents.document_preferences
 //	dashboard.apps.lariv.documents dashboard.AppTile for the Documents app
 //	html_frags                     "lariv.documents.document", "lariv.documents.nav", "lariv.documents.body"

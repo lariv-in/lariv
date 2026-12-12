@@ -3,8 +3,6 @@ package lib
 import (
 	"context"
 	"errors"
-	"fmt"
-	"html/template"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -112,28 +110,19 @@ const DefaultHTMLTemplate = `<!DOCTYPE html>
 // loadPreferences loads the singleton document preferences row, returning defaults if absent.
 func loadPreferences(ctx context.Context, pool *pgxpool.Pool) (Preferences, error) {
 	if pool == nil {
-		return Preferences{DocumentNumberFormat: defaultDocumentNumberFormat}, nil
+		return Preferences{}, nil
 	}
 	var out Preferences
-	var numFmt, tmpl *string
 	err := pool.QueryRow(ctx, `
-		SELECT id, created_at, updated_at, document_number_format, html_template
+		SELECT id, created_at, updated_at, default_template_id
 		FROM documents.document_preferences
 		WHERE id = 1`,
-	).Scan(&out.ID, &out.CreatedAt, &out.UpdatedAt, &numFmt, &tmpl)
+	).Scan(&out.ID, &out.CreatedAt, &out.UpdatedAt, &out.DefaultTemplateID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Preferences{DocumentNumberFormat: defaultDocumentNumberFormat}, nil
+		return Preferences{}, nil
 	}
 	if err != nil {
 		return Preferences{}, err
-	}
-	if numFmt != nil && strings.TrimSpace(*numFmt) != "" {
-		out.DocumentNumberFormat = strings.TrimSpace(*numFmt)
-	} else {
-		out.DocumentNumberFormat = defaultDocumentNumberFormat
-	}
-	if tmpl != nil {
-		out.HTMLTemplate = *tmpl
 	}
 	return out, nil
 }
@@ -143,27 +132,20 @@ func savePreferences(ctx context.Context, pool *pgxpool.Pool, prefs Preferences)
 	if pool == nil {
 		return errors.New("database pool not found; is lariv.pgdb installed?")
 	}
-	numFmt := strings.TrimSpace(prefs.DocumentNumberFormat)
-	if numFmt == "" {
-		numFmt = defaultDocumentNumberFormat
-	}
-	trimmed := strings.TrimSpace(prefs.HTMLTemplate)
-	if trimmed != "" {
-		if _, err := template.New("document").Parse(trimmed); err != nil {
-			return ValidationError{Message: fmt.Sprintf("invalid HTML template: %v", err)}
+	if prefs.DefaultTemplateID != nil {
+		if _, err := findDocumentTemplate(ctx, pool, *prefs.DefaultTemplateID); err != nil {
+			if errors.As(err, &NotFoundError{}) {
+				return ValidationError{Message: "Selected default document template was not found."}
+			}
+			return err
 		}
 	}
-	var storedTmpl *string
-	if trimmed != "" {
-		storedTmpl = &trimmed
-	}
 	_, err := pool.Exec(ctx, `
-		INSERT INTO documents.document_preferences (id, created_at, updated_at, document_number_format, html_template)
-		VALUES (1, now(), now(), $1, $2)
+		INSERT INTO documents.document_preferences (id, created_at, updated_at, default_template_id)
+		VALUES (1, now(), now(), $1)
 		ON CONFLICT (id) DO UPDATE SET
-			document_number_format = EXCLUDED.document_number_format,
-			html_template = EXCLUDED.html_template,
+			default_template_id = EXCLUDED.default_template_id,
 			updated_at = now()
-	`, numFmt, storedTmpl)
+	`, prefs.DefaultTemplateID)
 	return err
 }

@@ -18,6 +18,7 @@ type Document struct {
 	IssuedDate     *time.Time
 	Content        string
 	LuaScript      string
+	TemplateID     *int64
 	TagIDs         []int64
 }
 
@@ -44,13 +45,23 @@ type DocumentTag struct {
 	Color     int32
 }
 
-// Preferences is the singleton row (id = 1) of documents.document_preferences.
-type Preferences struct {
+// DocumentTemplate is one row of documents.document_templates.
+type DocumentTemplate struct {
 	ID                   int64
 	CreatedAt            *time.Time
 	UpdatedAt            *time.Time
+	Name                 string
 	DocumentNumberFormat string
 	HTMLTemplate         string
+	TagIDs               []int64
+}
+
+// Preferences is the singleton row (id = 1) of documents.document_preferences.
+type Preferences struct {
+	ID                int64
+	CreatedAt         *time.Time
+	UpdatedAt         *time.Time
+	DefaultTemplateID *int64
 }
 
 func documentModel(app *core.App) (*pgdb.Model, error) {
@@ -65,6 +76,14 @@ func documentTagModel(app *core.App) (*pgdb.Model, error) {
 	model, ok := app.GetItem[*pgdb.Model]("models", "documents", "document_tag")
 	if !ok || model == nil {
 		return nil, errors.New("document tag model not found")
+	}
+	return model, nil
+}
+
+func documentTemplateModel(app *core.App) (*pgdb.Model, error) {
+	model, ok := app.GetItem[*pgdb.Model]("models", "documents", "document_template")
+	if !ok || model == nil {
+		return nil, errors.New("document template model not found")
 	}
 	return model, nil
 }
@@ -119,6 +138,7 @@ func installModels(app *core.App) {
 	docIssued := &pgdb.Field[*time.Time]{Column: "issued_date"}
 	docContent := &pgdb.Field[string]{Column: "content", HasDef: true}
 	docLuaScript := &pgdb.Field[string]{Column: "lua_script", HasDef: true}
+	docTemplateID := &pgdb.Field[*int64]{Column: "template_id"}
 	app.SetItem(&pgdb.Model{
 		Schema:             "documents",
 		Table:              "documents",
@@ -132,24 +152,65 @@ func installModels(app *core.App) {
 			docIssued,
 			docContent,
 			docLuaScript,
+			docTemplateID,
 		},
 	}, "models", "documents", "document")
+
+	tmplLinkTmplID := &pgdb.Field[int64]{Column: "template_id", Required: true}
+	tmplLinkTagID := &pgdb.Field[int64]{Column: "tag_id", Required: true}
+	tmplLinkModel := &pgdb.Model{
+		Schema: "documents",
+		Table:  "document_template_tag_links",
+		Fields: []pgdb.ModelField{tmplLinkTmplID, tmplLinkTagID},
+	}
+
+	tmplID := &pgdb.Field[int64]{
+		Column:   "id",
+		Required: true,
+		HasDef:   true,
+		ConstraintList: []pgdb.Constraint{
+			pgdb.ManyToMany{
+				ConstraintName: "tags",
+				Through:        tmplLinkModel,
+				ThroughLocal:   tmplLinkTmplID,
+				ThroughRemote:  tmplLinkTagID,
+				Remote:         tagModel,
+				RemoteField:    tagID,
+			},
+		},
+	}
+	tmplCreated := &pgdb.Field[*time.Time]{Column: "created_at"}
+	tmplUpdated := &pgdb.Field[*time.Time]{Column: "updated_at"}
+	tmplName := &pgdb.Field[string]{Column: "name", Required: true}
+	tmplNumFormat := &pgdb.Field[*string]{Column: "document_number_format"}
+	tmplHTML := &pgdb.Field[*string]{Column: "html_template"}
+	app.SetItem(&pgdb.Model{
+		Schema:             "documents",
+		Table:              "document_templates",
+		DefaultSearchField: "name",
+		Fields: []pgdb.ModelField{
+			tmplID,
+			tmplCreated,
+			tmplUpdated,
+			tmplName,
+			tmplNumFormat,
+			tmplHTML,
+		},
+	}, "models", "documents", "document_template")
 
 	prefID := &pgdb.Field[int64]{Column: "id", Required: true, HasDef: true}
 	prefCreated := &pgdb.Field[*time.Time]{Column: "created_at"}
 	prefUpdated := &pgdb.Field[*time.Time]{Column: "updated_at"}
-	prefNumFormat := &pgdb.Field[*string]{Column: "document_number_format"}
-	prefTemplate := &pgdb.Field[*string]{Column: "html_template"}
+	prefDefaultTemplateID := &pgdb.Field[*int64]{Column: "default_template_id"}
 	app.SetItem(&pgdb.Model{
 		Schema:             "documents",
 		Table:              "document_preferences",
-		DefaultSearchField: "html_template",
+		DefaultSearchField: "default_template_id",
 		Fields: []pgdb.ModelField{
 			prefID,
 			prefCreated,
 			prefUpdated,
-			prefNumFormat,
-			prefTemplate,
+			prefDefaultTemplateID,
 		},
 	}, "models", "documents", "preferences")
 

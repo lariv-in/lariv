@@ -88,6 +88,10 @@ class LarivInputForeignKey extends LarivInputSearchableSelect {
       this.#remoteChoices = [];
       this.removeAttribute("display");
       this.value = "";
+      this.dispatchEvent(new CustomEvent("lariv-select", {
+        bubbles: true,
+        detail: { value: "", display: "", name: this.getAttribute("name") },
+      }));
     });
     this.addEventListener("lariv-select", (e) => {
       const detail = e.detail || {};

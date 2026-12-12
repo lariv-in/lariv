@@ -132,6 +132,9 @@ func TestAppTileRoutesModelsAndComponents(t *testing.T) {
 	if _, ok := app.GetItem[*pgdb.Model]("models", "documents", "preferences"); !ok {
 		t.Fatal("missing preferences model")
 	}
+	if _, err := documentTemplateModel(app); err != nil {
+		t.Fatal(err)
+	}
 	if _, ok := app.GetItem[*pgdb.Model]("models", "documents", "document_revision"); !ok {
 		t.Fatal("missing document_revision model")
 	}
@@ -151,6 +154,9 @@ func TestAppTileRoutesModelsAndComponents(t *testing.T) {
 	if _, ok := reg["lariv-document-editor-layout"]; !ok {
 		t.Fatal("missing lariv-document-editor-layout web component")
 	}
+	if _, ok := reg["lariv-document-template-sync"]; !ok {
+		t.Fatal("missing lariv-document-template-sync web component")
+	}
 	if _, ok := reg["lariv-milkdown-crepe"]; !ok {
 		t.Fatal("missing lariv-milkdown-crepe web component")
 	}
@@ -160,6 +166,8 @@ func TestAppTileRoutesModelsAndComponents(t *testing.T) {
 		nameHistory, nameHistory + "_partial", nameHistory + "_nav",
 		nameHistoryDetail, nameHistoryRestore, nameHistoryPrune,
 		nameDelete, nameExportHTML, namePrefsGet, namePrefsPost,
+		nameTemplateList, nameTemplateCreate, nameTemplateSelect, nameTemplateDetail,
+		nameTemplateEdit, nameTemplateDelete, nameTemplateDuplicate, nameTemplateDefaults,
 	} {
 		if _, err := httplib.Key(app, routeOwner, name); err != nil {
 			t.Errorf("missing route %s: %v", name, err)
@@ -205,6 +213,21 @@ func TestCreateFormPrefillsDocumentNumber(t *testing.T) {
 	if !strings.Contains(body, `name="document_number"`) || !strings.Contains(body, `value="DOC-`) {
 		t.Fatalf("create form missing prefilled document_number: %s", body)
 	}
+	if !strings.Contains(body, `<lariv-document-template-sync`) || !strings.Contains(body, `name="template_id"`) {
+		t.Fatalf("create form missing template sync or template_id field: %s", body)
+	}
+
+	defaultsH := routeHandler(t, app, nameTemplateDefaults)
+	defReq := httptest.NewRequest(http.MethodGet, "/dashboard/documents/template-defaults", nil)
+	defReq.Header.Set("X-Test-User", "1:admin:0")
+	defRec := httptest.NewRecorder()
+	defaultsH.ServeHTTP(defRec, defReq)
+	if defRec.Code != http.StatusOK {
+		t.Fatalf("GET template-defaults status = %d", defRec.Code)
+	}
+	if !strings.Contains(defRec.Body.String(), `"document_number":"DOC-`) || !strings.Contains(defRec.Body.String(), `"tags":[]`) {
+		t.Fatalf("unexpected template-defaults JSON: %s", defRec.Body.String())
+	}
 }
 
 func TestDetailSidebarHasDocumentAndModuleSections(t *testing.T) {
@@ -221,6 +244,7 @@ func TestDetailSidebarHasDocumentAndModuleSections(t *testing.T) {
 		`<lariv-sidebar-menu-item href="/dashboard/documents/42/history">History</lariv-sidebar-menu-item>`,
 		`<lariv-sidebar-menu title="Documents">`,
 		`<lariv-sidebar-menu-item href="/dashboard/documents">All Documents</lariv-sidebar-menu-item>`,
+		`<lariv-sidebar-menu-item href="/dashboard/document-templates">Templates</lariv-sidebar-menu-item>`,
 		`<lariv-sidebar-menu-item href="/dashboard/documents/preferences">Preferences</lariv-sidebar-menu-item>`,
 	} {
 		if !strings.Contains(html, want) {
@@ -369,7 +393,7 @@ func TestPreviewHTMLWithLuaScript(t *testing.T) {
 
 func TestDuplicateButtonAndRoute(t *testing.T) {
 	app := newTestApp(t)
-	view := buildDetailView(app, Document{ID: 7, DocumentNumber: "DOC-7", RevisionNumber: "1"}, nil, nil, "7", "DOC-7", "1", "2026-12-11", "# Hi", "return {}", "")
+	view := buildDetailView(app, nil, context.Background(), Document{ID: 7, DocumentNumber: "DOC-7", RevisionNumber: "1"}, nil, nil, nil, "7", "DOC-7", "1", "2026-12-11", "# Hi", "return {}", "")
 	if view.DuplicateAction != "/dashboard/documents/7/duplicate" {
 		t.Fatalf("DuplicateAction = %q, want /dashboard/documents/7/duplicate", view.DuplicateAction)
 	}
