@@ -102,7 +102,7 @@ const DefaultHTMLTemplate = `<!DOCTYPE html>
 </head>
 <body>
   <header>
-    <div class="doc-number">{{.DocumentNumber}}</div>
+    <div class="doc-number">{{.DocumentNumber}}{{if .RevisionNumber}} <span class="revision-number">(Rev {{.RevisionNumber}})</span>{{end}}</div>
     {{if .IssuedDate}}<div class="issued-date">Issued: {{.IssuedDate}}</div>{{end}}
   </header>
   <main>{{.Content}}</main>

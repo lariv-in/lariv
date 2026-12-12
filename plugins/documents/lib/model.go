@@ -14,6 +14,7 @@ type Document struct {
 	CreatedAt      *time.Time
 	UpdatedAt      *time.Time
 	DocumentNumber string
+	RevisionNumber string
 	IssuedDate     *time.Time
 	Content        string
 	LuaScript      string
@@ -28,6 +29,7 @@ type DocumentRevision struct {
 	CreatedBy      *int64
 	Source         string
 	DocumentNumber string
+	RevisionNumber string
 	IssuedDate     *time.Time
 	Content        string
 	LuaScript      string
@@ -113,6 +115,7 @@ func installModels(app *core.App) {
 	docCreated := &pgdb.Field[*time.Time]{Column: "created_at"}
 	docUpdated := &pgdb.Field[*time.Time]{Column: "updated_at"}
 	docNumber := &pgdb.Field[string]{Column: "document_number", Required: true}
+	docRevisionNumber := &pgdb.Field[string]{Column: "revision_number", HasDef: true}
 	docIssued := &pgdb.Field[*time.Time]{Column: "issued_date"}
 	docContent := &pgdb.Field[string]{Column: "content", HasDef: true}
 	docLuaScript := &pgdb.Field[string]{Column: "lua_script", HasDef: true}
@@ -125,6 +128,7 @@ func installModels(app *core.App) {
 			docCreated,
 			docUpdated,
 			docNumber,
+			docRevisionNumber,
 			docIssued,
 			docContent,
 			docLuaScript,
@@ -155,6 +159,7 @@ func installModels(app *core.App) {
 	revCreatedBy := &pgdb.Field[*int64]{Column: "created_by"}
 	revSource := &pgdb.Field[string]{Column: "source", Required: true}
 	revNumber := &pgdb.Field[string]{Column: "document_number", Required: true}
+	revRevisionNumber := &pgdb.Field[string]{Column: "revision_number", HasDef: true}
 	revIssued := &pgdb.Field[*time.Time]{Column: "issued_date"}
 	revContent := &pgdb.Field[string]{Column: "content", HasDef: true}
 	revLuaScript := &pgdb.Field[string]{Column: "lua_script", HasDef: true}
@@ -169,6 +174,7 @@ func installModels(app *core.App) {
 			revCreatedBy,
 			revSource,
 			revNumber,
+			revRevisionNumber,
 			revIssued,
 			revContent,
 			revLuaScript,

@@ -57,15 +57,15 @@ func isUniqueViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
-func createDocument(ctx context.Context, pool *pgxpool.Pool, docNumber string, issuedDate *time.Time, content, luaScript string) (Document, error) {
-	return createDocumentWithActorAndTags(ctx, pool, docNumber, issuedDate, content, luaScript, nil, nil)
+func createDocument(ctx context.Context, pool *pgxpool.Pool, docNumber, revisionNumber string, issuedDate *time.Time, content, luaScript string) (Document, error) {
+	return createDocumentWithActorAndTags(ctx, pool, docNumber, revisionNumber, issuedDate, content, luaScript, nil, nil)
 }
 
-func createDocumentWithActor(ctx context.Context, pool *pgxpool.Pool, docNumber string, issuedDate *time.Time, content, luaScript string, actorID *int64) (Document, error) {
-	return createDocumentWithActorAndTags(ctx, pool, docNumber, issuedDate, content, luaScript, actorID, nil)
+func createDocumentWithActor(ctx context.Context, pool *pgxpool.Pool, docNumber, revisionNumber string, issuedDate *time.Time, content, luaScript string, actorID *int64) (Document, error) {
+	return createDocumentWithActorAndTags(ctx, pool, docNumber, revisionNumber, issuedDate, content, luaScript, actorID, nil)
 }
 
-func createDocumentWithActorAndTags(ctx context.Context, pool *pgxpool.Pool, docNumber string, issuedDate *time.Time, content, luaScript string, actorID *int64, tagIDs []int64) (Document, error) {
+func createDocumentWithActorAndTags(ctx context.Context, pool *pgxpool.Pool, docNumber, revisionNumber string, issuedDate *time.Time, content, luaScript string, actorID *int64, tagIDs []int64) (Document, error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return Document{}, err
@@ -75,11 +75,11 @@ func createDocumentWithActorAndTags(ctx context.Context, pool *pgxpool.Pool, doc
 	now := time.Now().UTC()
 	var doc Document
 	err = tx.QueryRow(ctx, `
-		INSERT INTO documents.documents (created_at, updated_at, document_number, issued_date, content, lua_script)
-		VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING id, created_at, updated_at, document_number, issued_date, content, lua_script`,
-		now, now, docNumber, issuedDate, content, luaScript,
-	).Scan(&doc.ID, &doc.CreatedAt, &doc.UpdatedAt, &doc.DocumentNumber, &doc.IssuedDate, &doc.Content, &doc.LuaScript)
+		INSERT INTO documents.documents (created_at, updated_at, document_number, revision_number, issued_date, content, lua_script)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING id, created_at, updated_at, document_number, revision_number, issued_date, content, lua_script`,
+		now, now, docNumber, revisionNumber, issuedDate, content, luaScript,
+	).Scan(&doc.ID, &doc.CreatedAt, &doc.UpdatedAt, &doc.DocumentNumber, &doc.RevisionNumber, &doc.IssuedDate, &doc.Content, &doc.LuaScript)
 	if isUniqueViolation(err) {
 		return Document{}, ValidationError{Message: "A document with this document number already exists."}
 	}
@@ -101,18 +101,18 @@ func createDocumentWithActorAndTags(ctx context.Context, pool *pgxpool.Pool, doc
 func getDocument(ctx context.Context, pool *pgxpool.Pool, id int64) (Document, error) {
 	var doc Document
 	err := pool.QueryRow(ctx, `
-		SELECT id, created_at, updated_at, document_number, issued_date, content, lua_script
+		SELECT id, created_at, updated_at, document_number, revision_number, issued_date, content, lua_script
 		FROM documents.documents
 		WHERE id = $1`, id,
-	).Scan(&doc.ID, &doc.CreatedAt, &doc.UpdatedAt, &doc.DocumentNumber, &doc.IssuedDate, &doc.Content, &doc.LuaScript)
+	).Scan(&doc.ID, &doc.CreatedAt, &doc.UpdatedAt, &doc.DocumentNumber, &doc.RevisionNumber, &doc.IssuedDate, &doc.Content, &doc.LuaScript)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Document{}, NotFoundError{Message: "document not found"}
 	}
 	return doc, err
 }
 
-func updateDocument(ctx context.Context, pool *pgxpool.Pool, id int64, docNumber string, issuedDate *time.Time, content, luaScript string) error {
-	_, err := updateDocumentWithRevision(ctx, pool, id, docNumber, issuedDate, content, luaScript, RevisionSourceManual, nil, nil)
+func updateDocument(ctx context.Context, pool *pgxpool.Pool, id int64, docNumber, revisionNumber string, issuedDate *time.Time, content, luaScript string) error {
+	_, err := updateDocumentWithRevision(ctx, pool, id, docNumber, revisionNumber, issuedDate, content, luaScript, RevisionSourceManual, nil, nil)
 	return err
 }
 
@@ -121,6 +121,7 @@ func updateDocumentWithRevision(
 	pool *pgxpool.Pool,
 	id int64,
 	docNumber string,
+	revisionNumber string,
 	issuedDate *time.Time,
 	content string,
 	luaScript string,
@@ -128,7 +129,7 @@ func updateDocumentWithRevision(
 	actorID *int64,
 	expectedUpdatedAt *time.Time,
 ) (Document, error) {
-	return updateDocumentWithRevisionAndTags(ctx, pool, id, docNumber, issuedDate, content, luaScript, nil, false, source, actorID, expectedUpdatedAt)
+	return updateDocumentWithRevisionAndTags(ctx, pool, id, docNumber, revisionNumber, issuedDate, content, luaScript, nil, false, source, actorID, expectedUpdatedAt)
 }
 
 func updateDocumentWithRevisionAndTags(
@@ -136,6 +137,7 @@ func updateDocumentWithRevisionAndTags(
 	pool *pgxpool.Pool,
 	id int64,
 	docNumber string,
+	revisionNumber string,
 	issuedDate *time.Time,
 	content string,
 	luaScript string,
@@ -153,11 +155,11 @@ func updateDocumentWithRevisionAndTags(
 
 	var current Document
 	err = tx.QueryRow(ctx, `
-		SELECT id, created_at, updated_at, document_number, issued_date, content, lua_script
+		SELECT id, created_at, updated_at, document_number, revision_number, issued_date, content, lua_script
 		FROM documents.documents
 		WHERE id = $1
 		FOR UPDATE`, id,
-	).Scan(&current.ID, &current.CreatedAt, &current.UpdatedAt, &current.DocumentNumber, &current.IssuedDate, &current.Content, &current.LuaScript)
+	).Scan(&current.ID, &current.CreatedAt, &current.UpdatedAt, &current.DocumentNumber, &current.RevisionNumber, &current.IssuedDate, &current.Content, &current.LuaScript)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Document{}, NotFoundError{Message: "document not found"}
 	}
@@ -178,7 +180,7 @@ func updateDocumentWithRevisionAndTags(
 		tagsChanged = !slices.Equal(existingTags, normalizeTagIDs(tagIDs))
 	}
 
-	fieldsChanged := current.DocumentNumber != docNumber || !sameDate(current.IssuedDate, issuedDate) || current.Content != content || current.LuaScript != luaScript
+	fieldsChanged := current.DocumentNumber != docNumber || current.RevisionNumber != revisionNumber || !sameDate(current.IssuedDate, issuedDate) || current.Content != content || current.LuaScript != luaScript
 	if !fieldsChanged && !tagsChanged {
 		if err := tx.Commit(ctx); err != nil {
 			return Document{}, err
@@ -190,11 +192,11 @@ func updateDocumentWithRevisionAndTags(
 	var updated Document
 	err = tx.QueryRow(ctx, `
 		UPDATE documents.documents
-		SET document_number = $1, issued_date = $2, content = $3, lua_script = $4, updated_at = $5
-		WHERE id = $6
-		RETURNING id, created_at, updated_at, document_number, issued_date, content, lua_script`,
-		docNumber, issuedDate, content, luaScript, now, id,
-	).Scan(&updated.ID, &updated.CreatedAt, &updated.UpdatedAt, &updated.DocumentNumber, &updated.IssuedDate, &updated.Content, &updated.LuaScript)
+		SET document_number = $1, revision_number = $2, issued_date = $3, content = $4, lua_script = $5, updated_at = $6
+		WHERE id = $7
+		RETURNING id, created_at, updated_at, document_number, revision_number, issued_date, content, lua_script`,
+		docNumber, revisionNumber, issuedDate, content, luaScript, now, id,
+	).Scan(&updated.ID, &updated.CreatedAt, &updated.UpdatedAt, &updated.DocumentNumber, &updated.RevisionNumber, &updated.IssuedDate, &updated.Content, &updated.LuaScript)
 	if isUniqueViolation(err) {
 		return Document{}, ValidationError{Message: "A document with this document number already exists."}
 	}
@@ -234,9 +236,9 @@ func recordRevisionTx(ctx context.Context, tx pgx.Tx, doc Document, source strin
 		if err == nil && latestSource == RevisionSourceAutosave && sameActor(latestActor, actorID) && now.Sub(latestCreatedAt) <= autosaveCoalesceWindow {
 			_, err = tx.Exec(ctx, `
 				UPDATE documents.document_revisions
-				SET created_at = $1, document_number = $2, issued_date = $3, content = $4, lua_script = $5
-				WHERE id = $6`,
-				now, doc.DocumentNumber, doc.IssuedDate, doc.Content, doc.LuaScript, latestID,
+				SET created_at = $1, document_number = $2, revision_number = $3, issued_date = $4, content = $5, lua_script = $6
+				WHERE id = $7`,
+				now, doc.DocumentNumber, doc.RevisionNumber, doc.IssuedDate, doc.Content, doc.LuaScript, latestID,
 			)
 			return err
 		}
@@ -249,9 +251,9 @@ func recordRevisionTx(ctx context.Context, tx pgx.Tx, doc Document, source strin
 
 func insertRevisionTx(ctx context.Context, tx pgx.Tx, doc Document, source string, actorID *int64, now time.Time) error {
 	_, err := tx.Exec(ctx, `
-		INSERT INTO documents.document_revisions (document_id, created_at, created_by, source, document_number, issued_date, content, lua_script)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-		doc.ID, now, actorID, source, doc.DocumentNumber, doc.IssuedDate, doc.Content, doc.LuaScript,
+		INSERT INTO documents.document_revisions (document_id, created_at, created_by, source, document_number, revision_number, issued_date, content, lua_script)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		doc.ID, now, actorID, source, doc.DocumentNumber, doc.RevisionNumber, doc.IssuedDate, doc.Content, doc.LuaScript,
 	)
 	return err
 }
@@ -268,7 +270,7 @@ func listDocumentRevisions(ctx context.Context, pool *pgxpool.Pool, documentID i
 		return nil, 0, err
 	}
 	rows, err := pool.Query(ctx, `
-		SELECT id, document_id, created_at, created_by, source, document_number, issued_date, content, lua_script
+		SELECT id, document_id, created_at, created_by, source, document_number, revision_number, issued_date, content, lua_script
 		FROM documents.document_revisions
 		WHERE document_id = $1
 		ORDER BY created_at DESC, id DESC
@@ -281,7 +283,7 @@ func listDocumentRevisions(ctx context.Context, pool *pgxpool.Pool, documentID i
 	var out []DocumentRevision
 	for rows.Next() {
 		var rev DocumentRevision
-		if err := rows.Scan(&rev.ID, &rev.DocumentID, &rev.CreatedAt, &rev.CreatedBy, &rev.Source, &rev.DocumentNumber, &rev.IssuedDate, &rev.Content, &rev.LuaScript); err != nil {
+		if err := rows.Scan(&rev.ID, &rev.DocumentID, &rev.CreatedAt, &rev.CreatedBy, &rev.Source, &rev.DocumentNumber, &rev.RevisionNumber, &rev.IssuedDate, &rev.Content, &rev.LuaScript); err != nil {
 			return nil, 0, err
 		}
 		out = append(out, rev)
@@ -292,10 +294,10 @@ func listDocumentRevisions(ctx context.Context, pool *pgxpool.Pool, documentID i
 func getDocumentRevision(ctx context.Context, pool *pgxpool.Pool, documentID, revisionID int64) (DocumentRevision, error) {
 	var rev DocumentRevision
 	err := pool.QueryRow(ctx, `
-		SELECT id, document_id, created_at, created_by, source, document_number, issued_date, content, lua_script
+		SELECT id, document_id, created_at, created_by, source, document_number, revision_number, issued_date, content, lua_script
 		FROM documents.document_revisions
 		WHERE document_id = $1 AND id = $2`, documentID, revisionID,
-	).Scan(&rev.ID, &rev.DocumentID, &rev.CreatedAt, &rev.CreatedBy, &rev.Source, &rev.DocumentNumber, &rev.IssuedDate, &rev.Content, &rev.LuaScript)
+	).Scan(&rev.ID, &rev.DocumentID, &rev.CreatedAt, &rev.CreatedBy, &rev.Source, &rev.DocumentNumber, &rev.RevisionNumber, &rev.IssuedDate, &rev.Content, &rev.LuaScript)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return DocumentRevision{}, NotFoundError{Message: "revision not found"}
 	}
@@ -311,10 +313,10 @@ func restoreDocumentRevision(ctx context.Context, pool *pgxpool.Pool, documentID
 
 	var rev DocumentRevision
 	err = tx.QueryRow(ctx, `
-		SELECT id, document_id, created_at, created_by, source, document_number, issued_date, content, lua_script
+		SELECT id, document_id, created_at, created_by, source, document_number, revision_number, issued_date, content, lua_script
 		FROM documents.document_revisions
 		WHERE document_id = $1 AND id = $2`, documentID, revisionID,
-	).Scan(&rev.ID, &rev.DocumentID, &rev.CreatedAt, &rev.CreatedBy, &rev.Source, &rev.DocumentNumber, &rev.IssuedDate, &rev.Content, &rev.LuaScript)
+	).Scan(&rev.ID, &rev.DocumentID, &rev.CreatedAt, &rev.CreatedBy, &rev.Source, &rev.DocumentNumber, &rev.RevisionNumber, &rev.IssuedDate, &rev.Content, &rev.LuaScript)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Document{}, NotFoundError{Message: "revision not found"}
 	}
@@ -326,11 +328,11 @@ func restoreDocumentRevision(ctx context.Context, pool *pgxpool.Pool, documentID
 	var updated Document
 	err = tx.QueryRow(ctx, `
 		UPDATE documents.documents
-		SET document_number = $1, issued_date = $2, content = $3, lua_script = $4, updated_at = $5
-		WHERE id = $6
-		RETURNING id, created_at, updated_at, document_number, issued_date, content, lua_script`,
-		rev.DocumentNumber, rev.IssuedDate, rev.Content, rev.LuaScript, now, documentID,
-	).Scan(&updated.ID, &updated.CreatedAt, &updated.UpdatedAt, &updated.DocumentNumber, &updated.IssuedDate, &updated.Content, &updated.LuaScript)
+		SET document_number = $1, revision_number = $2, issued_date = $3, content = $4, lua_script = $5, updated_at = $6
+		WHERE id = $7
+		RETURNING id, created_at, updated_at, document_number, revision_number, issued_date, content, lua_script`,
+		rev.DocumentNumber, rev.RevisionNumber, rev.IssuedDate, rev.Content, rev.LuaScript, now, documentID,
+	).Scan(&updated.ID, &updated.CreatedAt, &updated.UpdatedAt, &updated.DocumentNumber, &updated.RevisionNumber, &updated.IssuedDate, &updated.Content, &updated.LuaScript)
 	if isUniqueViolation(err) {
 		return Document{}, ValidationError{Message: "A document with this document number already exists."}
 	}
@@ -436,6 +438,7 @@ func listDocuments(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, l
 	}
 	optional := []colScan{
 		{"document_number", "d.document_number", func(d *Document) any { return &d.DocumentNumber }},
+		{"revision_number", "d.revision_number", func(d *Document) any { return &d.RevisionNumber }},
 		{"issued_date", "d.issued_date", func(d *Document) any { return &d.IssuedDate }},
 		{"content", "d.content", func(d *Document) any { return &d.Content }},
 		{"lua_script", "d.lua_script", func(d *Document) any { return &d.LuaScript }},
@@ -487,6 +490,11 @@ func documentOrder(sort string) string {
 			return "d.document_number DESC, d.id DESC"
 		}
 		return "d.document_number ASC, d.id ASC"
+	case strings.EqualFold(key, "RevisionNumber"):
+		if desc {
+			return "d.revision_number DESC, d.id DESC"
+		}
+		return "d.revision_number ASC, d.id ASC"
 	case strings.EqualFold(key, "IssuedDate"):
 		if desc {
 			return "d.issued_date DESC NULLS LAST, d.id DESC"

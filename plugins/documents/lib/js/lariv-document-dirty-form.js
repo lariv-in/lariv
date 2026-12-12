@@ -208,6 +208,7 @@ export class LarivDocumentDirtyForm extends HTMLElement {
 
       const savedMap = {
         document_number: data.document_number ?? "",
+        revision_number: data.revision_number ?? "",
         issued_date: data.issued_date ?? "",
         content: data.content ?? "",
         lua_script: data.lua_script ?? "",

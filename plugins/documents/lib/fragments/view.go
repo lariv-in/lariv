@@ -77,6 +77,7 @@ type TagBadge struct {
 type DocumentRow struct {
 	IDText         string
 	DocumentNumber string
+	RevisionNumber string
 	IssuedDate     string
 	Tags           []TagBadge
 	Created        string
@@ -94,6 +95,7 @@ type ListView struct {
 	Sort               string
 	IDHref             string
 	DocumentNumberHref string
+	RevisionNumberHref string
 	IssuedDateHref     string
 	CreatedHref        string
 	UpdatedHref        string
@@ -117,6 +119,7 @@ type DetailView struct {
 	ExpectedUpdatedAt   string
 	Error               string
 	DocumentNumber      string
+	RevisionNumber      string
 	IssuedDate          string
 	Content             string
 	LuaScript           string
@@ -124,6 +127,7 @@ type DetailView struct {
 	TagsHref            string
 	TagsCreateHref      string
 	SavedDocumentNumber string
+	SavedRevisionNumber string
 	SavedIssuedDate     string
 	SavedContent        string
 	SavedLuaScript      string
@@ -142,6 +146,7 @@ type RevisionRow struct {
 	Author         string
 	Source         string
 	DocumentNumber string
+	RevisionNumber string
 	IssuedDate     string
 	Href           string
 	RestoreHref    string
@@ -168,6 +173,7 @@ type HistoryDetailView struct {
 	Author         string
 	Source         string
 	DocumentNumber string
+	RevisionNumber string
 	IssuedDate     string
 	Content        string
 	LuaScript      string
@@ -181,6 +187,7 @@ type FormView struct {
 	Submit         string
 	Error          string
 	DocumentNumber string
+	RevisionNumber string
 	IssuedDate     string
 	Content        string
 	LuaScript      string

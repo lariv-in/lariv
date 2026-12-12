@@ -42,18 +42,35 @@ func TestRenderDocumentHTMLDefaultTemplate(t *testing.T) {
 func TestRenderDocumentHTMLCustomTemplate(t *testing.T) {
 	doc := Document{
 		DocumentNumber: "INV-42",
+		RevisionNumber: "3",
 		Content:        "- Item A\n- Item B",
 	}
-	tmpl := `<article data-num="{{.DocumentNumber}}">{{.Content}}</article>`
+	tmpl := `<article data-num="{{.DocumentNumber}}" data-rev="{{.RevisionNumber}}">{{.Content}}</article>`
 	out, err := RenderDocumentHTML(context.Background(), nil, doc, tmpl)
 	if err != nil {
 		t.Fatalf("RenderDocumentHTML: %v", err)
 	}
-	if !strings.Contains(out, `<article data-num="INV-42">`) {
+	if !strings.Contains(out, `<article data-num="INV-42" data-rev="3">`) {
 		t.Errorf("missing custom template wrapper: %s", out)
 	}
 	if !strings.Contains(out, "<li>Item A") || !strings.Contains(out, "<li>Item B</li>") {
 		t.Errorf("missing rendered list item: %s", out)
+	}
+}
+
+func TestRenderDocumentHTMLDefaultTemplateWithRevision(t *testing.T) {
+	doc := Document{
+		ID:             2,
+		DocumentNumber: "DOC-2026-002",
+		RevisionNumber: "2",
+		Content:        "Body",
+	}
+	out, err := RenderDocumentHTML(context.Background(), nil, doc, "")
+	if err != nil {
+		t.Fatalf("RenderDocumentHTML: %v", err)
+	}
+	if !strings.Contains(out, `<div class="doc-number">DOC-2026-002 <span class="revision-number">(Rev 2)</span></div>`) {
+		t.Errorf("missing revision number in default template header: %s", out)
 	}
 }
 

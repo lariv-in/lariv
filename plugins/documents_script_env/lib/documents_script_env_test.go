@@ -28,6 +28,7 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 		return documents.Document{
 			ID:             7,
 			DocumentNumber: "DOC-2026-7",
+			RevisionNumber: input.RevisionNumber,
 			Content:        input.Content,
 			LuaScript:      input.LuaScript,
 			TagIDs:         input.TagIDs,
@@ -40,6 +41,7 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 		return documents.Document{
 			ID:             id,
 			DocumentNumber: input.DocumentNumber,
+			RevisionNumber: input.RevisionNumber,
 			Content:        input.Content,
 			LuaScript:      input.LuaScript,
 			TagIDs:         input.TagIDs,
@@ -48,9 +50,14 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 
 	app.SetItem(documents.GetDocumentFunc(func(_ context.Context, id int64) (documents.Document, error) {
 		issued := time.Date(2026, time.December, 7, 0, 0, 0, 0, time.UTC)
+		createdAt := time.Date(2026, time.December, 7, 10, 0, 0, 0, time.UTC)
+		updatedAt := time.Date(2026, time.December, 8, 12, 0, 0, 0, time.UTC)
 		return documents.Document{
 			ID:             id,
+			CreatedAt:      &createdAt,
+			UpdatedAt:      &updatedAt,
 			DocumentNumber: "DOC-2026-7",
+			RevisionNumber: "2",
 			IssuedDate:     &issued,
 			Content:        "# Hello",
 			LuaScript:      "return { ok = true }",
@@ -62,6 +69,7 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 		return []documents.Document{{
 			ID:             7,
 			DocumentNumber: "DOC-2026-7",
+			RevisionNumber: "2",
 			Content:        "# Hello",
 			LuaScript:      "return {}",
 			TagIDs:         []int64{2},
@@ -125,10 +133,10 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 	res, err := scriptenv.Run(
 		scriptenv.Ctx{Context: context.Background(), App: app},
 		reg,
-		`return lariv.create_document({ document_number = "DOC-7", issued_date = "2026-12-07", content = "# Hi", lua_script = "return { x = 1 }", tag_ids = { 2, 5 } })`,
+		`return lariv.create_document({ document_number = "DOC-7", revision_number = "1", issued_date = "2026-12-07", content = "# Hi", lua_script = "return { x = 1 }", tag_ids = { 2, 5 } })`,
 		scriptenv.DefaultLimits,
 	)
-	if err != nil || created.DocumentNumber != "DOC-7" || created.IssuedDate == nil || created.IssuedDate.Format("2006-01-02") != "2026-12-07" || created.Content != "# Hi" || created.LuaScript != "return { x = 1 }" || !slices.Equal(created.TagIDs, []int64{2, 5}) || !created.ReplaceTags || (res != int64(7) && res != float64(7)) {
+	if err != nil || created.DocumentNumber != "DOC-7" || created.RevisionNumber != "1" || created.IssuedDate == nil || created.IssuedDate.Format("2006-01-02") != "2026-12-07" || created.Content != "# Hi" || created.LuaScript != "return { x = 1 }" || !slices.Equal(created.TagIDs, []int64{2, 5}) || !created.ReplaceTags || (res != int64(7) && res != float64(7)) {
 		t.Fatalf("create_document = (%#v, %v), created=%+v, want 7", res, err, created)
 	}
 
@@ -153,10 +161,10 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 	res, err = scriptenv.Run(
 		scriptenv.Ctx{Context: context.Background(), App: app},
 		reg,
-		`return lariv.update_document({ id = 7, document_number = "DOC-7B", content = "Updated", lua_script = "return { y = 2 }" })`,
+		`return lariv.update_document({ id = 7, document_number = "DOC-7B", revision_number = "2", content = "Updated", lua_script = "return { y = 2 }" })`,
 		scriptenv.DefaultLimits,
 	)
-	if err != nil || updated.LuaScript != "return { y = 2 }" || updated.ReplaceTags || (res != int64(7) && res != float64(7)) {
+	if err != nil || updated.RevisionNumber != "2" || updated.LuaScript != "return { y = 2 }" || updated.ReplaceTags || (res != int64(7) && res != float64(7)) {
 		t.Fatalf("update_document (no tag_ids) = (%#v, %v), updated=%+v, want 7", res, err, updated)
 	}
 
@@ -173,21 +181,21 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 	docRes, err := scriptenv.Run(
 		scriptenv.Ctx{Context: context.Background(), App: app},
 		reg,
-		`local d = lariv.get_document({ id = 7 }); return d.document_number .. ":" .. d.issued_date .. ":" .. d.lua_script .. ":" .. #d.tag_ids`,
+		`local d = lariv.get_document({ id = 7 }); return d.document_number .. ":" .. d.revision_number .. ":" .. d.issued_date .. ":" .. d.lua_script .. ":" .. #d.tag_ids .. ":" .. d.created_at .. ":" .. d.updated_at`,
 		scriptenv.DefaultLimits,
 	)
-	if err != nil || docRes != "DOC-2026-7:2026-12-07:return { ok = true }:2" {
-		t.Fatalf("get_document = (%#v, %v), want DOC-2026-7:2026-12-07:return { ok = true }:2", docRes, err)
+	if err != nil || docRes != "DOC-2026-7:2:2026-12-07:return { ok = true }:2:2026-12-07T10:00:00Z:2026-12-08T12:00:00Z" {
+		t.Fatalf("get_document = (%#v, %v), want DOC-2026-7:2:2026-12-07:return { ok = true }:2:2026-12-07T10:00:00Z:2026-12-08T12:00:00Z", docRes, err)
 	}
 
 	searchRes, err := scriptenv.Run(
 		scriptenv.Ctx{Context: context.Background(), App: app},
 		reg,
-		`local s = lariv.search_documents({ query = "DOC" }); return #s.results .. ":" .. s.results[1].lua_script .. ":" .. #s.results[1].tag_ids`,
+		`local s = lariv.search_documents({ query = "DOC" }); return #s.results .. ":" .. s.results[1].revision_number .. ":" .. s.results[1].lua_script .. ":" .. #s.results[1].tag_ids`,
 		scriptenv.DefaultLimits,
 	)
-	if err != nil || searchRes != "1:return {}:1" {
-		t.Fatalf("search_documents = (%#v, %v), want 1:return {}:1", searchRes, err)
+	if err != nil || searchRes != "1:2:return {}:1" {
+		t.Fatalf("search_documents = (%#v, %v), want 1:2:return {}:1", searchRes, err)
 	}
 
 	// Document tag script_env tests

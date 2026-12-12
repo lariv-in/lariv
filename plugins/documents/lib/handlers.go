@@ -29,6 +29,7 @@ const defaultPageSize = 12
 var documentColumnSpecs = []webcomponents.ColumnSpec{
 	{Key: "id", Label: "ID", Default: true},
 	{Key: "document_number", Label: "Document Number", Default: true},
+	{Key: "revision_number", Label: "Revision Number", Default: true},
 	{Key: "issued_date", Label: "Issued Date", Default: true},
 	{Key: "tags", Label: "Tags", Default: true},
 	{Key: "created_at", Label: "Created"},
@@ -102,6 +103,7 @@ func buildListViewForPath(app *core.App, pool *pgxpool.Pool, loc *time.Location,
 		rowViews = append(rowViews, fragments.DocumentRow{
 			IDText:         idStr,
 			DocumentNumber: row.DocumentNumber,
+			RevisionNumber: row.RevisionNumber,
 			IssuedDate:     formatDate(row.IssuedDate),
 			Tags:           tagBadges,
 			Created:        formatTime(row.CreatedAt, loc),
@@ -122,6 +124,7 @@ func buildListViewForPath(app *core.App, pool *pgxpool.Pool, loc *time.Location,
 		Sort:               sort,
 		IDHref:             pageURL(basePath, q, toggleSort(sort, "ID"), 1, colEncoded, pageSize),
 		DocumentNumberHref: pageURL(basePath, q, toggleSort(sort, "DocumentNumber"), 1, colEncoded, pageSize),
+		RevisionNumberHref: pageURL(basePath, q, toggleSort(sort, "RevisionNumber"), 1, colEncoded, pageSize),
 		IssuedDateHref:     pageURL(basePath, q, toggleSort(sort, "IssuedDate"), 1, colEncoded, pageSize),
 		CreatedHref:        pageURL(basePath, q, toggleSort(sort, "Created"), 1, colEncoded, pageSize),
 		UpdatedHref:        pageURL(basePath, q, toggleSort(sort, "Updated"), 1, colEncoded, pageSize),
@@ -179,6 +182,7 @@ func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	vals := requestValues(r)
 	docNumber := strings.TrimSpace(vals.Get("document_number"))
+	revisionNumber := strings.TrimSpace(vals.Get("revision_number"))
 	issuedDateRaw := strings.TrimSpace(vals.Get("issued_date"))
 	content := vals.Get("content")
 	luaScript := vals.Get("lua_script")
@@ -207,6 +211,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Submit:         "Create",
 			Error:          err.Error(),
 			DocumentNumber: docNumber,
+			RevisionNumber: revisionNumber,
 			IssuedDate:     issuedDateRaw,
 			Content:        content,
 			LuaScript:      luaScript,
@@ -224,7 +229,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	created, err := createDocumentWithActorAndTags(r.Context(), pool, docNumber, issuedDate, content, luaScript, actorIDPtr(app, r), tagIDs)
+	created, err := createDocumentWithActorAndTags(r.Context(), pool, docNumber, revisionNumber, issuedDate, content, luaScript, actorIDPtr(app, r), tagIDs)
 	if err != nil {
 		renderFormErrorWithStatus(app, w, r, statusFor(err), fragments.FormView{
 			Title:          "New document",
@@ -233,6 +238,7 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Submit:         "Create",
 			Error:          err.Error(),
 			DocumentNumber: docNumber,
+			RevisionNumber: revisionNumber,
 			IssuedDate:     issuedDateRaw,
 			Content:        content,
 			LuaScript:      luaScript,
@@ -272,7 +278,7 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	idStr := itoa64(doc.ID)
-	view := buildDetailView(app, doc, tags, tags, idStr, doc.DocumentNumber, formatDate(doc.IssuedDate), doc.Content, doc.LuaScript, "")
+	view := buildDetailView(app, doc, tags, tags, idStr, doc.DocumentNumber, doc.RevisionNumber, formatDate(doc.IssuedDate), doc.Content, doc.LuaScript, "")
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   doc.DocumentNumber,
 		Crumbs:  []fragments.Crumb{{Label: "Documents", Href: routePath(app, nameList)}, {Label: doc.DocumentNumber}},
@@ -281,7 +287,7 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func buildDetailView(app *core.App, doc Document, currentTags, savedTags []DocumentTag, idStr, docNumber, issuedDate, content, luaScript, errMsg string) fragments.DetailView {
+func buildDetailView(app *core.App, doc Document, currentTags, savedTags []DocumentTag, idStr, docNumber, revisionNumber, issuedDate, content, luaScript, errMsg string) fragments.DetailView {
 	exportHTMLHref := routePath(app, nameExportHTML, idStr)
 	return fragments.DetailView{
 		Title:               doc.DocumentNumber,
@@ -291,6 +297,7 @@ func buildDetailView(app *core.App, doc Document, currentTags, savedTags []Docum
 		ExpectedUpdatedAt:   formatTimestamp(doc.UpdatedAt),
 		Error:               errMsg,
 		DocumentNumber:      docNumber,
+		RevisionNumber:      revisionNumber,
 		IssuedDate:          issuedDate,
 		Content:             content,
 		LuaScript:           luaScript,
@@ -298,6 +305,7 @@ func buildDetailView(app *core.App, doc Document, currentTags, savedTags []Docum
 		TagsHref:            routePath(app, nameTagSelect),
 		TagsCreateHref:      routePath(app, nameTagCreate),
 		SavedDocumentNumber: doc.DocumentNumber,
+		SavedRevisionNumber: doc.RevisionNumber,
 		SavedIssuedDate:     formatDate(doc.IssuedDate),
 		SavedContent:        doc.Content,
 		SavedLuaScript:      doc.LuaScript,
@@ -319,6 +327,7 @@ func detailSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	idStr := itoa64(id)
 	vals := requestValues(r)
 	docNumber := strings.TrimSpace(vals.Get("document_number"))
+	revisionNumber := strings.TrimSpace(vals.Get("revision_number"))
 	issuedDateRaw := strings.TrimSpace(vals.Get("issued_date"))
 	content := vals.Get("content")
 	luaScript := vals.Get("lua_script")
@@ -342,7 +351,7 @@ func detailSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		}
 		savedTags, _ := listTagsForDocument(r.Context(), pool, id)
 		currentTags, _ := findDocumentTagsByIDs(r.Context(), pool, tagIDs)
-		view := buildDetailView(app, doc, currentTags, savedTags, idStr, docNumber, issuedDateRaw, content, luaScript, msg)
+		view := buildDetailView(app, doc, currentTags, savedTags, idStr, docNumber, revisionNumber, issuedDateRaw, content, luaScript, msg)
 		renderComponent(w, r, status, fragments.DetailForm(view))
 	}
 
@@ -363,7 +372,7 @@ func detailSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	doc, err := updateDocumentWithRevisionAndTags(r.Context(), pool, id, docNumber, issuedDate, content, luaScript, tagIDs, true, RevisionSourceManual, actorIDPtr(app, r), expectedUpdatedAt)
+	doc, err := updateDocumentWithRevisionAndTags(r.Context(), pool, id, docNumber, revisionNumber, issuedDate, content, luaScript, tagIDs, true, RevisionSourceManual, actorIDPtr(app, r), expectedUpdatedAt)
 	if err != nil {
 		if errors.As(err, &NotFoundError{}) {
 			http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
@@ -377,7 +386,7 @@ func detailSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	savedTags, _ := listTagsForDocument(r.Context(), pool, doc.ID)
-	view := buildDetailView(app, doc, savedTags, savedTags, idStr, doc.DocumentNumber, formatDate(doc.IssuedDate), doc.Content, doc.LuaScript, "")
+	view := buildDetailView(app, doc, savedTags, savedTags, idStr, doc.DocumentNumber, doc.RevisionNumber, formatDate(doc.IssuedDate), doc.Content, doc.LuaScript, "")
 	renderComponent(w, r, http.StatusOK, fragments.DetailForm(view))
 }
 
@@ -386,6 +395,7 @@ type autosaveResponse struct {
 	Error          string `json:"error,omitempty"`
 	UpdatedAt      string `json:"updated_at,omitempty"`
 	DocumentNumber string `json:"document_number,omitempty"`
+	RevisionNumber string `json:"revision_number,omitempty"`
 	IssuedDate     string `json:"issued_date,omitempty"`
 	Content        string `json:"content,omitempty"`
 	LuaScript      string `json:"lua_script,omitempty"`
@@ -406,6 +416,7 @@ func autosaveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	vals := requestValues(r)
 	docNumber := strings.TrimSpace(vals.Get("document_number"))
+	revisionNumber := strings.TrimSpace(vals.Get("revision_number"))
 	issuedDateRaw := strings.TrimSpace(vals.Get("issued_date"))
 	content := vals.Get("content")
 	luaScript := vals.Get("lua_script")
@@ -433,7 +444,7 @@ func autosaveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	doc, err := updateDocumentWithRevisionAndTags(r.Context(), pool, id, docNumber, issuedDate, content, luaScript, tagIDs, true, RevisionSourceAutosave, actorIDPtr(app, r), expectedUpdatedAt)
+	doc, err := updateDocumentWithRevisionAndTags(r.Context(), pool, id, docNumber, revisionNumber, issuedDate, content, luaScript, tagIDs, true, RevisionSourceAutosave, actorIDPtr(app, r), expectedUpdatedAt)
 	if err != nil {
 		status := statusFor(err)
 		if status == http.StatusInternalServerError {
@@ -450,6 +461,7 @@ func autosaveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		OK:             true,
 		UpdatedAt:      formatTimestamp(doc.UpdatedAt),
 		DocumentNumber: doc.DocumentNumber,
+		RevisionNumber: doc.RevisionNumber,
 		IssuedDate:     formatDate(doc.IssuedDate),
 		Content:        doc.Content,
 		LuaScript:      doc.LuaScript,
@@ -506,6 +518,7 @@ func historyPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Author:         author,
 			Source:         rev.Source,
 			DocumentNumber: rev.DocumentNumber,
+			RevisionNumber: rev.RevisionNumber,
 			IssuedDate:     formatDate(rev.IssuedDate),
 			Href:           routePath(app, nameHistoryDetail, idStr, revIDStr),
 			RestoreHref:    routePath(app, nameHistoryRestore, idStr, revIDStr),
@@ -583,6 +596,7 @@ func historyDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Author:         author,
 			Source:         rev.Source,
 			DocumentNumber: rev.DocumentNumber,
+			RevisionNumber: rev.RevisionNumber,
 			IssuedDate:     formatDate(rev.IssuedDate),
 			Content:        rev.Content,
 			LuaScript:      rev.LuaScript,
@@ -722,7 +736,7 @@ func duplicateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	created, err := createDocumentWithActor(r.Context(), pool, newDocNumber, issuedDate, doc.Content, doc.LuaScript, actorIDPtr(app, r))
+	created, err := createDocumentWithActor(r.Context(), pool, newDocNumber, doc.RevisionNumber, issuedDate, doc.Content, doc.LuaScript, actorIDPtr(app, r))
 	if err != nil {
 		serverError(w, err)
 		return
@@ -767,6 +781,7 @@ func exportHTMLHandler(app *core.App, w http.ResponseWriter, r *http.Request) {
 func previewHTMLHandler(app *core.App, w http.ResponseWriter, r *http.Request) {
 	vals := requestValues(r)
 	docNumber := strings.TrimSpace(vals.Get("document_number"))
+	revisionNumber := strings.TrimSpace(vals.Get("revision_number"))
 	issuedDateRaw := strings.TrimSpace(vals.Get("issued_date"))
 	content := vals.Get("content")
 	luaScript := vals.Get("lua_script")
@@ -779,6 +794,7 @@ func previewHTMLHandler(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, _ := poolFromBus(app)
 	rendered, err := renderDocumentWithPrefs(r.Context(), app, pool, Document{
 		DocumentNumber: docNumber,
+		RevisionNumber: revisionNumber,
 		IssuedDate:     issuedDate,
 		Content:        content,
 		LuaScript:      luaScript,

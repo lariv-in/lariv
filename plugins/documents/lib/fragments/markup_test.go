@@ -45,9 +45,11 @@ func TestDocumentsMarkup(t *testing.T) {
 		Title:               "DOC-005",
 		Action:              "/dashboard/documents/5",
 		DocumentNumber:      "DOC-005",
+		RevisionNumber:      "2",
 		IssuedDate:          "2026-12-07",
 		Content:             "# Heading",
 		SavedDocumentNumber: "DOC-005",
+		SavedRevisionNumber: "2",
 		SavedIssuedDate:     "2026-12-07",
 		SavedContent:        "# Heading",
 		DeleteHref:          "/dashboard/documents/5/delete",
@@ -65,6 +67,7 @@ func TestDocumentsMarkup(t *testing.T) {
 		`<lariv-document-print-button src="/dashboard/documents/5/export/html?inline=1" icon="file-type-pdf" aria-label="Export PDF" title="Export PDF" shape="square" variant="plain"></lariv-document-print-button>`,
 		`<lariv-form id="document-detail-form" method="POST" action="/dashboard/documents/5">`,
 		`<lariv-input-text name="document_number" label="Document Number" value="DOC-005"></lariv-input-text>`,
+		`<lariv-input-text name="revision_number" label="Revision Number" value="2"></lariv-input-text>`,
 		`<lariv-input-date name="issued_date" label="Issued Date" value="2026-12-07"></lariv-input-date>`,
 		`<lariv-milkdown-crepe name="content" label="Content" value="# Heading" placeholder="Write your document in Markdown..."></lariv-milkdown-crepe>`,
 	} {
@@ -115,6 +118,7 @@ func TestDocumentsMarkup(t *testing.T) {
 		Action:         "/dashboard/documents/create",
 		Submit:         "Create",
 		DocumentNumber: "DOC-005",
+		RevisionNumber: "1",
 		IssuedDate:     "2026-12-07",
 		Content:        "Hello",
 	}).Render(context.Background(), &buf)
@@ -124,6 +128,9 @@ func TestDocumentsMarkup(t *testing.T) {
 	formHTML := buf.String()
 	if !strings.Contains(formHTML, `<lariv-input-text name="document_number" label="Document Number" value="DOC-005"`) {
 		t.Errorf("missing document_number input:\n%s", formHTML)
+	}
+	if !strings.Contains(formHTML, `<lariv-input-text name="revision_number" label="Revision Number" value="1"`) {
+		t.Errorf("missing revision_number input:\n%s", formHTML)
 	}
 	if !strings.Contains(formHTML, `<lariv-input-date name="issued_date" label="Issued Date" value="2026-12-07"></lariv-input-date>`) {
 		t.Errorf("missing issued_date input:\n%s", formHTML)

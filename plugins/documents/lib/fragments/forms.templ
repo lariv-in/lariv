@@ -7,6 +7,7 @@ templ DocumentForm(v FormView) {
 		<lariv-container-column slot="inputs">
 			<lariv-container-error message={ v.Error }></lariv-container-error>
 			<lariv-input-text name="document_number" label="Document Number" value={ v.DocumentNumber } placeholder="Leave blank to auto-generate"></lariv-input-text>
+			<lariv-input-text name="revision_number" label="Revision Number" value={ v.RevisionNumber }></lariv-input-text>
 			<lariv-input-date name="issued_date" label="Issued Date" value={ v.IssuedDate }></lariv-input-date>
 			<lariv-input-many-to-many
 				id="tags"
@@ -49,7 +50,7 @@ templ PreferencesForm(v PreferencesView) {
 				<lariv-field-subtitle>Preferences saved.</lariv-field-subtitle>
 			}
 			<lariv-input-text name="document_number_format" label="Document Number Format" value={ v.DocumentNumberFormat } placeholder="DOC-{{YYYY}}-{{SEQ}}"></lariv-input-text>
-			<lariv-field-subtitle>Placeholders: &#123;&#123;YYYY&#125;&#125;, &#123;&#123;YY&#125;&#125;, &#123;&#123;MM&#125;&#125;, &#123;&#123;DD&#125;&#125;, &#123;&#123;SEQ&#125;&#125;, &#123;&#123;FISCAL_CODE&#125;&#125;. Go html/template variables: DocumentNumber (string), IssuedDate (string, YYYY-MM-DD), and Content (rendered HTML).</lariv-field-subtitle>
+			<lariv-field-subtitle>Placeholders: &#123;&#123;YYYY&#125;&#125;, &#123;&#123;YY&#125;&#125;, &#123;&#123;MM&#125;&#125;, &#123;&#123;DD&#125;&#125;, &#123;&#123;SEQ&#125;&#125;, &#123;&#123;FISCAL_CODE&#125;&#125;. Go html/template variables: DocumentNumber (string), RevisionNumber (string), IssuedDate (string, YYYY-MM-DD), and Content (rendered HTML).</lariv-field-subtitle>
 			<lariv-input-code-textarea name="html_template" label="HTML Export Template" language="html" value={ v.HTMLTemplate }></lariv-input-code-textarea>
 		</lariv-container-column>
 		<lariv-container-row slot="actions">

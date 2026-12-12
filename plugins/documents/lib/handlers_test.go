@@ -331,6 +331,7 @@ func TestPreviewHTMLWithLuaScript(t *testing.T) {
 
 	form := url.Values{
 		"document_number": {"DOC-LUA-1"},
+		"revision_number": {"4"},
 		"issued_date":     {"2026-12-11"},
 		"lua_script":      {`return { greeting = "Welcome", items = { "one", "two" } }`},
 		"content":         {"# {{.greeting}}\n\n{{range .items}}- {{.}}\n{{end}}"},
@@ -344,7 +345,7 @@ func TestPreviewHTMLWithLuaScript(t *testing.T) {
 		t.Fatalf("status = %d, want %d; body = %s", rec.Code, http.StatusOK, rec.Body.String())
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"DOC-LUA-1", "Welcome", "<li>one</li>", "<li>two</li>"} {
+	for _, want := range []string{"DOC-LUA-1", "Rev 4", "Welcome", "<li>one</li>", "<li>two</li>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("preview body missing %q:\n%s", want, body)
 		}
@@ -368,7 +369,7 @@ func TestPreviewHTMLWithLuaScript(t *testing.T) {
 
 func TestDuplicateButtonAndRoute(t *testing.T) {
 	app := newTestApp(t)
-	view := buildDetailView(app, Document{ID: 7, DocumentNumber: "DOC-7"}, nil, nil, "7", "DOC-7", "2026-12-11", "# Hi", "return {}", "")
+	view := buildDetailView(app, Document{ID: 7, DocumentNumber: "DOC-7", RevisionNumber: "1"}, nil, nil, "7", "DOC-7", "1", "2026-12-11", "# Hi", "return {}", "")
 	if view.DuplicateAction != "/dashboard/documents/7/duplicate" {
 		t.Fatalf("DuplicateAction = %q, want /dashboard/documents/7/duplicate", view.DuplicateAction)
 	}

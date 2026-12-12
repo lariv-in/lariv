@@ -50,6 +50,12 @@ func installMigration(app *core.App) error {
 		Up:      addDocumentTagsUp,
 		Down:    addDocumentTagsDown,
 	})
+	registry.Add("documents", migration.Migration{
+		Name:    "add_revision_number",
+		Version: 7,
+		Up:      addRevisionNumberUp,
+		Down:    addRevisionNumberDown,
+	})
 	return nil
 }
 
@@ -209,6 +215,32 @@ func addDocumentTagsDown(ctx context.Context, tx pgx.Tx) error {
 	statements := []string{
 		`DROP TABLE IF EXISTS document_tag_links`,
 		`DROP TABLE IF EXISTS document_tags`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addRevisionNumberUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE documents ADD COLUMN IF NOT EXISTS revision_number text NOT NULL DEFAULT ''`,
+		`ALTER TABLE document_revisions ADD COLUMN IF NOT EXISTS revision_number text NOT NULL DEFAULT ''`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addRevisionNumberDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE document_revisions DROP COLUMN IF EXISTS revision_number`,
+		`ALTER TABLE documents DROP COLUMN IF EXISTS revision_number`,
 	}
 	for _, stmt := range statements {
 		if _, err := tx.Exec(ctx, stmt); err != nil {

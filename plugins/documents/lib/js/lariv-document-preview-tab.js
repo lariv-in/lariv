@@ -121,6 +121,7 @@ iframe {
     const seq = ++this.#reqSeq;
     const form = this.closest("lariv-form") || document.getElementById("document-detail-form");
     const docNumberEl = form?.querySelector('[name="document_number"]');
+    const revNumberEl = form?.querySelector('[name="revision_number"]');
     const issuedDateEl = form?.querySelector('[name="issued_date"]');
     const luaScriptEl = form?.querySelector('[name="lua_script"]');
     const editorVal = typeof this.#editor?.value === "string"
@@ -129,6 +130,7 @@ iframe {
 
     const fd = new FormData();
     fd.append("document_number", typeof docNumberEl?.value === "string" ? docNumberEl.value : (docNumberEl?.getAttribute("value") ?? ""));
+    fd.append("revision_number", typeof revNumberEl?.value === "string" ? revNumberEl.value : (revNumberEl?.getAttribute("value") ?? ""));
     fd.append("issued_date", typeof issuedDateEl?.value === "string" ? issuedDateEl.value : (issuedDateEl?.getAttribute("value") ?? ""));
     fd.append("lua_script", typeof luaScriptEl?.value === "string" ? luaScriptEl.value : (luaScriptEl?.getAttribute("value") ?? ""));
     fd.append("content", typeof contentOverride === "string" ? contentOverride : editorVal);
