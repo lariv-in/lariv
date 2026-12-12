@@ -1,4 +1,5 @@
 import { fetchFragment } from "./lariv-runtime.js";
+import "./lariv-icon.js";
 
 {
   const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
@@ -36,12 +37,24 @@ class LarivTablePagination extends HTMLElement {
 
     const nav = this.shadowRoot.querySelector('[part="nav"]');
     const slot = this.shadowRoot.querySelector("slot");
+    const iconForRel = { prev: "chevron-left", next: "chevron-right" };
+    const syncNavIcons = () => {
+      for (const [rel, name] of Object.entries(iconForRel)) {
+        const a = this.querySelector(`a[rel="${rel}"]`);
+        if (!a || a.querySelector("lariv-icon")) continue;
+        a.innerHTML = `<lariv-icon name="${name}"></lariv-icon>`;
+      }
+    };
     const centerCurrent = () => {
       const current = this.querySelector("[data-current]");
       if (!current || nav.scrollWidth <= nav.clientWidth) return;
       nav.scrollLeft = current.offsetLeft - nav.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2;
     };
-    slot.addEventListener("slotchange", () => requestAnimationFrame(centerCurrent));
+    slot.addEventListener("slotchange", () => {
+      syncNavIcons();
+      requestAnimationFrame(centerCurrent);
+    });
+    syncNavIcons();
     requestAnimationFrame(centerCurrent);
 
     this.addEventListener("click", async (e) => {
