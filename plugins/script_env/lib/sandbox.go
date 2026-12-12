@@ -3,10 +3,13 @@ package lib
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
+	"sync"
+	"sync/atomic"
 
-	lua "github.com/Shopify/go-lua"
+	lua "github.com/yuin/gopher-lua"
 )
 
 // Limits bound a single script run.
@@ -19,8 +22,6 @@ type Limits struct {
 // DefaultLimits are used by the bus run service.
 var DefaultLimits = Limits{MaxSourceBytes: 64 << 10, MaxInstructions: 10_000_000, MaxResultBytes: 4 << 20}
 
-const hookStep = 1000
-
 // allowedGlobals is the complete global surface a script sees, besides `lariv`.
 var allowedGlobals = []string{
 	"_G", "_VERSION", "assert", "error", "ipairs", "next", "pairs", "pcall", "select",
@@ -32,167 +33,205 @@ func StdlibNames() []string {
 	return append([]string(nil), allowedGlobals...)
 }
 
+type instructionLimitContext struct {
+	context.Context
+	remaining atomic.Int64
+	limitHit  atomic.Bool
+	once      sync.Once
+	done      chan struct{}
+}
+
+func newInstructionLimitContext(ctx context.Context, maxInstructions int) *instructionLimitContext {
+	c := &instructionLimitContext{
+		Context: ctx,
+		done:    make(chan struct{}),
+	}
+	c.remaining.Store(int64(maxInstructions))
+	return c
+}
+
+func (c *instructionLimitContext) Done() <-chan struct{} {
+	if c.limitHit.Load() {
+		return c.done
+	}
+	if c.Context.Err() != nil {
+		return c.Context.Done()
+	}
+	if c.remaining.Add(-1) < 0 {
+		c.once.Do(func() {
+			c.limitHit.Store(true)
+			close(c.done)
+		})
+		return c.done
+	}
+	return nil
+}
+
+func (c *instructionLimitContext) Err() error {
+	if c.limitHit.Load() {
+		return errors.New("instruction limit exceeded")
+	}
+	if err := c.Context.Err(); err != nil {
+		return fmt.Errorf("script cancelled: %w", err)
+	}
+	return nil
+}
+
 // newSandbox builds a Lua state with only the base, string, table and math libraries,
-// the unsafe base functions removed, and an instruction/cancellation hook installed.
-func newSandbox(ctx context.Context, lim Limits) *lua.State {
-	l := lua.NewState()
-	lua.Require(l, "_G", lua.BaseOpen, true)
-	l.Pop(1)
-	lua.Require(l, "string", lua.StringOpen, true)
-	l.Pop(1)
-	lua.Require(l, "table", lua.TableOpen, true)
-	l.Pop(1)
-	lua.Require(l, "math", lua.MathOpen, true)
-	l.Pop(1)
+// the unsafe base functions removed, and an instruction/cancellation context installed.
+func newSandbox(ctx context.Context, lim Limits) *lua.LState {
+	l := lua.NewState(lua.Options{SkipOpenLibs: true})
+	for _, lib := range []struct {
+		name string
+		fn   lua.LGFunction
+	}{
+		{lua.BaseLibName, lua.OpenBase},
+		{lua.TabLibName, lua.OpenTable},
+		{lua.StringLibName, lua.OpenString},
+		{lua.MathLibName, lua.OpenMath},
+	} {
+		l.Push(l.NewFunction(lib.fn))
+		l.Push(lua.LString(lib.name))
+		l.Call(1, 0)
+	}
 
 	// Strip everything not on the allowlist from the global table.
 	allowed := map[string]bool{}
 	for _, n := range allowedGlobals {
 		allowed[n] = true
 	}
-	var remove []string
-	l.PushGlobalTable()
-	l.PushNil()
-	for l.Next(-2) {
-		if k, ok := l.ToString(-2); ok && !allowed[k] {
+	globals := l.Get(lua.GlobalsIndex).(*lua.LTable)
+	var remove []lua.LValue
+	globals.ForEach(func(k, _ lua.LValue) {
+		if ks, ok := k.(lua.LString); !ok || !allowed[string(ks)] {
 			remove = append(remove, k)
 		}
-		l.Pop(1)
-	}
-	l.Pop(1)
+	})
 	for _, k := range remove {
-		l.PushNil()
-		l.SetGlobal(k)
+		globals.RawSet(k, lua.LNil)
 	}
 
-	// string.dump is not implemented in go-lua; bound string.rep.
-	l.Global("string")
-	l.PushGoFunction(func(l *lua.State) int {
-		s := lua.CheckString(l, 1)
-		n := lua.CheckInteger(l, 2)
-		sep := lua.OptString(l, 3, "")
+	// Disable string.dump and bound string.rep.
+	strTbl := l.GetGlobal("string")
+	l.SetField(strTbl, "dump", lua.LNil)
+	l.SetField(strTbl, "rep", l.NewFunction(func(l *lua.LState) int {
+		s := l.CheckString(1)
+		n := l.CheckInt(2)
+		sep := l.OptString(3, "")
 		if n <= 0 {
-			l.PushString("")
+			l.Push(lua.LString(""))
 			return 1
 		}
-		if (len(s)+len(sep))*n > lim.MaxResultBytes {
-			lua.Errorf(l, "string.rep result too large")
+		unit := len(s) + len(sep)
+		if unit == 0 {
+			l.Push(lua.LString(""))
+			return 1
+		}
+		if n > lim.MaxResultBytes/unit {
+			l.RaiseError("string.rep result too large")
 			return 0
 		}
 		parts := make([]string, n)
 		for i := range parts {
 			parts[i] = s
 		}
-		l.PushString(strings.Join(parts, sep))
+		l.Push(lua.LString(strings.Join(parts, sep)))
 		return 1
-	})
-	l.SetField(-2, "rep")
-	l.Pop(1)
+	}))
 
-	// go-lua leaves hooks disabled after a hook raises an error, so a script must never
-	// be able to catch that error: pcall below rethrows once a limit has been hit.
-	limitHit := false
-	used := 0
-	lua.SetDebugHook(l, func(l *lua.State, _ lua.Debug) {
-		used += hookStep
-		if used > lim.MaxInstructions {
-			limitHit = true
-			lua.Errorf(l, "instruction limit exceeded")
+	limitCtx := newInstructionLimitContext(ctx, lim.MaxInstructions)
+	l.SetContext(limitCtx)
+
+	// A script must never be able to catch instruction-limit or cancellation errors.
+	for _, name := range []string{"pcall", "xpcall"} {
+		if orig, ok := l.GetGlobal(name).(*lua.LFunction); ok {
+			l.SetGlobal(name, l.NewFunction(func(l *lua.LState) int {
+				n := l.GetTop()
+				l.Insert(orig, 1)
+				l.Call(n, lua.MultRet)
+				if err := limitCtx.Err(); err != nil {
+					l.RaiseError("%s", err.Error())
+					return 0
+				}
+				return l.GetTop()
+			}))
 		}
-		if err := ctx.Err(); err != nil {
-			limitHit = true
-			lua.Errorf(l, "script cancelled: %s", err.Error())
-		}
-	}, lua.MaskCount, hookStep)
-	l.PushGoFunction(func(l *lua.State) int {
-		lua.CheckAny(l, 1)
-		if err := l.ProtectedCall(l.Top()-1, lua.MultipleReturns, 0); err != nil {
-			if limitHit {
-				l.Error() // error value is on top of the stack: rethrow
-				return 0
-			}
-			l.PushBoolean(false)
-			l.Insert(-2)
-			return 2
-		}
-		l.PushBoolean(true)
-		l.Insert(1)
-		return l.Top()
-	})
-	l.SetGlobal("pcall")
+	}
 	return l
 }
 
 // installAPI builds the `lariv` global: resolved statics, resolved functions and the
 // pure data helpers json_encode / json_decode.
-func installAPI(l *lua.State, c Ctx, res Resolved, lim Limits) error {
-	l.NewTable()
+func installAPI(l *lua.LState, c Ctx, res Resolved, lim Limits) error {
+	larivTbl := l.NewTable()
 	for _, s := range res.Statics {
-		if err := ToLua(l, s.Value); err != nil {
+		val, err := ToLua(l, s.Value)
+		if err != nil {
 			return fmt.Errorf("binding %q: %w", s.Name, err)
 		}
-		l.SetField(-2, s.Name)
+		larivTbl.RawSetString(s.Name, val)
 	}
 	for _, f := range res.Functions {
 		fn := f.Fn
 		name := f.Name
-		l.PushGoFunction(func(l *lua.State) int {
-			n := l.Top()
+		larivTbl.RawSetString(name, l.NewFunction(func(l *lua.LState) int {
+			n := l.GetTop()
 			args := make([]any, n)
 			for i := 1; i <= n; i++ {
 				v, err := FromLua(l, i, lim.MaxResultBytes)
 				if err != nil {
-					lua.Errorf(l, "%s: argument %d: %s", name, i, err.Error())
+					l.RaiseError("%s: argument %d: %s", name, i, err.Error())
 					return 0
 				}
 				args[i-1] = v
 			}
 			out, err := fn(c, args...)
 			if err != nil {
-				lua.Errorf(l, "%s: %s", name, err.Error())
+				l.RaiseError("%s: %s", name, err.Error())
 				return 0
 			}
-			if err := ToLua(l, out); err != nil {
-				lua.Errorf(l, "%s: result: %s", name, err.Error())
+			val, err := ToLua(l, out)
+			if err != nil {
+				l.RaiseError("%s: result: %s", name, err.Error())
 				return 0
 			}
+			l.Push(val)
 			return 1
-		})
-		l.SetField(-2, name)
+		}))
 	}
-	l.PushGoFunction(func(l *lua.State) int {
+	larivTbl.RawSetString("json_encode", l.NewFunction(func(l *lua.LState) int {
 		v, err := FromLua(l, 1, lim.MaxResultBytes)
 		if err != nil {
-			lua.Errorf(l, "json_encode: %s", err.Error())
+			l.RaiseError("json_encode: %s", err.Error())
 			return 0
 		}
 		b, err := json.Marshal(v)
 		if err != nil {
-			lua.Errorf(l, "json_encode: %s", err.Error())
+			l.RaiseError("json_encode: %s", err.Error())
 			return 0
 		}
-		l.PushString(string(b))
+		l.Push(lua.LString(b))
 		return 1
-	})
-	l.SetField(-2, "json_encode")
-	l.PushGoFunction(func(l *lua.State) int {
-		s := lua.CheckString(l, 1)
+	}))
+	larivTbl.RawSetString("json_decode", l.NewFunction(func(l *lua.LState) int {
+		s := l.CheckString(1)
 		if len(s) > lim.MaxResultBytes {
-			lua.Errorf(l, "json_decode: input too large")
+			l.RaiseError("json_decode: input too large")
 			return 0
 		}
 		var v any
 		if err := json.Unmarshal([]byte(s), &v); err != nil {
-			lua.Errorf(l, "json_decode: %s", err.Error())
+			l.RaiseError("json_decode: %s", err.Error())
 			return 0
 		}
-		if err := ToLua(l, v); err != nil {
-			lua.Errorf(l, "json_decode: %s", err.Error())
+		val, err := ToLua(l, v)
+		if err != nil {
+			l.RaiseError("json_decode: %s", err.Error())
 			return 0
 		}
+		l.Push(val)
 		return 1
-	})
-	l.SetField(-2, "json_decode")
-	l.SetGlobal("lariv")
+	}))
+	l.SetGlobal("lariv", larivTbl)
 	return nil
 }

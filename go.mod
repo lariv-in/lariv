@@ -8,7 +8,6 @@ require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/Masterminds/squirrel v1.5.4
 	github.com/SherClockHolmes/webpush-go v1.4.0
-	github.com/Shopify/go-lua v0.0.0-20261007132305-3f823f845ff9
 	github.com/a-h/templ v0.3.1118
 	github.com/dimmerz92/go-icons v0.77.0
 	github.com/expr-lang/expr v1.17.8
@@ -22,6 +21,7 @@ require (
 	github.com/nyaruka/phonenumbers v1.7.4
 	github.com/spf13/cobra v1.10.2
 	github.com/xuri/excelize/v2 v2.10.1
+	github.com/yuin/gopher-lua v1.1.2
 	golang.org/x/crypto v0.59.0
 	golang.org/x/exp v0.0.0-20260508232706-74f9aab9d74a
 	golang.org/x/net v0.63.0

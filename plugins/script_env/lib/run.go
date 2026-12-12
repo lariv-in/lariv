@@ -19,13 +19,16 @@ func Run(ctx Ctx, reg *Registry, src string, lim Limits) (any, error) {
 		return nil, errors.New("script_env: nil context")
 	}
 	l := newSandbox(ctx.Context, lim)
+	defer l.Close()
 	if err := installAPI(l, ctx, reg.Resolve(ctx), lim); err != nil {
 		return nil, err
 	}
-	if err := l.Load(strings.NewReader(src), "script", "t"); err != nil {
+	fn, err := l.Load(strings.NewReader(src), "script")
+	if err != nil {
 		return nil, err
 	}
-	if err := l.ProtectedCall(0, 1, 0); err != nil {
+	l.Push(fn)
+	if err := l.PCall(0, 1, nil); err != nil {
 		return nil, err
 	}
 	return FromLua(l, -1, lim.MaxResultBytes)

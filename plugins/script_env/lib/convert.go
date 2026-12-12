@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strconv"
 
-	lua "github.com/Shopify/go-lua"
+	lua "github.com/yuin/gopher-lua"
 )
 
 const maxDepth = 64
@@ -73,56 +73,56 @@ func normalize(rv reflect.Value, path string, depth int) (any, error) {
 	return nil, fmt.Errorf("unsupported type %s at %s", rv.Type(), path)
 }
 
-// ToLua pushes v (already in or convertible to the JSON subset) onto the Lua stack.
-// Lua 5.2 has a single number type, so integers become floats.
-func ToLua(l *lua.State, v any) error {
+// ToLua converts v (already in or convertible to the JSON subset) to a Lua value.
+// Lua 5.1 has a single number type, so integers become floats.
+func ToLua(l *lua.LState, v any) (lua.LValue, error) {
 	nv, err := Normalize(v)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	pushNormalized(l, nv)
-	return nil
+	return toLuaValue(l, nv), nil
 }
 
-func pushNormalized(l *lua.State, v any) {
+func toLuaValue(l *lua.LState, v any) lua.LValue {
 	switch x := v.(type) {
 	case nil:
-		l.PushNil()
+		return lua.LNil
 	case bool:
-		l.PushBoolean(x)
+		return lua.LBool(x)
 	case int64:
-		l.PushNumber(float64(x))
+		return lua.LNumber(float64(x))
 	case float64:
-		l.PushNumber(x)
+		return lua.LNumber(x)
 	case string:
-		l.PushString(x)
+		return lua.LString(x)
 	case []any:
-		l.CreateTable(len(x), 0)
+		tbl := l.CreateTable(len(x), 0)
 		for i, e := range x {
-			pushNormalized(l, e)
-			l.RawSetInt(-2, i+1)
+			tbl.RawSetInt(i+1, toLuaValue(l, e))
 		}
+		return tbl
 	case map[string]any:
-		l.CreateTable(0, len(x))
+		tbl := l.CreateTable(0, len(x))
 		for k, e := range x {
-			pushNormalized(l, e)
-			l.SetField(-2, k)
+			tbl.RawSetString(k, toLuaValue(l, e))
 		}
+		return tbl
 	}
+	return lua.LNil
 }
 
 // converter converts Lua values to Go under a size budget.
 type converter struct {
-	l      *lua.State
+	l      *lua.LState
 	budget int
 }
 
 // FromLua converts the Lua value at idx to the JSON subset. maxBytes bounds the
 // approximate size of the result. Functions, userdata and threads are rejected, as are
 // tables nested deeper than 64 levels (which also catches cycles).
-func FromLua(l *lua.State, idx int, maxBytes int) (any, error) {
+func FromLua(l *lua.LState, idx int, maxBytes int) (any, error) {
 	c := &converter{l: l, budget: maxBytes}
-	return c.convert(l.AbsIndex(idx), "$", 0)
+	return c.convert(l.Get(idx), "$", 0)
 }
 
 func (c *converter) spend(n int, path string) error {
@@ -133,42 +133,37 @@ func (c *converter) spend(n int, path string) error {
 	return nil
 }
 
-func (c *converter) convert(idx int, path string, depth int) (any, error) {
-	l := c.l
+func (c *converter) convert(lv lua.LValue, path string, depth int) (any, error) {
 	if depth > maxDepth {
 		return nil, fmt.Errorf("value nested too deeply (or cyclic) at %s", path)
 	}
 	if err := c.spend(16, path); err != nil {
 		return nil, err
 	}
-	switch l.TypeOf(idx) {
-	case lua.TypeNil, lua.TypeNone:
+	switch lv.Type() {
+	case lua.LTNil:
 		return nil, nil
-	case lua.TypeBoolean:
-		return l.ToBoolean(idx), nil
-	case lua.TypeNumber:
-		f, _ := l.ToNumber(idx)
+	case lua.LTBool:
+		return bool(lv.(lua.LBool)), nil
+	case lua.LTNumber:
+		f := float64(lv.(lua.LNumber))
 		if f == math.Trunc(f) && math.Abs(f) < 1<<53 {
 			return int64(f), nil
 		}
 		return f, nil
-	case lua.TypeString:
-		s, _ := l.ToString(idx)
+	case lua.LTString:
+		s := string(lv.(lua.LString))
 		if err := c.spend(len(s), path); err != nil {
 			return nil, err
 		}
 		return s, nil
-	case lua.TypeTable:
-		return c.table(idx, path, depth)
+	case lua.LTTable:
+		return c.table(lv.(*lua.LTable), path, depth)
 	}
-	return nil, fmt.Errorf("unsupported Lua type %s at %s", l.TypeOf(idx), path)
+	return nil, fmt.Errorf("unsupported Lua type %s at %s", lv.Type().String(), path)
 }
 
-func (c *converter) table(idx int, path string, depth int) (any, error) {
-	l := c.l
-	if !l.CheckStack(4) {
-		return nil, fmt.Errorf("value too complex at %s", path)
-	}
+func (c *converter) table(tbl *lua.LTable, path string, depth int) (any, error) {
 	type kv struct {
 		key string
 		num int
@@ -176,34 +171,29 @@ func (c *converter) table(idx int, path string, depth int) (any, error) {
 	}
 	var entries []kv
 	intKeys, strKeys := 0, 0
-	l.PushNil()
-	for l.Next(idx) {
-		var k kv
-		switch l.TypeOf(-2) {
-		case lua.TypeNumber:
-			f, _ := l.ToNumber(-2)
+	for k, lv := c.l.Next(tbl, lua.LNil); k != lua.LNil; k, lv = c.l.Next(tbl, k) {
+		var entry kv
+		switch k.Type() {
+		case lua.LTNumber:
+			f := float64(k.(lua.LNumber))
 			if f != math.Trunc(f) || f < 1 {
-				l.Pop(2)
 				return nil, fmt.Errorf("unsupported table key %v at %s", f, path)
 			}
-			k.num = int(f)
-			k.key = strconv.Itoa(k.num)
+			entry.num = int(f)
+			entry.key = strconv.Itoa(entry.num)
 			intKeys++
-		case lua.TypeString:
-			k.key, _ = l.ToString(-2)
+		case lua.LTString:
+			entry.key = string(k.(lua.LString))
 			strKeys++
 		default:
-			l.Pop(2)
-			return nil, fmt.Errorf("unsupported table key type %s at %s", l.TypeOf(-2), path)
+			return nil, fmt.Errorf("unsupported table key type %s at %s", k.Type().String(), path)
 		}
-		v, err := c.convert(l.AbsIndex(-1), path+"."+k.key, depth+1)
+		v, err := c.convert(lv, path+"."+entry.key, depth+1)
 		if err != nil {
-			l.Pop(2)
 			return nil, err
 		}
-		k.val = v
-		entries = append(entries, k)
-		l.Pop(1)
+		entry.val = v
+		entries = append(entries, entry)
 	}
 	if strKeys == 0 {
 		arr := make([]any, len(entries))

@@ -1,7 +1,6 @@
 package lib
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,9 +9,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
-	lua "github.com/Shopify/go-lua"
+	lua "github.com/yuin/gopher-lua"
+	"github.com/yuin/gopher-lua/parse"
 )
 
 type luaLimits struct {
@@ -29,10 +30,7 @@ var defaultLuaLimits = luaLimits{
 	Timeout:         2 * time.Second,
 }
 
-const (
-	luaHookStep = 1000
-	luaMaxDepth = 64
-)
+const luaMaxDepth = 64
 
 var allowedLuaGlobals = []string{
 	"_G", "_VERSION", "assert", "error", "ipairs", "next", "pairs", "pcall", "select",
@@ -40,7 +38,7 @@ var allowedLuaGlobals = []string{
 }
 
 type compiledLuaEntry struct {
-	bytecode  []byte
+	proto     *lua.FunctionProto
 	createdAt time.Time
 	lastUsed  time.Time
 }
@@ -60,7 +58,7 @@ func newLuaCache() *luaCompileCache {
 
 var defaultLuaCache = newLuaCache()
 
-func (c *luaCompileCache) getOrCompile(src string, ttl time.Duration, maxEntries int) ([]byte, error) {
+func (c *luaCompileCache) getOrCompile(src string, ttl time.Duration, maxEntries int) (*lua.FunctionProto, error) {
 	if ttl <= 0 {
 		ttl = defaultLuaCacheTTL
 	}
@@ -75,11 +73,11 @@ func (c *luaCompileCache) getOrCompile(src string, ttl time.Duration, maxEntries
 		entry.lastUsed = now
 		c.entries[src] = entry
 		c.mu.Unlock()
-		return entry.bytecode, nil
+		return entry.proto, nil
 	}
 	c.mu.Unlock()
 
-	bytecode, err := compileLuaSource(src)
+	proto, err := compileLuaSource(src)
 	if err != nil {
 		return nil, err
 	}
@@ -92,13 +90,13 @@ func (c *luaCompileCache) getOrCompile(src string, ttl time.Duration, maxEntries
 			c.evictOldestLocked()
 		}
 		c.entries[src] = compiledLuaEntry{
-			bytecode:  bytecode,
+			proto:     proto,
 			createdAt: now,
 			lastUsed:  now,
 		}
 	}
 	c.mu.Unlock()
-	return bytecode, nil
+	return proto, nil
 }
 
 func (c *luaCompileCache) evictExpiredLocked(now time.Time, ttl time.Duration) {
@@ -125,103 +123,137 @@ func (c *luaCompileCache) evictOldestLocked() {
 	}
 }
 
-func compileLuaSource(src string) ([]byte, error) {
-	// go-lua's NewState skips opening any libraries by default (equivalent to SkipOpenLibs).
-	l := lua.NewState()
-	if err := l.Load(strings.NewReader(src), "document_script", "t"); err != nil {
+func compileLuaSource(src string) (*lua.FunctionProto, error) {
+	chunk, err := parse.Parse(strings.NewReader(src), "document_script")
+	if err != nil {
 		return nil, fmt.Errorf("compile lua script: %w", err)
 	}
-	var buf bytes.Buffer
-	if err := l.Dump(&buf); err != nil {
-		return nil, fmt.Errorf("dump lua bytecode: %w", err)
+	proto, err := lua.Compile(chunk, "document_script")
+	if err != nil {
+		return nil, fmt.Errorf("compile lua script: %w", err)
 	}
-	return buf.Bytes(), nil
+	return proto, nil
 }
 
-func newDocumentLuaSandbox(ctx context.Context, lim luaLimits) *lua.State {
-	// lua.NewState() opens no libraries by default; open only known safe modules.
-	l := lua.NewState()
-	lua.Require(l, "_G", lua.BaseOpen, true)
-	l.Pop(1)
-	lua.Require(l, "string", lua.StringOpen, true)
-	l.Pop(1)
-	lua.Require(l, "table", lua.TableOpen, true)
-	l.Pop(1)
-	lua.Require(l, "math", lua.MathOpen, true)
-	l.Pop(1)
+type luaInstructionLimitContext struct {
+	context.Context
+	remaining atomic.Int64
+	limitHit  atomic.Bool
+	once      sync.Once
+	done      chan struct{}
+}
+
+func newLuaInstructionLimitContext(ctx context.Context, maxInstructions int) *luaInstructionLimitContext {
+	c := &luaInstructionLimitContext{
+		Context: ctx,
+		done:    make(chan struct{}),
+	}
+	c.remaining.Store(int64(maxInstructions))
+	return c
+}
+
+func (c *luaInstructionLimitContext) Done() <-chan struct{} {
+	if c.limitHit.Load() {
+		return c.done
+	}
+	if c.Context.Err() != nil {
+		return c.Context.Done()
+	}
+	if c.remaining.Add(-1) < 0 {
+		c.once.Do(func() {
+			c.limitHit.Store(true)
+			close(c.done)
+		})
+		return c.done
+	}
+	return nil
+}
+
+func (c *luaInstructionLimitContext) Err() error {
+	if c.limitHit.Load() {
+		return errors.New("lua instruction limit exceeded")
+	}
+	if err := c.Context.Err(); err != nil {
+		return fmt.Errorf("lua script cancelled: %w", err)
+	}
+	return nil
+}
+
+func newDocumentLuaSandbox(ctx context.Context, lim luaLimits) *lua.LState {
+	l := lua.NewState(lua.Options{SkipOpenLibs: true})
+	for _, lib := range []struct {
+		name string
+		fn   lua.LGFunction
+	}{
+		{lua.BaseLibName, lua.OpenBase},
+		{lua.TabLibName, lua.OpenTable},
+		{lua.StringLibName, lua.OpenString},
+		{lua.MathLibName, lua.OpenMath},
+	} {
+		l.Push(l.NewFunction(lib.fn))
+		l.Push(lua.LString(lib.name))
+		l.Call(1, 0)
+	}
 
 	allowed := make(map[string]bool, len(allowedLuaGlobals))
 	for _, n := range allowedLuaGlobals {
 		allowed[n] = true
 	}
-	var remove []string
-	l.PushGlobalTable()
-	l.PushNil()
-	for l.Next(-2) {
-		if k, ok := l.ToString(-2); ok && !allowed[k] {
+	globals := l.Get(lua.GlobalsIndex).(*lua.LTable)
+	var remove []lua.LValue
+	globals.ForEach(func(k, _ lua.LValue) {
+		if ks, ok := k.(lua.LString); !ok || !allowed[string(ks)] {
 			remove = append(remove, k)
 		}
-		l.Pop(1)
-	}
-	l.Pop(1)
+	})
 	for _, k := range remove {
-		l.PushNil()
-		l.SetGlobal(k)
+		globals.RawSet(k, lua.LNil)
 	}
 
-	l.Global("string")
-	l.PushGoFunction(func(l *lua.State) int {
-		s := lua.CheckString(l, 1)
-		n := lua.CheckInteger(l, 2)
-		sep := lua.OptString(l, 3, "")
+	strTbl := l.GetGlobal("string")
+	l.SetField(strTbl, "dump", lua.LNil)
+	l.SetField(strTbl, "rep", l.NewFunction(func(l *lua.LState) int {
+		s := l.CheckString(1)
+		n := l.CheckInt(2)
+		sep := l.OptString(3, "")
 		if n <= 0 {
-			l.PushString("")
+			l.Push(lua.LString(""))
 			return 1
 		}
-		if (len(s)+len(sep))*n > lim.MaxResultBytes {
-			lua.Errorf(l, "string.rep result too large")
+		unit := len(s) + len(sep)
+		if unit == 0 {
+			l.Push(lua.LString(""))
+			return 1
+		}
+		if n > lim.MaxResultBytes/unit {
+			l.RaiseError("string.rep result too large")
 			return 0
 		}
 		parts := make([]string, n)
 		for i := range parts {
 			parts[i] = s
 		}
-		l.PushString(strings.Join(parts, sep))
+		l.Push(lua.LString(strings.Join(parts, sep)))
 		return 1
-	})
-	l.SetField(-2, "rep")
-	l.Pop(1)
+	}))
 
-	limitHit := false
-	used := 0
-	lua.SetDebugHook(l, func(l *lua.State, _ lua.Debug) {
-		used += luaHookStep
-		if used > lim.MaxInstructions {
-			limitHit = true
-			lua.Errorf(l, "lua instruction limit exceeded")
-		}
-		if err := ctx.Err(); err != nil {
-			limitHit = true
-			lua.Errorf(l, "lua script cancelled: %s", err.Error())
-		}
-	}, lua.MaskCount, luaHookStep)
+	limitCtx := newLuaInstructionLimitContext(ctx, lim.MaxInstructions)
+	l.SetContext(limitCtx)
 
-	l.PushGoFunction(func(l *lua.State) int {
-		lua.CheckAny(l, 1)
-		if err := l.ProtectedCall(l.Top()-1, lua.MultipleReturns, 0); err != nil {
-			if limitHit {
-				l.Error()
-				return 0
-			}
-			l.PushBoolean(false)
-			l.Insert(-2)
-			return 2
+	for _, name := range []string{"pcall", "xpcall"} {
+		if orig, ok := l.GetGlobal(name).(*lua.LFunction); ok {
+			l.SetGlobal(name, l.NewFunction(func(l *lua.LState) int {
+				n := l.GetTop()
+				l.Insert(orig, 1)
+				l.Call(n, lua.MultRet)
+				if err := limitCtx.Err(); err != nil {
+					l.RaiseError("%s", err.Error())
+					return 0
+				}
+				return l.GetTop()
+			}))
 		}
-		l.PushBoolean(true)
-		l.Insert(1)
-		return l.Top()
-	})
-	l.SetGlobal("pcall")
+	}
 	return l
 }
 
@@ -233,7 +265,7 @@ func evalDocumentLua(ctx context.Context, cache *luaCompileCache, ttl time.Durat
 	if len(src) > lim.MaxSourceBytes {
 		return nil, fmt.Errorf("lua script too large: %d bytes (max %d)", len(src), lim.MaxSourceBytes)
 	}
-	if strings.HasPrefix(src, lua.Signature) {
+	if strings.HasPrefix(src, "\x1bLua") {
 		return nil, errors.New("precompiled lua chunks are not allowed")
 	}
 	if ctx == nil {
@@ -248,22 +280,22 @@ func evalDocumentLua(ctx context.Context, cache *luaCompileCache, ttl time.Durat
 		cache = defaultLuaCache
 	}
 
-	bytecode, err := cache.getOrCompile(src, ttl, maxEntries)
+	proto, err := cache.getOrCompile(src, ttl, maxEntries)
 	if err != nil {
 		return nil, err
 	}
 
 	l := newDocumentLuaSandbox(ctx, lim)
-	if err := l.Load(bytes.NewReader(bytecode), "document_script", "b"); err != nil {
-		return nil, fmt.Errorf("load lua bytecode: %w", err)
-	}
-	if err := l.ProtectedCall(0, 1, 0); err != nil {
+	defer l.Close()
+	l.Push(l.NewFunctionFromProto(proto))
+	if err := l.PCall(0, 1, nil); err != nil {
 		return nil, fmt.Errorf("execute lua script: %w", err)
 	}
-	if l.TypeOf(-1) != lua.TypeTable {
-		return nil, fmt.Errorf("lua script must return a table, got %s", lua.TypeNameOf(l, -1))
+	ret := l.Get(-1)
+	if ret.Type() != lua.LTTable {
+		return nil, fmt.Errorf("lua script must return a table, got %s", ret.Type().String())
 	}
-	val, err := luaValueToGo(l, -1, lim.MaxResultBytes, true)
+	val, err := luaValueToGo(l, ret, lim.MaxResultBytes, true)
 	if err != nil {
 		return nil, err
 	}
@@ -271,13 +303,13 @@ func evalDocumentLua(ctx context.Context, cache *luaCompileCache, ttl time.Durat
 }
 
 type luaConverter struct {
-	l      *lua.State
+	l      *lua.LState
 	budget int
 }
 
-func luaValueToGo(l *lua.State, idx int, maxBytes int, root bool) (any, error) {
+func luaValueToGo(l *lua.LState, lv lua.LValue, maxBytes int, root bool) (any, error) {
 	c := &luaConverter{l: l, budget: maxBytes}
-	return c.convert(l.AbsIndex(idx), "$", 0, root)
+	return c.convert(lv, "$", 0, root)
 }
 
 func (c *luaConverter) spend(n int, path string) error {
@@ -288,42 +320,37 @@ func (c *luaConverter) spend(n int, path string) error {
 	return nil
 }
 
-func (c *luaConverter) convert(idx int, path string, depth int, root bool) (any, error) {
-	l := c.l
+func (c *luaConverter) convert(lv lua.LValue, path string, depth int, root bool) (any, error) {
 	if depth > luaMaxDepth {
 		return nil, fmt.Errorf("lua value nested too deeply (or cyclic) at %s", path)
 	}
 	if err := c.spend(16, path); err != nil {
 		return nil, err
 	}
-	switch l.TypeOf(idx) {
-	case lua.TypeNil, lua.TypeNone:
+	switch lv.Type() {
+	case lua.LTNil:
 		return nil, nil
-	case lua.TypeBoolean:
-		return l.ToBoolean(idx), nil
-	case lua.TypeNumber:
-		f, _ := l.ToNumber(idx)
+	case lua.LTBool:
+		return bool(lv.(lua.LBool)), nil
+	case lua.LTNumber:
+		f := float64(lv.(lua.LNumber))
 		if f == math.Trunc(f) && math.Abs(f) < 1<<53 {
 			return int64(f), nil
 		}
 		return f, nil
-	case lua.TypeString:
-		s, _ := l.ToString(idx)
+	case lua.LTString:
+		s := string(lv.(lua.LString))
 		if err := c.spend(len(s), path); err != nil {
 			return nil, err
 		}
 		return s, nil
-	case lua.TypeTable:
-		return c.table(idx, path, depth, root)
+	case lua.LTTable:
+		return c.table(lv.(*lua.LTable), path, depth, root)
 	}
-	return nil, fmt.Errorf("unsupported lua type %s at %s", lua.TypeNameOf(l, idx), path)
+	return nil, fmt.Errorf("unsupported lua type %s at %s", lv.Type().String(), path)
 }
 
-func (c *luaConverter) table(idx int, path string, depth int, root bool) (any, error) {
-	l := c.l
-	if !l.CheckStack(4) {
-		return nil, fmt.Errorf("lua value too complex at %s", path)
-	}
+func (c *luaConverter) table(tbl *lua.LTable, path string, depth int, root bool) (any, error) {
 	type kv struct {
 		key string
 		num int
@@ -331,34 +358,29 @@ func (c *luaConverter) table(idx int, path string, depth int, root bool) (any, e
 	}
 	var entries []kv
 	intKeys, strKeys := 0, 0
-	l.PushNil()
-	for l.Next(idx) {
-		var k kv
-		switch l.TypeOf(-2) {
-		case lua.TypeNumber:
-			f, _ := l.ToNumber(-2)
+	for k, lv := c.l.Next(tbl, lua.LNil); k != lua.LNil; k, lv = c.l.Next(tbl, k) {
+		var entry kv
+		switch k.Type() {
+		case lua.LTNumber:
+			f := float64(k.(lua.LNumber))
 			if f != math.Trunc(f) || f < 1 {
-				l.Pop(2)
 				return nil, fmt.Errorf("unsupported lua table key %v at %s", f, path)
 			}
-			k.num = int(f)
-			k.key = strconv.Itoa(k.num)
+			entry.num = int(f)
+			entry.key = strconv.Itoa(entry.num)
 			intKeys++
-		case lua.TypeString:
-			k.key, _ = l.ToString(-2)
+		case lua.LTString:
+			entry.key = string(k.(lua.LString))
 			strKeys++
 		default:
-			l.Pop(2)
-			return nil, fmt.Errorf("unsupported lua table key type %s at %s", lua.TypeNameOf(l, -2), path)
+			return nil, fmt.Errorf("unsupported lua table key type %s at %s", k.Type().String(), path)
 		}
-		v, err := c.convert(l.AbsIndex(-1), path+"."+k.key, depth+1, false)
+		v, err := c.convert(lv, path+"."+entry.key, depth+1, false)
 		if err != nil {
-			l.Pop(2)
 			return nil, err
 		}
-		k.val = v
-		entries = append(entries, k)
-		l.Pop(1)
+		entry.val = v
+		entries = append(entries, entry)
 	}
 	if len(entries) == 0 && root {
 		return map[string]any{}, nil
