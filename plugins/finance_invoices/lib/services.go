@@ -103,6 +103,14 @@ func installServices(app *core.App) {
 		return searchInvoices(ctx, pool, tab, query, limit)
 	}), busNamespace, "services", "search_invoices")
 
+	app.SetItem(GetInvoiceFunc(func(ctx context.Context, kind DetailKind, id int64) (InvoiceDetail, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return InvoiceDetail{}, err
+		}
+		return getInvoiceDetail(ctx, app, pool, kind, id)
+	}), busNamespace, "services", "get_invoice")
+
 	app.SetItem(financeparties.StatementEntriesFunc(func(ctx context.Context, customerID int64) ([]financeparties.StatementEntry, error) {
 		pool, err := poolFromBus(app)
 		if err != nil {
@@ -1262,6 +1270,266 @@ func searchInvoicesPage(ctx context.Context, pool *pgxpool.Pool, tab string, f i
 		out = append(out, s)
 	}
 	return out, rows.Err()
+}
+
+func getInvoiceDetail(ctx context.Context, app *core.App, pool *pgxpool.Pool, kind DetailKind, id int64) (InvoiceDetail, error) {
+	if id <= 0 {
+		return InvoiceDetail{}, errors.New("invoice id must be positive")
+	}
+
+	var spec invoiceTableSpec
+	var headerTable string
+	var status string
+	switch kind {
+	case KindQuotation:
+		spec = quotationTableSpec
+		headerTable = "quotation_invoices"
+		status = "Quotation"
+	case KindDraft:
+		spec = draftTableSpec
+		headerTable = "draft_invoices"
+		status = InvoiceStatusDraft
+	case KindPosted:
+		spec = postedTableSpec
+		headerTable = "posted_invoices"
+		status = InvoiceStatusPosted
+	case KindCancelled:
+		spec = cancelledTableSpec
+		headerTable = "cancelled_invoices"
+		status = InvoiceStatusCancelled
+	default:
+		return InvoiceDetail{}, fmt.Errorf("unsupported invoice kind %q", kind)
+	}
+
+	out := InvoiceDetail{
+		ID:     id,
+		Kind:   kind,
+		Status: status,
+	}
+
+	switch kind {
+	case KindPosted:
+		var jid, jeID int64
+		err := pool.QueryRow(ctx, `
+			SELECT created_at, updated_at, posted_at, number, COALESCE("references", '[]'::jsonb),
+			       COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, ''),
+			       journal_id, datetime, delivery_date, transacting_party_id, journal_entry_id
+			FROM finance_invoices.posted_invoices WHERE id = $1`, id).
+			Scan(&out.CreatedAt, &out.UpdatedAt, &out.PostedAt, &out.Number, &out.References,
+				&out.PaymentReference, &out.BankAccountID, &out.Remarks,
+				&jid, &out.Datetime, &out.DeliveryDate, &out.TransactingPartyID, &jeID)
+		if err != nil {
+			return InvoiceDetail{}, err
+		}
+		out.JournalID = &jid
+		out.JournalEntryID = &jeID
+	case KindCancelled:
+		var postedID, cnID, jid int64
+		err := pool.QueryRow(ctx, `
+			SELECT created_at, updated_at, posted_invoice_id, posted_at, cancelled_at, number,
+			       COALESCE("references", '[]'::jsonb), COALESCE(payment_reference, ''),
+			       bank_account_id, COALESCE(remarks, ''), credit_note_id, journal_id,
+			       datetime, delivery_date, transacting_party_id
+			FROM finance_invoices.cancelled_invoices WHERE id = $1`, id).
+			Scan(&out.CreatedAt, &out.UpdatedAt, &postedID, &out.PostedAt, &out.CancelledAt, &out.Number,
+				&out.References, &out.PaymentReference, &out.BankAccountID, &out.Remarks,
+				&cnID, &jid, &out.Datetime, &out.DeliveryDate, &out.TransactingPartyID)
+		if err != nil {
+			return InvoiceDetail{}, err
+		}
+		out.PostedInvoiceID = &postedID
+		out.CreditNoteID = &cnID
+		out.JournalID = &jid
+	default:
+		err := pool.QueryRow(ctx, fmt.Sprintf(`
+			SELECT created_at, updated_at, COALESCE(NULLIF(number, ''), '#' || id::text),
+			       COALESCE("references", '[]'::jsonb), COALESCE(payment_reference, ''),
+			       bank_account_id, COALESCE(remarks, ''), datetime, delivery_date, transacting_party_id
+			FROM finance_invoices.%s WHERE id = $1`, headerTable), id).
+			Scan(&out.CreatedAt, &out.UpdatedAt, &out.Number, &out.References,
+				&out.PaymentReference, &out.BankAccountID, &out.Remarks,
+				&out.Datetime, &out.DeliveryDate, &out.TransactingPartyID)
+		if err != nil {
+			return InvoiceDetail{}, err
+		}
+	}
+
+	out.References = financecommon.NormalizeReferences(out.References)
+	out.TransactingParty = transactingPartyLabel(app, ctx, out.TransactingPartyID)
+	if out.BankAccountID != nil && *out.BankAccountID > 0 {
+		out.BankAccount = financecommon.BankAccountLabel(ctx, pool, *out.BankAccountID)
+	}
+
+	lineCols := `id, product_id, product_name, product_remarks, hsn_code, variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, COALESCE(remarks, '')`
+	if spec.hasJEItem {
+		lineCols += `, journal_entry_item_id`
+	}
+	lRows, err := pool.Query(ctx, fmt.Sprintf(`SELECT %s FROM finance_invoices.%s WHERE %s = $1 ORDER BY id`, lineCols, spec.lines, spec.headerCol), id)
+	if err != nil {
+		return InvoiceDetail{}, err
+	}
+	defer lRows.Close()
+
+	var lineIDs []int64
+	lineIndexByID := map[int64]int{}
+	for lRows.Next() {
+		var ln InvoiceLineDetail
+		var scanErr error
+		if spec.hasJEItem {
+			var jeItemID int64
+			scanErr = lRows.Scan(&ln.ID, &ln.ProductID, &ln.ProductName, &ln.ProductRemarks, &ln.HSNCode, &ln.VariableTypes, &ln.SalesPriceFormula, &ln.Rate, &ln.Quantity, &ln.QtyKind, &ln.QtyUnit, &ln.VariableValues, &ln.PreTaxAmount, &ln.Remarks, &jeItemID)
+			ln.JournalEntryItemID = &jeItemID
+		} else {
+			scanErr = lRows.Scan(&ln.ID, &ln.ProductID, &ln.ProductName, &ln.ProductRemarks, &ln.HSNCode, &ln.VariableTypes, &ln.SalesPriceFormula, &ln.Rate, &ln.Quantity, &ln.QtyKind, &ln.QtyUnit, &ln.VariableValues, &ln.PreTaxAmount, &ln.Remarks)
+		}
+		if scanErr != nil {
+			return InvoiceDetail{}, scanErr
+		}
+		ln.PostTaxAmount = ln.PreTaxAmount
+		out.UntaxedTotal = out.UntaxedTotal.Add(ln.PreTaxAmount)
+		lineIndexByID[ln.ID] = len(out.Lines)
+		lineIDs = append(lineIDs, ln.ID)
+		out.Lines = append(out.Lines, ln)
+	}
+	if err := lRows.Err(); err != nil {
+		return InvoiceDetail{}, err
+	}
+	lRows.Close()
+
+	if len(lineIDs) > 0 {
+		ltRows, err := pool.Query(ctx, fmt.Sprintf(`
+			SELECT lt.%s, t.id, t.name, t.percentage, t.tax_type::text
+			FROM finance_invoices.%s lt
+			JOIN finance_taxes.taxes t ON t.id = lt.tax_id
+			WHERE lt.%s = ANY($1)
+			ORDER BY t.id`, spec.lineCol, spec.lineTaxes, spec.lineCol), lineIDs)
+		if err != nil {
+			return InvoiceDetail{}, err
+		}
+		defer ltRows.Close()
+		for ltRows.Next() {
+			var lid, tid int64
+			var tname, ttype string
+			var tpct formula.Decimal
+			if err := ltRows.Scan(&lid, &tid, &tname, &tpct, &ttype); err != nil {
+				return InvoiceDetail{}, err
+			}
+			idx, ok := lineIndexByID[lid]
+			if !ok {
+				continue
+			}
+			amt := financecommon.TaxAmount(out.Lines[idx].PreTaxAmount, tpct, ttype)
+			out.Lines[idx].TaxIDs = append(out.Lines[idx].TaxIDs, tid)
+			out.Lines[idx].Taxes = append(out.Lines[idx].Taxes, InvoiceTaxDetail{
+				ID:         tid,
+				Name:       tname,
+				Percentage: tpct,
+				TaxType:    ttype,
+				Amount:     amt,
+			})
+			out.Lines[idx].TaxAmount = out.Lines[idx].TaxAmount.Add(amt)
+			out.Lines[idx].PostTaxAmount = out.Lines[idx].PreTaxAmount.Add(out.Lines[idx].TaxAmount)
+			out.TaxTotal = out.TaxTotal.Add(amt)
+		}
+		if err := ltRows.Err(); err != nil {
+			return InvoiceDetail{}, err
+		}
+		ltRows.Close()
+	}
+
+	htRows, err := pool.Query(ctx, fmt.Sprintf(`
+		SELECT t.id, t.name, t.percentage, t.tax_type::text
+		FROM finance_invoices.%s ht
+		JOIN finance_taxes.taxes t ON t.id = ht.tax_id
+		WHERE ht.%s = $1
+		ORDER BY t.id`, spec.headerTaxes, spec.headerCol), id)
+	if err != nil {
+		return InvoiceDetail{}, err
+	}
+	defer htRows.Close()
+	for htRows.Next() {
+		var tid int64
+		var tname, ttype string
+		var tpct formula.Decimal
+		if err := htRows.Scan(&tid, &tname, &tpct, &ttype); err != nil {
+			return InvoiceDetail{}, err
+		}
+		amt := financecommon.TaxAmount(out.UntaxedTotal, tpct, ttype)
+		out.TaxIDs = append(out.TaxIDs, tid)
+		out.Taxes = append(out.Taxes, InvoiceTaxDetail{
+			ID:         tid,
+			Name:       tname,
+			Percentage: tpct,
+			TaxType:    ttype,
+			Amount:     amt,
+		})
+		out.TaxTotal = out.TaxTotal.Add(amt)
+	}
+	if err := htRows.Err(); err != nil {
+		return InvoiceDetail{}, err
+	}
+	htRows.Close()
+
+	out.Total = out.UntaxedTotal.Add(out.TaxTotal)
+
+	if kind == KindPosted {
+		var cancelledID int64
+		err := pool.QueryRow(ctx, `SELECT id FROM finance_invoices.cancelled_invoices WHERE posted_invoice_id = $1`, id).Scan(&cancelledID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return InvoiceDetail{}, err
+		}
+		if err == nil {
+			out.CancelledID = &cancelledID
+			out.Status = InvoiceStatusCancelled
+		}
+
+		pRows, err := pool.Query(ctx, `
+			SELECT s.is_final, s.id, s.payment_id, COALESCE(p.number, ''), p.amount, p.datetime
+			FROM (
+				SELECT false AS is_final, id, payment_id FROM finance_invoices.partially_paid_invoices WHERE posted_invoice_id = $1
+				UNION ALL
+				SELECT true AS is_final, id, payment_id FROM finance_invoices.paid_invoices WHERE posted_invoice_id = $1
+			) s
+			JOIN finance_payments.payments p ON p.id = s.payment_id
+			ORDER BY p.datetime ASC, s.id ASC`, id)
+		if err != nil {
+			return InvoiceDetail{}, err
+		}
+		defer pRows.Close()
+		var hasPaid, hasPartial bool
+		for pRows.Next() {
+			var p InvoicePaymentDetail
+			if err := pRows.Scan(&p.IsFinal, &p.ID, &p.PaymentID, &p.Number, &p.Amount, &p.Datetime); err != nil {
+				return InvoiceDetail{}, err
+			}
+			out.PaidAmount = out.PaidAmount.Add(p.Amount)
+			out.Payments = append(out.Payments, p)
+			if p.IsFinal {
+				hasPaid = true
+			} else {
+				hasPartial = true
+			}
+		}
+		if err := pRows.Err(); err != nil {
+			return InvoiceDetail{}, err
+		}
+		pRows.Close()
+
+		if out.CancelledID == nil {
+			switch {
+			case hasPaid:
+				out.Status = InvoiceStatusPaid
+				out.OpenBalance = formula.Zero
+			case hasPartial:
+				out.Status = InvoiceStatusPartial
+				out.OpenBalance = out.Total.Sub(out.PaidAmount)
+			default:
+				out.OpenBalance = out.Total
+			}
+		}
+	}
+
+	return out, nil
 }
 
 func poolFromBus(app *core.App) (*pgxpool.Pool, error) {

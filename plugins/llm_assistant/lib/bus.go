@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
 )
 
@@ -45,12 +46,19 @@ const (
 	busTurnHub   = "turn_hub"
 )
 
+// ToolFormatterFunc formats raw JSON arguments or response payloads into an HTML
+// component for display in the chat transcript. Returning (nil, nil) falls back
+// to the default JSON <pre> rendering.
+type ToolFormatterFunc func(ctx context.Context, app *core.App, raw json.RawMessage) (templ.Component, error)
+
 // ToolDefinition describes one LLM-callable function tool.
 type ToolDefinition struct {
-	Name        string
-	Description string
-	Parameters  map[string]any
-	Execute     func(ctx context.Context, app *core.App, tc ToolContext, args json.RawMessage) (any, error)
+	Name           string
+	Description    string
+	Parameters     map[string]any
+	Execute        func(ctx context.Context, app *core.App, tc ToolContext, args json.RawMessage) (any, error)
+	FormatArgs     ToolFormatterFunc
+	FormatResponse ToolFormatterFunc
 }
 
 // ToolContext carries per-turn execution context for tool calls.

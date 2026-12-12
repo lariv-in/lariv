@@ -74,6 +74,7 @@ type ToolItemView struct {
 	Name        string
 	CallID      string
 	PayloadJSON string
+	Body        templ.Component
 }
 
 // ChatMessageView is one message rendered in the chat transcript.

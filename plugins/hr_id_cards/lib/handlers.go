@@ -226,11 +226,12 @@ func bulkIDCardsModal(app *core.App, w http.ResponseWriter, r *http.Request) {
 }
 
 type bulkCardItem struct {
-	ID     int64  `json:"id"`
-	Name   string `json:"name"`
-	Source string `json:"source"`
-	Assets string `json:"assets"`
-	QrJwt  string `json:"qr_jwt"`
+	ID           int64  `json:"id"`
+	EmployeeCode string `json:"employee_code"`
+	Name         string `json:"name"`
+	Source       string `json:"source"`
+	Assets       string `json:"assets"`
+	QrJwt        string `json:"qr_jwt"`
 }
 
 type bulkDataResponse struct {
@@ -284,11 +285,12 @@ func bulkIDCardsData(app *core.App, w http.ResponseWriter, r *http.Request) {
 			name = *emp.Name
 		}
 		cards = append(cards, bulkCardItem{
-			ID:     emp.ID,
-			Name:   name,
-			Source: src,
-			Assets: assets,
-			QrJwt:  qrJWT,
+			ID:           emp.ID,
+			EmployeeCode: emp.EmployeeCode,
+			Name:         name,
+			Source:       src,
+			Assets:       assets,
+			QrJwt:        qrJWT,
 		})
 	}
 

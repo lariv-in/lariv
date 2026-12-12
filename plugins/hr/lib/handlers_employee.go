@@ -43,26 +43,27 @@ func employeeCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 		serverError(w, err)
 		return
 	}
-	person := personInput{Name: first(vals, "name"), Mobile: first(vals, "mobile"), Email: first(vals, "email")}
-	if err := validatePerson(person.Name, person.Mobile, person.Email); err != nil {
-		renderEmployeeFormError(app, w, r, "New employee", routePath(app, nameEmpCreateSub), vals, err.Error(), true)
+	userID, err := parseInt64(first(vals, "user_id"))
+	if err != nil || userID <= 0 {
+		renderEmployeeFormError(app, w, r, "New employee", routePath(app, nameEmpCreateSub), vals, "user is required", true)
 		return
 	}
-	// provision a new unassigned user with a generated password
-	password, _ := generateRandomPassword(app, ctx, 16)
-	userID, err := createHrUser(ctx, pool, app, person.Name, person.Mobile, person.Email, RoleUnassigned, password)
+	user, found, err := findUserByID(ctx, pool, userID)
 	if err != nil {
-		renderEmployeeFormError(app, w, r, "New employee", routePath(app, nameEmpCreateSub), vals, err.Error(), true)
+		serverError(w, err)
 		return
 	}
+	if !found {
+		renderEmployeeFormError(app, w, r, "New employee", routePath(app, nameEmpCreateSub), vals, "selected user not found", true)
+		return
+	}
+	person := personInput{Name: user.Name, Mobile: user.Phone, Email: str(user.Email)}
 	profile := profileFromVals(vals)
 	id, err := createEmployeeForUser(ctx, pool, app, userID, person, profile, files, actorCanEditAdmin(app, r))
 	if err != nil {
 		renderEmployeeFormError(app, w, r, "New employee", routePath(app, nameEmpCreateSub), vals, err.Error(), true)
 		return
 	}
-	// best-effort portal credentials email
-	sendPortalCredentialsEmail(app, ctx, person.Email, person.Name, password)
 	seeOther(w, r, routePath(app, nameEmpDetail, strconv.FormatInt(id, 10)))
 }
 

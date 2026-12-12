@@ -169,6 +169,7 @@ func listSkillsTool() ToolDefinition {
 			}
 			return map[string]any{"skills": items}, nil
 		},
+		FormatResponse: formatListSkillsResponse,
 	}
 }
 
@@ -216,6 +217,8 @@ func getSkillDetailTool() ToolDefinition {
 				"files":       files,
 			}, nil
 		},
+		FormatArgs:     formatGetSkillDetailArgs,
+		FormatResponse: formatGetSkillDetailResponse,
 	}
 }
 
@@ -254,6 +257,8 @@ func createSkillTool() ToolDefinition {
 			}
 			return map[string]any{"id": s.ID, "name": s.Name}, nil
 		},
+		FormatArgs:     formatCreateSkillArgs,
+		FormatResponse: formatCreateSkillResponse,
 	}
 }
 
@@ -290,5 +295,7 @@ func editSkillTool() ToolDefinition {
 			}
 			return map[string]any{"id": args.ID, "updated": true}, nil
 		},
+		FormatArgs:     formatEditSkillArgs,
+		FormatResponse: formatEditSkillResponse,
 	}
 }

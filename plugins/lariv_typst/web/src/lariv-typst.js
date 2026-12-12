@@ -166,6 +166,10 @@ class LarivTypst extends HTMLElement {
     return runExclusive(() => renderSvg(source, args, assets));
   }
 
+  static renderPdf(source, args = {}, assets = {}) {
+    return runExclusive(() => compile(source, args, assets, CompileFormatEnum.pdf));
+  }
+
   #generation = 0;
   #pdfGeneration = 0;
   #debounce = null;

@@ -347,64 +347,51 @@ class LarivLLMChat extends HTMLElement {
     }
   }
 
-  appendToolCall(p) {
+  appendToolEntry(summaryText, id, rawPayload, html) {
     const work = this.ensureWorkGroup();
     if (!work) return;
-    this._thoughtBody = null;
-    this._thoughtRawText = "";
     const det = document.createElement("details");
     const sum = document.createElement("summary");
     sum.style.cssText = "cursor:pointer;font-size:0.75rem;opacity:0.75;";
-    sum.textContent = p.name ? `Function call: ${p.name}` : "Function call";
+    sum.textContent = summaryText;
     const body = document.createElement("div");
     body.style.cssText = "padding:0.25rem 0 0 0.5rem;display:flex;flex-direction:column;gap:0.25rem;";
-    if (p.id) {
+    if (id) {
       const idEl = document.createElement("div");
       idEl.style.cssText = "font-size:0.7rem;opacity:0.65;";
       idEl.innerHTML = "ID ";
       const code = document.createElement("code");
-      code.textContent = p.id;
+      code.textContent = id;
       idEl.appendChild(code);
       body.appendChild(idEl);
     }
-    const argsStr = this.formatPayload(p.arguments);
-    if (argsStr) {
-      const pre = document.createElement("pre");
-      pre.style.cssText = "white-space:pre-wrap;word-break:break-word;margin:0;padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-base-300, #e5e7eb);font-size:0.75rem;overflow-x:auto;";
-      pre.textContent = argsStr;
-      body.appendChild(pre);
+    if (typeof html === "string" && html !== "") {
+      const custom = document.createElement("div");
+      custom.innerHTML = html;
+      body.appendChild(custom);
+    } else {
+      const payloadStr = this.formatPayload(rawPayload);
+      if (payloadStr) {
+        const pre = document.createElement("pre");
+        pre.style.cssText = "white-space:pre-wrap;word-break:break-word;margin:0;padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-base-300, #e5e7eb);font-size:0.75rem;overflow-x:auto;";
+        pre.textContent = payloadStr;
+        body.appendChild(pre);
+      }
     }
     det.append(sum, body);
     work.appendChild(det);
   }
 
+  appendToolCall(p) {
+    this._thoughtBody = null;
+    this._thoughtRawText = "";
+    const label = p.name ? `Function call: ${p.name}` : "Function call";
+    this.appendToolEntry(label, p.id, p.arguments, p.html);
+  }
+
   appendToolResult(p) {
-    const work = this.ensureWorkGroup();
-    if (!work) return;
-    const det = document.createElement("details");
-    const sum = document.createElement("summary");
-    sum.style.cssText = "cursor:pointer;font-size:0.75rem;opacity:0.75;";
-    sum.textContent = p.name ? `Function response: ${p.name}` : "Function response";
-    const body = document.createElement("div");
-    body.style.cssText = "padding:0.25rem 0 0 0.5rem;display:flex;flex-direction:column;gap:0.25rem;";
-    if (p.id) {
-      const idEl = document.createElement("div");
-      idEl.style.cssText = "font-size:0.7rem;opacity:0.65;";
-      idEl.innerHTML = "ID ";
-      const code = document.createElement("code");
-      code.textContent = p.id;
-      idEl.appendChild(code);
-      body.appendChild(idEl);
-    }
-    const resStr = this.formatPayload(p.result);
-    if (resStr) {
-      const pre = document.createElement("pre");
-      pre.style.cssText = "white-space:pre-wrap;word-break:break-word;margin:0;padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-base-300, #e5e7eb);font-size:0.75rem;overflow-x:auto;";
-      pre.textContent = resStr;
-      body.appendChild(pre);
-    }
-    det.append(sum, body);
-    work.appendChild(det);
+    const label = p.name ? `Function response: ${p.name}` : "Function response";
+    this.appendToolEntry(label, p.id, p.result, p.html);
   }
 
   renderHITL(p) {

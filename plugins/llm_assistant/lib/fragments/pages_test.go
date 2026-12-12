@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/a-h/templ"
 )
 
 func TestHistoryViewContextMenu(t *testing.T) {
@@ -86,5 +88,42 @@ func TestSkillsListViewContextMenu(t *testing.T) {
 	}
 	if got := strings.Count(html, `slot="context-menu"`); got != 1 {
 		t.Fatalf("expected 1 context-menu, got %d", got)
+	}
+}
+
+func TestChatViewToolFormatting(t *testing.T) {
+	var buf bytes.Buffer
+	err := chatView(&ChatView{
+		SessionID: 1,
+		Messages: []ChatMessageView{
+			{
+				ID:   1,
+				Role: "model",
+				Tools: []ToolItemView{
+					{
+						Kind:   "call",
+						Name:   "custom_tool",
+						CallID: "c1",
+						Body:   templ.Raw(`<div class="custom-args">formatted args</div>`),
+					},
+					{
+						Kind:        "response",
+						Name:        "plain_tool",
+						CallID:      "c2",
+						PayloadJSON: `{"ok":true}`,
+					},
+				},
+			},
+		},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	if !strings.Contains(html, `<div class="custom-args">formatted args</div>`) {
+		t.Fatalf("expected custom formatted body in %s", html)
+	}
+	if !strings.Contains(html, `{&#34;ok&#34;:true}`) || strings.Count(html, "<pre") != 1 {
+		t.Fatalf("expected single <pre> fallback for unformatted tool in %s", html)
 	}
 }

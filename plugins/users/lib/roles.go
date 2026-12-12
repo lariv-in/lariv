@@ -71,6 +71,23 @@ func RegisterRole(app *core.App, role Role) error {
 	return nil
 }
 
+// RemoveRole deletes the role named name from the catalog if present.
+func RemoveRole(app *core.App, name string) error {
+	if name == "" {
+		return errors.New("role name is empty")
+	}
+	cat, err := catalogFrom(app)
+	if err != nil {
+		return err
+	}
+	cat.mu.Lock()
+	defer cat.mu.Unlock()
+	cat.roles = slices.DeleteFunc(cat.roles, func(role Role) bool {
+		return role.Name == name
+	})
+	return nil
+}
+
 // Roles returns a copy of the catalog in registration order.
 func Roles(app *core.App) []Role {
 	cat, err := catalogFrom(app)

@@ -73,7 +73,7 @@ func buildChatView(ctx context.Context, app *core.App, pool *pgxpool.Pool, actor
 		if err != nil {
 			return nil, false, err
 		}
-		messages = toChatMessageViews(rawMsgs)
+		messages = toChatMessageViews(ctx, app, rawMsgs)
 	}
 
 	cu := NewContextUsageView(uint32(sess.ContextTokens), DefaultInputTokenLimit)
@@ -98,7 +98,7 @@ func buildChatView(ctx context.Context, app *core.App, pool *pgxpool.Pool, actor
 	}, true, nil
 }
 
-func toChatMessageViews(raw []MessageWithParts) []fragments.ChatMessageView {
+func toChatMessageViews(ctx context.Context, app *core.App, raw []MessageWithParts) []fragments.ChatMessageView {
 	out := make([]fragments.ChatMessageView, 0, len(raw))
 	for _, m := range raw {
 		v := fragments.ChatMessageView{
@@ -126,10 +126,20 @@ func toChatMessageViews(raw []MessageWithParts) []fragments.ChatMessageView {
 				}
 			case PartKindFunctionCall:
 				if p.FunctionCall != nil && p.FunctionCall.Name != "" {
-					argsJSON := "{}"
-					if len(p.FunctionCall.Args) > 0 {
-						if b, err := json.MarshalIndent(p.FunctionCall.Args, "", "  "); err == nil {
-							argsJSON = string(b)
+					var rawArgs json.RawMessage
+					if p.FunctionCall.Args != nil {
+						if b, err := json.Marshal(p.FunctionCall.Args); err == nil {
+							rawArgs = b
+						}
+					}
+					body := formatToolComponent(ctx, app, p.FunctionCall.Name, false, rawArgs)
+					argsJSON := ""
+					if body == nil {
+						argsJSON = "{}"
+						if len(p.FunctionCall.Args) > 0 {
+							if b, err := json.MarshalIndent(p.FunctionCall.Args, "", "  "); err == nil {
+								argsJSON = string(b)
+							}
 						}
 					}
 					v.Tools = append(v.Tools, fragments.ToolItemView{
@@ -137,15 +147,20 @@ func toChatMessageViews(raw []MessageWithParts) []fragments.ChatMessageView {
 						Name:        p.FunctionCall.Name,
 						CallID:      p.FunctionCall.FunctionCallID,
 						PayloadJSON: argsJSON,
+						Body:        body,
 					})
 				}
 			case PartKindFunctionResponse:
 				if p.FunctionResponse != nil && p.FunctionResponse.Name != "" {
-					resText := string(p.FunctionResponse.Response)
-					var parsed any
-					if json.Unmarshal(p.FunctionResponse.Response, &parsed) == nil {
-						if b, err := json.MarshalIndent(parsed, "", "  "); err == nil {
-							resText = string(b)
+					body := formatToolComponent(ctx, app, p.FunctionResponse.Name, true, p.FunctionResponse.Response)
+					resText := ""
+					if body == nil {
+						resText = string(p.FunctionResponse.Response)
+						var parsed any
+						if json.Unmarshal(p.FunctionResponse.Response, &parsed) == nil {
+							if b, err := json.MarshalIndent(parsed, "", "  "); err == nil {
+								resText = string(b)
+							}
 						}
 					}
 					v.Tools = append(v.Tools, fragments.ToolItemView{
@@ -153,6 +168,7 @@ func toChatMessageViews(raw []MessageWithParts) []fragments.ChatMessageView {
 						Name:        p.FunctionResponse.Name,
 						CallID:      p.FunctionResponse.FunctionResponseID,
 						PayloadJSON: resText,
+						Body:        body,
 					})
 				}
 			}

@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"slices"
+	"strings"
 
+	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
 	fsLib "github.com/lariv-in/lariv/plugins/filesystem/lib"
 	imodels "google.golang.org/genai/interactions/models/interactions"
@@ -42,6 +45,41 @@ func GetTool(app *core.App, name string) (ToolDefinition, bool) {
 	}
 	def, ok := v.(ToolDefinition)
 	return def, ok
+}
+
+func formatToolComponent(ctx context.Context, app *core.App, toolName string, isResponse bool, raw json.RawMessage) templ.Component {
+	def, ok := GetTool(app, toolName)
+	if !ok {
+		return nil
+	}
+	fn := def.FormatArgs
+	kind := "args"
+	if isResponse {
+		fn = def.FormatResponse
+		kind = "response"
+	}
+	if fn == nil {
+		return nil
+	}
+	comp, err := fn(ctx, app, raw)
+	if err != nil {
+		log.Printf("llm_assistant: format tool %s (%s): %v", toolName, kind, err)
+		return nil
+	}
+	return comp
+}
+
+func renderToolHTML(ctx context.Context, app *core.App, toolName string, isResponse bool, raw json.RawMessage) string {
+	comp := formatToolComponent(ctx, app, toolName, isResponse, raw)
+	if comp == nil {
+		return ""
+	}
+	var buf strings.Builder
+	if err := comp.Render(ctx, &buf); err != nil {
+		log.Printf("llm_assistant: render formatted tool %s: %v", toolName, err)
+		return ""
+	}
+	return buf.String()
 }
 
 // ListTools returns all registered tools sorted by Name.
@@ -155,6 +193,7 @@ func getAttachedFilesTool() ToolDefinition {
 			}
 			return map[string]any{"files": files}, nil
 		},
+		FormatResponse: formatAttachedFilesResponse,
 	}
 }
 

@@ -280,15 +280,20 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 		var resultSteps []imodels.Step
 		var toolParts []SessionMessagePart
 		for _, fc := range calls {
+			argBytes, _ := json.Marshal(fc.Arguments)
 			if hub != nil {
+				callPayload := map[string]any{
+					"session_id": req.SessionID,
+					"id":         fc.ID,
+					"name":       fc.Name,
+					"arguments":  fc.Arguments,
+				}
+				if argsHTML := renderToolHTML(turnCtx, app, fc.Name, false, argBytes); argsHTML != "" {
+					callPayload["html"] = argsHTML
+				}
 				hub.Broadcast(req.SessionID, TurnStreamMsg{
-					Type: "tool_call",
-					Payload: map[string]any{
-						"session_id": req.SessionID,
-						"id":         fc.ID,
-						"name":       fc.Name,
-						"arguments":  fc.Arguments,
-					},
+					Type:    "tool_call",
+					Payload: callPayload,
 				})
 			}
 
@@ -298,7 +303,6 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 			if !ok {
 				toolErr = fmt.Errorf("unknown tool %q", fc.Name)
 			} else {
-				argBytes, _ := json.Marshal(fc.Arguments)
 				out, toolErr = def.Execute(turnCtx, app, tc, argBytes)
 			}
 
@@ -312,14 +316,18 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 			}
 
 			if hub != nil {
+				resPayload := map[string]any{
+					"session_id": req.SessionID,
+					"id":         fc.ID,
+					"name":       fc.Name,
+					"result":     resultStr,
+				}
+				if resHTML := renderToolHTML(turnCtx, app, fc.Name, true, json.RawMessage(resultStr)); resHTML != "" {
+					resPayload["html"] = resHTML
+				}
 				hub.Broadcast(req.SessionID, TurnStreamMsg{
-					Type: "tool_result",
-					Payload: map[string]any{
-						"session_id": req.SessionID,
-						"id":         fc.ID,
-						"name":       fc.Name,
-						"result":     resultStr,
-					},
+					Type:    "tool_result",
+					Payload: resPayload,
 				})
 			}
 

@@ -75,9 +75,11 @@ type EmployeeFormView struct {
 	CanEditAdmin bool
 	// manager picker href
 	ManagerHref string
-	Roles       []string
-	IsCreate    bool
-	Schedules   []ScheduleOption
+	// user picker href
+	UserHref  string
+	Roles     []string
+	IsCreate  bool
+	Schedules []ScheduleOption
 }
 
 type ScheduleOption struct {
@@ -123,6 +125,7 @@ type EmployeeValues struct {
 	ManagerID                string
 	ManagerDisplay           string
 	UserID                   string
+	UserDisplay              string
 	EmployeeCode             string
 	PhotographHref           string
 	AadharHref               string
@@ -137,9 +140,13 @@ templ EmployeeForm(v EmployeeFormView) {
 			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 		}
 		<lariv-field-title slot="inputs" label={ v.Title }></lariv-field-title>
-		<lariv-input-text slot="inputs" name="name" label="Name" value={ v.E.Name } required></lariv-input-text>
-		<lariv-input-text slot="inputs" name="mobile" label="Mobile" value={ v.E.Mobile } required></lariv-input-text>
-		<lariv-input-text slot="inputs" name="email" label="Email" value={ v.E.Email } required></lariv-input-text>
+		if v.IsCreate && v.CanEditAdmin {
+			<lariv-input-foreign-key slot="inputs" id="user_id" name="user_id" label="User" value={ v.E.UserID } display={ v.E.UserDisplay } href={ v.UserHref } placeholder="Select user…" required></lariv-input-foreign-key>
+		} else {
+			<lariv-input-text slot="inputs" name="name" label="Name" value={ v.E.Name } required></lariv-input-text>
+			<lariv-input-text slot="inputs" name="mobile" label="Mobile" value={ v.E.Mobile } required></lariv-input-text>
+			<lariv-input-text slot="inputs" name="email" label="Email" value={ v.E.Email } required></lariv-input-text>
+		}
 		if v.CanEditAdmin {
 			<lariv-label-newline slot="inputs" title="Employment">
 				<lariv-input-text name="employee_code" label="Employee code" value={ v.E.EmployeeCode }></lariv-input-text>

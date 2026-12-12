@@ -37,6 +37,7 @@ func getCurrentDatetimeTool() ToolDefinition {
 				"local": now.Format(time.RFC3339),
 			}, nil
 		},
+		FormatResponse: formatCurrentDatetimeResponse,
 	}
 }
 
@@ -112,6 +113,8 @@ func googleSearchTool() ToolDefinition {
 			}
 			return map[string]any{"results": parsed.Items}, nil
 		},
+		FormatArgs:     formatGoogleSearchArgs,
+		FormatResponse: formatGoogleSearchResponse,
 	}
 }
 
@@ -163,6 +166,8 @@ func readWebpageTool() ToolDefinition {
 				"text": txt,
 			}, nil
 		},
+		FormatArgs:     formatReadWebpageArgs,
+		FormatResponse: formatReadWebpageResponse,
 	}
 }
 
@@ -235,5 +240,7 @@ func downloadFileTool() ToolDefinition {
 				"bytes": len(data),
 			}, nil
 		},
+		FormatArgs:     formatDownloadFileArgs,
+		FormatResponse: formatDownloadFileResponse,
 	}
 }

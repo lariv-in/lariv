@@ -67,6 +67,12 @@ func TestRolesAndAllowlist(t *testing.T) {
 	if TitleOf(app, RoleAdmin) != "Admin" {
 		t.Fatal(TitleOf(app, RoleAdmin))
 	}
+	if err := RemoveRole(app, RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+	if err := knownRole(app, RoleAdmin); err == nil {
+		t.Fatal("removed role was accepted")
+	}
 }
 
 func TestPasswordRoundTrip(t *testing.T) {

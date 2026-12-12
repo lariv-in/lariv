@@ -326,6 +326,79 @@ type InvoiceSummary struct {
 	Total              formula.Decimal
 }
 
+type InvoiceTaxDetail struct {
+	ID         int64
+	Name       string
+	Percentage formula.Decimal
+	TaxType    string
+	Amount     formula.Decimal
+}
+
+type InvoiceLineDetail struct {
+	ID                 int64
+	ProductID          *int64
+	ProductName        string
+	ProductRemarks     *string
+	HSNCode            *int64
+	VariableTypes      string
+	SalesPriceFormula  string
+	Rate               formula.Decimal
+	Quantity           formula.Decimal
+	QtyKind            string
+	QtyUnit            string
+	VariableValues     string
+	PreTaxAmount       formula.Decimal
+	TaxAmount          formula.Decimal
+	PostTaxAmount      formula.Decimal
+	Remarks            string
+	JournalEntryItemID *int64
+	TaxIDs             []int64
+	Taxes              []InvoiceTaxDetail
+}
+
+type InvoicePaymentDetail struct {
+	ID        int64
+	PaymentID int64
+	Number    string
+	Amount    formula.Decimal
+	Datetime  time.Time
+	IsFinal   bool
+}
+
+type InvoiceDetail struct {
+	ID                 int64
+	Kind               DetailKind
+	Status             string
+	Number             string
+	CreatedAt          *time.Time
+	UpdatedAt          *time.Time
+	PostedAt           *time.Time
+	CancelledAt        *time.Time
+	Datetime           time.Time
+	DeliveryDate       *time.Time
+	TransactingPartyID int64
+	TransactingParty   string
+	References         [][2]string
+	PaymentReference   string
+	BankAccountID      *int64
+	BankAccount        string
+	Remarks            string
+	JournalID          *int64
+	JournalEntryID     *int64
+	PostedInvoiceID    *int64
+	CreditNoteID       *int64
+	CancelledID        *int64
+	UntaxedTotal       formula.Decimal
+	TaxTotal           formula.Decimal
+	Total              formula.Decimal
+	PaidAmount         formula.Decimal
+	OpenBalance        formula.Decimal
+	TaxIDs             []int64
+	Taxes              []InvoiceTaxDetail
+	Lines              []InvoiceLineDetail
+	Payments           []InvoicePaymentDetail
+}
+
 type CreateDraftInvoiceFunc = func(ctx context.Context, in InvoiceInput) (int64, error)
 type UpdateDraftInvoiceFunc = func(ctx context.Context, id int64, in InvoiceInput) error
 type DeleteDraftInvoiceFunc = func(ctx context.Context, id int64) error
@@ -335,6 +408,7 @@ type CreateQuotationFunc = func(ctx context.Context, in InvoiceInput) (int64, er
 type UpdateQuotationFunc = func(ctx context.Context, id int64, in InvoiceInput) error
 type DeleteQuotationFunc = func(ctx context.Context, id int64) error
 type SearchInvoicesFunc = func(ctx context.Context, tab, query string, limit int) ([]InvoiceSummary, error)
+type GetInvoiceFunc = func(ctx context.Context, kind DetailKind, id int64) (InvoiceDetail, error)
 
 // settleLineProduct keeps the product picker and the line's editable product name populated when
 // a stored line is loaded. A line without a product carries its name as ProductName and clears

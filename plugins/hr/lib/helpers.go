@@ -96,6 +96,7 @@ func employeeValuesFromModel(e Employee) fragments.EmployeeValues {
 func employeeValuesFromVals(vals url.Values) fragments.EmployeeValues {
 	return fragments.EmployeeValues{
 		Name: first(vals, "name"), Mobile: first(vals, "mobile"), Email: first(vals, "email"),
+		UserID: first(vals, "user_id"),
 		FathersName: first(vals, "fathers_name"), DateOfBirth: first(vals, "date_of_birth"), Gender: first(vals, "gender"),
 		MaritalStatus: first(vals, "marital_status"), Nationality: first(vals, "nationality"), IsDisabled: checkbox(vals, "is_disabled"),
 		DisabilityType: first(vals, "disability_type"), BloodGroup: first(vals, "blood_group"), IdentificationMark: first(vals, "identification_mark"),
@@ -194,7 +195,7 @@ func boolLabel(b bool) string {
 	return "No"
 }
 
-func managerSelectPath(app *core.App) string {
+func userPickerPath(app *core.App, forID string) string {
 	if app == nil {
 		return ""
 	}
@@ -202,22 +203,36 @@ func managerSelectPath(app *core.App) string {
 	if err != nil {
 		return ""
 	}
-	return webcomponents.AppendQuery(p, "for", "manager_id")
+	return webcomponents.AppendQuery(p, "for", forID)
+}
+
+func userDisplayLabel(ctx context.Context, pool *pgxpool.Pool, rawID string) string {
+	id, err := parseInt64(rawID)
+	if err != nil || id <= 0 {
+		return ""
+	}
+	var label string
+	if err := pool.QueryRow(ctx, `SELECT COALESCE(NULLIF(e.name,''), NULLIF(u.name,''), NULLIF(u.email,''), u.id::text) FROM users.users u LEFT JOIN hr.hr_employees e ON e.user_id = u.id WHERE u.id = $1`, id).Scan(&label); err != nil {
+		return ""
+	}
+	return label
 }
 
 func employeeFormMain(app *core.App, title, action string, v fragments.EmployeeValues, errMsg string, isCreate, canAdmin bool) templ.Component {
 	var managerHref string
+	var userHref string
 	var schedules []fragments.ScheduleOption
 	if canAdmin && app != nil {
-		managerHref = managerSelectPath(app)
+		managerHref = userPickerPath(app, "manager_id")
+		if isCreate {
+			userHref = userPickerPath(app, "user_id")
+		}
 		if pool, err := poolOf(app); err == nil {
 			if v.ManagerID != "" && v.ManagerDisplay == "" {
-				if id, err := parseInt64(v.ManagerID); err == nil {
-					var label string
-					if err := pool.QueryRow(context.Background(), `SELECT COALESCE(NULLIF(e.name,''), NULLIF(u.name,''), NULLIF(u.email,''), u.id::text) FROM users.users u LEFT JOIN hr.hr_employees e ON e.user_id = u.id WHERE u.id = $1`, id).Scan(&label); err == nil {
-						v.ManagerDisplay = label
-					}
-				}
+				v.ManagerDisplay = userDisplayLabel(context.Background(), pool, v.ManagerID)
+			}
+			if v.UserID != "" && v.UserDisplay == "" {
+				v.UserDisplay = userDisplayLabel(context.Background(), pool, v.UserID)
 			}
 			if rs, err := pool.Query(context.Background(), `SELECT id, name, is_default FROM hr_holidays.hr_work_schedules ORDER BY is_default DESC, id ASC`); err == nil {
 				for rs.Next() {
@@ -235,7 +250,7 @@ func employeeFormMain(app *core.App, title, action string, v fragments.EmployeeV
 			}
 		}
 	}
-	return fragments.EmployeeForm(fragments.EmployeeFormView{Title: title, Action: action, Error: errMsg, E: v, IsCreate: isCreate, CanEditAdmin: canAdmin, ManagerHref: managerHref, Schedules: schedules})
+	return fragments.EmployeeForm(fragments.EmployeeFormView{Title: title, Action: action, Error: errMsg, E: v, IsCreate: isCreate, CanEditAdmin: canAdmin, ManagerHref: managerHref, UserHref: userHref, Schedules: schedules})
 }
 
 func profileFromVals(vals url.Values) employeeProfileInput {

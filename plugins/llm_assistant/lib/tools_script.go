@@ -51,6 +51,7 @@ func runScriptTool() ToolDefinition {
 			}
 			return map[string]any{"result": res}, nil
 		},
+		FormatArgs: formatRunScriptArgs,
 	}
 }
 
@@ -76,6 +77,7 @@ func listScriptEnvTool() ToolDefinition {
 				"docs":  docs,
 			}, nil
 		},
+		FormatResponse: formatListScriptEnvResponse,
 	}
 }
 
@@ -108,5 +110,7 @@ func getScriptEnvTool() ToolDefinition {
 			}
 			return nil, errors.New("binding not found")
 		},
+		FormatArgs:     formatGetScriptEnvArgs,
+		FormatResponse: formatGetScriptEnvResponse,
 	}
 }

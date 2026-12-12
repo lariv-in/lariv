@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -271,5 +272,66 @@ func TestApplicantFormRendersGateInputs(t *testing.T) {
 		if !strings.Contains(html, needle) {
 			t.Fatalf("expected %q in applicant form", needle)
 		}
+	}
+}
+
+func TestAdminEmployeeCreateFormUsesUserFkey(t *testing.T) {
+	view := fragments.EmployeeFormView{
+		Title:        "New employee",
+		Action:       "/dashboard/hr/employees/create",
+		IsCreate:     true,
+		CanEditAdmin: true,
+		UserHref:     "/users/select?for=user_id",
+		ManagerHref:  "/users/select?for=manager_id",
+		E: fragments.EmployeeValues{
+			UserID:      "7",
+			UserDisplay: "Ada Lovelace",
+		},
+	}
+	var buf bytes.Buffer
+	if err := fragments.EmployeeForm(view).Render(context.Background(), &buf); err != nil {
+		t.Fatalf("render admin create form: %v", err)
+	}
+	html := buf.String()
+	want := `<lariv-input-foreign-key slot="inputs" id="user_id" name="user_id" label="User" value="7" display="Ada Lovelace" href="/users/select?for=user_id" placeholder="Select user…" required></lariv-input-foreign-key>`
+	if !strings.Contains(html, want) {
+		t.Fatalf("expected user fkey field %q in admin create form, got:\n%s", want, html)
+	}
+	for _, forbidden := range []string{`name="name"`, `name="mobile"`, `name="email"`} {
+		if strings.Contains(html, forbidden) {
+			t.Fatalf("admin create form must not embed user field %s", forbidden)
+		}
+	}
+
+	// Edit form (IsCreate: false) and self-create (CanEditAdmin: false) still render name/mobile/email and omit user_id.
+	for _, tc := range []struct {
+		name         string
+		isCreate     bool
+		canEditAdmin bool
+	}{
+		{"admin_edit", false, true},
+		{"self_create", true, false},
+	} {
+		v := view
+		v.IsCreate = tc.isCreate
+		v.CanEditAdmin = tc.canEditAdmin
+		buf.Reset()
+		if err := fragments.EmployeeForm(v).Render(context.Background(), &buf); err != nil {
+			t.Fatalf("render %s: %v", tc.name, err)
+		}
+		out := buf.String()
+		if strings.Contains(out, `name="user_id"`) {
+			t.Fatalf("%s must not render user_id fkey field", tc.name)
+		}
+		for _, needed := range []string{`name="name"`, `name="mobile"`, `name="email"`} {
+			if !strings.Contains(out, needed) {
+				t.Fatalf("%s missing %s", tc.name, needed)
+			}
+		}
+	}
+
+	vals := employeeValuesFromVals(url.Values{"user_id": {"42"}})
+	if vals.UserID != "42" {
+		t.Fatalf("expected UserID=42 from employeeValuesFromVals, got %q", vals.UserID)
 	}
 }

@@ -1,13 +1,19 @@
 package lib
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/a-h/templ"
+	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
@@ -240,7 +246,7 @@ func TestToChatMessageViewsMarkdownAndSkipHTML(t *testing.T) {
 			},
 		},
 	}
-	views := toChatMessageViews(raw)
+	views := toChatMessageViews(context.Background(), nil, raw)
 	if len(views) != 1 {
 		t.Fatalf("expected 1 view, got %d", len(views))
 	}
@@ -330,5 +336,228 @@ func TestArgumentsDeltaConcatenation(t *testing.T) {
 	}
 	if args["source"] != "return 1 + 1" {
 		t.Fatalf("unexpected source arg: %#v", args)
+	}
+}
+
+func TestToolCustomFormatters(t *testing.T) {
+	app := newTestApp(t)
+	RegisterTool(app, ToolDefinition{
+		Name: "pretty_tool",
+		Execute: func(_ context.Context, _ *core.App, _ ToolContext, _ json.RawMessage) (any, error) {
+			return nil, nil
+		},
+		FormatArgs: func(_ context.Context, _ *core.App, raw json.RawMessage) (templ.Component, error) {
+			var p struct {
+				Query string `json:"query"`
+			}
+			if err := json.Unmarshal(raw, &p); err != nil {
+				return nil, err
+			}
+			return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
+				_, err := io.WriteString(w, `<span class="q">`+templ.EscapeString(p.Query)+`</span>`)
+				return err
+			}), nil
+		},
+		FormatResponse: func(_ context.Context, _ *core.App, raw json.RawMessage) (templ.Component, error) {
+			var p struct {
+				Count int `json:"count"`
+			}
+			if err := json.Unmarshal(raw, &p); err != nil {
+				return nil, err
+			}
+			return templ.Raw(`<span class="count">2</span>`), nil
+		},
+	})
+	RegisterTool(app, ToolDefinition{
+		Name: "fallback_tool",
+		Execute: func(_ context.Context, _ *core.App, _ ToolContext, _ json.RawMessage) (any, error) {
+			return nil, nil
+		},
+		FormatArgs: func(_ context.Context, _ *core.App, _ json.RawMessage) (templ.Component, error) {
+			return nil, nil
+		},
+		FormatResponse: func(_ context.Context, _ *core.App, _ json.RawMessage) (templ.Component, error) {
+			return nil, errors.New("boom")
+		},
+	})
+
+	ctx := context.Background()
+	raw := []MessageWithParts{
+		{
+			Message: SessionMessage{ID: 1, Role: "model"},
+			Parts: []SessionMessagePart{
+				{
+					Kind: PartKindFunctionCall,
+					FunctionCall: &PartFunctionCall{
+						FunctionCallID: "c1",
+						Name:           "pretty_tool",
+						Args:           map[string]any{"query": "<script>xss</script>"},
+					},
+				},
+				{
+					Kind: PartKindFunctionResponse,
+					FunctionResponse: &PartFunctionResponse{
+						FunctionResponseID: "c1",
+						Name:               "pretty_tool",
+						Response:           json.RawMessage(`{"count":2}`),
+					},
+				},
+				{
+					Kind: PartKindFunctionCall,
+					FunctionCall: &PartFunctionCall{
+						FunctionCallID: "c2",
+						Name:           "fallback_tool",
+						Args:           map[string]any{"a": 1},
+					},
+				},
+				{
+					Kind: PartKindFunctionResponse,
+					FunctionResponse: &PartFunctionResponse{
+						FunctionResponseID: "c2",
+						Name:               "fallback_tool",
+						Response:           json.RawMessage(`{"b":2}`),
+					},
+				},
+			},
+		},
+	}
+
+	views := toChatMessageViews(ctx, app, raw)
+	if len(views) != 1 || len(views[0].Tools) != 4 {
+		t.Fatalf("unexpected views: %#v", views)
+	}
+
+	// Custom formatters populate Body and leave PayloadJSON empty.
+	if views[0].Tools[0].Body == nil {
+		t.Fatal("expected Body for pretty_tool call")
+	}
+	var buf bytes.Buffer
+	if err := views[0].Tools[0].Body.Render(ctx, &buf); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), `&lt;script&gt;xss&lt;/script&gt;`) {
+		t.Fatalf("expected escaped html, got %q", buf.String())
+	}
+	if views[0].Tools[1].Body == nil {
+		t.Fatal("expected Body for pretty_tool response")
+	}
+
+	// nil or error formatters fall back to PayloadJSON.
+	if views[0].Tools[2].Body != nil || !strings.Contains(views[0].Tools[2].PayloadJSON, `"a": 1`) {
+		t.Fatalf("expected fallback JSON for nil formatter, got %#v", views[0].Tools[2])
+	}
+	if views[0].Tools[3].Body != nil || !strings.Contains(views[0].Tools[3].PayloadJSON, `"b": 2`) {
+		t.Fatalf("expected fallback JSON for error formatter, got %#v", views[0].Tools[3])
+	}
+
+	// renderToolHTML helper for live WebSocket payloads.
+	if got := renderToolHTML(ctx, app, "pretty_tool", false, json.RawMessage(`{"query":"hello"}`)); got != `<span class="q">hello</span>` {
+		t.Fatalf("unexpected renderToolHTML args: %q", got)
+	}
+	if got := renderToolHTML(ctx, app, "pretty_tool", true, json.RawMessage(`{"count":2}`)); got != `<span class="count">2</span>` {
+		t.Fatalf("unexpected renderToolHTML response: %q", got)
+	}
+	if got := renderToolHTML(ctx, app, "fallback_tool", true, json.RawMessage(`{}`)); got != "" {
+		t.Fatalf("expected empty renderToolHTML on error, got %q", got)
+	}
+}
+
+func TestBuiltinToolFormatters(t *testing.T) {
+	app := newTestApp(t)
+	ctx := context.Background()
+
+	// 1. get_current_datetime
+	twoMinAgo := time.Now().Add(-2 * time.Minute).UTC().Format(time.RFC3339)
+	dtHTML := renderToolHTML(ctx, app, "get_current_datetime", true, json.RawMessage(`{"utc":"`+twoMinAgo+`"}`))
+	if !strings.Contains(dtHTML, "Time Since Fetch:") || !strings.Contains(dtHTML, "2m") || !strings.Contains(dtHTML, "UTC") {
+		t.Fatalf("unexpected get_current_datetime html: %s", dtHTML)
+	}
+
+	// 2. get_attached_files
+	afHTML := renderToolHTML(ctx, app, "get_attached_files", true, json.RawMessage(`{"files":[{"vnode_id":42,"name":"report.pdf","mime_type":"application/pdf"}]}`))
+	if !strings.Contains(afHTML, "<table") || !strings.Contains(afHTML, `href="/dashboard/filesystem/42"`) || !strings.Contains(afHTML, "report.pdf") {
+		t.Fatalf("unexpected get_attached_files html: %s", afHTML)
+	}
+
+	// 3. download_file
+	dfArgs := renderToolHTML(ctx, app, "download_file", false, json.RawMessage(`{"url":"https://example.com/a.pdf","destination_path":"/docs/a.pdf"}`))
+	if !strings.Contains(dfArgs, "https://example.com/a.pdf") || !strings.Contains(dfArgs, "/docs/a.pdf") {
+		t.Fatalf("unexpected download_file args html: %s", dfArgs)
+	}
+	dfRes := renderToolHTML(ctx, app, "download_file", true, json.RawMessage(`{"id":99,"path":"/docs/a.pdf","bytes":2048}`))
+	if !strings.Contains(dfRes, `href="/dashboard/filesystem/99"`) || !strings.Contains(dfRes, "2.0 KB") {
+		t.Fatalf("unexpected download_file response html: %s", dfRes)
+	}
+
+	// 4. google_search & read_webpage
+	gsArgs := renderToolHTML(ctx, app, "google_search", false, json.RawMessage(`{"query":"lariv go","num":5}`))
+	if !strings.Contains(gsArgs, "lariv go") || !strings.Contains(gsArgs, "max 5") {
+		t.Fatalf("unexpected google_search args html: %s", gsArgs)
+	}
+	gsRes := renderToolHTML(ctx, app, "google_search", true, json.RawMessage(`{"results":[{"title":"Lariv","link":"https://lariv.in","snippet":"ERP framework"}]}`))
+	if !strings.Contains(gsRes, `href="https://lariv.in"`) || !strings.Contains(gsRes, "ERP framework") {
+		t.Fatalf("unexpected google_search response html: %s", gsRes)
+	}
+	rwArgs := renderToolHTML(ctx, app, "read_webpage", false, json.RawMessage(`{"url":"https://lariv.in"}`))
+	if !strings.Contains(rwArgs, `href="https://lariv.in"`) {
+		t.Fatalf("unexpected read_webpage args html: %s", rwArgs)
+	}
+	rwRes := renderToolHTML(ctx, app, "read_webpage", true, json.RawMessage(`{"url":"https://lariv.in","text":"Hello\nWorld"}`))
+	if !strings.Contains(rwRes, "Hello\nWorld") || strings.Contains(rwRes, `"text":`) {
+		t.Fatalf("unexpected read_webpage response html: %s", rwRes)
+	}
+
+	// 5. list_script_env, get_script_env, run_script
+	lseRes := renderToolHTML(ctx, app, "list_script_env", true, json.RawMessage(`{"names":["foo"],"docs":["foo(x) -> int"]}`))
+	if !strings.Contains(lseRes, "<table") || !strings.Contains(lseRes, "foo(x) -&gt; int") {
+		t.Fatalf("unexpected list_script_env html: %s", lseRes)
+	}
+	gseArgs := renderToolHTML(ctx, app, "get_script_env", false, json.RawMessage(`{"name":"foo"}`))
+	if !strings.Contains(gseArgs, "<code>foo</code>") {
+		t.Fatalf("unexpected get_script_env args html: %s", gseArgs)
+	}
+	gseRes := renderToolHTML(ctx, app, "get_script_env", true, json.RawMessage(`{"name":"foo","doc":"foo(x) -> int"}`))
+	if !strings.Contains(gseRes, "foo(x) -&gt; int") {
+		t.Fatalf("unexpected get_script_env response html: %s", gseRes)
+	}
+	rsArgs := renderToolHTML(ctx, app, "run_script", false, json.RawMessage(`{"source":"return 1 + 1"}`))
+	if !strings.Contains(rsArgs, `<lariv-input-code-textarea language="lua" value="return 1 + 1" disabled>`) {
+		t.Fatalf("unexpected run_script args html: %s", rsArgs)
+	}
+
+	// 6. list_skills, get_skill_detail, create_skill, edit_skill
+	lsRes := renderToolHTML(ctx, app, "list_skills", true, json.RawMessage(`{"skills":[{"id":7,"name":"Billing","description":"Handles invoices"}]}`))
+	if !strings.Contains(lsRes, "<table") || !strings.Contains(lsRes, "Billing") || !strings.Contains(lsRes, "Handles invoices") {
+		t.Fatalf("unexpected list_skills html: %s", lsRes)
+	}
+	gsdArgs := renderToolHTML(ctx, app, "get_skill_detail", false, json.RawMessage(`{"id":7}`))
+	if !strings.Contains(gsdArgs, "#7") && !strings.Contains(gsdArgs, "7") {
+		t.Fatalf("unexpected get_skill_detail args html: %s", gsdArgs)
+	}
+	gsdRes := renderToolHTML(ctx, app, "get_skill_detail", true, json.RawMessage(`{"id":7,"name":"Billing","description":"Desc","content":"**Bold** rule","files":[{"id":12,"name":"guide.md","slash_path":"/skills/guide.md"}]}`))
+	if !strings.Contains(gsdRes, "<strong>Bold</strong>") || !strings.Contains(gsdRes, `href="/dashboard/filesystem/12"`) {
+		t.Fatalf("unexpected get_skill_detail response html: %s", gsdRes)
+	}
+	csArgs := renderToolHTML(ctx, app, "create_skill", false, json.RawMessage(`{"name":"NewSkill","description":"D","content":"# Heading"}`))
+	if !strings.Contains(csArgs, "NewSkill") || !strings.Contains(csArgs, "<h1") {
+		t.Fatalf("unexpected create_skill args html: %s", csArgs)
+	}
+	csRes := renderToolHTML(ctx, app, "create_skill", true, json.RawMessage(`{"id":8,"name":"NewSkill"}`))
+	if !strings.Contains(csRes, "Created") || !strings.Contains(csRes, "NewSkill") {
+		t.Fatalf("unexpected create_skill response html: %s", csRes)
+	}
+	esArgs := renderToolHTML(ctx, app, "edit_skill", false, json.RawMessage(`{"id":8,"name":"EditedSkill","description":"D2","content":"*Italic*"}`))
+	if !strings.Contains(esArgs, "EditedSkill") || !strings.Contains(esArgs, "<em>Italic</em>") {
+		t.Fatalf("unexpected edit_skill args html: %s", esArgs)
+	}
+	esRes := renderToolHTML(ctx, app, "edit_skill", true, json.RawMessage(`{"id":8,"updated":true}`))
+	if !strings.Contains(esRes, "Updated") || !strings.Contains(esRes, "#8") {
+		t.Fatalf("unexpected edit_skill response html: %s", esRes)
+	}
+
+	// 7. Error payload handling
+	errHTML := renderToolHTML(ctx, app, "read_webpage", true, json.RawMessage(`{"error":"HTTP 404"}`))
+	if !strings.Contains(errHTML, "HTTP 404") {
+		t.Fatalf("expected error message in %s", errHTML)
 	}
 }
