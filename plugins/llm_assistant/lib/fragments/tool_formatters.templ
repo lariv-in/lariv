@@ -20,6 +20,15 @@ type ScriptEnvRow struct {
 	Doc  string
 }
 
+type JSONTableView struct {
+	Kind   string
+	Scalar string
+	IsCode bool
+	Keys   []string
+	Values []JSONTableView
+	Rows   [][]JSONTableView
+}
+
 type SkillSummaryRow struct {
 	ID          int64
 	Name        string
@@ -236,6 +245,96 @@ templ ToolRunScriptArgs(source string) {
 	<div>
 		<lariv-input-code-textarea language="lua" value={ source } disabled></lariv-input-code-textarea>
 	</div>
+}
+
+templ renderJSONTableNode(node JSONTableView) {
+	switch node.Kind {
+		case "missing":
+			<span style="opacity: 0.4;">—</span>
+		case "null":
+			<span style="opacity: 0.55; font-style: italic;">null</span>
+		case "scalar":
+			if node.IsCode {
+				<code>{ node.Scalar }</code>
+			} else {
+				<span style="white-space: pre-wrap; word-break: break-word;">{ node.Scalar }</span>
+			}
+		case "object":
+			if len(node.Keys) == 0 {
+				<span style="opacity: 0.6; font-style: italic;">&#123;&#125;</span>
+			} else {
+				<div style="overflow-x: auto;">
+					<table style="width: 100%; border-collapse: collapse; font-size: 0.75rem; border: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 70%, transparent);">
+						<tbody>
+							for i, k := range node.Keys {
+								<tr style="border-bottom: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);">
+									<th style="padding: 0.25rem 0.375rem; text-align: left; font-weight: 600; white-space: nowrap; vertical-align: top; width: 1%; background: color-mix(in srgb, var(--lariv-base-200, #f3f4f6) 55%, transparent); border-right: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);"><code>{ k }</code></th>
+									<td style="padding: 0.25rem 0.375rem; vertical-align: top;">
+										@renderJSONTableNode(node.Values[i])
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+		case "table":
+			if len(node.Rows) == 0 {
+				<span style="opacity: 0.6; font-style: italic;">[]</span>
+			} else {
+				<div style="overflow-x: auto;">
+					<table style="width: 100%; border-collapse: collapse; font-size: 0.75rem; border: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 70%, transparent);">
+						<thead>
+							<tr style="border-bottom: 1px solid var(--lariv-base-300, #e5e7eb); text-align: left; background: color-mix(in srgb, var(--lariv-base-200, #f3f4f6) 55%, transparent);">
+								for _, k := range node.Keys {
+									<th style="padding: 0.25rem 0.375rem; font-weight: 600; white-space: nowrap;"><code>{ k }</code></th>
+								}
+							</tr>
+						</thead>
+						<tbody>
+							for _, row := range node.Rows {
+								<tr style="border-bottom: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);">
+									for _, cell := range row {
+										<td style="padding: 0.25rem 0.375rem; vertical-align: top;">
+											@renderJSONTableNode(cell)
+										</td>
+									}
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+		case "array":
+			if len(node.Values) == 0 {
+				<span style="opacity: 0.6; font-style: italic;">[]</span>
+			} else {
+				<div style="overflow-x: auto;">
+					<table style="width: 100%; border-collapse: collapse; font-size: 0.75rem; border: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 70%, transparent);">
+						<tbody>
+							for i, item := range node.Values {
+								<tr style="border-bottom: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);">
+									<th style="padding: 0.25rem 0.375rem; text-align: left; font-weight: 500; opacity: 0.7; white-space: nowrap; vertical-align: top; width: 1%; background: color-mix(in srgb, var(--lariv-base-200, #f3f4f6) 40%, transparent); border-right: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);"><code>{ fmt.Sprintf("%d", i) }</code></th>
+									<td style="padding: 0.25rem 0.375rem; vertical-align: top;">
+										@renderJSONTableNode(item)
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+	}
+}
+
+templ ToolRunScriptResult(node JSONTableView) {
+	if node.Kind == "null" {
+		<div style="font-size: 0.75rem; opacity: 0.7;">No return value (null).</div>
+	} else {
+		<div style="overflow-x: auto; max-height: 24rem; overflow-y: auto; font-size: 0.75rem;">
+			@renderJSONTableNode(node)
+		</div>
+	}
 }
 
 templ ToolListSkills(rows []SkillSummaryRow) {

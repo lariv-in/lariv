@@ -1,9 +1,11 @@
 package lib
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -256,6 +258,131 @@ func formatRunScriptArgs(_ context.Context, _ *core.App, raw json.RawMessage) (t
 		return nil, err
 	}
 	return fragments.ToolRunScriptArgs(args.Source), nil
+}
+
+func formatRunScriptResponse(_ context.Context, _ *core.App, raw json.RawMessage) (templ.Component, error) {
+	if errComp, isErr := checkToolError(raw); isErr {
+		return errComp, nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var resp struct {
+		Result any `json:"result"`
+	}
+	if err := dec.Decode(&resp); err != nil {
+		return nil, err
+	}
+	val := unwrapJSONString(resp.Result)
+	return fragments.ToolRunScriptResult(buildJSONTableView(val)), nil
+}
+
+func unwrapJSONString(v any) any {
+	s, ok := v.(string)
+	if !ok {
+		return v
+	}
+	trimmed := strings.TrimSpace(s)
+	if !strings.HasPrefix(trimmed, "{") && !strings.HasPrefix(trimmed, "[") {
+		return v
+	}
+	dec := json.NewDecoder(strings.NewReader(trimmed))
+	dec.UseNumber()
+	var parsed any
+	if err := dec.Decode(&parsed); err != nil {
+		return v
+	}
+	if dec.More() {
+		return v
+	}
+	return parsed
+}
+
+func buildJSONTableView(v any) fragments.JSONTableView {
+	switch val := v.(type) {
+	case nil:
+		return fragments.JSONTableView{Kind: "null"}
+	case bool:
+		return fragments.JSONTableView{Kind: "scalar", Scalar: fmt.Sprintf("%t", val), IsCode: true}
+	case json.Number:
+		return fragments.JSONTableView{Kind: "scalar", Scalar: val.String(), IsCode: true}
+	case float64:
+		return fragments.JSONTableView{Kind: "scalar", Scalar: fmt.Sprintf("%v", val), IsCode: true}
+	case string:
+		return fragments.JSONTableView{Kind: "scalar", Scalar: val}
+	case map[string]any:
+		keys := make([]string, 0, len(val))
+		for k := range val {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		values := make([]fragments.JSONTableView, len(keys))
+		for i, k := range keys {
+			values[i] = buildJSONTableView(val[k])
+		}
+		return fragments.JSONTableView{
+			Kind:   "object",
+			Keys:   keys,
+			Values: values,
+		}
+	case []any:
+		if len(val) == 0 {
+			return fragments.JSONTableView{Kind: "array"}
+		}
+		if table, ok := buildObjectArrayTable(val); ok {
+			return table
+		}
+		values := make([]fragments.JSONTableView, len(val))
+		for i, item := range val {
+			values[i] = buildJSONTableView(item)
+		}
+		return fragments.JSONTableView{
+			Kind:   "array",
+			Values: values,
+		}
+	default:
+		return fragments.JSONTableView{Kind: "scalar", Scalar: fmt.Sprintf("%v", val)}
+	}
+}
+
+func buildObjectArrayTable(items []any) (fragments.JSONTableView, bool) {
+	keySet := make(map[string]struct{})
+	objs := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		obj, ok := item.(map[string]any)
+		if !ok {
+			return fragments.JSONTableView{}, false
+		}
+		objs = append(objs, obj)
+		for k := range obj {
+			keySet[k] = struct{}{}
+		}
+	}
+	if len(keySet) == 0 {
+		return fragments.JSONTableView{}, false
+	}
+	keys := make([]string, 0, len(keySet))
+	for k := range keySet {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	rows := make([][]fragments.JSONTableView, len(objs))
+	for i, obj := range objs {
+		row := make([]fragments.JSONTableView, len(keys))
+		for j, k := range keys {
+			cellVal, exists := obj[k]
+			if !exists {
+				row[j] = fragments.JSONTableView{Kind: "missing"}
+			} else {
+				row[j] = buildJSONTableView(cellVal)
+			}
+		}
+		rows[i] = row
+	}
+	return fragments.JSONTableView{
+		Kind: "table",
+		Keys: keys,
+		Rows: rows,
+	}, true
 }
 
 func formatListSkillsResponse(_ context.Context, app *core.App, raw json.RawMessage) (templ.Component, error) {

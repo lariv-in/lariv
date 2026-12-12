@@ -51,7 +51,8 @@ func runScriptTool() ToolDefinition {
 			}
 			return map[string]any{"result": res}, nil
 		},
-		FormatArgs: formatRunScriptArgs,
+		FormatArgs:     formatRunScriptArgs,
+		FormatResponse: formatRunScriptResponse,
 	}
 }
 

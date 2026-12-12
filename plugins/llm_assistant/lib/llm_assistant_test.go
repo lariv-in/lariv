@@ -524,6 +524,26 @@ func TestBuiltinToolFormatters(t *testing.T) {
 	if !strings.Contains(rsArgs, `<lariv-input-code-textarea language="lua" value="return 1 + 1" disabled>`) {
 		t.Fatalf("unexpected run_script args html: %s", rsArgs)
 	}
+	rsErr := renderToolHTML(ctx, app, "run_script", true, json.RawMessage(`{"error":"script:1: attempt to index a nil value"}`))
+	if !strings.Contains(rsErr, "--lariv-error") || !strings.Contains(rsErr, "attempt to index a nil value") {
+		t.Fatalf("unexpected run_script error html: %s", rsErr)
+	}
+	rsObj := renderToolHTML(ctx, app, "run_script", true, json.RawMessage(`{"result":{"user":{"name":"Alice","roles":["admin","editor"]},"count":42}}`))
+	if strings.Count(rsObj, "<table") < 3 || !strings.Contains(rsObj, "Alice") || !strings.Contains(rsObj, "<code>42</code>") || !strings.Contains(rsObj, "admin") {
+		t.Fatalf("unexpected run_script nested object html: %s", rsObj)
+	}
+	rsTable := renderToolHTML(ctx, app, "run_script", true, json.RawMessage(`{"result":[{"id":1,"meta":{"active":true}},{"id":2}]}`))
+	if strings.Count(rsTable, "<table") < 2 || !strings.Contains(rsTable, "<code>true</code>") || !strings.Contains(rsTable, "—") {
+		t.Fatalf("unexpected run_script object array table html: %s", rsTable)
+	}
+	rsJSONStr := renderToolHTML(ctx, app, "run_script", true, json.RawMessage(`{"result":"{\"status\":\"ok\",\"items\":[1,2]}"}`))
+	if strings.Count(rsJSONStr, "<table") < 2 || !strings.Contains(rsJSONStr, "status") || !strings.Contains(rsJSONStr, "<code>1</code>") {
+		t.Fatalf("unexpected run_script json string html: %s", rsJSONStr)
+	}
+	rsNull := renderToolHTML(ctx, app, "run_script", true, json.RawMessage(`{"result":null}`))
+	if !strings.Contains(rsNull, "No return value (null).") {
+		t.Fatalf("unexpected run_script null html: %s", rsNull)
+	}
 
 	// 6. list_skills, get_skill_detail, create_skill, edit_skill
 	lsRes := renderToolHTML(ctx, app, "list_skills", true, json.RawMessage(`{"skills":[{"id":7,"name":"Billing","description":"Handles invoices"}]}`))
