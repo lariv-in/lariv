@@ -141,10 +141,10 @@ func TestToolRegistryAndScriptEnv(t *testing.T) {
 	lm := lres.(map[string]any)
 	names := lm["names"].([]string)
 	want := map[string]bool{
-		"read_vnode":              false,
-		"create_vnode":            false,
-		"edit_vnode":              false,
-		"attach_vnode_to_context": false,
+		"lariv.read_vnode":              false,
+		"lariv.create_vnode":            false,
+		"lariv.edit_vnode":              false,
+		"lariv.attach_vnode_to_context": false,
 	}
 	for _, n := range names {
 		if _, ok := want[n]; ok {
@@ -155,6 +155,17 @@ func TestToolRegistryAndScriptEnv(t *testing.T) {
 		if !ok {
 			t.Fatalf("expected %s in script_env names: %v", k, names)
 		}
+	}
+	docs := lm["docs"].([]string)
+	foundDoc := false
+	for _, d := range docs {
+		if strings.HasPrefix(d, "lariv.read_vnode(") {
+			foundDoc = true
+			break
+		}
+	}
+	if !foundDoc {
+		t.Fatalf("expected lariv.read_vnode( in script_env docs: %v", docs)
 	}
 
 	getDef, _ := GetTool(app, "get_script_env")

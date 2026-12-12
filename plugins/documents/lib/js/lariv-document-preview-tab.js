@@ -86,6 +86,8 @@ iframe {
       this.#listenTarget = form || this.#editor;
       this.#listenTarget?.addEventListener("input", this.#onInput);
       this.#listenTarget?.addEventListener("change", this.#onInput);
+      this.#listenTarget?.addEventListener("lariv-selection-changed", this.#onInput);
+      this.#listenTarget?.addEventListener("lariv-select", this.#onInput);
       void this.#refresh();
     }
   }
@@ -100,6 +102,8 @@ iframe {
     this.#editor?.removeEventListener("lariv-milkdown-tab-change", this.#onTabChange);
     this.#listenTarget?.removeEventListener("input", this.#onInput);
     this.#listenTarget?.removeEventListener("change", this.#onInput);
+    this.#listenTarget?.removeEventListener("lariv-selection-changed", this.#onInput);
+    this.#listenTarget?.removeEventListener("lariv-select", this.#onInput);
     this.#editor = null;
     this.#listenTarget = null;
   }
@@ -120,6 +124,7 @@ iframe {
 
     const seq = ++this.#reqSeq;
     const form = this.closest("lariv-form") || document.getElementById("document-detail-form");
+    const templateEl = form?.querySelector('[name="template_id"]');
     const docNumberEl = form?.querySelector('[name="document_number"]');
     const revNumberEl = form?.querySelector('[name="revision_number"]');
     const issuedDateEl = form?.querySelector('[name="issued_date"]');
@@ -129,6 +134,7 @@ iframe {
       : (this.#editor?.getAttribute("value") ?? "");
 
     const fd = new FormData();
+    fd.append("template_id", typeof templateEl?.value === "string" ? templateEl.value : (templateEl?.getAttribute("value") ?? ""));
     fd.append("document_number", typeof docNumberEl?.value === "string" ? docNumberEl.value : (docNumberEl?.getAttribute("value") ?? ""));
     fd.append("revision_number", typeof revNumberEl?.value === "string" ? revNumberEl.value : (revNumberEl?.getAttribute("value") ?? ""));
     fd.append("issued_date", typeof issuedDateEl?.value === "string" ? issuedDateEl.value : (issuedDateEl?.getAttribute("value") ?? ""));

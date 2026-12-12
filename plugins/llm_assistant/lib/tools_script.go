@@ -56,6 +56,24 @@ func runScriptTool() ToolDefinition {
 	}
 }
 
+func prefixLariv(s string) string {
+	if strings.HasPrefix(s, "lariv.") {
+		return s
+	}
+	return "lariv." + s
+}
+
+func prefixLarivAll(items []string) []string {
+	if len(items) == 0 {
+		return items
+	}
+	out := make([]string, len(items))
+	for i, item := range items {
+		out[i] = prefixLariv(item)
+	}
+	return out
+}
+
 func listScriptEnvTool() ToolDefinition {
 	return ToolDefinition{
 		Name:        "list_script_env",
@@ -67,11 +85,11 @@ func listScriptEnvTool() ToolDefinition {
 		Execute: func(_ context.Context, app *core.App, _ ToolContext, _ json.RawMessage) (any, error) {
 			var names []string
 			if fn, ok := app.GetItem[func() []string]("script_env", "services", "names"); ok && fn != nil {
-				names = fn()
+				names = prefixLarivAll(fn())
 			}
 			var docs []string
 			if fn, ok := app.GetItem[func() []string]("script_env", "services", "binding_docs"); ok && fn != nil {
-				docs = fn()
+				docs = prefixLarivAll(fn())
 			}
 			return map[string]any{
 				"names": names,
@@ -127,10 +145,7 @@ func getScriptEnvTool() ToolDefinition {
 			if matchedDoc == "" {
 				return nil, errors.New("binding not found")
 			}
-			if !strings.HasPrefix(matchedDoc, "lariv.") {
-				matchedDoc = "lariv." + matchedDoc
-			}
-			return map[string]any{"name": "lariv." + lookupName, "doc": matchedDoc}, nil
+			return map[string]any{"name": prefixLariv(lookupName), "doc": prefixLariv(matchedDoc)}, nil
 		},
 		FormatArgs:     formatGetScriptEnvArgs,
 		FormatResponse: formatGetScriptEnvResponse,

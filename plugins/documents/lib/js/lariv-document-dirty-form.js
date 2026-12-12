@@ -39,7 +39,10 @@ export class LarivDocumentDirtyForm extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount === 0) {
       this.shadowRoot.innerHTML = `<style>:host { display: block; }</style><slot></slot>`;
-      this.shadowRoot.querySelector("slot")?.addEventListener("slotchange", this.#onChange);
+      this.shadowRoot.querySelector("slot")?.addEventListener("slotchange", (e) => {
+        this.#captureSavedValues();
+        this.#onChange(e);
+      });
     }
     this.addEventListener("input", this.#onChange);
     this.addEventListener("change", this.#onChange);
@@ -48,7 +51,10 @@ export class LarivDocumentDirtyForm extends HTMLElement {
     this.addEventListener("lariv-form-submitting", this.#onSubmitting);
     document.addEventListener("visibilitychange", this.#onVisibilityChange);
     window.addEventListener("pagehide", this.#onPageHide);
-    queueMicrotask(() => this.#sync());
+    queueMicrotask(() => {
+      this.#captureSavedValues();
+      this.#sync();
+    });
   }
 
   disconnectedCallback() {
@@ -85,6 +91,14 @@ export class LarivDocumentDirtyForm extends HTMLElement {
       return el.value;
     }
     return el.getAttribute("value") ?? "";
+  }
+
+  #captureSavedValues() {
+    for (const el of this.#editableFields()) {
+      if (!el.hasAttribute("data-saved-value")) {
+        el.setAttribute("data-saved-value", this.#fieldValueString(el));
+      }
+    }
   }
 
   #isDirty() {
