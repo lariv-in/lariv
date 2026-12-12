@@ -28,6 +28,7 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 		return documents.Document{
 			ID:             7,
 			DocumentNumber: "DOC-2026-7",
+			Name:           input.Name,
 			RevisionNumber: input.RevisionNumber,
 			Content:        input.Content,
 			LuaScript:      input.LuaScript,
@@ -42,6 +43,7 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 		return documents.Document{
 			ID:             id,
 			DocumentNumber: input.DocumentNumber,
+			Name:           input.Name,
 			RevisionNumber: input.RevisionNumber,
 			Content:        input.Content,
 			LuaScript:      input.LuaScript,
@@ -60,6 +62,7 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 			CreatedAt:      &createdAt,
 			UpdatedAt:      &updatedAt,
 			DocumentNumber: "DOC-2026-7",
+			Name:           "Sample Doc",
 			RevisionNumber: "2",
 			IssuedDate:     &issued,
 			Content:        "# Hello",
@@ -74,6 +77,7 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 		return []documents.Document{{
 			ID:             7,
 			DocumentNumber: "DOC-2026-7",
+			Name:           "Sample Doc",
 			RevisionNumber: "2",
 			Content:        "# Hello",
 			LuaScript:      "return {}",
@@ -196,10 +200,10 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 	res, err := scriptenv.Run(
 		scriptenv.Ctx{Context: context.Background(), App: app},
 		reg,
-		`return lariv.create_document({ document_number = "DOC-7", revision_number = "1", issued_date = "2026-12-07", content = "# Hi", lua_script = "return { x = 1 }", template_id = 3, tag_ids = { 2, 5 } })`,
+		`return lariv.create_document({ document_number = "DOC-7", name = "Proposal", revision_number = "1", issued_date = "2026-12-07", content = "# Hi", lua_script = "return { x = 1 }", template_id = 3, tag_ids = { 2, 5 } })`,
 		scriptenv.DefaultLimits,
 	)
-	if err != nil || created.DocumentNumber != "DOC-7" || created.RevisionNumber != "1" || created.IssuedDate == nil || created.IssuedDate.Format("2006-01-02") != "2026-12-07" || created.Content != "# Hi" || created.LuaScript != "return { x = 1 }" || created.TemplateID == nil || *created.TemplateID != 3 || !slices.Equal(created.TagIDs, []int64{2, 5}) || !created.ReplaceTags || (res != int64(7) && res != float64(7)) {
+	if err != nil || created.DocumentNumber != "DOC-7" || created.Name != "Proposal" || created.RevisionNumber != "1" || created.IssuedDate == nil || created.IssuedDate.Format("2006-01-02") != "2026-12-07" || created.Content != "# Hi" || created.LuaScript != "return { x = 1 }" || created.TemplateID == nil || *created.TemplateID != 3 || !slices.Equal(created.TagIDs, []int64{2, 5}) || !created.ReplaceTags || (res != int64(7) && res != float64(7)) {
 		t.Fatalf("create_document = (%#v, %v), created=%+v, want 7", res, err, created)
 	}
 
@@ -233,10 +237,10 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 	res, err = scriptenv.Run(
 		scriptenv.Ctx{Context: context.Background(), App: app},
 		reg,
-		`return lariv.update_document({ id = 7, document_number = "DOC-7B", revision_number = "2", content = "Updated", lua_script = "return { y = 2 }", template_id = 4 })`,
+		`return lariv.update_document({ id = 7, document_number = "DOC-7B", name = "Updated Proposal", revision_number = "2", content = "Updated", lua_script = "return { y = 2 }", template_id = 4 })`,
 		scriptenv.DefaultLimits,
 	)
-	if err != nil || updated.RevisionNumber != "2" || updated.LuaScript != "return { y = 2 }" || updated.TemplateID == nil || *updated.TemplateID != 4 || updated.ReplaceTags || (res != int64(7) && res != float64(7)) {
+	if err != nil || updated.Name != "Updated Proposal" || updated.RevisionNumber != "2" || updated.LuaScript != "return { y = 2 }" || updated.TemplateID == nil || *updated.TemplateID != 4 || updated.ReplaceTags || (res != int64(7) && res != float64(7)) {
 		t.Fatalf("update_document (no tag_ids) = (%#v, %v), updated=%+v, want 7", res, err, updated)
 	}
 
@@ -253,21 +257,21 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 	docRes, err := scriptenv.Run(
 		scriptenv.Ctx{Context: context.Background(), App: app},
 		reg,
-		`local d = lariv.get_document({ id = 7 }); return d.document_number .. ":" .. d.revision_number .. ":" .. d.issued_date .. ":" .. d.lua_script .. ":" .. d.template_id .. ":" .. #d.tag_ids .. ":" .. d.created_at .. ":" .. d.updated_at`,
+		`local d = lariv.get_document({ id = 7 }); return d.document_number .. ":" .. d.name .. ":" .. d.revision_number .. ":" .. d.issued_date .. ":" .. d.lua_script .. ":" .. d.template_id .. ":" .. #d.tag_ids .. ":" .. d.created_at .. ":" .. d.updated_at`,
 		scriptenv.DefaultLimits,
 	)
-	if err != nil || docRes != "DOC-2026-7:2:2026-12-07:return { ok = true }:3:2:2026-12-07T10:00:00Z:2026-12-08T12:00:00Z" {
-		t.Fatalf("get_document = (%#v, %v), want DOC-2026-7:2:2026-12-07:return { ok = true }:3:2:2026-12-07T10:00:00Z:2026-12-08T12:00:00Z", docRes, err)
+	if err != nil || docRes != "DOC-2026-7:Sample Doc:2:2026-12-07:return { ok = true }:3:2:2026-12-07T10:00:00Z:2026-12-08T12:00:00Z" {
+		t.Fatalf("get_document = (%#v, %v), want DOC-2026-7:Sample Doc:2:2026-12-07:return { ok = true }:3:2:2026-12-07T10:00:00Z:2026-12-08T12:00:00Z", docRes, err)
 	}
 
 	searchRes, err := scriptenv.Run(
 		scriptenv.Ctx{Context: context.Background(), App: app},
 		reg,
-		`local s = lariv.search_documents({ query = "DOC" }); return #s.results .. ":" .. s.results[1].revision_number .. ":" .. s.results[1].lua_script .. ":" .. s.results[1].template_id .. ":" .. #s.results[1].tag_ids`,
+		`local s = lariv.search_documents({ query = "DOC" }); return #s.results .. ":" .. s.results[1].name .. ":" .. s.results[1].revision_number .. ":" .. s.results[1].lua_script .. ":" .. s.results[1].template_id .. ":" .. #s.results[1].tag_ids`,
 		scriptenv.DefaultLimits,
 	)
-	if err != nil || searchRes != "1:2:return {}:3:1" {
-		t.Fatalf("search_documents = (%#v, %v), want 1:2:return {}:3:1", searchRes, err)
+	if err != nil || searchRes != "1:Sample Doc:2:return {}:3:1" {
+		t.Fatalf("search_documents = (%#v, %v), want 1:Sample Doc:2:return {}:3:1", searchRes, err)
 	}
 
 	// Document tag script_env tests

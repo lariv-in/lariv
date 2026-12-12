@@ -36,6 +36,9 @@ templ DocumentsTable(v ListView) {
 						if colEnabled(v.Enabled, "document_number") {
 							<a data-lariv-sort href={ v.DocumentNumberHref }>Document Number</a>
 						}
+						if colEnabled(v.Enabled, "name") {
+							<a data-lariv-sort href={ v.NameHref }>Name</a>
+						}
 						if colEnabled(v.Enabled, "revision_number") {
 							<a data-lariv-sort href={ v.RevisionNumberHref }>Revision Number</a>
 						}
@@ -59,6 +62,9 @@ templ DocumentsTable(v ListView) {
 							}
 							if colEnabled(v.Enabled, "document_number") {
 								<span>{ row.DocumentNumber }</span>
+							}
+							if colEnabled(v.Enabled, "name") {
+								<span>{ row.Name }</span>
 							}
 							if colEnabled(v.Enabled, "revision_number") {
 								<span>{ row.RevisionNumber }</span>
@@ -158,6 +164,7 @@ templ DetailForm(v DetailView) {
 				{ savedValueAttrs(v.Error != "", v.SavedTemplateID)... }
 			></lariv-input-foreign-key>
 			<lariv-input-text name="document_number" label="Document Number" value={ v.DocumentNumber } { savedValueAttrs(v.Error != "", v.SavedDocumentNumber)... }></lariv-input-text>
+			<lariv-input-text name="name" label="Name" value={ v.Name } placeholder="Optional document name" { savedValueAttrs(v.Error != "", v.SavedName)... }></lariv-input-text>
 			<lariv-input-text name="revision_number" label="Revision Number" value={ v.RevisionNumber } { savedValueAttrs(v.Error != "", v.SavedRevisionNumber)... }></lariv-input-text>
 			<lariv-input-date name="issued_date" label="Issued Date" value={ v.IssuedDate } { savedValueAttrs(v.Error != "", v.SavedIssuedDate)... }></lariv-input-date>
 			<lariv-input-many-to-many
@@ -205,6 +212,7 @@ templ HistoryPage(v HistoryView) {
 					<span>Source</span>
 					<span>Author</span>
 					<span>Document Number</span>
+					<span>Name</span>
 					<span>Revision Number</span>
 					<span>Issued Date</span>
 				</lariv-table-row>
@@ -215,6 +223,7 @@ templ HistoryPage(v HistoryView) {
 						<span>{ row.Source }</span>
 						<span>{ row.Author }</span>
 						<span>{ row.DocumentNumber }</span>
+						<span>{ row.Name }</span>
 						<span>{ row.RevisionNumber }</span>
 						<span>{ row.IssuedDate }</span>
 					</lariv-table-row>
@@ -237,6 +246,7 @@ templ HistoryDetailPage(v HistoryDetailView) {
 	<lariv-container-column>
 		<lariv-field-subtitle>{ v.CreatedAt } · { v.Source } · { v.Author }</lariv-field-subtitle>
 		<lariv-input-text label="Document Number" value={ v.DocumentNumber } readonly></lariv-input-text>
+		<lariv-input-text label="Name" value={ v.Name } readonly></lariv-input-text>
 		<lariv-input-text label="Revision Number" value={ v.RevisionNumber } readonly></lariv-input-text>
 		<lariv-input-date label="Issued Date" value={ v.IssuedDate } readonly></lariv-input-date>
 		@luaScriptDropdown(v.LuaScript, "", false, true)

@@ -62,6 +62,12 @@ func installMigration(app *core.App) error {
 		Up:      addDocumentTemplatesUp,
 		Down:    addDocumentTemplatesDown,
 	})
+	registry.Add("documents", migration.Migration{
+		Name:    "add_document_name",
+		Version: 9,
+		Up:      addDocumentNameUp,
+		Down:    addDocumentNameDown,
+	})
 	return nil
 }
 
@@ -311,6 +317,34 @@ func addDocumentTemplatesDown(ctx context.Context, tx pgx.Tx) error {
 		`ALTER TABLE documents DROP COLUMN IF EXISTS template_id`,
 		`DROP TABLE IF EXISTS document_template_tag_links`,
 		`DROP TABLE IF EXISTS document_templates`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addDocumentNameUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE documents ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT ''`,
+		`ALTER TABLE document_revisions ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT ''`,
+		`CREATE INDEX IF NOT EXISTS documents_name_trgm ON documents USING gin (name public.gin_trgm_ops)`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addDocumentNameDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`DROP INDEX IF EXISTS documents_name_trgm`,
+		`ALTER TABLE document_revisions DROP COLUMN IF EXISTS name`,
+		`ALTER TABLE documents DROP COLUMN IF EXISTS name`,
 	}
 	for _, stmt := range statements {
 		if _, err := tx.Exec(ctx, stmt); err != nil {

@@ -30,7 +30,7 @@ func installScriptBindings(app *core.App) {
 		return
 	}
 
-	regCtx("create_document", `create_document({ document_number?, revision_number?, issued_date?, content?, lua_script?, template_id?, tag_ids? }) -> int  // new document id. document_number is auto-generated from template/preferences if omitted. issued_date is YYYY-MM-DD.`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("create_document", `create_document({ document_number?, name?, revision_number?, issued_date?, content?, lua_script?, template_id?, tag_ids? }) -> int  // new document id. document_number is auto-generated from template/preferences if omitted. issued_date is YYYY-MM-DD.`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			var obj map[string]any
 			if len(args) > 0 && args[0] != nil {
@@ -56,7 +56,7 @@ func installScriptBindings(app *core.App) {
 		})
 	})
 
-	regCtx("update_document", `update_document({ id, document_number, revision_number?, issued_date?, content?, lua_script?, template_id?, tag_ids? }) -> int  // updated document id (full replace; template_id and tag_ids preserve existing values if omitted). issued_date is YYYY-MM-DD.`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("update_document", `update_document({ id, document_number, name?, revision_number?, issued_date?, content?, lua_script?, template_id?, tag_ids? }) -> int  // updated document id (full replace; template_id and tag_ids preserve existing values if omitted). issued_date is YYYY-MM-DD.`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			obj, err := requireObjectArg("update_document", args)
 			if err != nil {
@@ -85,7 +85,7 @@ func installScriptBindings(app *core.App) {
 		})
 	})
 
-	regCtx("get_document", `get_document({ id }) -> { id, document_number, revision_number, issued_date, content, lua_script, template_id, tag_ids, created_at, updated_at }`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("get_document", `get_document({ id }) -> { id, document_number, name, revision_number, issued_date, content, lua_script, template_id, tag_ids, created_at, updated_at }`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			id, err := parseIDArg("get_document", "document", args)
 			if err != nil {
@@ -103,7 +103,7 @@ func installScriptBindings(app *core.App) {
 		})
 	})
 
-	regCtx("search_documents", `search_documents({ query?, limit? }) -> { results: [{ id, document_number, revision_number, issued_date, content, lua_script, template_id, tag_ids, created_at, updated_at }] }`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("search_documents", `search_documents({ query?, limit? }) -> { results: [{ id, document_number, name, revision_number, issued_date, content, lua_script, template_id, tag_ids, created_at, updated_at }] }`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			query, limit := parseSearchArgs(args)
 			searchFn, ok := c.App.GetItem[documents.SearchDocumentsFunc]("documents", "services", "search_documents")
@@ -361,6 +361,7 @@ func parseDocumentWrite(obj map[string]any, isUpdate bool) (documents.DocumentWr
 		return documents.DocumentWrite{ReplaceTags: !isUpdate}, nil
 	}
 	docNumber, _ := obj["document_number"].(string)
+	name, _ := obj["name"].(string)
 	revisionNumber, _ := obj["revision_number"].(string)
 	content, _ := obj["content"].(string)
 	luaScript, _ := obj["lua_script"].(string)
@@ -391,6 +392,7 @@ func parseDocumentWrite(obj map[string]any, isUpdate bool) (documents.DocumentWr
 	tagIDs, hasTags := parseInt64Slice(obj["tag_ids"])
 	return documents.DocumentWrite{
 		DocumentNumber: strings.TrimSpace(docNumber),
+		Name:           strings.TrimSpace(name),
 		RevisionNumber: strings.TrimSpace(revisionNumber),
 		IssuedDate:     issuedDate,
 		Content:        content,
@@ -433,6 +435,7 @@ func documentMap(d documents.Document) map[string]any {
 	return map[string]any{
 		"id":              d.ID,
 		"document_number": d.DocumentNumber,
+		"name":            d.Name,
 		"revision_number": d.RevisionNumber,
 		"issued_date":     issuedDate,
 		"content":         d.Content,

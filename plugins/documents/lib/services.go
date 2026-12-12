@@ -11,6 +11,7 @@ import (
 // DocumentWrite holds the fields for creating or updating a Document.
 type DocumentWrite struct {
 	DocumentNumber string
+	Name           string
 	RevisionNumber string
 	IssuedDate     *time.Time
 	Content        string
@@ -64,7 +65,7 @@ func installServices(app *core.App) {
 				return Document{}, err
 			}
 		}
-		doc, err := createDocumentFull(ctx, pool, num, strings.TrimSpace(input.RevisionNumber), input.IssuedDate, input.Content, input.LuaScript, input.TemplateID, nil, input.TagIDs)
+		doc, err := createDocumentFull(ctx, pool, num, strings.TrimSpace(input.Name), strings.TrimSpace(input.RevisionNumber), input.IssuedDate, input.Content, input.LuaScript, input.TemplateID, nil, input.TagIDs)
 		if err != nil {
 			return Document{}, err
 		}
@@ -81,7 +82,7 @@ func installServices(app *core.App) {
 		if num == "" {
 			return Document{}, ValidationError{Message: "document_number is required"}
 		}
-		doc, err := updateDocumentFull(ctx, pool, id, num, strings.TrimSpace(input.RevisionNumber), input.IssuedDate, input.Content, input.LuaScript, input.TemplateID, input.TemplateID != nil, input.TagIDs, input.ReplaceTags, RevisionSourceManual, nil, nil)
+		doc, err := updateDocumentFull(ctx, pool, id, num, strings.TrimSpace(input.Name), strings.TrimSpace(input.RevisionNumber), input.IssuedDate, input.Content, input.LuaScript, input.TemplateID, input.TemplateID != nil, input.TagIDs, input.ReplaceTags, RevisionSourceManual, nil, nil)
 		if err != nil {
 			return Document{}, err
 		}

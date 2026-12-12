@@ -41,7 +41,7 @@ const DefaultHTMLTemplate = `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>{{.DocumentNumber}}</title>
+<title>{{if .Name}}{{.Name}} ({{.DocumentNumber}}){{else}}{{.DocumentNumber}}{{end}}</title>
 <style>
   body {
     font-family: system-ui, -apple-system, sans-serif;

@@ -77,6 +77,7 @@ type TagBadge struct {
 type DocumentRow struct {
 	IDText         string
 	DocumentNumber string
+	Name           string
 	RevisionNumber string
 	IssuedDate     string
 	Tags           []TagBadge
@@ -95,6 +96,7 @@ type ListView struct {
 	Sort               string
 	IDHref             string
 	DocumentNumberHref string
+	NameHref           string
 	RevisionNumberHref string
 	IssuedDateHref     string
 	CreatedHref        string
@@ -123,6 +125,7 @@ type DetailView struct {
 	TemplateHref        string
 	TemplateCreateHref  string
 	DocumentNumber      string
+	Name                string
 	RevisionNumber      string
 	IssuedDate          string
 	Content             string
@@ -132,6 +135,7 @@ type DetailView struct {
 	TagsCreateHref      string
 	SavedTemplateID     string
 	SavedDocumentNumber string
+	SavedName           string
 	SavedRevisionNumber string
 	SavedIssuedDate     string
 	SavedContent        string
@@ -151,6 +155,7 @@ type RevisionRow struct {
 	Author         string
 	Source         string
 	DocumentNumber string
+	Name           string
 	RevisionNumber string
 	IssuedDate     string
 	Href           string
@@ -178,6 +183,7 @@ type HistoryDetailView struct {
 	Author         string
 	Source         string
 	DocumentNumber string
+	Name           string
 	RevisionNumber string
 	IssuedDate     string
 	Content        string
@@ -197,6 +203,7 @@ type FormView struct {
 	TemplateCreateHref   string
 	TemplateDefaultsHref string
 	DocumentNumber       string
+	Name                 string
 	RevisionNumber       string
 	IssuedDate           string
 	Content              string

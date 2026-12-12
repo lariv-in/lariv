@@ -17,6 +17,7 @@ import (
 // TemplateData is the input passed to the document HTML export template.
 type TemplateData struct {
 	DocumentNumber string
+	Name           string
 	RevisionNumber string
 	IssuedDate     string
 	Content        template.HTML
@@ -62,6 +63,7 @@ func renderDocumentHTMLWithCache(ctx context.Context, cache *luaCompileCache, tt
 	var buf bytes.Buffer
 	if err := htmlTmpl.Execute(&buf, TemplateData{
 		DocumentNumber: doc.DocumentNumber,
+		Name:           doc.Name,
 		RevisionNumber: doc.RevisionNumber,
 		IssuedDate:     issuedDate,
 		Content:        template.HTML(renderedMarkdown),

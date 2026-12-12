@@ -14,6 +14,7 @@ type Document struct {
 	CreatedAt      *time.Time
 	UpdatedAt      *time.Time
 	DocumentNumber string
+	Name           string
 	RevisionNumber string
 	IssuedDate     *time.Time
 	Content        string
@@ -30,6 +31,7 @@ type DocumentRevision struct {
 	CreatedBy      *int64
 	Source         string
 	DocumentNumber string
+	Name           string
 	RevisionNumber string
 	IssuedDate     *time.Time
 	Content        string
@@ -134,6 +136,7 @@ func installModels(app *core.App) {
 	docCreated := &pgdb.Field[*time.Time]{Column: "created_at"}
 	docUpdated := &pgdb.Field[*time.Time]{Column: "updated_at"}
 	docNumber := &pgdb.Field[string]{Column: "document_number", Required: true}
+	docName := &pgdb.Field[string]{Column: "name", HasDef: true}
 	docRevisionNumber := &pgdb.Field[string]{Column: "revision_number", HasDef: true}
 	docIssued := &pgdb.Field[*time.Time]{Column: "issued_date"}
 	docContent := &pgdb.Field[string]{Column: "content", HasDef: true}
@@ -148,6 +151,7 @@ func installModels(app *core.App) {
 			docCreated,
 			docUpdated,
 			docNumber,
+			docName,
 			docRevisionNumber,
 			docIssued,
 			docContent,

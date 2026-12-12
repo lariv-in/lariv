@@ -393,7 +393,7 @@ func TestPreviewHTMLWithLuaScript(t *testing.T) {
 
 func TestDuplicateButtonAndRoute(t *testing.T) {
 	app := newTestApp(t)
-	view := buildDetailView(app, nil, context.Background(), Document{ID: 7, DocumentNumber: "DOC-7", RevisionNumber: "1"}, nil, nil, nil, "7", "DOC-7", "1", "2026-12-11", "# Hi", "return {}", "")
+	view := buildDetailView(app, nil, context.Background(), Document{ID: 7, DocumentNumber: "DOC-7", Name: "Test Doc", RevisionNumber: "1"}, nil, nil, nil, "7", "DOC-7", "Test Doc", "1", "2026-12-11", "# Hi", "return {}", "")
 	if view.DuplicateAction != "/dashboard/documents/7/duplicate" {
 		t.Fatalf("DuplicateAction = %q, want /dashboard/documents/7/duplicate", view.DuplicateAction)
 	}

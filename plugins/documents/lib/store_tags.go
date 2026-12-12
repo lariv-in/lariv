@@ -330,6 +330,7 @@ func listDocumentsByTag(ctx context.Context, pool *pgxpool.Pool, tagID int64, mo
 	}
 	optional := []colScan{
 		{"document_number", "d.document_number", func(d *Document) any { return &d.DocumentNumber }},
+		{"name", "d.name", func(d *Document) any { return &d.Name }},
 		{"issued_date", "d.issued_date", func(d *Document) any { return &d.IssuedDate }},
 		{"content", "d.content", func(d *Document) any { return &d.Content }},
 		{"lua_script", "d.lua_script", func(d *Document) any { return &d.LuaScript }},

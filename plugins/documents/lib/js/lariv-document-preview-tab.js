@@ -126,6 +126,7 @@ iframe {
     const form = this.closest("lariv-form") || document.getElementById("document-detail-form");
     const templateEl = form?.querySelector('[name="template_id"]');
     const docNumberEl = form?.querySelector('[name="document_number"]');
+    const nameEl = form?.querySelector('[name="name"]');
     const revNumberEl = form?.querySelector('[name="revision_number"]');
     const issuedDateEl = form?.querySelector('[name="issued_date"]');
     const luaScriptEl = form?.querySelector('[name="lua_script"]');
@@ -136,6 +137,7 @@ iframe {
     const fd = new FormData();
     fd.append("template_id", typeof templateEl?.value === "string" ? templateEl.value : (templateEl?.getAttribute("value") ?? ""));
     fd.append("document_number", typeof docNumberEl?.value === "string" ? docNumberEl.value : (docNumberEl?.getAttribute("value") ?? ""));
+    fd.append("name", typeof nameEl?.value === "string" ? nameEl.value : (nameEl?.getAttribute("value") ?? ""));
     fd.append("revision_number", typeof revNumberEl?.value === "string" ? revNumberEl.value : (revNumberEl?.getAttribute("value") ?? ""));
     fd.append("issued_date", typeof issuedDateEl?.value === "string" ? issuedDateEl.value : (issuedDateEl?.getAttribute("value") ?? ""));
     fd.append("lua_script", typeof luaScriptEl?.value === "string" ? luaScriptEl.value : (luaScriptEl?.getAttribute("value") ?? ""));
