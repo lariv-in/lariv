@@ -12,7 +12,6 @@ import (
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	"github.com/lariv-in/lariv/plugins/otp/lib/fragments"
-	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 type pageKey struct{}
@@ -136,12 +135,8 @@ func verifyHref(app *core.App, identifier string) (string, error) {
 	return href + "?" + query.Encode(), nil
 }
 
-func withComponents(app *core.App, c templ.Component) templ.Component {
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		return fragments.Fail(err)
-	}
-	return webcomponents.Document(app, reg, c)
+func withComponents(_ *core.App, c templ.Component) templ.Component {
+	return c
 }
 
 func renderCard(app *core.App, ctx context.Context) templ.Component {

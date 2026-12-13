@@ -20,7 +20,6 @@ import (
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
 	"github.com/lariv-in/lariv/plugins/hr_holidays/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
-	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 const (
@@ -51,27 +50,15 @@ func installFragments(app *core.App) error {
 }
 
 func renderDocument(app *core.App, ctx context.Context) templ.Component {
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		return fragments.Fail(err)
-	}
-	return webcomponents.Document(app, reg, fragments.Shell(app, ctx, fragments.PageFrom(ctx)))
+	return fragments.Shell(app, ctx, fragments.PageFrom(ctx))
 }
 
 func renderNav(app *core.App, ctx context.Context) templ.Component {
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		return fragments.Fail(err)
-	}
-	return webcomponents.Document(app, reg, fragments.Nav(app, fragments.PageFrom(ctx)))
+	return fragments.Nav(app, fragments.PageFrom(ctx))
 }
 
-func renderBody(app *core.App, ctx context.Context) templ.Component {
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		return fragments.Fail(err)
-	}
-	return webcomponents.Document(app, reg, fragments.Body(fragments.PageFrom(ctx)))
+func renderBody(_ *core.App, ctx context.Context) templ.Component {
+	return fragments.Body(fragments.PageFrom(ctx))
 }
 
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status int, page fragments.Page) {

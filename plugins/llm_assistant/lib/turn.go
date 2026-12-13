@@ -168,6 +168,18 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 		Superuser: req.Superuser,
 	}
 
+	var inputLimit uint32
+	resolveInputLimit := func() uint32 {
+		if inputLimit == 0 {
+			if l, _ := client.GetInputTokenLimit(turnCtx, model); l > 0 {
+				inputLimit = l
+			} else {
+				inputLimit = DefaultInputTokenLimit
+			}
+		}
+		return inputLimit
+	}
+
 	for range AssistantToolRounds {
 		if turnCtx.Err() != nil {
 			return turnCtx.Err()
@@ -269,6 +281,12 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 			if finalUsage.TotalTokens > 0 {
 				_ = RecordTokenUsage(turnCtx, pool, req.UserID, model, int64(finalUsage.TotalTokens))
 				_ = UpdateSessionContextTokens(turnCtx, pool, req.SessionID, finalUsage.TotalTokens)
+				if hub != nil {
+					hub.Broadcast(req.SessionID, TurnStreamMsg{
+						Type:    "context_usage",
+						Payload: ContextUsagePayload(req.SessionID, uint32(finalUsage.TotalTokens), resolveInputLimit()),
+					})
+				}
 			}
 		}
 
@@ -356,9 +374,14 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 
 	// Check compaction after turn finishes.
 	if sess, ok, _ := GetSession(turnCtx, pool, req.SessionID, req.UserID, req.Superuser); ok {
-		limit, _ := client.GetInputTokenLimit(turnCtx, model)
-		if _, err := CompactSessionIfNeeded(turnCtx, app, pool, client, prefs, sess, limit); err != nil {
+		compacted, err := CompactSessionIfNeeded(turnCtx, app, pool, client, prefs, sess, resolveInputLimit())
+		if err != nil {
 			log.Printf("llm_assistant: compaction: %v", err)
+		} else if compacted && hub != nil {
+			hub.Broadcast(req.SessionID, TurnStreamMsg{
+				Type:    "context_usage",
+				Payload: ContextUsagePayload(req.SessionID, 0, resolveInputLimit()),
+			})
 		}
 	}
 

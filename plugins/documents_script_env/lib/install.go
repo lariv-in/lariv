@@ -24,13 +24,15 @@ func Install(app *core.App) error {
 	return nil
 }
 
+const luaScriptDoc = `lua_script runs in an isolated Lua sandbox with no input variables or lariv bindings to handle template logic before rendering content with Go text/template. Available modules/globals: string (without string.dump), table, math, _G, _VERSION, assert, error, ipairs, next, pairs, pcall, select, tonumber, tostring, type, unpack, xpcall (no os, io, require, load, or external access). When non-empty, it must return a Lua table (empty -> {}); the returned table is converted to Go maps/slices/primitives and passed as the root data context (.) to the Markdown text/template in content (e.g. return { title = "Hi", items = { "a", "b" } } -> {{.title}}, {{range .items}}{{.}}{{end}}).`
+
 func installScriptBindings(app *core.App) {
 	regCtx, ok := app.GetItem[scriptenv.RegisterContextualFunc]("script_env", "services", "register_contextual")
 	if !ok || regCtx == nil {
 		return
 	}
 
-	regCtx("create_document", `create_document({ document_number?, name?, revision_number?, issued_date?, content?, lua_script?, template_id?, tag_ids? }) -> int  // new document id. document_number is auto-generated from template/preferences if omitted. issued_date is YYYY-MM-DD.`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("create_document", `create_document({ document_number?, name?, revision_number?, issued_date?, content?, lua_script?, template_id?, tag_ids? }) -> int  // new document id. document_number is auto-generated from template/preferences if omitted. issued_date is YYYY-MM-DD. `+luaScriptDoc, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			var obj map[string]any
 			if len(args) > 0 && args[0] != nil {
@@ -56,7 +58,7 @@ func installScriptBindings(app *core.App) {
 		})
 	})
 
-	regCtx("update_document", `update_document({ id, document_number, name?, revision_number?, issued_date?, content?, lua_script?, template_id?, tag_ids? }) -> int  // updated document id (full replace; template_id and tag_ids preserve existing values if omitted). issued_date is YYYY-MM-DD.`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("update_document", `update_document({ id, document_number, name?, revision_number?, issued_date?, content?, lua_script?, template_id?, tag_ids? }) -> int  // updated document id (full replace; template_id and tag_ids preserve existing values if omitted). issued_date is YYYY-MM-DD. `+luaScriptDoc, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			obj, err := requireObjectArg("update_document", args)
 			if err != nil {

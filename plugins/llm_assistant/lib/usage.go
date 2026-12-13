@@ -22,6 +22,18 @@ func NewContextUsageView(used, maxTokens uint32) ContextUsageView {
 	return ContextUsageView{Used: used, Max: maxTokens}
 }
 
+// ContextUsagePayload returns a JSON-serializable context usage summary for WebSocket events.
+func ContextUsagePayload(sessionID int64, used, maxTokens uint32) map[string]any {
+	cu := NewContextUsageView(used, maxTokens)
+	return map[string]any{
+		"session_id": sessionID,
+		"used":       FormatTokenCount(cu.Used),
+		"max":        FormatTokenCount(cu.Max),
+		"percent":    int(cu.Percent()),
+		"class":      cu.ProgressClass(),
+	}
+}
+
 // Percent returns the percentage filled (0..100).
 func (c ContextUsageView) Percent() uint32 {
 	maxT := uint64(c.Max)

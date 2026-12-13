@@ -62,3 +62,34 @@ func TestDataTableContextMenu(t *testing.T) {
 		t.Fatalf("unexpected context-menu when hrefs are empty: %s", buf.String())
 	}
 }
+
+func TestDataTableSortHeaders(t *testing.T) {
+	var buf bytes.Buffer
+	err := DataTable(DataTableView{
+		Title:   "People",
+		Action:  "/dashboard/hr/people",
+		Columns: []string{"id", "name", "email"},
+		Enabled: map[string]bool{"id": true, "name": true, "email": true},
+		SortHeaders: map[string]SortHeader{
+			"id":    {Label: "Id", Href: "/dashboard/hr/people?sort=id"},
+			"name":  {Label: "Name", Href: "/dashboard/hr/people?sort=-name", Dir: "asc"},
+			"email": {Label: "Email", Href: "/dashboard/hr/people?sort=email", Dir: "desc"},
+		},
+		Page:     1,
+		PageSize: 12,
+		Pages:    1,
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`<a data-lariv-sort href="/dashboard/hr/people?sort=id">Id</a>`,
+		`<a data-lariv-sort data-sort="asc" aria-sort="ascending" href="/dashboard/hr/people?sort=-name">Name<lariv-icon name="arrow-up"></lariv-icon></a>`,
+		`<a data-lariv-sort data-sort="desc" aria-sort="descending" href="/dashboard/hr/people?sort=email">Email<lariv-icon name="arrow-down"></lariv-icon></a>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing %q in %s", want, html)
+		}
+	}
+}

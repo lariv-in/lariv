@@ -170,14 +170,10 @@ func TestWriteSelectedLines(t *testing.T) {
 		t.Errorf("Content-Type = %q", ct)
 	}
 	body := rec.Body.String()
-	// The scripts of the components the table uses ride along with the fragment.
-	for _, tag := range []string{"lariv-table", "lariv-table-row"} {
-		if !strings.Contains(body, tag+".js") {
-			t.Errorf("response has no script for %s:\n%s", tag, body)
+	for _, want := range []string{"<lariv-table managed", "<lariv-table-row header"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("response missing %q:\n%s", want, body)
 		}
-	}
-	if !strings.Contains(body, "<lariv-table managed") {
-		t.Errorf("response has no table:\n%s", body)
 	}
 }
 

@@ -179,7 +179,7 @@ func TestInstallPublishesTileRoutesAndPush(t *testing.T) {
 	if strings.Count(body, "<lariv-modal") != 1 || strings.Contains(body, "<svg") || !strings.Contains(body, "<lariv-form") {
 		t.Fatalf("create partial markup %s", body)
 	}
-	if !strings.Contains(body, "<head>") && !strings.Contains(body, "<script") {
-		t.Fatal("partial document did not include scripts")
+	if strings.Contains(body, "<head>") {
+		t.Fatal("partial document should not include <head>")
 	}
 }

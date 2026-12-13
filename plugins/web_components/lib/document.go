@@ -1,38 +1,61 @@
 package lib
 
 import (
-	"bytes"
 	"context"
+	"html"
 	"io"
+	"strings"
 
 	"github.com/a-h/templ"
-	"github.com/lariv-in/lariv/core"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
-// Slot writes the optional loader placeholder comment that Document replaces when
-// placed inside <head>.
+// Slot renders registered head nodes, the route template and component version data blocks,
+// and the lariv-runtime module script tag inside <head> when ctx carries *core.App.
 func Slot() templ.Component {
 	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
-		_, err := io.WriteString(w, slotMarker)
-		return err
-	})
-}
-
-// Document renders inner, scans the HTML for custom elements, and injects
-// routes and module script tags for each used component into <head> (at Slot
-// if placed inside <head>, otherwise before </head>, or at the top when there
-// is no <head>).
-func Document(app *core.App, reg Registry, inner templ.Component) templ.Component {
-	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
-		var buf bytes.Buffer
-		if err := inner.Render(ctx, &buf); err != nil {
-			return err
+		app, ok := httplib.AppFromContext(ctx)
+		if !ok || app == nil {
+			return nil
 		}
-		out, err := fillSlot(app, ctx, buf.Bytes(), reg, templ.GetNonce(ctx))
+
+		headNodes, err := RenderHeadNodes(app, ctx)
 		if err != nil {
 			return err
 		}
-		_, err = w.Write(out)
+		routes, err := routesScript(app)
+		if err != nil {
+			return err
+		}
+		versions, err := versionsScript(app)
+		if err != nil {
+			return err
+		}
+
+		var b strings.Builder
+		b.WriteString(headNodes)
+		b.WriteString(routes)
+		b.WriteString(versions)
+
+		if reg, err := FromApp(app); err == nil {
+			if rt, ok := reg["lariv-runtime"]; ok {
+				src, err := ScriptPath(app, rt)
+				if err != nil {
+					return err
+				}
+				b.WriteString(`<script type="module" src="`)
+				b.WriteString(src)
+				b.WriteByte('"')
+				if nonce := templ.GetNonce(ctx); nonce != "" {
+					b.WriteString(` nonce="`)
+					b.WriteString(html.EscapeString(nonce))
+					b.WriteByte('"')
+				}
+				b.WriteString(`></script>`)
+			}
+		}
+
+		_, err = io.WriteString(w, b.String())
 		return err
 	})
 }

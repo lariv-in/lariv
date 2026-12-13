@@ -27,13 +27,9 @@ func routePath(app *core.App, name string, args ...string) string {
 	return p
 }
 
-func renderFragment(app *core.App, w http.ResponseWriter, r *http.Request, c templ.Component) {
+func renderFragment(_ *core.App, w http.ResponseWriter, r *http.Request, c templ.Component) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	out := c
-	if reg, err := webcomponents.FromApp(app); err == nil {
-		out = webcomponents.Document(app, reg, c)
-	}
-	if err := out.Render(r.Context(), w); err != nil {
+	if err := c.Render(r.Context(), w); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
 }

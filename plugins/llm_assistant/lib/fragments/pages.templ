@@ -83,11 +83,12 @@ templ chatView(v *ChatView) {
 		<div style="flex: none; padding: 0.625rem 0.75rem; border-top: 1px solid var(--lariv-base-300, #e5e7eb); display: flex; flex-direction: column; gap: 0.5rem; background: var(--lariv-base-100, #fff);">
 			<div style="display: flex; flex-direction: column; gap: 0.25rem;">
 				<div style="font-size: 0.75rem; opacity: 0.7; display: flex; justify-content: space-between; align-items: center;">
-					<span>Context: { v.ContextUsed } / { v.ContextMax } ({ fmt.Sprintf("%d%%", v.ContextPercent) })</span>
+					<span data-context-label>Context: { v.ContextUsed } / { v.ContextMax } ({ fmt.Sprintf("%d%%", v.ContextPercent) })</span>
 					<span data-status></span>
 				</div>
-				<div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={ fmt.Sprintf("%d", v.ContextPercent) } style="height: 0.375rem; border-radius: 9999px; overflow: hidden; background: color-mix(in srgb, var(--lariv-base-content, #18181b) 12%, transparent);">
+				<div data-context-progressbar role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={ fmt.Sprintf("%d", v.ContextPercent) } style="height: 0.375rem; border-radius: 9999px; overflow: hidden; background: color-mix(in srgb, var(--lariv-base-content, #18181b) 12%, transparent);">
 					<div
+						data-context-bar
 						style={ func() string {
 							color := "var(--lariv-primary, #422ad5)"
 							if v.ContextClass == "progress-error" {

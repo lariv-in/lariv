@@ -73,14 +73,11 @@ func TestHeadNodesValidationAndOrdering(t *testing.T) {
 	}
 }
 
-func TestDocumentInjectsHeadNodesOnlyOnFullDocuments(t *testing.T) {
+func TestSlotInjectsHeadNodes(t *testing.T) {
 	t.Parallel()
 	app := routedApp(t)
 	SeedHeadNodes(app)
 	app.SetItem(&map[string]httplib.HTMLFrag{}, "html_frags")
-	if err := Register(app, Component{Tag: "user-card", Source: "export class UserCard extends HTMLElement {}"}); err != nil {
-		t.Fatalf("Register: %v", err)
-	}
 	if err := httplib.Register(app, "test.head", httplib.HTMLFragFunc(func(*core.App, context.Context) templ.Component {
 		return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
 			_, err := io.WriteString(w, `<link rel="manifest" href="/app.webmanifest">`)
@@ -92,14 +89,10 @@ func TestDocumentInjectsHeadNodesOnlyOnFullDocuments(t *testing.T) {
 	if err := AddHeadNode(app, HeadNode{Key: "test", Order: 1, Fragment: "test.head"}); err != nil {
 		t.Fatalf("AddHeadNode: %v", err)
 	}
-	reg, err := FromApp(app)
-	if err != nil {
-		t.Fatalf("FromApp: %v", err)
-	}
 
-	// 1. Full document with Slot() inside <head>.
+	ctx := httplib.ContextWithApp(context.Background(), app)
 	var withSlot bytes.Buffer
-	err = Document(app, reg, templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+	err := templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
 		if _, err := io.WriteString(w, `<!DOCTYPE html><html><head><title>App</title>`); err != nil {
 			return err
 		}
@@ -108,37 +101,11 @@ func TestDocumentInjectsHeadNodesOnlyOnFullDocuments(t *testing.T) {
 		}
 		_, err := io.WriteString(w, `</head><body><user-card></user-card></body></html>`)
 		return err
-	})).Render(context.Background(), &withSlot)
+	}).Render(ctx, &withSlot)
 	if err != nil {
-		t.Fatalf("Document withSlot: %v", err)
+		t.Fatalf("Slot render: %v", err)
 	}
 	if !strings.Contains(withSlot.String(), `<link rel="manifest" href="/app.webmanifest">`) {
 		t.Fatalf("missing head node in full doc with Slot: %s", withSlot.String())
-	}
-
-	// 2. Full document without Slot().
-	var noSlot bytes.Buffer
-	err = Document(app, reg, templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
-		_, err := io.WriteString(w, `<!DOCTYPE html><html><head><title>App</title></head><body><p>ok</p></body></html>`)
-		return err
-	})).Render(context.Background(), &noSlot)
-	if err != nil {
-		t.Fatalf("Document noSlot: %v", err)
-	}
-	if !strings.Contains(noSlot.String(), `<link rel="manifest" href="/app.webmanifest">`) {
-		t.Fatalf("missing head node in full doc without Slot: %s", noSlot.String())
-	}
-
-	// 3. Partial fragment: must NOT inject head nodes.
-	var partial bytes.Buffer
-	err = Document(app, reg, templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
-		_, err := io.WriteString(w, `<user-card></user-card>`)
-		return err
-	})).Render(context.Background(), &partial)
-	if err != nil {
-		t.Fatalf("Document partial: %v", err)
-	}
-	if strings.Contains(partial.String(), `rel="manifest"`) {
-		t.Fatalf("head node leaked into partial fragment: %s", partial.String())
 	}
 }

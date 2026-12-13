@@ -16,7 +16,6 @@ import (
 	"github.com/lariv-in/lariv/plugins/filesystem/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
-	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 // installFragments registers the document and body fragments. Handlers put a fragments.Page
@@ -32,29 +31,15 @@ func installFragments(app *core.App) error {
 }
 
 func renderDocument(app *core.App, ctx context.Context) templ.Component {
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		return fragments.Fail(err)
-	}
-	return webcomponents.Document(app, reg, fragments.Shell(app, ctx, fragments.PageFrom(ctx)))
+	return fragments.Shell(app, ctx, fragments.PageFrom(ctx))
 }
 
-func renderNav(app *core.App, ctx context.Context) templ.Component {
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		return fragments.Fail(err)
-	}
-	return webcomponents.Document(app, reg, fragments.Nav(fragments.PageFrom(ctx)))
+func renderNav(_ *core.App, ctx context.Context) templ.Component {
+	return fragments.Nav(fragments.PageFrom(ctx))
 }
 
-// renderBody wraps a fetched fragment in the component loader, so the scripts for the components
-// it uses reach the client. fetchFragment moves them into the head when it inserts the fragment.
-func renderBody(app *core.App, ctx context.Context) templ.Component {
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		return fragments.Fail(err)
-	}
-	return webcomponents.Document(app, reg, fragments.Body(fragments.PageFrom(ctx)))
+func renderBody(_ *core.App, ctx context.Context) templ.Component {
+	return fragments.Body(fragments.PageFrom(ctx))
 }
 
 // renderPage writes a page. A 200 response goes through the registered fragment handler.

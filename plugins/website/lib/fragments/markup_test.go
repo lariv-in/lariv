@@ -14,7 +14,7 @@ import (
 	"github.com/lariv-in/lariv/plugins/website/lib/fragments"
 )
 
-func setupFragmentRegistry(t *testing.T) (*core.App, webcomponents.Registry) {
+func setupFragmentRegistry(t *testing.T) *core.App {
 	t.Helper()
 	app := &core.App{}
 	routes := map[string]core.AppGetter[httplib.Route]{}
@@ -44,15 +44,11 @@ func setupFragmentRegistry(t *testing.T) (*core.App, webcomponents.Registry) {
 	} else if err := webcomponents.Register(app, webcomponents.Component{Tag: grapejs.Tag, Source: src}); err != nil {
 		t.Fatalf("register lariv-grapejs: %v", err)
 	}
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		t.Fatalf("FromApp: %v", err)
-	}
-	return app, reg
+	return app
 }
 
 func TestShellAndBodyMarkupCompliance(t *testing.T) {
-	app, reg := setupFragmentRegistry(t)
+	app := setupFragmentRegistry(t)
 	ctx := context.Background()
 
 	listView := fragments.RouteListView{
@@ -77,7 +73,7 @@ func TestShellAndBodyMarkupCompliance(t *testing.T) {
 	}
 
 	var shellBuf bytes.Buffer
-	if err := webcomponents.Document(app, reg, fragments.Shell(app, ctx, page)).Render(ctx, &shellBuf); err != nil {
+	if err := fragments.Shell(app, ctx, page).Render(ctx, &shellBuf); err != nil {
 		t.Fatalf("render Shell: %v", err)
 	}
 	shellHTML := shellBuf.String()
@@ -135,7 +131,7 @@ func TestShellAndBodyMarkupCompliance(t *testing.T) {
 		PagePath:   "/",
 		ConfigJSON: `{"blocks":[{"content":"</script><p>hi</p>"}]}`,
 	}
-	if err := webcomponents.Document(app, reg, fragments.BuilderDocument(builderView)).Render(ctx, &builderBuf); err != nil {
+	if err := fragments.BuilderDocument(builderView).Render(ctx, &builderBuf); err != nil {
 		t.Fatalf("render BuilderDocument: %v", err)
 	}
 	builderHTML := builderBuf.String()

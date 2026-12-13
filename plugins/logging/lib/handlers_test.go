@@ -139,13 +139,13 @@ func TestRouteRelocationAndErrorRender(t *testing.T) {
 	if !strings.Contains(docBody, `storage-key="logging-list"`) {
 		t.Fatalf("missing storage-key=\"logging-list\"")
 	}
-	if !strings.Contains(docBody, `lariv-codemirror-singleline.js`) {
-		t.Fatalf("missing codemirror script in head")
+	if !strings.Contains(docBody, `lariv-runtime.js`) || !strings.Contains(docBody, `data-lariv-versions`) {
+		t.Fatalf("missing runtime script or versions in head")
 	}
 	headEnd := strings.Index(docBody, "</head>")
-	scriptPos := strings.Index(docBody, "lariv-codemirror-singleline.js")
+	scriptPos := strings.Index(docBody, "lariv-runtime.js")
 	if headEnd < 0 || scriptPos < 0 || scriptPos > headEnd {
-		t.Fatalf("scripts were not injected inside <head>")
+		t.Fatalf("runtime script was not injected inside <head>")
 	}
 
 	// QUERY request renders body fragment without <!DOCTYPE html>, still injecting scripts.
@@ -163,8 +163,8 @@ func TestRouteRelocationAndErrorRender(t *testing.T) {
 	if !strings.Contains(qBody, "invalid search") {
 		t.Fatalf("QUERY 422 missing error message")
 	}
-	if !strings.Contains(qBody, "lariv-codemirror-singleline.js") {
-		t.Fatalf("QUERY fragment missing component script loader")
+	if !strings.Contains(qBody, "<lariv-codemirror-singleline") {
+		t.Fatalf("QUERY fragment missing codemirror element")
 	}
 }
 
@@ -277,7 +277,7 @@ func TestDetailViewAndDocumentRender(t *testing.T) {
 		`<lariv-field-link label="User" href="/users/7">Ada (#7)</lariv-field-link>`,
 		`<lariv-field-text label="Company ID">99</lariv-field-text>`,
 		`<lariv-json-diff`,
-		`lariv-json-diff.js?v=`,
+		`lariv-runtime.js?v=`,
 		`&#34;before&#34;:`,
 		`&#34;after&#34;:`,
 		`<lariv-breadcrumbs-item href="/dashboard/logs">Logs</lariv-breadcrumbs-item>`,
@@ -294,9 +294,9 @@ func TestDetailViewAndDocumentRender(t *testing.T) {
 		t.Fatalf("detail document contains inline <svg>")
 	}
 	headEnd := strings.Index(doc, "</head>")
-	scriptPos := strings.Index(doc, "lariv-json-diff.js")
+	scriptPos := strings.Index(doc, "lariv-runtime.js")
 	if headEnd < 0 || scriptPos < 0 || scriptPos > headEnd {
-		t.Fatalf("lariv-json-diff.js not injected inside <head>")
+		t.Fatalf("lariv-runtime.js not injected inside <head>")
 	}
 
 	// Nil UserID and CompanyID fall back cleanly.

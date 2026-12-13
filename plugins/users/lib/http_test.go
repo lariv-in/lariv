@@ -192,7 +192,7 @@ func TestLoginForm(t *testing.T) {
 	rec := httptest.NewRecorder()
 	get.ServeHTTP(rec, req)
 	body := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(body, "lariv-layout-card") || !strings.Contains(body, "lariv-form") || strings.Contains(body, "lariv-layout-sidebar") {
+	if rec.Code != http.StatusOK || !strings.Contains(body, "<lariv-layout-card") || !strings.Contains(body, "<lariv-form") || strings.Contains(body, "<lariv-layout-sidebar") {
 		t.Fatalf("login get status=%d body=%s", rec.Code, body)
 	}
 	for _, want := range []string{
@@ -213,10 +213,8 @@ func TestLoginForm(t *testing.T) {
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "lariv-form") {
 		t.Fatalf("login post status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	// The error fragment is swapped into a page that never used these elements,
-	// so the response must carry their scripts, and the form must be self-contained.
 	errBody := rec.Body.String()
-	for _, want := range []string{"lariv-container-error", "lariv-container-column", "/lariv-container-error.js"} {
+	for _, want := range []string{"<lariv-container-error", "<lariv-container-column"} {
 		if !strings.Contains(errBody, want) {
 			t.Fatalf("login 422 missing %s in %s", want, errBody)
 		}

@@ -44,25 +44,17 @@ func installFragments(app *core.App) error {
 }
 
 func renderDocument(app *core.App, ctx context.Context) templ.Component {
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		return fragments.Fail(err)
-	}
-	return webcomponents.Document(app, reg, fragments.Page(app, ctx, fragments.PageView{
+	return fragments.Page(app, ctx, fragments.PageView{
 		Title:    "Lariv",
 		AppsFrag: fragApps,
-	}))
+	})
 }
 
 func renderNav(app *core.App, ctx context.Context) templ.Component {
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		return fragments.Fail(err)
-	}
-	return webcomponents.Document(app, reg, fragments.Nav(app, ctx, fragments.PageView{
+	return fragments.Nav(app, ctx, fragments.PageView{
 		Title:    "Lariv",
 		AppsFrag: fragApps,
-	}))
+	})
 }
 
 func renderApps(app *core.App, ctx context.Context) templ.Component {

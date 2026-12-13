@@ -1,5 +1,5 @@
 import "./lariv-llm-chat.js";
-import { partialURL } from "./lariv-runtime.js";
+import { fetchFragment } from "./lariv-runtime.js";
 
 class LarivLLMChatToggle extends HTMLElement {
   connectedCallback() {
@@ -53,12 +53,16 @@ class LarivLLMChatToggle extends HTMLElement {
       const panelUrl = this.getAttribute("panel-url");
       if (!panelUrl) return host;
       host.dataset.loaded = "loading";
-      const res = await fetch(partialURL(panelUrl), { credentials: "same-origin", cache: "no-store" });
-      if (res.ok) {
-        host.innerHTML = await res.text();
-        host.dataset.loaded = "1";
-        this.wirePanel(host);
-      } else {
+      try {
+        const frag = await fetchFragment(panelUrl, { credentials: "same-origin", cache: "no-store" });
+        if (frag && frag.status >= 200 && frag.status < 300) {
+          host.replaceChildren(...frag.nodes);
+          host.dataset.loaded = "1";
+          this.wirePanel(host);
+        } else {
+          delete host.dataset.loaded;
+        }
+      } catch (_) {
         delete host.dataset.loaded;
       }
     }
@@ -79,13 +83,15 @@ class LarivLLMChatToggle extends HTMLElement {
   async loadSessionUrl(host, url, title) {
     const container = host.querySelector("#sidebar-chat-container");
     if (!container) return;
-    const res = await fetch(partialURL(url), { credentials: "same-origin", cache: "no-store" });
-    if (!res.ok) return;
-    container.innerHTML = await res.text();
-    const nameEl = host.querySelector("#session-name-container");
-    if (nameEl && title !== undefined) {
-      nameEl.textContent = title || "New Chat";
-    }
+    try {
+      const frag = await fetchFragment(url, { credentials: "same-origin", cache: "no-store" });
+      if (!frag || frag.status < 200 || frag.status >= 300) return;
+      container.replaceChildren(...frag.nodes);
+      const nameEl = host.querySelector("#session-name-container");
+      if (nameEl && title !== undefined) {
+        nameEl.textContent = title || "New Chat";
+      }
+    } catch (_) {}
   }
 
   async toggleDrawer() {

@@ -9,7 +9,6 @@ import (
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
-	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 	"github.com/lariv-in/lariv/plugins/website/lib/fragments"
 )
 
@@ -48,35 +47,19 @@ func installFragments(app *core.App) error {
 }
 
 func renderDocument(app *core.App, ctx context.Context) templ.Component {
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		return fragments.ErrorPage("Error", err.Error())
-	}
-	return webcomponents.Document(app, reg, fragments.Shell(app, ctx, pageFromCtx(ctx)))
+	return fragments.Shell(app, ctx, pageFromCtx(ctx))
 }
 
-func renderNav(app *core.App, ctx context.Context) templ.Component {
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		return fragments.ErrorPage("Error", err.Error())
-	}
-	return webcomponents.Document(app, reg, fragments.Nav(pageFromCtx(ctx)))
+func renderNav(_ *core.App, ctx context.Context) templ.Component {
+	return fragments.Nav(pageFromCtx(ctx))
 }
 
-func renderBody(app *core.App, ctx context.Context) templ.Component {
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		return fragments.ErrorPage("Error", err.Error())
-	}
-	return webcomponents.Document(app, reg, fragments.Body(pageFromCtx(ctx)))
+func renderBody(_ *core.App, ctx context.Context) templ.Component {
+	return fragments.Body(pageFromCtx(ctx))
 }
 
-func renderBuilderDocument(app *core.App, ctx context.Context) templ.Component {
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		return fragments.ErrorPage("Error", err.Error())
-	}
-	return webcomponents.Document(app, reg, fragments.BuilderDocument(builderViewFromCtx(ctx)))
+func renderBuilderDocument(_ *core.App, ctx context.Context) templ.Component {
+	return fragments.BuilderDocument(builderViewFromCtx(ctx))
 }
 
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status int, page fragments.Page) {

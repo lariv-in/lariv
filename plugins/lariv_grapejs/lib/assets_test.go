@@ -1,14 +1,11 @@
 package lib
 
 import (
-	"bytes"
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
@@ -45,21 +42,12 @@ func TestComponentRegistrationAndDocumentHeadInjection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FromApp: %v", err)
 	}
-	doc := webcomponents.Document(app, reg, templ.Raw(`<!DOCTYPE html><html><head><title>Builder</title></head><body><lariv-grapejs></lariv-grapejs></body></html>`))
-	var buf bytes.Buffer
-	if err := doc.Render(context.Background(), &buf); err != nil {
-		t.Fatalf("Document.Render: %v", err)
-	}
-	html := buf.String()
 	scriptPath, err := webcomponents.ScriptPath(app, reg[Tag])
 	if err != nil {
 		t.Fatalf("ScriptPath: %v", err)
 	}
-	want := `<script type="module" src="` + scriptPath + `"></script>`
-	headEnd := strings.Index(html, "</head>")
-	scriptPos := strings.Index(html, want)
-	if headEnd < 0 || scriptPos < 0 || scriptPos > headEnd {
-		t.Fatalf("expected %q inside <head>:\n%s", want, html)
+	if !strings.Contains(scriptPath, "/web-components/lariv-grapejs.js?v=") {
+		t.Fatalf("unexpected ScriptPath: %q", scriptPath)
 	}
 }
 

@@ -46,11 +46,10 @@ func newMarkupTestApp(t *testing.T) (*core.App, map[string]webcomponents.Compone
 	return app, reg
 }
 
-func renderHTML(t *testing.T, app *core.App, reg map[string]webcomponents.Component, c templ.Component) string {
+func renderHTML(t *testing.T, _ *core.App, _ map[string]webcomponents.Component, c templ.Component) string {
 	t.Helper()
 	var buf bytes.Buffer
-	doc := webcomponents.Document(app, reg, c)
-	if err := doc.Render(context.Background(), &buf); err != nil {
+	if err := c.Render(context.Background(), &buf); err != nil {
 		t.Fatalf("render: %v", err)
 	}
 	return buf.String()

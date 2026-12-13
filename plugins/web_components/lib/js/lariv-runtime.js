@@ -355,7 +355,89 @@ if (typeof window !== "undefined" && !window.__larivNavInstalled) {
 
 const scriptPromises = new Map();
 
-async function fragmentFromResponse(status, text) {
+let cachedRoutes;
+function clientRoutes() {
+  if (!cachedRoutes) {
+    const el = document.querySelector("script[data-lariv-routes]");
+    if (el) {
+      try {
+        cachedRoutes = JSON.parse(el.textContent);
+      } catch {}
+    }
+  }
+  return cachedRoutes || null;
+}
+
+let cachedVersions;
+function componentVersions() {
+  if (cachedVersions === undefined) {
+    const el = document.querySelector("script[data-lariv-versions]");
+    if (el) {
+      try {
+        cachedVersions = JSON.parse(el.textContent);
+      } catch {
+        cachedVersions = null;
+      }
+    } else {
+      cachedVersions = null;
+    }
+  }
+  return cachedVersions;
+}
+
+function componentScriptURL(tag) {
+  const routes = clientRoutes();
+  if (!routes || typeof routes.component !== "string" || !routes.component) return null;
+  const versions = componentVersions();
+  if (versions) {
+    if (!Object.prototype.hasOwnProperty.call(versions, tag)) return null;
+    const base = routes.component.replace("{name}", `${tag}.js`);
+    const v = versions[tag];
+    return v ? `${base}?v=${encodeURIComponent(v)}` : base;
+  }
+  return routes.component.replace("{name}", `${tag}.js`);
+}
+
+function collectCustomElementTags(root, tags = new Set()) {
+  if (!root) return tags;
+  const visit = (node) => {
+    if (node.nodeType === 1) {
+      const name = node.localName;
+      if (name && name.includes("-")) {
+        tags.add(name);
+      }
+      if (node instanceof HTMLTemplateElement && node.content) {
+        visit(node.content);
+      }
+    }
+    for (let child = node.firstChild; child; child = child.nextSibling) {
+      visit(child);
+    }
+  };
+  visit(root);
+  return tags;
+}
+
+function loadComponentScript(tag) {
+  if (customElements.get(tag)) return null;
+  const src = componentScriptURL(tag);
+  if (!src) return null;
+  return loadScriptURL(src);
+}
+
+export async function ensureComponents(root) {
+  const tags = collectCustomElementTags(root);
+  const pending = [];
+  for (const tag of tags) {
+    const p = loadComponentScript(tag);
+    if (p) pending.push(p);
+  }
+  if (pending.length > 0) {
+    await Promise.all(pending);
+  }
+}
+
+export async function fragmentFromResponse(status, text) {
   const doc = new DOMParser().parseFromString(text, "text/html");
   const pending = [];
   for (const node of Array.from(doc.head.childNodes)) {
@@ -373,52 +455,74 @@ async function fragmentFromResponse(status, text) {
       nodes.push(node);
     }
   }
+  const tags = collectCustomElementTags(doc.documentElement);
+  for (const tag of tags) {
+    const p = loadComponentScript(tag);
+    if (p) pending.push(p);
+  }
   if (pending.length > 0) {
     await Promise.all(pending);
   }
   return { status, nodes };
 }
 
+function loadScriptURL(src, attrs) {
+  const key = new URL(src, location.href).href;
+  if (scriptPromises.has(key)) {
+    return scriptPromises.get(key);
+  }
+  const existing = Array.from(document.head.querySelectorAll("script[src]")).find(
+    (s) => new URL(s.getAttribute("src"), location.href).href === key,
+  );
+  if (existing) {
+    if (document.readyState !== "loading") {
+      const resolved = Promise.resolve();
+      scriptPromises.set(key, resolved);
+      return resolved;
+    }
+    const p = new Promise((resolve) => {
+      document.addEventListener("DOMContentLoaded", resolve, { once: true });
+    });
+    scriptPromises.set(key, p);
+    return p;
+  }
+  const script = document.createElement("script");
+  if (attrs) {
+    for (const { name, value } of attrs) script.setAttribute(name, value);
+  } else {
+    script.type = "module";
+    script.src = src;
+  }
+  const p = new Promise((resolve) => {
+    script.addEventListener("load", resolve, { once: true });
+    script.addEventListener("error", resolve, { once: true });
+  });
+  scriptPromises.set(key, p);
+  document.head.appendChild(script);
+  return p;
+}
+
 // Scripts from DOMParser are marked unexecutable, so copy each one into
 // document.head as a live element. Skips a src that is already loaded and
 // awaits in-flight module loads so custom elements register before swap.
 function loadScript(parsed) {
-  // The route data block is not code, and the page already holds its own copy.
+  // The route and version data blocks are not code, and the page already holds its own copies.
   if (parsed.type === "application/json") return null;
   const src = parsed.getAttribute("src");
   if (src) {
-    const key = new URL(src, location.href).href;
-    if (scriptPromises.has(key)) {
-      return scriptPromises.get(key);
-    }
-    const existing = Array.from(document.head.querySelectorAll("script[src]")).find(
-      (s) => new URL(s.getAttribute("src"), location.href).href === key,
-    );
-    if (existing) {
-      if (document.readyState !== "loading") {
-        const resolved = Promise.resolve();
-        scriptPromises.set(key, resolved);
-        return resolved;
-      }
-      const p = new Promise((resolve) => {
-        document.addEventListener("DOMContentLoaded", resolve, { once: true });
-      });
-      scriptPromises.set(key, p);
-      return p;
-    }
+    return loadScriptURL(src, Array.from(parsed.attributes));
   }
   const script = document.createElement("script");
   for (const { name, value } of Array.from(parsed.attributes)) script.setAttribute(name, value);
   script.textContent = parsed.textContent;
-  let p = null;
-  if (src) {
-    const key = new URL(src, location.href).href;
-    p = new Promise((resolve) => {
-      script.addEventListener("load", resolve, { once: true });
-      script.addEventListener("error", resolve, { once: true });
-    });
-    scriptPromises.set(key, p);
-  }
   document.head.appendChild(script);
-  return p;
+  return null;
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => ensureComponents(document.documentElement), { once: true });
+  } else {
+    ensureComponents(document.documentElement);
+  }
 }

@@ -100,9 +100,9 @@ func TestBodyWrapsModalAndLoadsScripts(t *testing.T) {
 		Title: "Sync folder from archive", Action: "/fs/archive-sync", Submit: "Sync archive",
 		Cancel: "/fs", ProgressID: "1", ProgressURL: "/fs/archive-sync/progress/1",
 	})
-	modal := renderString(t, webcomponents.Document(app, reg, Body(Page{Modal: true, Main: form})))
-	if !strings.Contains(modal, "<lariv-modal>") || !strings.Contains(modal, `src="/web-components/lariv-zip-progress.js?v=v1"`) {
-		t.Fatalf("modal markup missing modal or script: %s", modal)
+	modal := renderString(t, Body(Page{Modal: true, Main: form}))
+	if !strings.Contains(modal, "<lariv-modal>") || !strings.Contains(modal, `<lariv-zip-progress`) {
+		t.Fatalf("modal markup missing modal or zip-progress: %s", modal)
 	}
 	plain := renderString(t, Body(Page{Modal: false, Main: form}))
 	if strings.Contains(plain, "<lariv-modal>") {

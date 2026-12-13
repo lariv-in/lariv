@@ -25,8 +25,8 @@ func TestSignedInTopbarRendersPermissionButton(t *testing.T) {
 	if strings.Contains(out, "<button") {
 		t.Fatalf("permission control must be a lariv component, not a button tag:\n%s", out)
 	}
-	if !strings.Contains(out, `/web-components/lariv-notifications-button.js?v=`) {
-		t.Fatalf("document missing component script:\n%s", out)
+	if !strings.Contains(out, `lariv-runtime.js?v=`) || !strings.Contains(out, `"lariv-notifications-button"`) {
+		t.Fatalf("document missing runtime script or component version:\n%s", out)
 	}
 }
 
@@ -36,7 +36,7 @@ func TestGuestTopbarOmitsPermissionButton(t *testing.T) {
 		return 0, "", false, false
 	})
 	out := renderTopbar(t, app)
-	if strings.Contains(out, "lariv-notifications-button") {
+	if strings.Contains(out, "<lariv-notifications-button") {
 		t.Fatalf("guest topbar included the permission button:\n%s", out)
 	}
 }
@@ -89,10 +89,6 @@ func newTestApp(t *testing.T, currentUser func(context.Context) (int64, string, 
 
 func renderTopbar(t *testing.T, app *core.App) string {
 	t.Helper()
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		t.Fatalf("FromApp: %v", err)
-	}
 	page := templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
 		if _, err := io.WriteString(w, `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Page</title>`); err != nil {
 			return err
@@ -109,9 +105,10 @@ func renderTopbar(t *testing.T, app *core.App) string {
 		_, err := io.WriteString(w, `</body></html>`)
 		return err
 	})
+	ctx := httplib.ContextWithApp(context.Background(), app)
 	var buf bytes.Buffer
-	if err := webcomponents.Document(app, reg, page).Render(context.Background(), &buf); err != nil {
-		t.Fatalf("Document: %v", err)
+	if err := page.Render(ctx, &buf); err != nil {
+		t.Fatalf("page.Render: %v", err)
 	}
 	return buf.String()
 }

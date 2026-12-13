@@ -1,4 +1,5 @@
 import "./lariv-button-modal.js";
+import { fragmentFromResponse } from "./lariv-runtime.js";
 
 if (!document.querySelector("style[data-lariv-llm-chat]")) {
   const style = document.createElement("style");
@@ -55,6 +56,9 @@ class LarivLLMChat extends HTMLElement {
     this._stopBtn = this.querySelector("[data-stop]");
     this._attachDiv = this.querySelector("[data-attachments]");
     this._statusDiv = this.querySelector("[data-status]");
+    this._contextLabel = this.querySelector("[data-context-label]");
+    this._contextProgressBar = this.querySelector("[data-context-progressbar]");
+    this._contextBar = this.querySelector("[data-context-bar]");
 
     if (this._attachBtn && this._fileInput) {
       this._attachBtn.addEventListener("click", () => this._fileInput.click());
@@ -130,6 +134,10 @@ class LarivLLMChat extends HTMLElement {
         break;
       case "attached":
         this.setRunning(Boolean(p.running));
+        if (p.context_usage) this.updateContextUsage(p.context_usage);
+        break;
+      case "context_usage":
+        this.updateContextUsage(p);
         break;
       case "text_delta":
         this.setRunning(true);
@@ -179,6 +187,27 @@ class LarivLLMChat extends HTMLElement {
 
   setStatus(text) {
     if (this._statusDiv) this._statusDiv.textContent = text;
+  }
+
+  updateContextUsage(u) {
+    if (!u || typeof u.percent !== "number") return;
+    const pct = Math.max(0, Math.min(100, Math.round(u.percent)));
+    if (this._contextLabel && u.used != null && u.max != null) {
+      this._contextLabel.textContent = `Context: ${u.used} / ${u.max} (${pct}%)`;
+    }
+    if (this._contextProgressBar) {
+      this._contextProgressBar.setAttribute("aria-valuenow", String(pct));
+    }
+    if (this._contextBar) {
+      let color = "var(--lariv-primary, #422ad5)";
+      if (u.class === "progress-error") {
+        color = "var(--lariv-error, #ef4444)";
+      } else if (u.class === "progress-warning") {
+        color = "var(--lariv-warning, #f59e0b)";
+      }
+      this._contextBar.style.width = `${pct}%`;
+      this._contextBar.style.background = color;
+    }
   }
 
   appendLiveText(delta) {
@@ -367,8 +396,10 @@ class LarivLLMChat extends HTMLElement {
     }
     if (typeof html === "string" && html !== "") {
       const custom = document.createElement("div");
-      custom.innerHTML = html;
       body.appendChild(custom);
+      fragmentFromResponse(200, html).then(({ nodes }) => {
+        custom.replaceChildren(...nodes);
+      });
     } else {
       const payloadStr = this.formatPayload(rawPayload);
       if (payloadStr) {

@@ -185,8 +185,8 @@ func TestArchiveFormGetModalAndDocument(t *testing.T) {
 		t.Fatalf("modal GET = %d: %s", modalRec.Code, modalRec.Body.String())
 	}
 	body := modalRec.Body.String()
-	if !strings.Contains(body, "<lariv-modal>") || !strings.Contains(body, "lariv-zip-progress.js?v=") {
-		t.Fatalf("modal response missing dialog or progress script: %s", body)
+	if !strings.Contains(body, "<lariv-modal>") || !strings.Contains(body, "<lariv-zip-progress") {
+		t.Fatalf("modal response missing dialog or progress element: %s", body)
 	}
 
 	docReq := httptest.NewRequest(http.MethodGet, "/dashboard/filesystem/archive-sync/in/9", nil)

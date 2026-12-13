@@ -5,8 +5,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
 func TestSanitizeForID(t *testing.T) {
@@ -127,24 +125,20 @@ func TestPrefilledName(t *testing.T) {
 	}
 }
 
-func TestFinishFkeyOrRedirectIncludesScriptImport(t *testing.T) {
+func TestFinishFkeyOrRedirectRendersCreatedElement(t *testing.T) {
 	t.Parallel()
-	app := routedApp(t)
-	if err := RegisterEmbedded(app); err != nil {
-		t.Fatalf("RegisterEmbedded: %v", err)
-	}
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/create?for=transacting_party_id", nil)
-	req = req.WithContext(httplib.ContextWithApp(req.Context(), app))
 	FinishFkeyOrRedirect(rec, req, "4", "Acme", "/parties/4", nil)
 	body := rec.Body.String()
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, body)
 	}
 	for _, want := range []string{
-		`<script type="module" src="/web-components/lariv-fk-created.js?v=`,
 		`<lariv-fk-created`,
 		`for="transacting_party_id"`,
+		`value="4"`,
+		`display="Acme"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("body missing %s: %s", want, body)

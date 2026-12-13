@@ -52,13 +52,10 @@ func newMarkupTestApp(t *testing.T) *core.App {
 
 func renderDoc(t *testing.T, app *core.App, comp templ.Component) string {
 	t.Helper()
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		t.Fatalf("webcomponents.FromApp: %v", err)
-	}
 	var buf bytes.Buffer
-	if err := webcomponents.Document(app, reg, comp).Render(context.Background(), &buf); err != nil {
-		t.Fatalf("Document.Render: %v", err)
+	ctx := httplib.ContextWithApp(context.Background(), app)
+	if err := comp.Render(ctx, &buf); err != nil {
+		t.Fatalf("comp.Render: %v", err)
 	}
 	html := buf.String()
 	if strings.Contains(html, "<svg") {

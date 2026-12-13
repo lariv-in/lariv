@@ -34,10 +34,6 @@ func TestListPageMarkupAndScripts(t *testing.T) {
 	if err := jsondifflib.RegisterComponents(app); err != nil {
 		t.Fatalf("jsondiff: %v", err)
 	}
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		t.Fatalf("FromApp: %v", err)
-	}
 
 	view := fragments.ListView{
 		Query:        "schema_name:users",
@@ -65,10 +61,10 @@ func TestListPageMarkupAndScripts(t *testing.T) {
 		},
 	}
 
-	doc := webcomponents.Document(app, reg, fragments.Body(fragments.Page{
+	doc := fragments.Body(fragments.Page{
 		Title: "Logs",
 		Main:  fragments.ListPage(view),
-	}))
+	})
 	var buf bytes.Buffer
 	if err := doc.Render(context.Background(), &buf); err != nil {
 		t.Fatalf("Render: %v", err)
@@ -85,7 +81,6 @@ func TestListPageMarkupAndScripts(t *testing.T) {
 		`data-reset`,
 		`<lariv-icon name="arrow-down"></lariv-icon>`,
 		`<lariv-icon name="arrow-up"></lariv-icon>`,
-		`lariv-codemirror-singleline.js?v=`,
 		`<lariv-table-pagination slot="pagination">`,
 		`aria-current="page">2</a>`,
 		`rel="prev">Previous</a>`,
@@ -127,10 +122,6 @@ func TestDetailPageMarkupAndScripts(t *testing.T) {
 	if err := jsondifflib.RegisterComponents(app); err != nil {
 		t.Fatalf("jsondiff: %v", err)
 	}
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		t.Fatalf("FromApp: %v", err)
-	}
 
 	view := fragments.DetailView{
 		ID:           "99",
@@ -148,10 +139,10 @@ func TestDetailPageMarkupAndScripts(t *testing.T) {
 		RawJSON:      "{\n  \"before\": {\"name\": \"Old\"},\n  \"after\": {\"name\": \"New\"}\n}",
 	}
 
-	doc := webcomponents.Document(app, reg, fragments.Body(fragments.Page{
+	doc := fragments.Body(fragments.Page{
 		Title: view.Title,
 		Main:  fragments.DetailPage(view),
-	}))
+	})
 	var buf bytes.Buffer
 	if err := doc.Render(context.Background(), &buf); err != nil {
 		t.Fatalf("Render: %v", err)
@@ -164,7 +155,6 @@ func TestDetailPageMarkupAndScripts(t *testing.T) {
 		`<lariv-field-text label="User">System / Unauthenticated</lariv-field-text>`,
 		`<lariv-field-text label="Company ID">None</lariv-field-text>`,
 		`<lariv-json-diff`,
-		`lariv-json-diff.js?v=`,
 		`Stored Payload (JSONB)`,
 	} {
 		if !strings.Contains(html, want) {

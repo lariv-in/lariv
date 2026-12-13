@@ -162,13 +162,14 @@ func handleWS(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 		if msg.IsAttach() {
 			if msg.SessionID > 0 {
-				if _, found, _ := GetSession(r.Context(), pool, msg.SessionID, actor.UserID, actor.Superuser); found {
+				if sess, found, _ := GetSession(r.Context(), pool, msg.SessionID, actor.UserID, actor.Superuser); found {
 					subscribe(msg.SessionID)
 					writeCh <- TurnStreamMsg{
 						Type: "attached",
 						Payload: map[string]any{
-							"session_id": msg.SessionID,
-							"running":    hub.IsRunning(msg.SessionID),
+							"session_id":    msg.SessionID,
+							"running":       hub.IsRunning(msg.SessionID),
+							"context_usage": ContextUsagePayload(msg.SessionID, uint32(sess.ContextTokens), DefaultInputTokenLimit),
 						},
 					}
 				}

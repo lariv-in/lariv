@@ -93,12 +93,11 @@ func TestPickerFragmentsHaveAllWebComponentsRegistered(t *testing.T) {
 	renderChecked := func(name string, main templ.Component) {
 		t.Helper()
 		var buf bytes.Buffer
-		doc := webcomponents.Document(app, reg, fragments.Body(fragments.Page{Modal: true, Main: main}))
-		if err := doc.Render(context.Background(), &buf); err != nil {
+		if err := fragments.Body(fragments.Page{Modal: true, Main: main}).Render(context.Background(), &buf); err != nil {
 			t.Fatalf("%s render failed: %v", name, err)
 		}
-		if !strings.Contains(buf.String(), "lariv-fs-picker.js?v=") {
-			t.Fatalf("%s missing lariv-fs-picker script tag: %s", name, buf.String())
+		if !strings.Contains(buf.String(), "<lariv-fs-picker") {
+			t.Fatalf("%s missing lariv-fs-picker element: %s", name, buf.String())
 		}
 	}
 

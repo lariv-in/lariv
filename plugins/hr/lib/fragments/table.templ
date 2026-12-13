@@ -15,15 +15,23 @@ type BulkActionItem struct {
 	Href    string
 }
 
+// SortHeader describes one sortable column header.
+type SortHeader struct {
+	Label string
+	Href  string
+	Dir   string
+}
+
 // DataTableView renders a generic Lucene-searchable, paginated table.
 type DataTableView struct {
-	Title      string
-	StorageKey string
-	Schema     string
-	Query      string
-	Action     string
-	Sort       string
-	Columns    []string          // all columns
+	Title       string
+	StorageKey  string
+	Schema      string
+	Query       string
+	Action      string
+	Sort        string
+	SortHeaders map[string]SortHeader
+	Columns     []string          // all columns
 	Enabled    map[string]bool   // which are shown
 	Rows       [][]string        // cells aligned to Columns order, only enabled shown is handled by caller
 	// rowsWithLinks pairs a row href
@@ -74,7 +82,11 @@ templ DataTable(v DataTableView) {
 					<lariv-table-row header>
 						for _, c := range v.Columns {
 							if v.Enabled[c] {
-								<span>{ titleCase(c) }</span>
+								if h, ok := v.SortHeaders[c]; ok && h.Href != "" {
+									@sortLink(h)
+								} else {
+									<span>{ TitleCase(c) }</span>
+								}
 							}
 						}
 					</lariv-table-row>
@@ -116,10 +128,20 @@ templ DataTable(v DataTableView) {
 	</lariv-form>
 }
 
+templ sortLink(h SortHeader) {
+	if h.Dir == "desc" {
+		<a data-lariv-sort data-sort="desc" aria-sort="descending" href={ h.Href }>{ h.Label }<lariv-icon name="arrow-down"></lariv-icon></a>
+	} else if h.Dir == "asc" {
+		<a data-lariv-sort data-sort="asc" aria-sort="ascending" href={ h.Href }>{ h.Label }<lariv-icon name="arrow-up"></lariv-icon></a>
+	} else {
+		<a data-lariv-sort href={ h.Href }>{ h.Label }</a>
+	}
+}
+
 templ tablePicker(columns []string, enabled map[string]bool) {
 	<lariv-table-enabled-columns slot="actions">
 		for _, col := range columns {
-			<label><input type="checkbox" data-column={ col } checked?={ enabled[col] }/> { titleCase(col) }</label>
+			<label><input type="checkbox" data-column={ col } checked?={ enabled[col] }/> { TitleCase(col) }</label>
 		}
 		<button type="button" data-reset>Reset</button>
 	</lariv-table-enabled-columns>
@@ -130,7 +152,8 @@ func rowHref(hrefs []string, i int) string {
 	return ""
 }
 
-func titleCase(s string) string {
+// TitleCase converts a snake_case column name to a Title Case label.
+func TitleCase(s string) string {
 	parts := strings.Split(s, "_")
 	for i, p := range parts {
 		if p != "" {

@@ -281,18 +281,10 @@ func TestBodyLoadsComponentScripts(t *testing.T) {
 		reg[tag] = webcomponents.Component{Tag: tag, Source: "export {};", Version: "v1"}
 	}
 	app.SetItem(&reg, "web_components")
-	markup := renderString(t, webcomponents.Document(app, reg, Body(Page{Modal: true, Main: ErrorPage("Title", "message")})))
-	modalIdx := strings.Index(markup, "<lariv-modal>")
-	if modalIdx < 0 {
-		t.Fatalf("missing <lariv-modal> in %s", markup)
-	}
-	for _, tag := range tags {
-		want := `src="/web-components/` + tag + `.js?v=v1"`
-		idx := strings.Index(markup, want)
-		if idx < 0 {
-			t.Errorf("modal fragment missing script for %s: %s", tag, markup)
-		} else if idx > modalIdx {
-			t.Errorf("modal fragment script for %s placed after <lariv-modal>: %s", tag, markup)
+	markup := renderString(t, Body(Page{Modal: true, Main: ErrorPage("Title", "message")}))
+	for _, want := range []string{"<lariv-modal>", "<lariv-container-error", "<lariv-field-title"} {
+		if !strings.Contains(markup, want) {
+			t.Errorf("modal fragment missing %s: %s", want, markup)
 		}
 	}
 	if strings.Contains(markup, "lariv:web-components") {

@@ -232,9 +232,9 @@ func TestInstallMountsPartialRoutes(t *testing.T) {
 		LayoutTemplate:    "= Layout",
 	}))
 	body := rec.Body.String()
-	for _, want := range []string{`lariv-hr-id-cards-sheet.js`, `lariv-typst.js`} {
+	for _, want := range []string{`<lariv-hr-id-cards-sheet`, `<lariv-typst`} {
 		if !strings.Contains(body, want) {
-			t.Errorf("renderFragment missing script import %q in:\n%s", want, body)
+			t.Errorf("renderFragment missing element %q in:\n%s", want, body)
 		}
 	}
 }

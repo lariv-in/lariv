@@ -180,21 +180,10 @@ func SelectedLinesTable(v SelectedLinesView) templ.Component {
 	})
 }
 
-// WriteSelectedLines answers a selected-lines request with the table, wrapped in a Document so
-// the browser also receives the scripts of any component the table uses that the page has not loaded.
-func WriteSelectedLines(app *core.App, w http.ResponseWriter, r *http.Request, v SelectedLinesView) {
-	reg, err := FromApp(app)
-	if err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	var buf strings.Builder
-	if err := Document(app, reg, SelectedLinesTable(v)).Render(r.Context(), &buf); err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
+// WriteSelectedLines answers a selected-lines request with the table HTML.
+func WriteSelectedLines(_ *core.App, w http.ResponseWriter, _ *http.Request, v SelectedLinesView) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = io.WriteString(w, buf.String())
+	_, _ = io.WriteString(w, renderSelectedLines(v))
 }
 
 // selectedRemoveCellStyle keeps the remove column narrow. The row gives every cell an equal share

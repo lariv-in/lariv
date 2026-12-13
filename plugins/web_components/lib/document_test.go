@@ -3,17 +3,20 @@ package lib
 import (
 	"bytes"
 	"context"
-	"errors"
-	"io"
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/a-h/templ"
+	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
-func TestDocumentFillsSlot(t *testing.T) {
+func TestSlotRendersRoutesVersionsAndRuntime(t *testing.T) {
 	t.Parallel()
-	app := newTestApp()
+	app := routedApp(t)
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
 	if err := Register(app, Component{Tag: "user-card", Source: "export class UserCard extends HTMLElement {}"}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -22,88 +25,47 @@ func TestDocumentFillsSlot(t *testing.T) {
 		t.Fatalf("FromApp: %v", err)
 	}
 
-	page := templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
-		_, err := io.WriteString(w, `<html><head>`)
-		if err != nil {
-			return err
-		}
-		if err := Slot().Render(ctx, w); err != nil {
-			return err
-		}
-		_, err = io.WriteString(w, `</head><body><user-card></user-card></body></html>`)
-		return err
-	})
-
+	ctx := httplib.ContextWithApp(templ.WithNonce(context.Background(), "n1"), app)
 	var buf bytes.Buffer
-	ctx := templ.WithNonce(context.Background(), "n1")
-	if err := Document(routedApp(t), reg, page).Render(ctx, &buf); err != nil {
-		t.Fatalf("Document: %v", err)
+	if err := Slot().Render(ctx, &buf); err != nil {
+		t.Fatalf("Slot: %v", err)
 	}
 	out := buf.String()
-	if strings.Contains(out, slotMarker) {
-		t.Fatal("slot marker still present")
+
+	rtPath := mustScriptPath(t, app, reg["lariv-runtime"])
+	for _, want := range []string{
+		`data-lariv-routes`,
+		`data-lariv-versions`,
+		`<script type="module" src="` + rtPath + `" nonce="n1"></script>`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("Slot output missing %q:\n%s", want, out)
+		}
 	}
-	c := reg["user-card"]
-	if !strings.Contains(out, mustScriptPath(t, routedApp(t), c)) {
-		t.Fatalf("missing script path in %s", out)
+
+	// Extract and verify versions JSON block.
+	startMarker := `<script type="application/json" data-lariv-versions>`
+	start := strings.Index(out, startMarker)
+	end := strings.Index(out[start:], `</script>`)
+	var versions map[string]string
+	if err := json.Unmarshal([]byte(out[start+len(startMarker):start+end]), &versions); err != nil {
+		t.Fatalf("unmarshal versions: %v", err)
 	}
-	if !strings.Contains(out, `nonce="n1"`) {
-		t.Fatalf("missing nonce in %s", out)
+	if versions["user-card"] != reg["user-card"].Version {
+		t.Fatalf("versions[user-card] = %q, want %q", versions["user-card"], reg["user-card"].Version)
+	}
+	if versions["lariv-runtime"] != reg["lariv-runtime"].Version {
+		t.Fatalf("versions[lariv-runtime] = %q, want %q", versions["lariv-runtime"], reg["lariv-runtime"].Version)
 	}
 }
 
-func TestDocumentNotFoundWritesNothing(t *testing.T) {
+func TestSlotNoAppIsNoop(t *testing.T) {
 	t.Parallel()
-	page := templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
-		_, err := io.WriteString(w, slotMarker+`<missing-thing></missing-thing>`)
-		return err
-	})
 	var buf bytes.Buffer
-	err := Document(routedApp(t), Registry{}, page).Render(context.Background(), &buf)
-	if _, ok := errors.AsType[*NotFoundError](err); !ok {
-		t.Fatalf("error = %v, want NotFoundError", err)
+	if err := Slot().Render(context.Background(), &buf); err != nil {
+		t.Fatalf("Slot: %v", err)
 	}
 	if buf.Len() != 0 {
-		t.Fatalf("wrote %q, want empty", buf.String())
-	}
-}
-
-func TestDocumentInjectsHeadAndFragmentWithoutSlot(t *testing.T) {
-	t.Parallel()
-	app := newTestApp()
-	if err := Register(app, Component{Tag: "user-card", Source: "export class UserCard extends HTMLElement {}"}); err != nil {
-		t.Fatalf("Register: %v", err)
-	}
-	reg, err := FromApp(app)
-	if err != nil {
-		t.Fatalf("FromApp: %v", err)
-	}
-	rApp := routedApp(t)
-	scriptPath := mustScriptPath(t, rApp, reg["user-card"])
-
-	fullPage := templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
-		_, err := io.WriteString(w, `<!DOCTYPE html><html><head><title>T</title></head><body><user-card></user-card></body></html>`)
-		return err
-	})
-	var fullBuf bytes.Buffer
-	if err := Document(rApp, reg, fullPage).Render(context.Background(), &fullBuf); err != nil {
-		t.Fatalf("Document fullPage: %v", err)
-	}
-	fullOut := fullBuf.String()
-	if idx, headClose := strings.Index(fullOut, scriptPath), strings.Index(fullOut, `</head>`); idx < 0 || headClose < 0 || idx > headClose {
-		t.Fatalf("expected script in <head>, got %s", fullOut)
-	}
-
-	frag := templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
-		_, err := io.WriteString(w, `<user-card></user-card>`)
-		return err
-	})
-	var fragBuf bytes.Buffer
-	if err := Document(rApp, reg, frag).Render(context.Background(), &fragBuf); err != nil {
-		t.Fatalf("Document frag: %v", err)
-	}
-	fragOut := fragBuf.String()
-	if idx, cardIdx := strings.Index(fragOut, scriptPath), strings.Index(fragOut, `<user-card>`); idx < 0 || cardIdx < 0 || idx > cardIdx {
-		t.Fatalf("expected script at top of fragment, got %s", fragOut)
+		t.Fatalf("expected empty output without app in ctx, got %q", buf.String())
 	}
 }

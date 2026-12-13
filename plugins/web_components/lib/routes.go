@@ -71,3 +71,20 @@ func routesScript(app *core.App) (string, error) {
 	}
 	return `<script type="application/json" data-lariv-routes>` + string(data) + `</script>`, nil
 }
+
+// versionsScript writes the registered component tag-to-version map as a separate JSON data block.
+func versionsScript(app *core.App) (string, error) {
+	reg, err := FromApp(app)
+	if err != nil {
+		return "", err
+	}
+	versions := make(map[string]string, len(reg))
+	for tag, c := range reg {
+		versions[tag] = c.Version
+	}
+	data, err := json.Marshal(versions)
+	if err != nil {
+		return "", err
+	}
+	return `<script type="application/json" data-lariv-versions>` + string(data) + `</script>`, nil
+}

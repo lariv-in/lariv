@@ -310,7 +310,7 @@ func TestLaunchpadRendersTilesWithoutSVG(t *testing.T) {
 		`href="/tasks"`,
 		`<lariv-icon name="clock"`,
 		`<div>topbar</div>`,
-		`/web-components/lariv-app-grid.js`,
+		`"lariv-app-grid"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page is missing %q", want)

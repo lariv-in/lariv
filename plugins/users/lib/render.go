@@ -208,29 +208,17 @@ func writeDenied(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 func renderDocument(app *core.App, ctx context.Context) templ.Component {
 	state := pageFrom(ctx)
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		return fragments.Fail(err)
-	}
-	return webcomponents.Document(app, reg, fragments.DocumentPage(app, ctx, state.Title, documentCrumbs(state), state.Main))
+	return fragments.DocumentPage(app, ctx, state.Title, documentCrumbs(state), state.Main)
 }
 
 func renderNav(app *core.App, ctx context.Context) templ.Component {
 	state := pageFrom(ctx)
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		return fragments.Fail(err)
-	}
-	return webcomponents.Document(app, reg, fragments.NavPage(app, ctx, state.Title, documentCrumbs(state), state.Main))
+	return fragments.NavPage(app, ctx, state.Title, documentCrumbs(state), state.Main)
 }
 
 func renderCard(app *core.App, ctx context.Context) templ.Component {
 	state := pageFrom(ctx)
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		return fragments.Fail(err)
-	}
-	return webcomponents.Document(app, reg, fragments.CardPage(app, ctx, state.Title, state.Main))
+	return fragments.CardPage(app, ctx, state.Title, state.Main)
 }
 
 func renderTopbar(app *core.App, ctx context.Context) templ.Component {
@@ -287,14 +275,8 @@ func renderModal(app *core.App, ctx context.Context) templ.Component {
 	return withComponents(app, fragments.Modal(app, ctx, pageFrom(ctx).Inner))
 }
 
-// withComponents emits the web component scripts used by a fragment, so the
-// client can register them when the fragment is inserted into a page.
-func withComponents(app *core.App, c templ.Component) templ.Component {
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		return fragments.Fail(err)
-	}
-	return webcomponents.Document(app, reg, c)
+func withComponents(_ *core.App, c templ.Component) templ.Component {
+	return c
 }
 
 func renderMiniForm(_ *core.App, ctx context.Context) templ.Component {

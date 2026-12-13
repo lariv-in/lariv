@@ -35,10 +35,6 @@ func TestShellAndListMarkup(t *testing.T) {
 	if err := codemirror.RegisterComponents(app); err != nil {
 		t.Fatalf("RegisterComponents: %v", err)
 	}
-	reg, err := webcomponents.FromApp(app)
-	if err != nil {
-		t.Fatalf("FromApp: %v", err)
-	}
 
 	page := fragments.Page{
 		Title: "Accounts",
@@ -50,7 +46,7 @@ func TestShellAndListMarkup(t *testing.T) {
 		}),
 	}
 	var buf bytes.Buffer
-	if err := webcomponents.Document(app, reg, fragments.Shell(app, context.Background(), page)).Render(context.Background(), &buf); err != nil {
+	if err := fragments.Shell(app, context.Background(), page).Render(context.Background(), &buf); err != nil {
 		t.Fatalf("Render: %v", err)
 	}
 	html := buf.String()

@@ -237,9 +237,8 @@ func TestDocumentShellHasSidebar(t *testing.T) {
 		`<div slot="sidebar">`,
 		`<lariv-sidebar-menu title="Companies">`,
 		`<lariv-sidebar-menu-item href="/dashboard/companies" active>`,
-		`lariv-layout-sidebar.js`,
-		`lariv-sidebar-menu.js`,
-		`lariv-sidebar-menu-item.js`,
+		`data-lariv-versions`,
+		`lariv-runtime.js?v=`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %q in rendered document:\n%s", want, html)
@@ -292,9 +291,8 @@ func TestDetailShellHasSidebar(t *testing.T) {
 		`<lariv-sidebar-menu-item href="/dashboard/companies/1" active>`,
 		`<lariv-sidebar-menu title="Companies">`,
 		`<lariv-detail-header title="Acme">`,
-		`lariv-layout-sidebar.js`,
-		`lariv-sidebar-menu.js`,
-		`lariv-sidebar-menu-item.js`,
+		`data-lariv-versions`,
+		`lariv-runtime.js?v=`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %q in rendered detail document:\n%s", want, html)

@@ -49,11 +49,11 @@ func TestFullDocumentInjectsHeadChromeAndInstallButton(t *testing.T) {
 		return err
 	})
 
-	ctx := httplib.ContextWithRequestPath(context.Background(), "/kiosk/orders")
+	ctx := httplib.ContextWithApp(httplib.ContextWithRequestPath(context.Background(), "/kiosk/orders"), app)
 	ctx = templ.WithNonce(ctx, "csp-123")
 	var buf bytes.Buffer
-	if err := webcomponents.Document(app, reg, page).Render(ctx, &buf); err != nil {
-		t.Fatalf("Document: %v", err)
+	if err := page.Render(ctx, &buf); err != nil {
+		t.Fatalf("page.Render: %v", err)
 	}
 	out := buf.String()
 
@@ -66,7 +66,7 @@ func TestFullDocumentInjectsHeadChromeAndInstallButton(t *testing.T) {
 		`navigator.serviceWorker.register("/serviceworker.js",opts)`,
 		`opts.scope="/kiosk/"`,
 		`<lariv-pwa-install hidden></lariv-pwa-install>`,
-		`/web-components/lariv-pwa-install.js?v=`,
+		`"lariv-pwa-install":"` + reg["lariv-pwa-install"].Version + `"`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("rendered document missing %q:\n%s", want, out)
@@ -82,8 +82,8 @@ func TestFullDocumentInjectsHeadChromeAndInstallButton(t *testing.T) {
 		return err
 	})
 	var pbuf bytes.Buffer
-	if err := webcomponents.Document(app, reg, partial).Render(ctx, &pbuf); err != nil {
-		t.Fatalf("Document partial: %v", err)
+	if err := partial.Render(ctx, &pbuf); err != nil {
+		t.Fatalf("partial.Render: %v", err)
 	}
 	pout := pbuf.String()
 	if strings.Contains(pout, `rel="manifest"`) || strings.Contains(pout, `navigator.serviceWorker.register`) {

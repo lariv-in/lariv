@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -81,16 +82,7 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 	countSQL := strings.Replace(base, "SELECT "+selectList, "SELECT count(*)", 1)
 	_ = pool.QueryRow(ctx, countSQL, luceneArgs...).Scan(&total)
 
-	order := " ORDER BY id DESC"
-	switch sort {
-	case "name", "name_desc":
-		order = " ORDER BY name ASC"
-		if sort == "name_desc" {
-			order = " ORDER BY name DESC"
-		}
-	case "id_asc":
-		order = " ORDER BY id ASC"
-	}
+	order := peopleOrderClause(table, sort, columns)
 	fullSQL := base + order + " LIMIT " + itoa(pageSize) + " OFFSET " + itoa((page-1)*pageSize)
 	rs, err := pool.Query(ctx, fullSQL, luceneArgs...)
 	var rowsOut [][]string
@@ -231,11 +223,20 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 		next = pageURL(action, tab, query, sort, page+1, pageSize)
 	}
 
+	sortHeaders := make(map[string]fragments.SortHeader, len(columns))
+	for _, c := range columns {
+		sortHeaders[c] = fragments.SortHeader{
+			Label: fragments.TitleCase(c),
+			Href:  pageURL(action, tab, query, togglePeopleSort(sort, c), 1, pageSize),
+			Dir:   peopleSortDir(sort, c),
+		}
+	}
+
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "People", Sidebar: hrSidebar(app, "people"),
 		Crumbs: []fragments.Crumb{{Label: "HR"}, {Label: "People"}},
 		Main: fragments.DataTable(fragments.DataTableView{
-			Title: "People", StorageKey: "hr-people-" + tab, Schema: schema, Query: query, Action: action, Sort: sort,
+			Title: "People", StorageKey: "hr-people-" + tab, Schema: schema, Query: query, Action: action, Sort: sort, SortHeaders: sortHeaders,
 			Columns: columns, Enabled: enabled, Rows: rowsOut, Hrefs: hrefs, EditHrefs: editHrefs, DeleteHrefs: deleteHrefs,
 			SelectionID: "hr-people-selection", RowValues: rowValues, RowDisplays: rowDisplays, BulkActions: bulkActions,
 			Page: page, PageSize: pageSize, Pages: pages, Total: total, PrevHref: prev, NextHref: next, CreateHref: create, Tab: tab,
@@ -342,6 +343,64 @@ func pageURL(action, tab, q, sort string, page, pageSize int) string {
 		sizeParam = "&page_size=" + itoa(pageSize)
 	}
 	return action + "?tab=" + url.QueryEscape(tab) + "&q=" + url.QueryEscape(q) + "&sort=" + url.QueryEscape(sort) + "&page=" + itoa(page) + sizeParam
+}
+
+func normalizePeopleSort(sort string) string {
+	switch sort {
+	case "name_desc":
+		return "-name"
+	case "id_asc":
+		return "id"
+	default:
+		return sort
+	}
+}
+
+func parsePeopleSort(sort string, columns []string) (string, string) {
+	norm := normalizePeopleSort(strings.TrimSpace(sort))
+	if norm == "" {
+		return "id", "desc"
+	}
+	dir := "asc"
+	col := norm
+	if strings.HasPrefix(norm, "-") {
+		dir = "desc"
+		col = strings.TrimPrefix(norm, "-")
+	}
+	if !slices.Contains(columns, col) {
+		return "id", "desc"
+	}
+	return col, dir
+}
+
+func peopleOrderClause(table, sort string, columns []string) string {
+	col, dir := parsePeopleSort(sort, columns)
+	dirSQL := "ASC"
+	if dir == "desc" {
+		dirSQL = "DESC"
+	}
+	if col == "id" {
+		return fmt.Sprintf(" ORDER BY %s.id %s", table, dirSQL)
+	}
+	return fmt.Sprintf(" ORDER BY %s.%s %s, %s.id DESC", table, col, dirSQL, table)
+}
+
+func togglePeopleSort(current, col string) string {
+	if normalizePeopleSort(current) == col {
+		return "-" + col
+	}
+	return col
+}
+
+func peopleSortDir(current, col string) string {
+	switch normalizePeopleSort(current) {
+	case col:
+		return "asc"
+	case "-" + col:
+		return "desc"
+	default:
+		return ""
+	}
 }
 
 func itoa(n int) string                { return strconv.Itoa(n) }

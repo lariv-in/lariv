@@ -44,6 +44,11 @@ func TestContextUsageAndFormat(t *testing.T) {
 	if !NewContextUsageView(800, 1000).AtOrOverThreshold(80) {
 		t.Fatal("expected threshold match")
 	}
+
+	payload := ContextUsagePayload(42, 750_000, 1_000_000)
+	if payload["session_id"] != int64(42) || payload["used"] != "750k" || payload["max"] != "1M" || payload["percent"] != 75 || payload["class"] != "progress-warning" {
+		t.Fatalf("unexpected ContextUsagePayload: %+v", payload)
+	}
 }
 
 func TestParseWSMessage(t *testing.T) {
