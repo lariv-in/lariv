@@ -60,16 +60,19 @@ func TestRenderEmployeeCodeJinjaGetsHint(t *testing.T) {
 }
 
 func TestValidatePerson(t *testing.T) {
-	if validatePerson("", "1", "e") == nil {
+	if validatePerson("", "9876543210", "e") == nil {
 		t.Fatal("expected error for empty name")
 	}
 	if validatePerson("n", "", "e") == nil {
 		t.Fatal("expected error for empty mobile")
 	}
-	if validatePerson("n", "1", "") == nil {
+	if validatePerson("n", "1", "e") == nil {
+		t.Fatal("expected error for invalid mobile")
+	}
+	if validatePerson("n", "9876543210", "") == nil {
 		t.Fatal("expected error for empty email")
 	}
-	if err := validatePerson("n", "1", "e"); err != nil {
+	if err := validatePerson("n", "9876543210", "e"); err != nil {
 		t.Fatalf("unexpected: %v", err)
 	}
 }

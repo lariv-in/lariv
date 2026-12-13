@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	companies "github.com/lariv-in/lariv/plugins/companies/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
 // The types below are the PDF template context shared by invoices and
@@ -233,7 +234,7 @@ func LoadPartyFields(ctx context.Context, db DBQuerier, partyID int64) (fields P
 		GSTIN:        derefTrim(c.GSTIN),
 		CIN:          derefTrim(c.CIN),
 		PAN:          derefTrim(c.PAN),
-		Phone:        derefTrim(c.Phone),
+		Phone:        derefPhoneTrim(c.Phone),
 		Email:        derefTrim(c.Email),
 		Website:      derefTrim(c.Website),
 	}
@@ -245,6 +246,13 @@ func derefTrim(s *string) string {
 		return ""
 	}
 	return strings.TrimSpace(*s)
+}
+
+func derefPhoneTrim(p *pgdb.PhoneNumber) string {
+	if p == nil {
+		return ""
+	}
+	return strings.TrimSpace(string(*p))
 }
 
 // CompanyPresentation is the issuing company printed in the letterhead.
@@ -272,7 +280,7 @@ func LoadCompanyPresentation(ctx context.Context, db DBQuerier, prefsTable strin
 	out := CompanyPresentation{
 		Name:    strings.Join(strings.Fields(c.Name), " "),
 		Address: c.FormattedAddressForTypst(),
-		Phone:   derefTrim(c.Phone),
+		Phone:   derefPhoneTrim(c.Phone),
 		GSTIN:   derefTrim(c.GSTIN),
 		State:   derefTrim(c.State),
 	}

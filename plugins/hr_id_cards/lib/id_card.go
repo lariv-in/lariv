@@ -12,6 +12,7 @@ import (
 	filesystem "github.com/lariv-in/lariv/plugins/filesystem/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
 // DefaultIDCardTemplate is the built-in generic portrait CR80 identity card template.
@@ -115,6 +116,12 @@ func IDCardContext(e hr.Employee, manager, role, aztecFile string) map[string]an
 		}
 		return *p
 	}
+	phoneStr := func(p *pgdb.PhoneNumber) string {
+		if p == nil {
+			return ""
+		}
+		return string(*p)
+	}
 	id := func(p *int64) any {
 		if p == nil {
 			return ""
@@ -147,7 +154,7 @@ func IDCardContext(e hr.Employee, manager, role, aztecFile string) map[string]an
 	return map[string]any{
 		"ID": e.ID, "EmployeeCode": e.EmployeeCode, "UserId": e.UserID, "ManagerId": id(e.ManagerID),
 		"Manager": manager, "Role": role,
-		"Name": str(e.Name), "Mobile": str(e.Mobile), "Email": str(e.Email), "Verified": e.Verified,
+		"Name": str(e.Name), "Mobile": phoneStr(e.Mobile), "Email": str(e.Email), "Verified": e.Verified,
 		"CreatedAt": created, "CreatedAtDisplay": created, "UpdatedAt": updated, "UpdatedAtDisplay": updated,
 		"FathersName": str(e.FathersName), "DateOfBirth": day(e.DateOfBirth),
 		"Gender": str(e.Gender), "GenderCode": code(str(e.Gender)),
@@ -158,7 +165,7 @@ func IDCardContext(e hr.Employee, manager, role, aztecFile string) map[string]an
 		"PresentAddress": str(e.PresentAddress), "PresentPinCode": str(e.PresentPinCode),
 		"PermanentAddress": str(e.PermanentAddress), "PermanentPinCode": str(e.PermanentPinCode),
 		"EmergencyContactName": str(e.EmergencyContactName), "EmergencyContactRelation": str(e.EmergencyContactRelation),
-		"EmergencyContactMobile": str(e.EmergencyContactMobile),
+		"EmergencyContactMobile": phoneStr(e.EmergencyContactMobile),
 		"PfNumber":               str(e.PFNumber), "AadharNumber": str(e.AadharNumber), "PanNumber": str(e.PANNumber),
 		"AadharVnodeId": id(e.AadharVNodeID), "PanVnodeId": id(e.PANVNodeID), "PassportVnodeId": id(e.PassportVNodeID),
 		"AccountHolderName": str(e.AccountHolderName), "AccountNumber": str(e.AccountNumber),

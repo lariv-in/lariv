@@ -81,7 +81,7 @@ func exDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Sidebar: exEmployeeRecordSidebar(app, id, x.Name),
 		Crumbs:  exEmployeeCrumbs(app, id, x.Name),
 		Main: fragments.Detail(fragments.DetailView{Title: x.Name, Fields: []fragments.Field{
-			{Label: "Mobile", Value: x.Mobile},
+			{Label: "Mobile", Value: string(x.Mobile)},
 			{Label: "Email", Value: x.Email},
 			{Label: "Terminated at", Value: x.TerminatedAt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04")},
 		}}),

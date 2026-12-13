@@ -10,6 +10,7 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	"github.com/lariv-in/lariv/plugins/users/lib/fragments"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
@@ -112,7 +113,7 @@ func createUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	id, err := insertUser(r.Context(), pool, app, newUser{
 		Name:     form.Name,
 		Email:    email,
-		Phone:    form.Phone,
+		Phone:    pgdb.PhoneNumber(form.Phone),
 		Role:     form.Role,
 		Timezone: form.Timezone,
 	})
@@ -192,7 +193,7 @@ func editUserPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = updateUser(r.Context(), pool, app, user.ID, userPatch{
-		Name: form.Name, Email: email, Phone: form.Phone, Timezone: form.Timezone, Role: form.Role, SetRole: true,
+		Name: form.Name, Email: email, Phone: pgdb.PhoneNumber(form.Phone), Timezone: form.Timezone, Role: form.Role, SetRole: true,
 	})
 	if writeConflict(app, w, r, &form, err, userFormState(form, "PUT", action, "Edit", "Save", action).withCrumbs(editUserCrumbs(links, user))) {
 		return
@@ -365,7 +366,7 @@ func selfPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = updateUser(r.Context(), pool, app, user.ID, userPatch{
-			Name: form.Name, Email: email, Phone: form.Phone, Timezone: form.Timezone,
+			Name: form.Name, Email: email, Phone: pgdb.PhoneNumber(form.Phone), Timezone: form.Timezone,
 		})
 		if writeConflict(app, w, r, &form, err, userFormState(form, "PUT", links.Self, "Edit", "Save", "").withCrumbs(profileEditCrumbs(links))) {
 			return
@@ -610,7 +611,7 @@ func formFromUser(user User) userForm {
 	return userForm{
 		Name:     user.Name,
 		Email:    emailText(user.Email),
-		Phone:    user.Phone,
+		Phone:    string(user.Phone),
 		Timezone: user.Timezone,
 		Role:     user.Role,
 		Errors:   map[string]string{},

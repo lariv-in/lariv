@@ -298,7 +298,7 @@ func (d deps) buildDetailView(ctx context.Context, c Company) (fragments.DetailV
 		GSTIN:        derefTrim(c.GSTIN),
 		CIN:          derefTrim(c.CIN),
 		PAN:          derefTrim(c.PAN),
-		Phone:        derefTrim(c.Phone),
+		Phone:        derefPhoneTrim(c.Phone),
 		Email:        derefTrim(c.Email),
 		Logo:         vnodeLabel(ctx, d.pool, c.LogoVNodeID),
 		BankAccount:  bankAccountLabel(ctx, d.pool, c.BankAccountID),
@@ -395,7 +395,7 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		GSTIN:              derefTrim(c.GSTIN),
 		CIN:                derefTrim(c.CIN),
 		PAN:                derefTrim(c.PAN),
-		Phone:              derefTrim(c.Phone),
+		Phone:              derefPhoneTrim(c.Phone),
 		Email:              derefTrim(c.Email),
 		LogoID:             idText(c.LogoVNodeID),
 		LogoDisplay:        vnodeLabel(r.Context(), d.pool, c.LogoVNodeID),
@@ -547,6 +547,10 @@ func parseCompanyForm(vals url.Values) (CompanyWrite, error) {
 	if err != nil {
 		return CompanyWrite{}, ValidationError{Message: err.Error()}
 	}
+	phone, err := parseOptionalPhone(vals.Get("phone"))
+	if err != nil {
+		return CompanyWrite{}, ValidationError{Message: "enter a valid phone number"}
+	}
 	return CompanyWrite{
 		Name:          name,
 		AddressLine1:  optString(vals.Get("address_line_1")),
@@ -558,7 +562,7 @@ func parseCompanyForm(vals url.Values) (CompanyWrite, error) {
 		GSTIN:         optString(vals.Get("gstin")),
 		CIN:           optString(vals.Get("cin")),
 		PAN:           optString(vals.Get("pan")),
-		Phone:         optString(vals.Get("phone")),
+		Phone:         phone,
 		Email:         optString(vals.Get("email")),
 		LogoVNodeID:   optID(vals.Get("logo_vnode_id")),
 		BankAccountID: optID(vals.Get("bank_account_id")),
@@ -710,7 +714,7 @@ func companyRowView(app *core.App, c Company) fragments.CompanyRow {
 		GSTIN:        derefTrim(c.GSTIN),
 		CIN:          derefTrim(c.CIN),
 		PAN:          derefTrim(c.PAN),
-		Phone:        derefTrim(c.Phone),
+		Phone:        derefPhoneTrim(c.Phone),
 		Email:        derefTrim(c.Email),
 		Href:         routePath(app, nameDetail, itoa64(c.ID)),
 	}
@@ -837,6 +841,29 @@ func pageURL(basePath, q, sort string, page int, columns string, pageSize int) s
 		return basePath
 	}
 	return basePath + "?" + enc
+}
+
+func parseOptionalPhone(raw string) (*pgdb.PhoneNumber, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+	country := pgdb.DefaultPhoneCountry()
+	if country == "" {
+		country = "IN"
+	}
+	parsed, err := pgdb.ParsePhoneNumber(trimmed, country)
+	if err != nil {
+		return nil, err
+	}
+	return &parsed, nil
+}
+
+func derefPhoneTrim(p *pgdb.PhoneNumber) string {
+	if p == nil {
+		return ""
+	}
+	return strings.TrimSpace(string(*p))
 }
 
 func pickerPageURL(basePath, forID string, multi bool, q, sort string, page int, columns string, pageSize int) string {

@@ -1568,7 +1568,7 @@ func preferencesFromValuesErr(vals map[string][]string) (preferences, error) {
 	}
 	p := preferences{
 		MovementNumberFormat: get("movement_number_format"), CompanyName: get("company_name"), CompanyAddress: get("company_address"),
-		CompanyPhone: get("company_phone"), CompanyEmail: get("company_email"), CompanyGSTIN: get("company_gstin"),
+		CompanyPhone: pgdb.PhoneNumber(get("company_phone")), CompanyEmail: get("company_email"), CompanyGSTIN: get("company_gstin"),
 		Terms: get("terms_and_conditions"), MovementInTemplate: get("movement_in_template"), MovementOutTemplate: get("movement_out_template"),
 	}
 	if id := parsePositiveInt64(get("logo_vnode_id")); id > 0 {
@@ -1597,7 +1597,7 @@ func preferencesForm(ctx context.Context, app *core.App, prefs preferences, errT
 	return fragments.FormView{
 		Title: "Inventory preferences", Action: routePath(app, namePrefsSubmit), Error: errText,
 		NumberFormat: prefs.MovementNumberFormat, CompanyName: prefs.CompanyName, CompanyAddress: prefs.CompanyAddress,
-		CompanyPhone: prefs.CompanyPhone, CompanyEmail: prefs.CompanyEmail, CompanyGSTIN: prefs.CompanyGSTIN, Terms: prefs.Terms,
+		CompanyPhone: string(prefs.CompanyPhone), CompanyEmail: prefs.CompanyEmail, CompanyGSTIN: prefs.CompanyGSTIN, Terms: prefs.Terms,
 		LogoID: idString(prefs.LogoVNodeID), LogoDisplay: logoDisplay, LogoHref: webcomponents.AppendQuery(fileHref, "for", "logo"),
 		SignatureID: idString(prefs.SignatureVNodeID), SignatureDisplay: signatureDisplay, SignatureHref: webcomponents.AppendQuery(fileHref, "for", "signature"),
 		InTemplate: prefs.MovementInTemplate, OutTemplate: prefs.MovementOutTemplate,

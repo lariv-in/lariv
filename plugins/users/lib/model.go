@@ -17,7 +17,7 @@ type User struct {
 	UpdatedAt     *time.Time
 	Name          string
 	Email         *string
-	Phone         string
+	Phone         pgdb.PhoneNumber
 	Role          string
 	Password      []byte
 	PasswordSalt  []byte
@@ -40,7 +40,7 @@ func installModel(app *core.App) {
 	updatedAt := &pgdb.Field[*time.Time]{Column: "updated_at"}
 	name := &pgdb.Field[string]{Column: "name", Required: true}
 	email := &pgdb.Field[*string]{Column: "email"}
-	phone := &pgdb.Field[string]{Column: "phone", Required: true, HasDef: true, DefaultVal: ""}
+	phone := &pgdb.Field[pgdb.PhoneNumber]{Column: "phone", Required: true, HasDef: true, DefaultVal: pgdb.PhoneNumber("")}
 	role := &pgdb.Field[string]{Column: "role", Required: true}
 	password := &pgdb.Field[[]byte]{Column: "password"}
 	passwordSalt := &pgdb.Field[[]byte]{Column: "password_salt"}

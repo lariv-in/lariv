@@ -1,6 +1,6 @@
 import { LarivFieldText } from "./lariv-field-text.js";
 
-class LarivFieldLink extends LarivFieldText {
+export class LarivFieldLink extends LarivFieldText {
   static bodyTag = "a";
 
   fieldStyle() {

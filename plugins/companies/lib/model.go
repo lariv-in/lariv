@@ -24,7 +24,7 @@ type Company struct {
 	GSTIN         *string
 	CIN           *string
 	PAN           *string
-	Phone         *string
+	Phone         *pgdb.PhoneNumber
 	Email         *string
 	LogoVNodeID   *int64
 	BankAccountID *int64
@@ -72,7 +72,7 @@ type CompanyWrite struct {
 	GSTIN         *string
 	CIN           *string
 	PAN           *string
-	Phone         *string
+	Phone         *pgdb.PhoneNumber
 	Email         *string
 	LogoVNodeID   *int64
 	BankAccountID *int64
@@ -101,7 +101,7 @@ func installModel(app *core.App) {
 	gstin := &pgdb.Field[*string]{Column: "gstin"}
 	cin := &pgdb.Field[*string]{Column: "cin"}
 	pan := &pgdb.Field[*string]{Column: "pan"}
-	phone := &pgdb.Field[*string]{Column: "phone"}
+	phone := &pgdb.Field[*pgdb.PhoneNumber]{Column: "phone"}
 	email := &pgdb.Field[*string]{Column: "email"}
 	logoVNodeID := &pgdb.Field[*int64]{Column: "logo_vnode_id"}
 	bankAccountID := &pgdb.Field[*int64]{Column: "bank_account_id"}

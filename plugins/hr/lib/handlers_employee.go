@@ -57,7 +57,7 @@ func employeeCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 		renderEmployeeFormError(app, w, r, "New employee", routePath(app, nameEmpCreateSub), vals, "selected user not found", true)
 		return
 	}
-	person := personInput{Name: user.Name, Mobile: user.Phone, Email: str(user.Email)}
+	person := personInput{Name: user.Name, Mobile: string(user.Phone), Email: str(user.Email)}
 	profile := profileFromVals(vals)
 	id, err := createEmployeeForUser(ctx, pool, app, userID, person, profile, files, actorCanEditAdmin(app, r))
 	if err != nil {

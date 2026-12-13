@@ -4,17 +4,22 @@ import (
 	"fmt"
 	"strings"
 
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	"github.com/nyaruka/phonenumbers"
 )
 
-// PhoneLinks parses raw as an Indian phone number and returns tel: and https://wa.me/ URLs.
-// Empty or invalid phone numbers return ("", "").
+// PhoneLinks parses raw using the configured default country (falling back to "IN")
+// and returns tel: and https://wa.me/ URLs. Empty or invalid phone numbers return ("", "").
 func PhoneLinks(raw string) (telHref string, whatsappHref string) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return "", ""
 	}
-	num, err := phonenumbers.Parse(trimmed, "IN")
+	country := pgdb.DefaultPhoneCountry()
+	if country == "" {
+		country = "IN"
+	}
+	num, err := phonenumbers.Parse(trimmed, country)
 	if err != nil || !phonenumbers.IsValidNumber(num) {
 		return "", ""
 	}

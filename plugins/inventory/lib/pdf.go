@@ -102,7 +102,7 @@ func sampleDoc(kind string, prefs preferences) pdfDoc {
 		References:     [][2]string{{"Reference", "PO-123"}, {"E-Way Bill No.", "391234567890"}},
 		CompanyName:    firstNonEmpty(prefs.CompanyName, "Acme"),
 		CompanyAddress: financecommon.TypstAddressLines(financecommon.TypstMarkup(firstNonEmpty(prefs.CompanyAddress, "Pune"))),
-		CompanyPhone:   firstNonEmpty(prefs.CompanyPhone, "020"),
+		CompanyPhone:   firstNonEmpty(string(prefs.CompanyPhone), "020"),
 		CompanyEmail:   firstNonEmpty(prefs.CompanyEmail, "a@b.c"),
 		CompanyGSTIN:   firstNonEmpty(prefs.CompanyGSTIN, "27AAAAA0000A1Z5"),
 		Terms:          firstNonEmpty(prefs.Terms, "Goods received in good condition."),
@@ -189,7 +189,7 @@ func fillContact(ctx context.Context, app *core.App, id int64, party *pdfParty) 
 		party.Name = contact.Name
 	}
 	if contact.Phone != nil {
-		party.Phone = *contact.Phone
+		party.Phone = contact.Phone.String()
 	}
 	if contact.Email != nil {
 		party.Email = *contact.Email
@@ -212,7 +212,7 @@ func fillCompany(ctx context.Context, app *core.App, id int64, party *pdfParty) 
 		party.Address = format(company)
 	}
 	if company.Phone != nil {
-		party.Phone = *company.Phone
+		party.Phone = company.Phone.String()
 	}
 	if company.Email != nil {
 		party.Email = *company.Email
@@ -242,7 +242,7 @@ func applyPrefs(doc *pdfDoc, prefs preferences) {
 		doc.CompanyAddress = financecommon.TypstAddressLines(financecommon.TypstMarkup(strings.TrimSpace(prefs.CompanyAddress)))
 	}
 	if doc.CompanyPhone == "" {
-		doc.CompanyPhone = prefs.CompanyPhone
+		doc.CompanyPhone = string(prefs.CompanyPhone)
 	}
 	if doc.CompanyEmail == "" {
 		doc.CompanyEmail = prefs.CompanyEmail

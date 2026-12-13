@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	"github.com/lariv-in/lariv/core"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
 )
@@ -83,7 +84,7 @@ func TestContactDBLifecycleSearchAndServices(t *testing.T) {
 
 	companyID := int64(1)
 	email := "ada@example.com"
-	phone := "9876543210"
+	phone := pgdb.PhoneNumber("9876543210")
 	created, err := createFn(ctx, ContactWrite{
 		CompanyID: &companyID,
 		Name:      "Ada Lovelace",

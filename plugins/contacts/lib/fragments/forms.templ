@@ -15,7 +15,7 @@ templ ContactForm(v FormView) {
 			></lariv-input-foreign-key>
 			<lariv-input-text name="name" label="Name" value={ v.Name } required?={ true }></lariv-input-text>
 			<lariv-input-email name="email" label="Email" value={ v.Email }></lariv-input-email>
-			<lariv-input-text name="phone" label="Phone" value={ v.Phone }></lariv-input-text>
+			<lariv-input-phone name="phone" label="Phone" value={ v.Phone }></lariv-input-phone>
 			<lariv-input-checkbox name="is_primary" label="Primary contact" checked?={ v.IsPrimary }></lariv-input-checkbox>
 		</lariv-container-column>
 		<lariv-container-row slot="actions">

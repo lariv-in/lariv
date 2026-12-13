@@ -222,7 +222,7 @@ func validateUserForm(app *core.App, form *userForm, self bool, actualRole, curr
 	if err != nil || phone == "" {
 		form.Errors["phone"] = "Enter a valid phone number."
 	} else {
-		form.Phone = phone
+		form.Phone = string(phone)
 	}
 	form.Timezone = strings.TrimSpace(form.Timezone)
 	if form.Timezone == "" {

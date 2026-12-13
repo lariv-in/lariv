@@ -18,7 +18,7 @@ templ PersonCreate(v PersonFormView) {
 		}
 		<lariv-field-title slot="inputs" label={ v.Title }></lariv-field-title>
 		<lariv-input-text slot="inputs" name="name" label="Name" value={ v.Name } required></lariv-input-text>
-		<lariv-input-text slot="inputs" name="mobile" label="Mobile" value={ v.Mobile } required></lariv-input-text>
+		<lariv-input-phone slot="inputs" name="mobile" label="Mobile" value={ v.Mobile } required></lariv-input-phone>
 		<lariv-input-text slot="inputs" name="email" label="Email" value={ v.Email } required></lariv-input-text>
 		<lariv-button-submit slot="actions">Create</lariv-button-submit>
 	</lariv-form>
@@ -51,7 +51,7 @@ templ ApplicantForm(v ApplicantFormView) {
 		}
 		<lariv-field-title slot="inputs" label={ v.Title }></lariv-field-title>
 		<lariv-input-text slot="inputs" name="name" label="Name" value={ v.A.Name } required></lariv-input-text>
-		<lariv-input-text slot="inputs" name="mobile" label="Mobile" value={ v.A.Mobile } required></lariv-input-text>
+		<lariv-input-phone slot="inputs" name="mobile" label="Mobile" value={ v.A.Mobile } required></lariv-input-phone>
 		<lariv-input-text slot="inputs" name="email" label="Email" value={ v.A.Email } required></lariv-input-text>
 		<lariv-input-text slot="inputs" name="date_of_birth" label="Date of birth" value={ v.A.DateOfBirth } placeholder="YYYY-MM-DD"></lariv-input-text>
 		<lariv-input-select slot="inputs" name="gender" label="Gender" value={ v.A.Gender }>
@@ -144,7 +144,7 @@ templ EmployeeForm(v EmployeeFormView) {
 			<lariv-input-foreign-key slot="inputs" id="user_id" name="user_id" label="User" value={ v.E.UserID } display={ v.E.UserDisplay } href={ v.UserHref } placeholder="Select user…" required></lariv-input-foreign-key>
 		} else {
 			<lariv-input-text slot="inputs" name="name" label="Name" value={ v.E.Name } required></lariv-input-text>
-			<lariv-input-text slot="inputs" name="mobile" label="Mobile" value={ v.E.Mobile } required></lariv-input-text>
+			<lariv-input-phone slot="inputs" name="mobile" label="Mobile" value={ v.E.Mobile } required></lariv-input-phone>
 			<lariv-input-text slot="inputs" name="email" label="Email" value={ v.E.Email } required></lariv-input-text>
 		}
 		if v.CanEditAdmin {
@@ -192,7 +192,7 @@ templ EmployeeForm(v EmployeeFormView) {
 			<lariv-input-text name="permanent_pin_code" label="Permanent PIN" value={ v.E.PermanentPinCode }></lariv-input-text>
 			<lariv-input-text name="emergency_contact_name" label="Emergency name" value={ v.E.EmergencyContactName }></lariv-input-text>
 			<lariv-input-text name="emergency_contact_relation" label="Emergency relation" value={ v.E.EmergencyContactRelation }></lariv-input-text>
-			<lariv-input-text name="emergency_contact_mobile" label="Emergency mobile" value={ v.E.EmergencyContactMobile }></lariv-input-text>
+			<lariv-input-phone name="emergency_contact_mobile" label="Emergency mobile" value={ v.E.EmergencyContactMobile }></lariv-input-phone>
 		</lariv-label-newline>
 		<lariv-label-newline slot="inputs" title="Identity">
 			<lariv-input-text name="pf_number" label="PF number" value={ v.E.PFNumber }></lariv-input-text>

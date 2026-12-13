@@ -266,7 +266,7 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			companyHref = p
 		}
 	}
-	telHref, whatsappHref := PhoneLinks(derefTrim(c.Phone))
+	telHref, whatsappHref := PhoneLinks(derefPhoneTrim(c.Phone))
 	email := derefTrim(c.Email)
 	primaryLabel := "No"
 	if c.IsPrimary {
@@ -279,7 +279,7 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Company:      companyName,
 		CompanyHref:  companyHref,
 		Email:        email,
-		Phone:        derefTrim(c.Phone),
+		Phone:        derefPhoneTrim(c.Phone),
 		PrimaryLabel: primaryLabel,
 		TelHref:      telHref,
 		WhatsAppHref: whatsappHref,
@@ -399,7 +399,7 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		CompanyPickerHref: companyPickerHref(app),
 		Name:              c.Name,
 		Email:             derefTrim(c.Email),
-		Phone:             derefTrim(c.Phone),
+		Phone:             derefPhoneTrim(c.Phone),
 		IsPrimary:         c.IsPrimary,
 	}
 	crumbs := []fragments.Crumb{
@@ -568,11 +568,15 @@ func parseContactForm(vals url.Values) (ContactWrite, error) {
 	}
 	isPrimaryRaw := strings.TrimSpace(vals.Get("is_primary"))
 	isPrimary := isPrimaryRaw == "on" || isPrimaryRaw == "true" || isPrimaryRaw == "1"
+	phone, err := parseOptionalPhone(vals.Get("phone"))
+	if err != nil {
+		return ContactWrite{}, ValidationError{Message: "enter a valid phone number"}
+	}
 	return ContactWrite{
 		CompanyID: companyID,
 		Name:      name,
 		Email:     optString(vals.Get("email")),
-		Phone:     optString(vals.Get("phone")),
+		Phone:     phone,
 		IsPrimary: isPrimary,
 	}, nil
 }
@@ -609,6 +613,29 @@ func optString(raw string) *string {
 	return &trimmed
 }
 
+func parseOptionalPhone(raw string) (*pgdb.PhoneNumber, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+	country := pgdb.DefaultPhoneCountry()
+	if country == "" {
+		country = "IN"
+	}
+	parsed, err := pgdb.ParsePhoneNumber(trimmed, country)
+	if err != nil {
+		return nil, err
+	}
+	return &parsed, nil
+}
+
+func derefPhoneTrim(p *pgdb.PhoneNumber) string {
+	if p == nil {
+		return ""
+	}
+	return strings.TrimSpace(string(*p))
+}
+
 func contactRowView(app *core.App, c ContactWithCompany) fragments.ContactRow {
 	primaryLabel := "No"
 	if c.IsPrimary {
@@ -619,7 +646,7 @@ func contactRowView(app *core.App, c ContactWithCompany) fragments.ContactRow {
 		Name:         c.Name,
 		Company:      c.CompanyName,
 		Email:        derefTrim(c.Email),
-		Phone:        derefTrim(c.Phone),
+		Phone:        derefPhoneTrim(c.Phone),
 		PrimaryLabel: primaryLabel,
 		Href:         routePath(app, nameDetail, itoa64(c.ID)),
 	}

@@ -4,7 +4,7 @@ import (
 	"net/mail"
 	"strings"
 
-	"github.com/nyaruka/phonenumbers"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
 func normalizeEmail(raw string) (*string, error) {
@@ -20,14 +20,10 @@ func normalizeEmail(raw string) (*string, error) {
 	return &address, nil
 }
 
-func normalizePhone(raw string) (string, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return "", nil
+func normalizePhone(raw string) (pgdb.PhoneNumber, error) {
+	country := pgdb.DefaultPhoneCountry()
+	if country == "" {
+		country = "IN"
 	}
-	num, err := phonenumbers.Parse(raw, "IN")
-	if err != nil {
-		return "", err
-	}
-	return phonenumbers.Format(num, phonenumbers.E164), nil
+	return pgdb.ParsePhoneNumber(raw, country)
 }

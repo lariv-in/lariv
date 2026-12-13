@@ -1,6 +1,10 @@
 package lib
 
-import "time"
+import (
+	"time"
+
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+)
 
 // Domain models for HR rows. Nullable columns map to pointers.
 
@@ -10,7 +14,7 @@ type Applicant struct {
 	UpdatedAt     *time.Time
 	UserID        int64
 	Name          string
-	Mobile        string
+	Mobile        pgdb.PhoneNumber
 	Email         string
 	DateOfBirth   *time.Time
 	Gender        *string
@@ -41,7 +45,7 @@ type Employee struct {
 	ManagerID                *int64
 	ScheduleID               *int64
 	Name                     *string
-	Mobile                   *string
+	Mobile                   *pgdb.PhoneNumber
 	Email                    *string
 	Verified                 bool
 	FathersName              *string
@@ -60,7 +64,7 @@ type Employee struct {
 	PermanentPinCode         *string
 	EmergencyContactName     *string
 	EmergencyContactRelation *string
-	EmergencyContactMobile   *string
+	EmergencyContactMobile   *pgdb.PhoneNumber
 	PFNumber                 *string
 	AadharNumber             *string
 	PANNumber                *string
@@ -91,7 +95,7 @@ type ExEmployee struct {
 	CreatedAt    *time.Time
 	UserID       int64
 	Name         string
-	Mobile       string
+	Mobile       pgdb.PhoneNumber
 	Email        string
 	TerminatedAt time.Time
 }

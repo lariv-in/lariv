@@ -295,6 +295,11 @@ func TestSelectionComponents(t *testing.T) {
 	if !strings.Contains(fieldLink, `static bodyTag = "a"`) || !strings.Contains(fieldLink, `decorateBody(`) {
 		t.Fatal("lariv-field-link should render its body as an anchor")
 	}
+
+	fieldPhone := reg["lariv-field-phone"].Source
+	if !strings.Contains(fieldPhone, `static bodyTag = "a"`) || !strings.Contains(fieldPhone, `tel:`) {
+		t.Fatal("lariv-field-phone should render its body as a tel: anchor")
+	}
 }
 
 func TestTablePersistenceInLocalStorage(t *testing.T) {

@@ -55,7 +55,7 @@ type listFilter struct {
 type newUser struct {
 	Name     string
 	Email    *string
-	Phone    string
+	Phone    pgdb.PhoneNumber
 	Role     string
 	Timezone string
 	Password []byte
@@ -65,7 +65,7 @@ type newUser struct {
 type userPatch struct {
 	Name     string
 	Email    *string
-	Phone    string
+	Phone    pgdb.PhoneNumber
 	Timezone string
 	Role     string
 	SetRole  bool
@@ -738,7 +738,7 @@ func allUsers(ctx context.Context, pool *pgxpool.Pool, app *core.App) ([]User, e
 	return users, nil
 }
 
-func updateContact(ctx context.Context, pool *pgxpool.Pool, app *core.App, id int64, email *string, phone string) error {
+func updateContact(ctx context.Context, pool *pgxpool.Pool, app *core.App, id int64, email *string, phone pgdb.PhoneNumber) error {
 	model, err := Model(app)
 	if err != nil {
 		return err

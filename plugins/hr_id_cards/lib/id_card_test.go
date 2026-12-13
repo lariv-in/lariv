@@ -23,11 +23,12 @@ import (
 	"github.com/lariv-in/lariv/plugins/hr_id_cards/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 func sampleIDCardEmployee() hr.Employee {
-	name, mobile, email := "Asha <Rao>", "9000000000", "asha@example.com"
+	name, mobile, email := "Asha <Rao>", pgdb.PhoneNumber("9000000000"), "asha@example.com"
 	joined := time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC)
 	return hr.Employee{ID: 3, UserID: 8, EmployeeCode: "202600008", Name: &name, Mobile: &mobile, Email: &email, DateOfJoining: &joined}
 }

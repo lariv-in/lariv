@@ -527,7 +527,7 @@ func renderUserDetail(app *core.App, ctx context.Context) templ.Component {
 	return fragments.UserDetail(app, ctx, fragments.Detail{
 		Name:          user.Name,
 		Email:         emailText(user.Email),
-		Phone:         user.Phone,
+		Phone:         string(user.Phone),
 		Role:          TitleOf(app, user.Role),
 		Timezone:      user.Timezone,
 		LastLogin:     formatWhen(user.LastLoginTime, state.Timezone),
@@ -595,7 +595,7 @@ func tableRows(app *core.App, ctx context.Context, view listView, enabled map[st
 			ID:            idStr,
 			Name:          user.Name,
 			Email:         emailText(user.Email),
-			Phone:         user.Phone,
+			Phone:         string(user.Phone),
 			Href:          href,
 			EditHref:      editHref,
 			DeleteAction:  deleteAction,

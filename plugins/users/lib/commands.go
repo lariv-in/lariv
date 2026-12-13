@@ -179,7 +179,7 @@ func runRevalidate(cmd *cobra.Command, app *core.App) error {
 		}
 		phone := user.Phone
 		if phone != "" {
-			phone, err = normalizePhone(phone)
+			phone, err = normalizePhone(string(phone))
 			if err != nil {
 				slog.Warn("failed to parse user phone during revalidation", "user_id", user.ID, "phone", user.Phone, "name", user.Name, "err", err)
 				skipped++

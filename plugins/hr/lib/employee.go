@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	fsLib "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
@@ -45,10 +46,14 @@ func findUserByID(ctx context.Context, pool *pgxpool.Pool, id int64) (UserSnapsh
 }
 
 func createHrUser(ctx context.Context, pool *pgxpool.Pool, app *core.App, name, mobile, email, role, plainPassword string) (int64, error) {
+	parsedMobile, err := parseHRPhone(mobile)
+	if err != nil {
+		return 0, &ValidationError{Msg: "enter a valid mobile number"}
+	}
 	var id int64
-	err := pool.QueryRow(ctx, `INSERT INTO users.users (created_at, updated_at, name, email, phone, role, timezone)
+	err = pool.QueryRow(ctx, `INSERT INTO users.users (created_at, updated_at, name, email, phone, role, timezone)
 		VALUES (now(), now(), $1, $2, $3, $4, 'Asia/Kolkata') RETURNING id`,
-		strings.TrimSpace(name), nullable(email), strings.TrimSpace(mobile), role).Scan(&id)
+		strings.TrimSpace(name), nullable(email), parsedMobile, role).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -93,7 +98,7 @@ func createEmployeeForUser(ctx context.Context, pool *pgxpool.Pool, app *core.Ap
 	}
 	// default employee code
 	user, _, _ := findUserByID(ctx, pool, userID)
-	emp := Employee{ID: id, UserID: userID, Name: nullable(person.Name), Mobile: nullable(person.Mobile), Email: nullable(person.Email)}
+	emp := Employee{ID: id, UserID: userID, Name: nullable(person.Name), Mobile: nullablePhone(person.Mobile), Email: nullable(person.Email)}
 	format := loadEmployeeIDFormat(ctx, pool)
 	code, err := RenderEmployeeCode(format, emp, user)
 	if err != nil {
@@ -129,7 +134,31 @@ func loadEmployeeIDFormat(ctx context.Context, pool *pgxpool.Pool) string {
 	return DefaultEmployeeIDFormat
 }
 
+func parseHRPhone(raw string) (pgdb.PhoneNumber, error) {
+	country := pgdb.DefaultPhoneCountry()
+	if country == "" {
+		country = "IN"
+	}
+	return pgdb.ParsePhoneNumber(raw, country)
+}
+
+func nullablePhone(raw string) *pgdb.PhoneNumber {
+	parsed, err := parseHRPhone(raw)
+	if err != nil || parsed == "" {
+		return nil
+	}
+	return &parsed
+}
+
 func applyProfile(ctx context.Context, tx pgx.Tx, id int64, p employeeProfileInput) error {
+	emergencyMobile := strings.TrimSpace(p.EmergencyContactMobile)
+	if emergencyMobile != "" {
+		parsed, err := parseHRPhone(emergencyMobile)
+		if err != nil {
+			return &ValidationError{Msg: "enter a valid emergency contact mobile number"}
+		}
+		emergencyMobile = string(parsed)
+	}
 	_, err := tx.Exec(ctx, `UPDATE hr.hr_employees SET
 		fathers_name = $2, date_of_birth = NULLIF($3,'')::date, gender = NULLIF($4,''), marital_status = NULLIF($5,''),
 		nationality = NULLIF($6,''), is_disabled = $7, disability_type = NULLIF($8,''), blood_group = NULLIF($9,'')::hr.hr_blood_group,
@@ -149,7 +178,7 @@ func applyProfile(ctx context.Context, tx pgx.Tx, id int64, p employeeProfileInp
 		nullable(p.FathersName), strings.TrimSpace(p.DateOfBirth), p.Gender, p.MaritalStatus, p.Nationality, p.IsDisabled,
 		nullable(p.DisabilityType), nullable(p.BloodGroup), nullable(p.IdentificationMark), nullable(p.PresentAddress),
 		nullable(p.PresentPinCode), nullable(p.PermanentAddress), nullable(p.PermanentPinCode), nullable(p.EmergencyContactName),
-		nullable(p.EmergencyContactRel), nullable(p.EmergencyContactMobile), nullable(p.PFNumber), nullable(p.AadharNumber),
+		nullable(p.EmergencyContactRel), nullable(emergencyMobile), nullable(p.PFNumber), nullable(p.AadharNumber),
 		nullable(p.PANNumber), nullable(p.AccountHolderName), nullable(p.AccountNumber), nullable(p.AccountIFSCCode),
 		nullable(p.AccountType), nullable(p.Qualifications),
 		p.PhotographVNodeID, p.AadharVNodeID, p.PANVNodeID, p.PassportVNodeID, p.ResumeVNodeID)

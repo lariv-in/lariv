@@ -9,6 +9,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	companies "github.com/lariv-in/lariv/plugins/companies/lib"
 	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 )
 
@@ -133,7 +134,7 @@ func installScriptBindings(app *core.App) {
 					"name":  r.Name,
 					"city":  derefStr(r.City),
 					"email": derefStr(r.Email),
-					"phone": derefStr(r.Phone),
+					"phone": derefPhone(r.Phone),
 				})
 			}
 			return map[string]any{"results": results}, nil
@@ -181,6 +182,10 @@ func parseCompanyWrite(obj map[string]any) (companies.CompanyWrite, error) {
 	if err != nil {
 		return companies.CompanyWrite{}, err
 	}
+	phone, err := optPhone(obj["phone"])
+	if err != nil {
+		return companies.CompanyWrite{}, err
+	}
 	return companies.CompanyWrite{
 		Name:         name,
 		AddressLine1: optStr(obj["address_line_1"]),
@@ -192,7 +197,7 @@ func parseCompanyWrite(obj map[string]any) (companies.CompanyWrite, error) {
 		GSTIN:        optStr(obj["gstin"]),
 		CIN:          optStr(obj["cin"]),
 		PAN:          optStr(obj["pan"]),
-		Phone:        optStr(obj["phone"]),
+		Phone:        phone,
 		Email:        optStr(obj["email"]),
 	}, nil
 }
@@ -243,7 +248,7 @@ func companyMap(c companies.Company) map[string]any {
 		"gstin":          derefStr(c.GSTIN),
 		"cin":            derefStr(c.CIN),
 		"pan":            derefStr(c.PAN),
-		"phone":          derefStr(c.Phone),
+		"phone":          derefPhone(c.Phone),
 		"email":          derefStr(c.Email),
 	}
 }
@@ -265,6 +270,29 @@ func derefStr(s *string) any {
 		return nil
 	}
 	return *s
+}
+
+func optPhone(v any) (*pgdb.PhoneNumber, error) {
+	s := optStr(v)
+	if s == nil {
+		return nil, nil
+	}
+	country := pgdb.DefaultPhoneCountry()
+	if country == "" {
+		country = "IN"
+	}
+	p, err := pgdb.ParsePhoneNumber(*s, country)
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+func derefPhone(p *pgdb.PhoneNumber) any {
+	if p == nil {
+		return nil
+	}
+	return string(*p)
 }
 
 func requireObjectArg(name string, args []any) (map[string]any, error) {

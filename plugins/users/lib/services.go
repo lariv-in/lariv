@@ -45,7 +45,7 @@ func findByIdentifierService(app *core.App) FindByIdentifierFunc {
 		if err != nil || phone == "" {
 			return User{}, false, nil
 		}
-		user, err = findAuthBy(ctx, pool, app, "phone", phone)
+		user, err = findAuthBy(ctx, pool, app, "phone", string(phone))
 		return foundResult(user, err)
 	}
 }

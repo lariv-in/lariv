@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	fsLib "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
 // EmployeeProfileGaps returns labels of required employee profile fields that are still empty.
@@ -23,11 +24,12 @@ import (
 // are set by an admin, so they do not block the employee from finishing the profile form.
 func EmployeeProfileGaps(e Employee) []string {
 	textMissing := func(p *string) bool { return p == nil || strings.TrimSpace(*p) == "" }
+	phoneMissing := func(p *pgdb.PhoneNumber) bool { return p == nil || strings.TrimSpace(string(*p)) == "" }
 	var gaps []string
 	if textMissing(e.Name) {
 		gaps = append(gaps, "name")
 	}
-	if textMissing(e.Mobile) {
+	if phoneMissing(e.Mobile) {
 		gaps = append(gaps, "mobile")
 	}
 	if textMissing(e.Email) {
@@ -81,7 +83,7 @@ func EmployeeProfileGaps(e Employee) []string {
 	if textMissing(e.EmergencyContactRelation) {
 		gaps = append(gaps, "emergency contact relation")
 	}
-	if textMissing(e.EmergencyContactMobile) {
+	if phoneMissing(e.EmergencyContactMobile) {
 		gaps = append(gaps, "emergency contact mobile")
 	}
 	if textMissing(e.AadharNumber) {
@@ -187,6 +189,9 @@ func validatePerson(name, mobile, email string) error {
 	}
 	if strings.TrimSpace(mobile) == "" {
 		return &ValidationError{Msg: "mobile is required"}
+	}
+	if _, err := parseHRPhone(mobile); err != nil {
+		return &ValidationError{Msg: "enter a valid mobile number"}
 	}
 	if strings.TrimSpace(email) == "" {
 		return &ValidationError{Msg: "email is required"}

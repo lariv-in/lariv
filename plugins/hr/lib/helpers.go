@@ -12,6 +12,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	"github.com/lariv-in/lariv/plugins/hr/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -20,6 +21,13 @@ func str(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+func phoneStr(p *pgdb.PhoneNumber) string {
+	if p == nil {
+		return ""
+	}
+	return string(*p)
 }
 
 func dateStr(t *time.Time) string {
@@ -73,13 +81,13 @@ func employeeValuesFromModel(e Employee) fragments.EmployeeValues {
 		sched = itoa64(*e.ScheduleID)
 	}
 	return fragments.EmployeeValues{
-		Name: str(e.Name), Mobile: str(e.Mobile), Email: str(e.Email),
+		Name: str(e.Name), Mobile: phoneStr(e.Mobile), Email: str(e.Email),
 		FathersName: str(e.FathersName), DateOfBirth: dateStr(e.DateOfBirth), Gender: str(e.Gender),
 		MaritalStatus: str(e.MaritalStatus), Nationality: str(e.Nationality), IsDisabled: disabled, DisabilityType: str(e.DisabilityType),
 		BloodGroup: str(e.BloodGroup), IdentificationMark: str(e.IdentificationMark),
 		PresentAddress: str(e.PresentAddress), PresentPinCode: str(e.PresentPinCode),
 		PermanentAddress: str(e.PermanentAddress), PermanentPinCode: str(e.PermanentPinCode),
-		EmergencyContactName: str(e.EmergencyContactName), EmergencyContactRelation: str(e.EmergencyContactRelation), EmergencyContactMobile: str(e.EmergencyContactMobile),
+		EmergencyContactName: str(e.EmergencyContactName), EmergencyContactRelation: str(e.EmergencyContactRelation), EmergencyContactMobile: phoneStr(e.EmergencyContactMobile),
 		PFNumber: str(e.PFNumber), AadharNumber: str(e.AadharNumber), PANNumber: str(e.PANNumber),
 		AccountHolderName: str(e.AccountHolderName), AccountNumber: str(e.AccountNumber), AccountIFSCCode: str(e.AccountIFSCCode), AccountType: str(e.AccountType),
 		Qualifications: str(e.Qualifications), Verified: e.Verified,
@@ -116,7 +124,7 @@ func employeeValuesFromVals(vals url.Values) fragments.EmployeeValues {
 func employeeDetailFields(e Employee) []fragments.Field {
 	f := []fragments.Field{
 		{Label: "Employee code", Value: e.EmployeeCode},
-		{Label: "Mobile", Value: str(e.Mobile)},
+		{Label: "Mobile", Value: phoneStr(e.Mobile)},
 		{Label: "Email", Value: str(e.Email)},
 		{Label: "Verified", Value: boolLabel(e.Verified)},
 		{Label: "Father's name", Value: str(e.FathersName)},

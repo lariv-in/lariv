@@ -16,7 +16,7 @@ type Contact struct {
 	CompanyID *int64
 	Name      string
 	Email     *string
-	Phone     *string
+	Phone     *pgdb.PhoneNumber
 	IsPrimary bool
 }
 
@@ -31,7 +31,7 @@ type ContactWrite struct {
 	CompanyID *int64
 	Name      string
 	Email     *string
-	Phone     *string
+	Phone     *pgdb.PhoneNumber
 	IsPrimary bool
 }
 
@@ -51,7 +51,7 @@ func installModel(app *core.App) {
 	companyID := &pgdb.Field[*int64]{Column: "company_id"}
 	name := &pgdb.Field[string]{Column: "name", Required: true}
 	email := &pgdb.Field[*string]{Column: "email"}
-	phone := &pgdb.Field[*string]{Column: "phone"}
+	phone := &pgdb.Field[*pgdb.PhoneNumber]{Column: "phone"}
 	isPrimary := &pgdb.Field[bool]{Column: "is_primary", HasDef: true}
 
 	app.SetItem(&pgdb.Model{

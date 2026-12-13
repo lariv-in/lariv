@@ -131,11 +131,11 @@ func phonePost(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	if err := sendSMSOTP(r.Context(), pool, cache, user.Phone); err != nil {
+	if err := sendSMSOTP(r.Context(), pool, cache, string(user.Phone)); err != nil {
 		fail(msgSendFailed)
 		return
 	}
-	href, err := verifyHref(app, user.Phone)
+	href, err := verifyHref(app, string(user.Phone))
 	if err != nil {
 		serverError(w, err)
 		return

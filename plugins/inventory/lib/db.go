@@ -13,6 +13,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
 func poolFromBus(app *core.App) (*pgxpool.Pool, error) {
@@ -60,7 +61,7 @@ type preferences struct {
 	MovementNumberFormat string
 	CompanyName          string
 	CompanyAddress       string
-	CompanyPhone         string
+	CompanyPhone         pgdb.PhoneNumber
 	CompanyEmail         string
 	CompanyGSTIN         string
 	Terms                string
@@ -763,7 +764,7 @@ func loadPreferences(ctx context.Context, q interface {
 	p.MovementNumberFormat = deref(format)
 	p.CompanyName = deref(name)
 	p.CompanyAddress = deref(address)
-	p.CompanyPhone = deref(phone)
+	p.CompanyPhone = pgdb.PhoneNumber(deref(phone))
 	p.CompanyEmail = deref(email)
 	p.CompanyGSTIN = deref(gstin)
 	p.Terms = deref(terms)
@@ -776,7 +777,15 @@ func loadPreferences(ctx context.Context, q interface {
 }
 
 func savePreferences(ctx context.Context, pool *pgxpool.Pool, p preferences) error {
-	_, err := pool.Exec(ctx, `
+	country := pgdb.DefaultPhoneCountry()
+	if country == "" {
+		country = "IN"
+	}
+	companyPhone, err := pgdb.ParsePhoneNumber(string(p.CompanyPhone), country)
+	if err != nil {
+		return errors.New("enter a valid company phone number")
+	}
+	_, err = pool.Exec(ctx, `
 		INSERT INTO inventory.inventory_preferences (
 			id, created_at, updated_at, movement_number_format, company_name, company_address, company_phone,
 			company_email, company_gstin, terms_and_conditions, logo_vnode_id, signature_vnode_id,
@@ -797,7 +806,7 @@ func savePreferences(ctx context.Context, pool *pgxpool.Pool, p preferences) err
 			movement_out_template = EXCLUDED.movement_out_template,
 			default_references = EXCLUDED.default_references`,
 		optionalText(p.MovementNumberFormat), optionalText(p.CompanyName), optionalText(p.CompanyAddress),
-		optionalText(p.CompanyPhone), optionalText(p.CompanyEmail), optionalText(p.CompanyGSTIN), optionalText(p.Terms),
+		optionalText(string(companyPhone)), optionalText(p.CompanyEmail), optionalText(p.CompanyGSTIN), optionalText(p.Terms),
 		p.LogoVNodeID, p.SignatureVNodeID, optionalText(p.MovementInTemplate), optionalText(p.MovementOutTemplate),
 		financecommon.NormalizeReferences(p.DefaultReferences))
 	return err

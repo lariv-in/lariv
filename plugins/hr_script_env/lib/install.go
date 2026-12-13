@@ -9,6 +9,7 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	hrleaves "github.com/lariv-in/lariv/plugins/hr_leaves/lib"
 	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
@@ -92,7 +93,7 @@ func installScriptBindings(app *core.App) {
 				"id":            x.ID,
 				"user_id":       x.UserID,
 				"name":          x.Name,
-				"mobile":        x.Mobile,
+				"mobile":        string(x.Mobile),
 				"email":         x.Email,
 				"terminated_at": x.TerminatedAt.In(usersLib.Location(app, c.Context)).Format(time.RFC3339),
 			}, nil
@@ -117,7 +118,7 @@ func installScriptBindings(app *core.App) {
 				"id":          a.ID,
 				"user_id":     a.UserID,
 				"name":        a.Name,
-				"mobile":      a.Mobile,
+				"mobile":      string(a.Mobile),
 				"email":       a.Email,
 				"gender":      derefStr(a.Gender),
 				"job_form_id": derefInt64(a.JobFormID),
@@ -435,7 +436,7 @@ func employeeMap(app *core.App, e hr.Employee) map[string]any {
 		"employee_code":    e.EmployeeCode,
 		"manager_id":       derefInt64(e.ManagerID),
 		"name":             derefStr(e.Name),
-		"mobile":           derefStr(e.Mobile),
+		"mobile":           derefPhone(e.Mobile),
 		"email":            derefStr(e.Email),
 		"verified":         e.Verified,
 		"profile_complete": complete,
@@ -532,6 +533,13 @@ func derefStr(p *string) any {
 		return nil
 	}
 	return *p
+}
+
+func derefPhone(p *pgdb.PhoneNumber) any {
+	if p == nil {
+		return nil
+	}
+	return string(*p)
 }
 
 func derefInt64(p *int64) any {

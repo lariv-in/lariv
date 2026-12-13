@@ -14,6 +14,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	fsLib "github.com/lariv-in/lariv/plugins/filesystem/lib"
 	"github.com/lariv-in/lariv/plugins/hr/lib/fragments"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
 func TestRequestFormMultipartFilesAndValues(t *testing.T) {
@@ -200,12 +201,13 @@ func TestEmployeeProfileGapsAndCompleteness(t *testing.T) {
 	}
 
 	s := func(v string) *string { return &v }
+	pn := func(v string) *pgdb.PhoneNumber { p := pgdb.PhoneNumber(v); return &p }
 	id := func(v int64) *int64 { return &v }
 	dob := time.Date(1995, 5, 1, 0, 0, 0, 0, time.UTC)
 	notDisabled := false
 	emp := Employee{
 		Name:                     s("Ada Lovelace"),
-		Mobile:                   s("9999999999"),
+		Mobile:                   pn("9999999999"),
 		Email:                    s("ada@example.com"),
 		FathersName:              s("Lord Byron"),
 		DateOfBirth:              &dob,
@@ -222,7 +224,7 @@ func TestEmployeeProfileGapsAndCompleteness(t *testing.T) {
 		PermanentPinCode:         s("100001"),
 		EmergencyContactName:     s("Charles"),
 		EmergencyContactRelation: s("Friend"),
-		EmergencyContactMobile:   s("8888888888"),
+		EmergencyContactMobile:   pn("8888888888"),
 		AadharNumber:             s("123456789012"),
 		PANNumber:                s("ABCDE1234F"),
 		AadharVNodeID:            id(2),

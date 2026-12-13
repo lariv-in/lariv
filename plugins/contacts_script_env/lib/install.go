@@ -9,6 +9,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	contacts "github.com/lariv-in/lariv/plugins/contacts/lib"
 	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 )
 
@@ -177,11 +178,15 @@ func parseContactWrite(obj map[string]any) (contacts.ContactWrite, error) {
 		}
 	}
 	isPrimary, _ := obj["is_primary"].(bool)
+	phone, err := optPhone(obj["phone"])
+	if err != nil {
+		return contacts.ContactWrite{}, err
+	}
 	return contacts.ContactWrite{
 		CompanyID: companyID,
 		Name:      name,
 		Email:     optStr(obj["email"]),
-		Phone:     optStr(obj["phone"]),
+		Phone:     phone,
 		IsPrimary: isPrimary,
 	}, nil
 }
@@ -196,7 +201,7 @@ func contactMap(c contacts.Contact) map[string]any {
 		"company_id": companyID,
 		"name":       c.Name,
 		"email":      derefStr(c.Email),
-		"phone":      derefStr(c.Phone),
+		"phone":      derefPhone(c.Phone),
 		"is_primary": c.IsPrimary,
 	}
 }
@@ -218,6 +223,29 @@ func derefStr(s *string) any {
 		return nil
 	}
 	return *s
+}
+
+func optPhone(v any) (*pgdb.PhoneNumber, error) {
+	s := optStr(v)
+	if s == nil {
+		return nil, nil
+	}
+	country := pgdb.DefaultPhoneCountry()
+	if country == "" {
+		country = "IN"
+	}
+	p, err := pgdb.ParsePhoneNumber(*s, country)
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+func derefPhone(p *pgdb.PhoneNumber) any {
+	if p == nil {
+		return nil
+	}
+	return string(*p)
 }
 
 func requireObjectArg(name string, args []any) (map[string]any, error) {

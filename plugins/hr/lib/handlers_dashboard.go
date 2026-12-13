@@ -332,7 +332,7 @@ func actorName(app *core.App, ctx context.Context, userID int64) string {
 func actorPhone(app *core.App, ctx context.Context, userID int64) string {
 	if pool, err := poolOf(app); err == nil {
 		if u, ok, _ := findUserByID(ctx, pool, userID); ok {
-			return u.Phone
+			return string(u.Phone)
 		}
 	}
 	return ""
