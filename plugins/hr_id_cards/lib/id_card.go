@@ -154,7 +154,7 @@ func IDCardContext(e hr.Employee, manager, role, aztecFile string) map[string]an
 	return map[string]any{
 		"ID": e.ID, "EmployeeCode": e.EmployeeCode, "UserId": e.UserID, "ManagerId": id(e.ManagerID),
 		"Manager": manager, "Role": role,
-		"Name": str(e.Name), "Mobile": phoneStr(e.Mobile), "Email": str(e.Email), "Verified": e.Verified,
+		"Name": e.User.Name, "Mobile": string(e.User.Phone), "Email": str(e.User.Email), "Verified": e.Verified,
 		"CreatedAt": created, "CreatedAtDisplay": created, "UpdatedAt": updated, "UpdatedAtDisplay": updated,
 		"FathersName": str(e.FathersName), "DateOfBirth": day(e.DateOfBirth),
 		"Gender": str(e.Gender), "GenderCode": code(str(e.Gender)),

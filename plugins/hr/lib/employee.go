@@ -84,9 +84,9 @@ func createEmployeeForUser(ctx context.Context, pool *pgxpool.Pool, app *core.Ap
 	}
 	defer tx.Rollback(ctx)
 	var id int64
-	err = tx.QueryRow(ctx, `INSERT INTO hr.hr_employees (created_at, updated_at, user_id, name, mobile, email, verified)
-		VALUES (now(), now(), $1, $2, $3, $4, false) RETURNING id`,
-		userID, nullable(person.Name), nullable(person.Mobile), nullable(person.Email)).Scan(&id)
+	err = tx.QueryRow(ctx, `INSERT INTO hr.hr_employees (created_at, updated_at, user_id, verified)
+		VALUES (now(), now(), $1, false) RETURNING id`,
+		userID).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -98,7 +98,18 @@ func createEmployeeForUser(ctx context.Context, pool *pgxpool.Pool, app *core.Ap
 	}
 	// default employee code
 	user, _, _ := findUserByID(ctx, pool, userID)
-	emp := Employee{ID: id, UserID: userID, Name: nullable(person.Name), Mobile: nullablePhone(person.Mobile), Email: nullable(person.Email)}
+	emp := Employee{
+		ID:     id,
+		UserID: userID,
+		User: usersLib.User{
+			ID:       user.ID,
+			Name:     user.Name,
+			Phone:    pgdb.PhoneNumber(user.Phone),
+			Email:    user.Email,
+			Role:     user.Role,
+			Timezone: user.Timezone,
+		},
+	}
 	format := loadEmployeeIDFormat(ctx, pool)
 	code, err := RenderEmployeeCode(format, emp, user)
 	if err != nil {

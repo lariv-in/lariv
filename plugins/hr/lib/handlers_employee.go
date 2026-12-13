@@ -252,12 +252,20 @@ func saveEmployeeProfile(ctx context.Context, app *core.App, pool *pgxpool.Pool,
 	if err := applyEmployeeUploads(ctx, app, existing.ID, existing.UserID, files, &profile, &existing); err != nil {
 		return err
 	}
+	parsedMobile, err := parseHRPhone(person.Mobile)
+	if err != nil {
+		return &ValidationError{Msg: "enter a valid mobile number"}
+	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `UPDATE hr.hr_employees SET name=$2, mobile=$3, email=$4, updated_at=now() WHERE id=$1`, existing.ID, nullable(person.Name), nullable(person.Mobile), nullable(person.Email)); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE users.users SET name=$2, phone=$3, email=$4, updated_at=now() WHERE id=$1`,
+		existing.UserID, strings.TrimSpace(person.Name), parsedMobile, nullable(person.Email)); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE hr.hr_employees SET updated_at=now() WHERE id=$1`, existing.ID); err != nil {
 		return err
 	}
 	if err := applyProfile(ctx, tx, existing.ID, profile); err != nil {

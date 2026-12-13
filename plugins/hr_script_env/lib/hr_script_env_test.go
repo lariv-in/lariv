@@ -11,6 +11,7 @@ import (
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
 	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 func TestHRScriptEnvAndHITLRegistration(t *testing.T) {
@@ -22,7 +23,6 @@ func TestHRScriptEnvAndHITLRegistration(t *testing.T) {
 		llmassistant.RegisterHITL(app, b)
 	}), "llm_assistant", "services", "register_hitl")
 
-	name := "Ada Lovelace"
 	schedID := int64(4)
 	baseSalary := "100000"
 	dob := time.Date(1990, 12, 10, 0, 0, 0, 0, time.UTC)
@@ -32,7 +32,7 @@ func TestHRScriptEnvAndHITLRegistration(t *testing.T) {
 			UserID:       7,
 			EmployeeCode: "EMP-007",
 			ScheduleID:   &schedID,
-			Name:         &name,
+			User:         usersLib.User{ID: 7, Name: "Ada Lovelace"},
 			DateOfBirth:  &dob,
 			BaseSalary:   &baseSalary,
 		}, true, nil

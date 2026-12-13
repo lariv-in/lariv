@@ -191,8 +191,8 @@ func TestHRPostgresPostGISAndAuditLifecycle(t *testing.T) {
 	// 4. Insert an employee (joined >24h ago) and test punchIn / punchOut within PostGIS geofence.
 	var empID int64
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO hr.hr_employees (created_at, updated_at, user_id, employee_code, name, mobile, email, verified, date_of_joining)
-		VALUES ($1::timestamptz, now(), 2, 'EMP-2', 'Grace Hopper', '9999999992', 'grace@example.com', true, $1::date)
+		INSERT INTO hr.hr_employees (created_at, updated_at, user_id, employee_code, verified, date_of_joining)
+		VALUES ($1::timestamptz, now(), 2, 'EMP-2', true, $1::date)
 		RETURNING id`, time.Now().UTC().Add(-72*time.Hour)).Scan(&empID); err != nil {
 		t.Fatalf("insert employee: %v", err)
 	}

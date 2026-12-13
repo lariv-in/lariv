@@ -8,6 +8,7 @@ import (
 	"time"
 
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // DefaultEmployeeIDFormat empty means built-in: 4-digit year of joining + %05d user id.
@@ -111,9 +112,9 @@ func employeeTemplateCtx(e Employee) map[string]any {
 		"user_id":                    e.UserID,
 		"employee_code":              e.EmployeeCode,
 		"manager_id":                 id(e.ManagerID),
-		"name":                       str(e.Name),
-		"mobile":                     phoneStr(e.Mobile),
-		"email":                      str(e.Email),
+		"name":                       e.User.Name,
+		"mobile":                     string(e.User.Phone),
+		"email":                      str(e.User.Email),
 		"verified":                   e.Verified,
 		"fathers_name":               str(e.FathersName),
 		"date_of_birth":              date(e.DateOfBirth),
@@ -194,9 +195,14 @@ func validateEmployeeIDFormat(format string) error {
 }
 
 func sampleEmployeeForValidation() Employee {
-	name := "Sample"
 	joined := time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC)
-	return Employee{ID: 1, UserID: 1, Name: &name, DateOfJoining: &joined, CreatedAt: &joined}
+	return Employee{
+		ID:            1,
+		UserID:        1,
+		User:          usersLib.User{ID: 1, Name: "Sample", Role: roleUnassignedName},
+		DateOfJoining: &joined,
+		CreatedAt:     &joined,
+	}
 }
 
 func sampleUserForValidation() UserSnapshot {

@@ -24,13 +24,20 @@ import (
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 func sampleIDCardEmployee() hr.Employee {
-	name, mobile, email := "Asha <Rao>", pgdb.PhoneNumber("9000000000"), "asha@example.com"
+	email := "asha@example.com"
 	joined := time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC)
-	return hr.Employee{ID: 3, UserID: 8, EmployeeCode: "202600008", Name: &name, Mobile: &mobile, Email: &email, DateOfJoining: &joined}
+	return hr.Employee{
+		ID:            3,
+		UserID:        8,
+		EmployeeCode:  "202600008",
+		User:          usersLib.User{ID: 8, Name: "Asha <Rao>", Phone: pgdb.PhoneNumber("9000000000"), Email: &email},
+		DateOfJoining: &joined,
+	}
 }
 
 func TestRenderIDCardDefault(t *testing.T) {

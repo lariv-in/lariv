@@ -4,6 +4,7 @@ import (
 	"time"
 
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // Domain models for HR rows. Nullable columns map to pointers.
@@ -41,12 +42,10 @@ type Employee struct {
 	CreatedAt                *time.Time
 	UpdatedAt                *time.Time
 	UserID                   int64
+	User                     usersLib.User
 	EmployeeCode             string
 	ManagerID                *int64
 	ScheduleID               *int64
-	Name                     *string
-	Mobile                   *pgdb.PhoneNumber
-	Email                    *string
 	Verified                 bool
 	FathersName              *string
 	DateOfBirth              *time.Time
@@ -84,10 +83,7 @@ type Employee struct {
 }
 
 func (e Employee) DisplayName() string {
-	if e.Name != nil && *e.Name != "" {
-		return *e.Name
-	}
-	return ""
+	return e.User.Name
 }
 
 type ExEmployee struct {

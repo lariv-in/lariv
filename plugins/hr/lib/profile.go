@@ -26,13 +26,13 @@ func EmployeeProfileGaps(e Employee) []string {
 	textMissing := func(p *string) bool { return p == nil || strings.TrimSpace(*p) == "" }
 	phoneMissing := func(p *pgdb.PhoneNumber) bool { return p == nil || strings.TrimSpace(string(*p)) == "" }
 	var gaps []string
-	if textMissing(e.Name) {
+	if strings.TrimSpace(e.User.Name) == "" {
 		gaps = append(gaps, "name")
 	}
-	if phoneMissing(e.Mobile) {
+	if strings.TrimSpace(string(e.User.Phone)) == "" {
 		gaps = append(gaps, "mobile")
 	}
-	if textMissing(e.Email) {
+	if textMissing(e.User.Email) {
 		gaps = append(gaps, "email")
 	}
 	if textMissing(e.FathersName) {
@@ -208,7 +208,8 @@ func terminateEmployee(ctx context.Context, pool *pgxpool.Pool, employeeID int64
 
 	var userID int64
 	var name, mobile, email string
-	err = tx.QueryRow(ctx, `SELECT user_id, COALESCE(name,''), COALESCE(mobile,''), COALESCE(email,'') FROM hr.hr_employees WHERE id = $1`, employeeID).
+	err = tx.QueryRow(ctx, `SELECT e.user_id, COALESCE(u.name,''), COALESCE(u.phone,''), COALESCE(u.email,'')
+		FROM hr.hr_employees e LEFT JOIN users.users u ON u.id = e.user_id WHERE e.id = $1`, employeeID).
 		Scan(&userID, &name, &mobile, &email)
 	if err != nil {
 		return err

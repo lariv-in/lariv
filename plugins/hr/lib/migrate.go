@@ -125,6 +125,36 @@ func installMigration(app *core.App) error {
 			return nil
 		},
 	})
+	registry.Add("hr", migration.Migration{
+		Name:    "drop_employee_user_copy_columns",
+		Version: 7,
+		Up: func(ctx context.Context, tx pgx.Tx) error {
+			stmts := []string{
+				`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS name`,
+				`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS mobile`,
+				`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS email`,
+			}
+			for _, stmt := range stmts {
+				if _, err := tx.Exec(ctx, stmt); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+		Down: func(ctx context.Context, tx pgx.Tx) error {
+			stmts := []string{
+				`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS name text`,
+				`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS mobile text`,
+				`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS email text`,
+			}
+			for _, stmt := range stmts {
+				if _, err := tx.Exec(ctx, stmt); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	})
 	return nil
 }
 
@@ -176,9 +206,6 @@ var hrStatements = []string{
 		user_id bigint NOT NULL REFERENCES users.users(id) ON DELETE CASCADE,
 		employee_code text NOT NULL DEFAULT '',
 		manager_id bigint REFERENCES users.users(id) ON DELETE SET NULL ON UPDATE CASCADE,
-		name text,
-		mobile text,
-		email text,
 		verified boolean NOT NULL DEFAULT false,
 		fathers_name text,
 		date_of_birth date,

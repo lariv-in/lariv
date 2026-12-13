@@ -203,8 +203,8 @@ func bulkIDCardsModal(app *core.App, w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		label := strconv.FormatInt(emp.ID, 10)
-		if emp.Name != nil && strings.TrimSpace(*emp.Name) != "" {
-			label = *emp.Name
+		if strings.TrimSpace(emp.User.Name) != "" {
+			label = emp.User.Name
 		}
 		items = append(items, m2mItem{
 			Key:   strconv.FormatInt(emp.ID, 10),
@@ -280,8 +280,8 @@ func bulkIDCardsData(app *core.App, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		name := userName
-		if emp.Name != nil && strings.TrimSpace(*emp.Name) != "" {
-			name = strings.TrimSpace(*emp.Name)
+		if strings.TrimSpace(emp.User.Name) != "" {
+			name = strings.TrimSpace(emp.User.Name)
 		}
 		cards = append(cards, bulkCardItem{
 			ID:           emp.ID,
@@ -321,23 +321,23 @@ func employeePicker(app *core.App, w http.ResponseWriter, r *http.Request) {
 	where := "1=1"
 	var args []any
 	if !actor.Superuser {
-		where = "user_id = $1"
+		where = "e.user_id = $1"
 		args = append(args, actor.UserID)
 	}
 	if q != "" {
 		idx := len(args) + 1
-		where += fmt.Sprintf(" AND (coalesce(name,'') ILIKE $%d OR coalesce(employee_code,'') ILIKE $%d OR coalesce(email,'') ILIKE $%d)", idx, idx, idx)
+		where += fmt.Sprintf(" AND (coalesce(u.name,'') ILIKE $%d OR coalesce(e.employee_code,'') ILIKE $%d OR coalesce(u.email,'') ILIKE $%d)", idx, idx, idx)
 		args = append(args, "%"+q+"%")
 	}
 
 	var total int64
-	_ = pool.QueryRow(ctx, "SELECT count(*) FROM hr.hr_employees WHERE "+where, args...).Scan(&total)
+	_ = pool.QueryRow(ctx, "SELECT count(*) FROM hr.hr_employees e LEFT JOIN users.users u ON u.id = e.user_id WHERE "+where, args...).Scan(&total)
 	pages := max(int((total+int64(pageSize)-1)/int64(pageSize)), 1)
 
 	limitIdx := len(args) + 1
 	offsetIdx := len(args) + 2
-	sql := "SELECT id, coalesce(name,''), coalesce(employee_code,''), coalesce(email,'') FROM hr.hr_employees WHERE " +
-		where + fmt.Sprintf(" ORDER BY id DESC LIMIT $%d OFFSET $%d", limitIdx, offsetIdx)
+	sql := "SELECT e.id, coalesce(u.name,''), coalesce(e.employee_code,''), coalesce(u.email,'') FROM hr.hr_employees e LEFT JOIN users.users u ON u.id = e.user_id WHERE " +
+		where + fmt.Sprintf(" ORDER BY e.id DESC LIMIT $%d OFFSET $%d", limitIdx, offsetIdx)
 	rs, err := pool.Query(ctx, sql, append(args, pageSize, (page-1)*pageSize)...)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

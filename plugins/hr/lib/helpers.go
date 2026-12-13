@@ -52,8 +52,8 @@ func boolStr(b bool) string {
 }
 
 func displayName(e Employee) string {
-	if e.Name != nil && *e.Name != "" {
-		return *e.Name
+	if e.User.Name != "" {
+		return e.User.Name
 	}
 	return "Employee " + itoa64(e.ID)
 }
@@ -81,7 +81,7 @@ func employeeValuesFromModel(e Employee) fragments.EmployeeValues {
 		sched = itoa64(*e.ScheduleID)
 	}
 	return fragments.EmployeeValues{
-		Name: str(e.Name), Mobile: phoneStr(e.Mobile), Email: str(e.Email),
+		Name: e.User.Name, Mobile: string(e.User.Phone), Email: str(e.User.Email),
 		FathersName: str(e.FathersName), DateOfBirth: dateStr(e.DateOfBirth), Gender: str(e.Gender),
 		MaritalStatus: str(e.MaritalStatus), Nationality: str(e.Nationality), IsDisabled: disabled, DisabilityType: str(e.DisabilityType),
 		BloodGroup: str(e.BloodGroup), IdentificationMark: str(e.IdentificationMark),
@@ -124,8 +124,8 @@ func employeeValuesFromVals(vals url.Values) fragments.EmployeeValues {
 func employeeDetailFields(e Employee) []fragments.Field {
 	f := []fragments.Field{
 		{Label: "Employee code", Value: e.EmployeeCode},
-		{Label: "Mobile", Value: phoneStr(e.Mobile)},
-		{Label: "Email", Value: str(e.Email)},
+		{Label: "Mobile", Value: string(e.User.Phone)},
+		{Label: "Email", Value: str(e.User.Email)},
 		{Label: "Verified", Value: boolLabel(e.Verified)},
 		{Label: "Father's name", Value: str(e.FathersName)},
 		{Label: "Date of birth", Value: dateStr(e.DateOfBirth)},
@@ -183,7 +183,7 @@ func employeeDetailFieldsWithDB(ctx context.Context, pool *pgxpool.Pool, e Emplo
 	f = append(f, fragments.Field{Label: "Work schedule", Value: schedLabel})
 	if e.ManagerID != nil && *e.ManagerID > 0 && pool != nil {
 		var mgr string
-		if err := pool.QueryRow(ctx, `SELECT COALESCE(NULLIF(e.name,''), NULLIF(u.name,''), NULLIF(u.email,''), u.id::text) FROM users.users u LEFT JOIN hr.hr_employees e ON e.user_id = u.id WHERE u.id = $1`, *e.ManagerID).Scan(&mgr); err == nil && mgr != "" {
+		if err := pool.QueryRow(ctx, `SELECT COALESCE(NULLIF(u.name,''), NULLIF(u.email,''), u.id::text) FROM users.users u WHERE u.id = $1`, *e.ManagerID).Scan(&mgr); err == nil && mgr != "" {
 			f = append(f, fragments.Field{Label: "Manager", Value: mgr})
 		}
 	}
@@ -220,7 +220,7 @@ func userDisplayLabel(ctx context.Context, pool *pgxpool.Pool, rawID string) str
 		return ""
 	}
 	var label string
-	if err := pool.QueryRow(ctx, `SELECT COALESCE(NULLIF(e.name,''), NULLIF(u.name,''), NULLIF(u.email,''), u.id::text) FROM users.users u LEFT JOIN hr.hr_employees e ON e.user_id = u.id WHERE u.id = $1`, id).Scan(&label); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT COALESCE(NULLIF(u.name,''), NULLIF(u.email,''), u.id::text) FROM users.users u WHERE u.id = $1`, id).Scan(&label); err != nil {
 		return ""
 	}
 	return label

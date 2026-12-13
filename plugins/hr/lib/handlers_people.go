@@ -68,11 +68,15 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 	// build query manually with pgdb lucene + scope
 	selectList := selectListFor(model, table)
-	base := "SELECT " + selectList + " FROM " + table + " WHERE " + scope
+	from := table
+	if tab == "employees" {
+		from = table + " LEFT JOIN users.users u ON u.id = " + table + ".user_id"
+	}
+	base := "SELECT " + selectList + " FROM " + from + " WHERE " + scope
 	var luceneArgs []any
 	if query != "" {
 		if pred, perr := model.EvaluateLucene(query); perr == nil && pred != nil {
-			if sql, args, serr := combineWhere(model, table, scope, pred); serr == nil && sql != "" {
+			if sql, args, serr := combineWhere(model, table, from, scope, pred); serr == nil && sql != "" {
 				base = sql
 				luceneArgs = args
 			}
@@ -251,14 +255,14 @@ func peopleScope(actor usersLib.Actor) string {
 	return "user_id = " + strconv.FormatInt(actor.UserID, 10)
 }
 
-func combineWhere(model *pgdb.Model, table, scope string, pred pgdb.Expr) (string, []any, error) {
+func combineWhere(model *pgdb.Model, table, from, scope string, pred pgdb.Expr) (string, []any, error) {
 	q := model.Select()
 	q.Where(pred)
 	sql, args, err := q.SQL()
 	if err != nil {
 		return "", nil, err
 	}
-	base := "SELECT " + selectListFor(model, table) + " FROM " + table + " WHERE " + scope
+	base := "SELECT " + selectListFor(model, table) + " FROM " + from + " WHERE " + scope
 	if _, after, ok := strings.Cut(sql, " WHERE "); ok {
 		cond := strings.TrimSpace(after)
 		base += " AND (" + cond + ")"
@@ -381,6 +385,16 @@ func peopleOrderClause(table, sort string, columns []string) string {
 	}
 	if col == "id" {
 		return fmt.Sprintf(" ORDER BY %s.id %s", table, dirSQL)
+	}
+	if table == "hr.hr_employees" {
+		switch col {
+		case "name":
+			return fmt.Sprintf(" ORDER BY u.name %s, %s.id DESC", dirSQL, table)
+		case "mobile":
+			return fmt.Sprintf(" ORDER BY u.phone %s, %s.id DESC", dirSQL, table)
+		case "email":
+			return fmt.Sprintf(" ORDER BY u.email %s, %s.id DESC", dirSQL, table)
+		}
 	}
 	return fmt.Sprintf(" ORDER BY %s.%s %s, %s.id DESC", table, col, dirSQL, table)
 }

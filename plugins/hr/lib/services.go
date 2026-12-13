@@ -11,24 +11,26 @@ import (
 	"github.com/lariv-in/lariv/core"
 )
 
-const employeeColumns = `id, created_at, updated_at, user_id, employee_code, manager_id, schedule_id, name, mobile, email, verified,
-	fathers_name, date_of_birth, gender, marital_status, nationality, is_disabled, disability_type,
-	photograph_vnode_id, blood_group::text, identification_mark, present_address, present_pin_code,
-	permanent_address, permanent_pin_code, emergency_contact_name, emergency_contact_relation, emergency_contact_mobile,
-	pf_number, aadhar_number, pan_number, aadhar_vnode_id, pan_vnode_id, passport_vnode_id, resume_vnode_id,
-	account_holder_name, account_number, account_ifsc_code, account_type, qualifications,
-	date_of_joining, probation_end_date, base_salary::text, hourly_wage::text`
+const employeeColumns = `e.id, e.created_at, e.updated_at, e.user_id, e.employee_code, e.manager_id, e.schedule_id, e.verified,
+	e.fathers_name, e.date_of_birth, e.gender, e.marital_status, e.nationality, e.is_disabled, e.disability_type,
+	e.photograph_vnode_id, e.blood_group::text, e.identification_mark, e.present_address, e.present_pin_code,
+	e.permanent_address, e.permanent_pin_code, e.emergency_contact_name, e.emergency_contact_relation, e.emergency_contact_mobile,
+	e.pf_number, e.aadhar_number, e.pan_number, e.aadhar_vnode_id, e.pan_vnode_id, e.passport_vnode_id, e.resume_vnode_id,
+	e.account_holder_name, e.account_number, e.account_ifsc_code, e.account_type, e.qualifications,
+	e.date_of_joining, e.probation_end_date, e.base_salary::text, e.hourly_wage::text,
+	COALESCE(u.id, 0), COALESCE(u.name, ''), COALESCE(u.phone, ''), u.email, COALESCE(u.role, ''), COALESCE(u.timezone, 'Asia/Kolkata')`
 
 func scanEmployee(row pgx.Row) (Employee, error) {
 	var e Employee
 	err := row.Scan(
-		&e.ID, &e.CreatedAt, &e.UpdatedAt, &e.UserID, &e.EmployeeCode, &e.ManagerID, &e.ScheduleID, &e.Name, &e.Mobile, &e.Email, &e.Verified,
+		&e.ID, &e.CreatedAt, &e.UpdatedAt, &e.UserID, &e.EmployeeCode, &e.ManagerID, &e.ScheduleID, &e.Verified,
 		&e.FathersName, &e.DateOfBirth, &e.Gender, &e.MaritalStatus, &e.Nationality, &e.IsDisabled, &e.DisabilityType,
 		&e.PhotographVNodeID, &e.BloodGroup, &e.IdentificationMark, &e.PresentAddress, &e.PresentPinCode,
 		&e.PermanentAddress, &e.PermanentPinCode, &e.EmergencyContactName, &e.EmergencyContactRelation, &e.EmergencyContactMobile,
 		&e.PFNumber, &e.AadharNumber, &e.PANNumber, &e.AadharVNodeID, &e.PANVNodeID, &e.PassportVNodeID, &e.ResumeVNodeID,
 		&e.AccountHolderName, &e.AccountNumber, &e.AccountIFSCCode, &e.AccountType, &e.Qualifications,
 		&e.DateOfJoining, &e.ProbationEndDate, &e.BaseSalary, &e.HourlyWage,
+		&e.User.ID, &e.User.Name, &e.User.Phone, &e.User.Email, &e.User.Role, &e.User.Timezone,
 	)
 	return e, err
 }
@@ -53,7 +55,7 @@ func parseTimeOfDay(s *string) *time.Time {
 }
 
 func getEmployee(ctx context.Context, pool *pgxpool.Pool, id int64) (Employee, bool, error) {
-	row := pool.QueryRow(ctx, `SELECT `+employeeColumns+` FROM hr.hr_employees WHERE id = $1`, id)
+	row := pool.QueryRow(ctx, `SELECT `+employeeColumns+` FROM hr.hr_employees e LEFT JOIN users.users u ON u.id = e.user_id WHERE e.id = $1`, id)
 	e, err := scanEmployee(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Employee{}, false, nil
@@ -93,7 +95,7 @@ func getApplicant(ctx context.Context, pool *pgxpool.Pool, id int64) (Applicant,
 }
 
 func employeeForUser(ctx context.Context, pool *pgxpool.Pool, userID int64) (Employee, bool, error) {
-	row := pool.QueryRow(ctx, `SELECT `+employeeColumns+` FROM hr.hr_employees WHERE user_id = $1 ORDER BY id LIMIT 1`, userID)
+	row := pool.QueryRow(ctx, `SELECT `+employeeColumns+` FROM hr.hr_employees e LEFT JOIN users.users u ON u.id = e.user_id WHERE e.user_id = $1 ORDER BY e.id LIMIT 1`, userID)
 	e, err := scanEmployee(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Employee{}, false, nil

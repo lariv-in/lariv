@@ -15,6 +15,7 @@ import (
 	fsLib "github.com/lariv-in/lariv/plugins/filesystem/lib"
 	"github.com/lariv-in/lariv/plugins/hr/lib/fragments"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 func TestRequestFormMultipartFilesAndValues(t *testing.T) {
@@ -206,9 +207,11 @@ func TestEmployeeProfileGapsAndCompleteness(t *testing.T) {
 	dob := time.Date(1995, 5, 1, 0, 0, 0, 0, time.UTC)
 	notDisabled := false
 	emp := Employee{
-		Name:                     s("Ada Lovelace"),
-		Mobile:                   pn("9999999999"),
-		Email:                    s("ada@example.com"),
+		User: usersLib.User{
+			Name:  "Ada Lovelace",
+			Phone: pgdb.PhoneNumber("9999999999"),
+			Email: s("ada@example.com"),
+		},
 		FathersName:              s("Lord Byron"),
 		DateOfBirth:              &dob,
 		Gender:                   s("female"),
