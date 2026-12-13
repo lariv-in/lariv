@@ -49,9 +49,9 @@ func findScopedEmployee(ctx context.Context, app *core.App, id int64, actor user
 	return emp, true, nil
 }
 
-func lookupManagerAndRole(ctx context.Context, app *core.App, pool *pgxpool.Pool, emp hr.Employee) (manager, roleDisplay, roleCode string) {
+func lookupManagerAndRole(ctx context.Context, app *core.App, pool *pgxpool.Pool, emp hr.Employee) (manager, userName, roleDisplay, roleCode string) {
 	if pool == nil {
-		return "", "", ""
+		return "", "", "", ""
 	}
 	if emp.ManagerID != nil && *emp.ManagerID > 0 {
 		var name *string
@@ -61,14 +61,17 @@ func lookupManagerAndRole(ctx context.Context, app *core.App, pool *pgxpool.Pool
 		}
 	}
 	if emp.UserID > 0 {
-		var r *string
-		_ = pool.QueryRow(ctx, `SELECT role FROM users.users WHERE id = $1`, emp.UserID).Scan(&r)
+		var uName, r *string
+		_ = pool.QueryRow(ctx, `SELECT name, role FROM users.users WHERE id = $1`, emp.UserID).Scan(&uName, &r)
+		if uName != nil {
+			userName = strings.TrimSpace(*uName)
+		}
 		if r != nil {
 			roleCode = *r
 			roleDisplay = usersLib.TitleOf(app, roleCode)
 		}
 	}
-	return manager, roleDisplay, roleCode
+	return manager, userName, roleDisplay, roleCode
 }
 
 func singleIDCardModal(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -123,7 +126,7 @@ func singleIDCardModal(app *core.App, w http.ResponseWriter, r *http.Request) {
 		}))
 		return
 	}
-	manager, roleDisplay, roleCode := lookupManagerAndRole(ctx, app, pool, emp)
+	manager, _, roleDisplay, roleCode := lookupManagerAndRole(ctx, app, pool, emp)
 	data := IDCardContext(emp, manager, roleDisplay, "")
 	data["RoleCode"] = roleCode
 	if prefs.SignatureVNodeID != nil && *prefs.SignatureVNodeID > 0 {
@@ -265,7 +268,7 @@ func bulkIDCardsData(app *core.App, w http.ResponseWriter, r *http.Request) {
 		if err != nil || !found {
 			continue
 		}
-		manager, roleDisplay, roleCode := lookupManagerAndRole(ctx, app, pool, emp)
+		manager, userName, roleDisplay, roleCode := lookupManagerAndRole(ctx, app, pool, emp)
 		data := IDCardContext(emp, manager, roleDisplay, "")
 		data["RoleCode"] = roleCode
 		if prefs.SignatureVNodeID != nil && *prefs.SignatureVNodeID > 0 {
@@ -276,9 +279,9 @@ func bulkIDCardsData(app *core.App, w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		name := strconv.FormatInt(emp.ID, 10)
+		name := userName
 		if emp.Name != nil && strings.TrimSpace(*emp.Name) != "" {
-			name = *emp.Name
+			name = strings.TrimSpace(*emp.Name)
 		}
 		cards = append(cards, bulkCardItem{
 			ID:           emp.ID,

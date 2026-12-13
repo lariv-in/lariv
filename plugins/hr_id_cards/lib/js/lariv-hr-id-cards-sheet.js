@@ -95,7 +95,9 @@ function sanitizeFilename(raw) {
 }
 
 function uniquePdfFilename(card, usedNames) {
-  const base = sanitizeFilename(card.employee_code) || `employee-${card.id}`;
+  const code = sanitizeFilename(card.employee_code) || `employee-${card.id}`;
+  const empName = sanitizeFilename(card.name);
+  const base = empName ? `${code}-${empName}` : code;
   let name = `${base}-id-card.pdf`;
   if (usedNames.has(name)) {
     name = `${base}-${card.id}-id-card.pdf`;
