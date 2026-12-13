@@ -235,7 +235,7 @@ func renderTopbar(app *core.App, ctx context.Context) templ.Component {
 	}
 	if ok {
 		view.Name = session.Effective.Name
-		view.Superuser = IsSuperuser(session.Actual.Role)
+		view.Superuser = IsSuperuser(app, session.Actual.Role)
 	}
 	return fragments.Topbar(app, ctx, view)
 }
@@ -248,7 +248,7 @@ func renderSidebar(app *core.App, ctx context.Context) templ.Component {
 	}
 	return fragments.Sidebar(app, ctx, fragments.SidebarView{
 		LoggedIn:  ok,
-		Superuser: ok && IsSuperuser(session.Effective.Role),
+		Superuser: ok && IsSuperuser(app, session.Effective.Role),
 		UsersPath: links.Users,
 		Extra:     pageFrom(ctx).Extra,
 	})
@@ -260,7 +260,7 @@ func renderUnauthorized(app *core.App, ctx context.Context) templ.Component {
 	if err != nil {
 		return fragments.Fail(err)
 	}
-	return fragments.UnauthorizedPage(app, ctx, IsSuperuser(session.Actual.Role), links.Effective, links.Home)
+	return fragments.UnauthorizedPage(app, ctx, IsSuperuser(app, session.Actual.Role), links.Effective, links.Home)
 }
 
 func renderUnauthenticated(app *core.App, _ context.Context) templ.Component {

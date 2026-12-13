@@ -203,7 +203,7 @@ func orderBy(model *pgdb.Model, filter listFilter) (pgdb.ModelField, pgdb.Direct
 
 // listPredicates turns a filter into WHERE clauses. The Lucene query is parsed by the model,
 // which hides LuceneExclude columns, so unknown or excluded fields fail with errInvalidSearch.
-func listPredicates(model *pgdb.Model, filter listFilter) ([]pgdb.Expr, error) {
+func listPredicates(app *core.App, model *pgdb.Model, filter listFilter) ([]pgdb.Expr, error) {
 	var preds []pgdb.Expr
 	contains := []struct {
 		value string
@@ -228,7 +228,11 @@ func listPredicates(model *pgdb.Model, filter listFilter) ([]pgdb.Expr, error) {
 		if err != nil {
 			return nil, err
 		}
-		preds = append(preds, pgdb.NotEq(fields[0], RoleSuperuser))
+		for _, role := range Roles(app) {
+			if role.IsSuperuser {
+				preds = append(preds, pgdb.NotEq(fields[0], role.Name))
+			}
+		}
 	}
 	if filter.Query != "" {
 		expr, err := model.EvaluateLucene(filter.Query)
@@ -240,8 +244,8 @@ func listPredicates(model *pgdb.Model, filter listFilter) ([]pgdb.Expr, error) {
 	return preds, nil
 }
 
-func filteredQuery(model *pgdb.Model, filter listFilter, cols []pgdb.ModelField) (*pgdb.Query, error) {
-	preds, err := listPredicates(model, filter)
+func filteredQuery(app *core.App, model *pgdb.Model, filter listFilter, cols []pgdb.ModelField) (*pgdb.Query, error) {
+	preds, err := listPredicates(app, model, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -310,7 +314,7 @@ func buildListSQL(app *core.App, filter listFilter) (string, []any, error) {
 		return "", nil, err
 	}
 	page := max(filter.Page, 1)
-	q, err := filteredQuery(model, filter, cols)
+	q, err := filteredQuery(app, model, filter, cols)
 	if err != nil {
 		return "", nil, err
 	}
@@ -327,7 +331,7 @@ func countQuery(app *core.App, filter listFilter) (string, []any, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	q, err := filteredQuery(model, filter, ids)
+	q, err := filteredQuery(app, model, filter, ids)
 	if err != nil {
 		return "", nil, err
 	}

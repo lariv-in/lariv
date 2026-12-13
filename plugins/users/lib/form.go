@@ -232,7 +232,7 @@ func validateUserForm(app *core.App, form *userForm, self bool, actualRole, curr
 		form.Role = strings.TrimSpace(form.Role)
 		if err := knownRole(app, form.Role); err != nil {
 			form.Errors["role"] = "Choose a role."
-		} else if err := assignableRole(actualRole, form.Role, currentRole); err != nil {
+		} else if err := assignableRole(app, actualRole, form.Role, currentRole); err != nil {
 			form.Errors["role"] = err.Error()
 		}
 	}

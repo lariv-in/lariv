@@ -49,6 +49,10 @@ type Field[T any] struct {
 	// JSONSchema lists sub-paths (such as "[any][0]", "[any][1]", or "address.city")
 	// exposed in Model.LuceneSchema for autocomplete on json/jsonb fields.
 	JSONSchema []string
+
+	// DefaultCountry optionally overrides the configured default ISO 3166-1 alpha-2
+	// country code when validating PhoneNumber fields.
+	DefaultCountry string
 }
 
 // jsonSchemaPaths returns the configured JSON sub-paths for Lucene autocomplete.
@@ -123,7 +127,7 @@ func (f *Field[T]) SqlType() (SqlType, error) {
 func sqlTypeOf[T any]() (SqlType, bool) {
 	var zero T
 	switch any(zero).(type) {
-	case string, *string:
+	case string, *string, PhoneNumber, *PhoneNumber:
 		return "text", true
 	case bool, *bool:
 		return "boolean", true

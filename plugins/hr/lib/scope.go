@@ -29,7 +29,7 @@ const RoleUnassigned = usersLib.RoleUnassigned
 const RoleSuperuser = usersLib.RoleSuperuser
 
 // IsSuperuser reports whether role is superuser.
-func IsSuperuser(role string) bool { return usersLib.IsSuperuser(role) }
+func IsSuperuser(app *core.App, role string) bool { return usersLib.IsSuperuser(app, role) }
 
 // Allowed reports whether role may call the named route; superuser always may.
 func Allowed(app *core.App, name, role string) bool { return usersLib.Allowed(app, name, role) }

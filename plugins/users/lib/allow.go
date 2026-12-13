@@ -77,7 +77,7 @@ func ensureAllowlists(app *core.App) *allowlists {
 // Allowed reports whether role may call the route named name. A superuser always may.
 // A missing or empty list allows only a superuser.
 func Allowed(app *core.App, name, role string) bool {
-	if IsSuperuser(role) {
+	if IsSuperuser(app, role) {
 		return true
 	}
 	lists, err := allowlistsFrom(app)

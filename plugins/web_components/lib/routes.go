@@ -88,3 +88,20 @@ func versionsScript(app *core.App) (string, error) {
 	}
 	return `<script type="application/json" data-lariv-versions>` + string(data) + `</script>`, nil
 }
+
+type clientConfig struct {
+	DefaultCountry string `json:"defaultCountry,omitempty"`
+}
+
+// configScript writes client-side configuration (such as defaultCountry) as a JSON data block.
+func configScript(app *core.App) (string, error) {
+	var country string
+	if cfg, ok := app.GetItem[*Config]("config", "web_components"); ok && cfg != nil {
+		country = cfg.DefaultCountry
+	}
+	data, err := json.Marshal(clientConfig{DefaultCountry: country})
+	if err != nil {
+		return "", err
+	}
+	return `<script type="application/json" data-lariv-config>` + string(data) + `</script>`, nil
+}

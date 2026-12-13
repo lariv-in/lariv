@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/a-h/templ"
+	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
@@ -56,6 +57,52 @@ func TestSlotRendersRoutesVersionsAndRuntime(t *testing.T) {
 	}
 	if versions["lariv-runtime"] != reg["lariv-runtime"].Version {
 		t.Fatalf("versions[lariv-runtime] = %q, want %q", versions["lariv-runtime"], reg["lariv-runtime"].Version)
+	}
+}
+
+func TestSlotRendersDefaultPhoneCountryConfig(t *testing.T) {
+	t.Parallel()
+	app := routedApp(t)
+	app.SetItem(&Config{DefaultCountry: "IN"}, "config", "web_components")
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+
+	ctx := httplib.ContextWithApp(context.Background(), app)
+	var buf bytes.Buffer
+	if err := Slot().Render(ctx, &buf); err != nil {
+		t.Fatalf("Slot: %v", err)
+	}
+	out := buf.String()
+	want := `<script type="application/json" data-lariv-config>{"defaultCountry":"IN"}</script>`
+	if !strings.Contains(out, want) {
+		t.Fatalf("Slot output missing %q:\n%s", want, out)
+	}
+}
+
+func TestWebComponentsDefaultCountryValidation(t *testing.T) {
+	t.Parallel()
+	app := &core.App{}
+	app.SetItem(&map[string]any{}, "config")
+	if err := (RegisterConfigPhase{}).Begin(app); err != nil {
+		t.Fatalf("RegisterConfigPhase: %v", err)
+	}
+	if err := (ValidateConfigPhase{}).Begin(app); err == nil || !strings.Contains(err.Error(), "[web_components].defaultCountry is required") {
+		t.Fatalf("expected required error, got %v", err)
+	}
+
+	cfg, _ := app.GetItem[*Config]("config", "web_components")
+	cfg.DefaultCountry = "INVALID"
+	if err := (ValidateConfigPhase{}).Begin(app); err == nil || !strings.Contains(err.Error(), "invalid [web_components].defaultCountry") {
+		t.Fatalf("expected invalid country error, got %v", err)
+	}
+
+	cfg.DefaultCountry = " in "
+	if err := (ValidateConfigPhase{}).Begin(app); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.DefaultCountry != "IN" {
+		t.Fatalf("normalized DefaultCountry = %q, want \"IN\"", cfg.DefaultCountry)
 	}
 }
 

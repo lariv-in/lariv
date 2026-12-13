@@ -34,8 +34,8 @@ type Actor struct {
 func installBus(app *core.App) {
 	app.SetItem(RequireAuth, "users", "guards", "auth")
 	app.SetItem(OptionalAuth, "users", "guards", "optional_auth")
-	app.SetItem(currentRole, "users", "current_role")
-	app.SetItem(currentUser, "users", "current_user")
+	app.SetItem(currentRoleService(app), "users", "current_role")
+	app.SetItem(currentUserService(app), "users", "current_user")
 	app.SetItem(findByIdentifierService(app), "users", "services", "find_by_identifier")
 	app.SetItem(setPasswordService(app), "users", "services", "set_password")
 	app.SetItem(issueSessionService(app), "users", "services", "issue_session")
@@ -63,22 +63,26 @@ func loginLinkFragments(app *core.App) []string {
 	return names
 }
 
-// currentRole reports the effective role for ctx. ok is false without a session.
-func currentRole(ctx context.Context) (role string, superuser bool, ok bool) {
-	session, ok := sessionFrom(ctx)
-	if !ok {
-		return "", false, false
+// currentRoleService returns a function reporting the effective role for ctx. ok is false without a session.
+func currentRoleService(app *core.App) func(context.Context) (string, bool, bool) {
+	return func(ctx context.Context) (role string, superuser bool, ok bool) {
+		session, ok := sessionFrom(ctx)
+		if !ok {
+			return "", false, false
+		}
+		role = session.Effective.Role
+		return role, IsSuperuser(app, role), true
 	}
-	role = session.Effective.Role
-	return role, IsSuperuser(role), true
 }
 
-// currentUser reports the effective user's ID, role, and superuser flag for ctx.
+// currentUserService returns a function reporting the effective user's ID, role, and superuser flag for ctx.
 // ok is false without a session. Consumers assert the unnamed func type.
-func currentUser(ctx context.Context) (id int64, role string, superuser bool, ok bool) {
-	session, ok := sessionFrom(ctx)
-	if !ok {
-		return 0, "", false, false
+func currentUserService(app *core.App) func(context.Context) (int64, string, bool, bool) {
+	return func(ctx context.Context) (id int64, role string, superuser bool, ok bool) {
+		session, ok := sessionFrom(ctx)
+		if !ok {
+			return 0, "", false, false
+		}
+		return session.Effective.ID, session.Effective.Role, IsSuperuser(app, session.Effective.Role), true
 	}
-	return session.Effective.ID, session.Effective.Role, IsSuperuser(session.Effective.Role), true
 }

@@ -183,7 +183,7 @@ func readSession(app *core.App, r *http.Request) (Session, error) {
 }
 
 func resolveEffective(ctx context.Context, pool *pgxpool.Pool, app *core.App, actual User, r *http.Request) (User, error) {
-	if !IsSuperuser(actual.Role) {
+	if !IsSuperuser(app, actual.Role) {
 		return actual, nil
 	}
 	raw := cookieValue(r, effectiveCookie)
@@ -201,14 +201,14 @@ func resolveEffective(ctx context.Context, pool *pgxpool.Pool, app *core.App, ac
 	if err != nil {
 		return User{}, err
 	}
-	if IsSuperuser(user.Role) {
+	if IsSuperuser(app, user.Role) {
 		return actual, nil
 	}
 	return user, nil
 }
 
-func canChangePassword(session Session, target int64) bool {
-	return IsSuperuser(session.Effective.Role) || session.Effective.ID == target
+func canChangePassword(app *core.App, session Session, target int64) bool {
+	return IsSuperuser(app, session.Effective.Role) || session.Effective.ID == target
 }
 
 // RequireAuth redirects anonymous requests to the login page.
@@ -268,7 +268,7 @@ func requireActualSuperuser(app *core.App, next http.Handler) http.Handler {
 			return
 		}
 		r = r.WithContext(withSessionDefaultTZ(r.Context(), session, DefaultTimezone(app)))
-		if !IsSuperuser(session.Actual.Role) {
+		if !IsSuperuser(app, session.Actual.Role) {
 			writeDenied(app, w, r)
 			return
 		}

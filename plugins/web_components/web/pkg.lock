@@ -1,0 +1,9 @@
+{
+  "packages": {
+    "phone": {
+      "version": "3.1.75",
+      "tarball": "https://registry.npmjs.org/phone/-/phone-3.1.75.tgz",
+      "integrity": "sha512-TFZtUjvu0fJd1j0+63FazDwZIjyuHIBlH+1s3jHj0/DjwI3gUVq9SnxsbdesA44OBmxqeO7GQTvvY2VSQOxpUQ=="
+    }
+  }
+}

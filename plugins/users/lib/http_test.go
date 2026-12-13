@@ -28,7 +28,7 @@ func TestRolesAndAllowlist(t *testing.T) {
 	if err := knownRole(app, "nope"); err == nil {
 		t.Fatal("unknown role was accepted")
 	}
-	if !IsSuperuser(RoleSuperuser) || IsSuperuser(RoleAdmin) {
+	if !IsSuperuser(app, RoleSuperuser) || IsSuperuser(app, RoleAdmin) || IsSuperuser(app, "unknown") {
 		t.Fatal("superuser check")
 	}
 	if Allowed(app, nameList, RoleAdmin) {
@@ -52,14 +52,51 @@ func TestRolesAndAllowlist(t *testing.T) {
 	if err := GrantAllowlist(app, nameList, RoleUnassigned); err != nil {
 		t.Fatal(err)
 	}
-	if err := assignableRole(RoleAdmin, RoleSuperuser, ""); err == nil {
+	if err := assignableRole(app, RoleAdmin, RoleSuperuser, ""); err == nil {
 		t.Fatal("admin granted superuser")
 	}
-	if err := assignableRole(RoleAdmin, RoleUnassigned, RoleSuperuser); err == nil {
+	if err := assignableRole(app, RoleAdmin, RoleUnassigned, RoleSuperuser); err == nil {
 		t.Fatal("admin revoked superuser")
 	}
-	if err := assignableRole(RoleSuperuser, RoleAdmin, RoleSuperuser); err != nil {
+	if err := assignableRole(app, RoleSuperuser, RoleAdmin, RoleSuperuser); err != nil {
 		t.Fatal(err)
+	}
+	const customSuper = "root_operator"
+	if err := RegisterRole(app, Role{Name: customSuper, Title: "Root Operator", Description: "Custom superuser", IsSuperuser: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !IsSuperuser(app, customSuper) {
+		t.Fatal("custom superuser role was not recognized")
+	}
+	if !Allowed(app, nameNew, customSuper) {
+		t.Fatal("custom superuser role was denied empty allowlist")
+	}
+	if err := assignableRole(app, RoleAdmin, customSuper, ""); err == nil {
+		t.Fatal("admin granted custom superuser")
+	}
+	if err := assignableRole(app, RoleAdmin, RoleUnassigned, customSuper); err == nil {
+		t.Fatal("admin revoked custom superuser")
+	}
+	if err := assignableRole(app, customSuper, RoleAdmin, RoleSuperuser); err != nil {
+		t.Fatal(err)
+	}
+	if err := assignableRole(app, RoleAdmin, customSuper, customSuper); err != nil {
+		t.Fatal("keeping existing custom superuser role should be allowed")
+	}
+	model, err := Model(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := filteredQuery(app, model, listFilter{ExcludeSuperuser: true}, model.Fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sql, args, err := q.SQL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(args) != 2 || args[0] != RoleSuperuser || args[1] != customSuper {
+		t.Fatalf("ExcludeSuperuser args = %v (sql=%s), want [%s %s]", args, sql, RoleSuperuser, customSuper)
 	}
 	if TitleOf(app, "custom") != "custom" {
 		t.Fatal(TitleOf(app, "custom"))

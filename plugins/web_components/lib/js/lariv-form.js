@@ -130,6 +130,16 @@ class LarivForm extends HTMLElement {
   async #onSubmit(e) {
     e.preventDefault();
     if (this.dataset.larivPostPending) return;
+    let firstInvalid = null;
+    for (const el of this.querySelectorAll("*")) {
+      if (el.constructor?.formAssociated && typeof el.validate === "function") {
+        if (!el.validate() && !firstInvalid) firstInvalid = el;
+      }
+    }
+    if (firstInvalid) {
+      firstInvalid.focus?.();
+      return;
+    }
     const submitter = this.#submitter;
     this.#submitter = null;
     this.dataset.larivPostPending = "1";

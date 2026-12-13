@@ -35,7 +35,7 @@ func listUsersPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	showLast := IsSuperuser(session.Effective.Role)
+	showLast := IsSuperuser(app, session.Effective.Role)
 	users, total, err := listUsers(r.Context(), pool, app, query.filter(showLast))
 	if errors.Is(err, errInvalidSearch) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -144,7 +144,7 @@ func userDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	showLast := IsSuperuser(session.Effective.Role)
+	showLast := IsSuperuser(app, session.Effective.Role)
 	state := detailState(user, showLast, session.Effective.Timezone, links.UserEdit, links.UserPassword, user.Name, fragments.FragDetailNav, links.User).withCrumbs(userCrumbs(links, user))
 	if wantsDocument(r) {
 		renderPage(app, w, r, http.StatusOK, fragments.FragDocument, state)
@@ -258,7 +258,7 @@ func changePassword(app *core.App, w http.ResponseWriter, r *http.Request, self 
 			http.NotFound(w, r)
 			return
 		}
-		if !canChangePassword(session, id) {
+		if !canChangePassword(app, session, id) {
 			writeDenied(app, w, r)
 			return
 		}
@@ -377,7 +377,7 @@ func selfPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		redirect(w, links.Self)
 		return
 	}
-	showLast := IsSuperuser(session.Effective.Role)
+	showLast := IsSuperuser(app, session.Effective.Role)
 	state := detailState(user, showLast, session.Effective.Timezone, links.SelfEdit, links.SelfPassword, "Profile", fragments.FragSelfNav, links.Self).withCrumbs(profileCrumbs(links))
 	if wantsDocument(r) {
 		renderPage(app, w, r, http.StatusOK, fragments.FragDocument, state)
@@ -476,7 +476,7 @@ func effectivePage(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 func setEffective(app *core.App, w http.ResponseWriter, r *http.Request) {
 	session, ok := sessionFrom(r.Context())
-	if !ok || !IsSuperuser(session.Actual.Role) {
+	if !ok || !IsSuperuser(app, session.Actual.Role) {
 		writeDenied(app, w, r)
 		return
 	}
@@ -510,7 +510,7 @@ func setEffective(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	if IsSuperuser(user.Role) {
+	if IsSuperuser(app, user.Role) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}

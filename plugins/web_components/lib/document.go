@@ -31,11 +31,16 @@ func Slot() templ.Component {
 		if err != nil {
 			return err
 		}
+		cfgScript, err := configScript(app)
+		if err != nil {
+			return err
+		}
 
 		var b strings.Builder
 		b.WriteString(headNodes)
 		b.WriteString(routes)
 		b.WriteString(versions)
+		b.WriteString(cfgScript)
 
 		if reg, err := FromApp(app); err == nil {
 			if rt, ok := reg["lariv-runtime"]; ok {

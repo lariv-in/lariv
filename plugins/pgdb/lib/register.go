@@ -7,7 +7,8 @@ import (
 type RegisterPgDBConfigPhase struct{}
 
 type PgDBConfig struct {
-	DSN string
+	DSN            string
+	DefaultCountry string `toml:"defaultCountry"`
 }
 
 func (RegisterPgDBConfigPhase) Begin(app *core.App) error {

@@ -602,6 +602,13 @@ func (q *Query) writeInsert(b *sqlBuilder) error {
 		}
 		val, ok := provided[f]
 		if ok {
+			if validator, isVal := f.(valueValidator); isVal {
+				var err error
+				val, err = validator.validateAndNormalize(val)
+				if err != nil {
+					return err
+				}
+			}
 			cols = append(cols, f)
 			args = append(args, val)
 			continue
@@ -672,7 +679,15 @@ func (q *Query) writeUpdate(b *sqlBuilder) error {
 		if err != nil {
 			return err
 		}
-		b.writeArg(v.Value, sqlType)
+		val := v.Value
+		if validator, isVal := v.Field.(valueValidator); isVal {
+			var err error
+			val, err = validator.validateAndNormalize(val)
+			if err != nil {
+				return err
+			}
+		}
+		b.writeArg(val, sqlType)
 	}
 	if err := q.writeWhere(b); err != nil {
 		return err

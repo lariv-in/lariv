@@ -20,6 +20,7 @@ type Role struct {
 	Name        string
 	Title       string
 	Description string
+	IsSuperuser bool
 }
 
 type catalog struct {
@@ -31,7 +32,7 @@ type catalog struct {
 func InstallRoleCatalog(app *core.App) error {
 	app.SetItem(&catalog{}, "roles", "lariv", "catalog")
 	builtins := []Role{
-		{Name: RoleSuperuser, Title: "Superuser", Description: "Full access to every app and administration tool."},
+		{Name: RoleSuperuser, Title: "Superuser", Description: "Full access to every app and administration tool.", IsSuperuser: true},
 		{Name: RoleUnassigned, Title: "Unassigned", Description: "Default role. Can sign in and manage their own account, and has no access to ERP apps until another role is granted."},
 		{Name: RoleAdmin, Title: "Admin", Description: "Administrator with access to shared operational tools."},
 	}
@@ -44,6 +45,9 @@ func InstallRoleCatalog(app *core.App) error {
 }
 
 func catalogFrom(app *core.App) (*catalog, error) {
+	if app == nil {
+		return nil, errors.New("app is nil")
+	}
 	cat, ok := app.GetItem[*catalog]("roles", "lariv", "catalog")
 	if !ok || cat == nil {
 		return nil, errors.New("role catalog not found")
@@ -109,9 +113,17 @@ func TitleOf(app *core.App, name string) string {
 	return name
 }
 
-// IsSuperuser reports whether role is the superuser name.
-func IsSuperuser(role string) bool {
-	return role == RoleSuperuser
+// IsSuperuser reports whether role is marked as a superuser in app's role catalog.
+func IsSuperuser(app *core.App, role string) bool {
+	if app == nil {
+		return false
+	}
+	for _, r := range Roles(app) {
+		if r.Name == role {
+			return r.IsSuperuser
+		}
+	}
+	return false
 }
 
 func knownRole(app *core.App, name string) error {
@@ -128,14 +140,14 @@ func knownRole(app *core.App, name string) error {
 
 // assignableRole rejects granting or revoking superuser unless actualRole is superuser.
 // Keeping an existing superuser role is allowed, matching the later users plugin.
-func assignableRole(actualRole, requested, current string) error {
-	if IsSuperuser(actualRole) {
+func assignableRole(app *core.App, actualRole, requested, current string) error {
+	if IsSuperuser(app, actualRole) {
 		return nil
 	}
-	if requested == RoleSuperuser && current != RoleSuperuser {
+	if IsSuperuser(app, requested) && !IsSuperuser(app, current) {
 		return errors.New("only a superuser can assign the Superuser role")
 	}
-	if current == RoleSuperuser && requested != RoleSuperuser {
+	if IsSuperuser(app, current) && requested != current {
 		return errors.New("only a superuser can change the Superuser role")
 	}
 	return nil
