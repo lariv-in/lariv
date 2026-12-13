@@ -188,7 +188,7 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 	}
 	names := reg.AllNames()
 	for _, want := range []string{
-		"create_document", "update_document", "get_document", "search_documents",
+		"create_document", "update_document", "get_document", "get_document_html", "search_documents",
 		"create_document_tag", "update_document_tag", "get_document_tag", "search_document_tags",
 		"create_document_template", "update_document_template", "get_document_template", "search_document_templates",
 	} {
@@ -262,6 +262,16 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 	)
 	if err != nil || docRes != "DOC-2026-7:Sample Doc:2:2026-12-07:return { ok = true }:3:2:2026-12-07T10:00:00Z:2026-12-08T12:00:00Z" {
 		t.Fatalf("get_document = (%#v, %v), want DOC-2026-7:Sample Doc:2:2026-12-07:return { ok = true }:3:2:2026-12-07T10:00:00Z:2026-12-08T12:00:00Z", docRes, err)
+	}
+
+	htmlRes, err := scriptenv.Run(
+		scriptenv.Ctx{Context: context.Background(), App: app},
+		reg,
+		`return lariv.get_document_html({ id = 7 })`,
+		scriptenv.DefaultLimits,
+	)
+	if err != nil || htmlRes != "<h1>DOC-2026-7</h1>" {
+		t.Fatalf("get_document_html = (%#v, %v), want <h1>DOC-2026-7</h1>", htmlRes, err)
 	}
 
 	searchRes, err := scriptenv.Run(
@@ -433,5 +443,115 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 	}
 	if _, err := delTmplBinding.Run(context.Background(), app, nil, []any{map[string]any{"id": int64(15)}}); err != nil || deletedTmplID != 15 {
 		t.Errorf("delete_document_template valid id err=%v, deletedTmplID=%d", err, deletedTmplID)
+	}
+}
+
+func TestGetDocumentHTML(t *testing.T) {
+	app := &core.App{}
+	if err := scriptenv.Install(app); err != nil {
+		t.Fatalf("scriptenv.Install: %v", err)
+	}
+
+	tmplID := int64(3)
+	missingTmplID := int64(99)
+	app.SetItem(documents.GetDocumentFunc(func(_ context.Context, id int64) (documents.Document, error) {
+		switch id {
+		case 1:
+			return documents.Document{
+				ID:             1,
+				DocumentNumber: "DOC-1",
+				Name:           "Lua Doc",
+				Content:        "# Hello {{.target}}",
+				LuaScript:      `return { target = "World" }`,
+				TemplateID:     &tmplID,
+			}, nil
+		case 2:
+			return documents.Document{
+				ID:             2,
+				DocumentNumber: "DOC-2",
+				Name:           "Default Template Doc",
+				Content:        "**Bold**",
+			}, nil
+		case 3:
+			return documents.Document{
+				ID:             3,
+				DocumentNumber: "DOC-3",
+				Name:           "Missing Template Doc",
+				Content:        "Fallback",
+				TemplateID:     &missingTmplID,
+			}, nil
+		default:
+			return documents.Document{}, documents.NotFoundError{Message: "not found"}
+		}
+	}), "documents", "services", "get_document")
+
+	app.SetItem(documents.GetDocumentTemplateFunc(func(_ context.Context, id int64) (documents.DocumentTemplate, error) {
+		if id == tmplID {
+			return documents.DocumentTemplate{
+				ID:           tmplID,
+				HTMLTemplate: `<article data-doc="{{.DocumentNumber}}">{{.Content}}</article>`,
+			}, nil
+		}
+		return documents.DocumentTemplate{}, documents.NotFoundError{Message: "template not found"}
+	}), "documents", "services", "get_document_template")
+
+	if err := Install(app); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+
+	reg, ok := app.GetItem[*scriptenv.Registry]("script_env", "registry")
+	if !ok || reg == nil {
+		t.Fatal("script_env registry missing")
+	}
+
+	res, err := scriptenv.Run(
+		scriptenv.Ctx{Context: context.Background(), App: app},
+		reg,
+		`return lariv.get_document_html({ id = 1 })`,
+		scriptenv.DefaultLimits,
+	)
+	if err != nil {
+		t.Fatalf("get_document_html(1): %v", err)
+	}
+	html, _ := res.(string)
+	if !strings.Contains(html, `<article data-doc="DOC-1">`) || !strings.Contains(html, "Hello World") {
+		t.Fatalf("get_document_html(1) = %q", html)
+	}
+
+	res, err = scriptenv.Run(
+		scriptenv.Ctx{Context: context.Background(), App: app},
+		reg,
+		`return lariv.get_document_html({ id = 2 })`,
+		scriptenv.DefaultLimits,
+	)
+	if err != nil {
+		t.Fatalf("get_document_html(2): %v", err)
+	}
+	html, _ = res.(string)
+	if !strings.Contains(html, "<!DOCTYPE html>") || !strings.Contains(html, "<strong>Bold</strong>") {
+		t.Fatalf("get_document_html(2) = %q", html)
+	}
+
+	res, err = scriptenv.Run(
+		scriptenv.Ctx{Context: context.Background(), App: app},
+		reg,
+		`return lariv.get_document_html({ id = 3 })`,
+		scriptenv.DefaultLimits,
+	)
+	if err != nil {
+		t.Fatalf("get_document_html(3): %v", err)
+	}
+	html, _ = res.(string)
+	if !strings.Contains(html, "<!DOCTYPE html>") || !strings.Contains(html, "Fallback") {
+		t.Fatalf("get_document_html(3) = %q", html)
+	}
+
+	if _, err := scriptenv.Run(
+		scriptenv.Ctx{Context: context.Background(), App: app},
+		reg,
+		`return lariv.get_document_html({ id = 0 })`,
+		scriptenv.DefaultLimits,
+	); err == nil || !strings.Contains(err.Error(), "positive document id") {
+		t.Fatalf("get_document_html({ id = 0 }) error = %v, want positive document id", err)
 	}
 }

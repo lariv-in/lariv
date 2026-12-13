@@ -105,6 +105,38 @@ func installScriptBindings(app *core.App) {
 		})
 	})
 
+	regCtx("get_document_html", `get_document_html({ id }) -> string  // rendered HTML of the document using its template (or default template).`, func(_ scriptenv.Ctx) scriptenv.Binding {
+		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
+			id, err := parseIDArg("get_document_html", "document", args)
+			if err != nil {
+				return nil, err
+			}
+			getFn, ok := c.App.GetItem[documents.GetDocumentFunc]("documents", "services", "get_document")
+			if !ok || getFn == nil {
+				return nil, errors.New("documents.services.get_document not available")
+			}
+			doc, err := getFn(c.Context, id)
+			if err != nil {
+				return nil, err
+			}
+			var tmplVal string
+			if doc.TemplateID != nil && *doc.TemplateID > 0 {
+				getTmplFn, ok := c.App.GetItem[documents.GetDocumentTemplateFunc]("documents", "services", "get_document_template")
+				if !ok || getTmplFn == nil {
+					return nil, errors.New("documents.services.get_document_template not available")
+				}
+				tmpl, err := getTmplFn(c.Context, *doc.TemplateID)
+				if err != nil && !errors.As(err, &documents.NotFoundError{}) {
+					return nil, err
+				}
+				if err == nil {
+					tmplVal = tmpl.HTMLTemplate
+				}
+			}
+			return documents.RenderDocumentHTML(c.Context, c.App, doc, tmplVal)
+		})
+	})
+
 	regCtx("search_documents", `search_documents({ query?, limit? }) -> { results: [{ id, document_number, name, revision_number, issued_date, content, lua_script, template_id, tag_ids, created_at, updated_at }] }`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			query, limit := parseSearchArgs(args)

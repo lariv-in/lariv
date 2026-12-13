@@ -32,7 +32,7 @@ func installScriptBindings(app *core.App) {
 		return
 	}
 
-	regCtx("get_employee", `get_employee({ id }) -> { id, user_id, employee_code, manager_id, name, mobile, email, verified, profile_complete } | nil`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("get_employee", `get_employee({ id }) -> { id, user_id, employee_code, manager_id, schedule_id, name, mobile, email, verified, profile_complete, ... } | nil`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			id, err := parseIDArg("get_employee", "employee", args)
 			if err != nil {
@@ -46,11 +46,11 @@ func installScriptBindings(app *core.App) {
 			if err != nil || !found {
 				return nil, err
 			}
-			return employeeMap(c.App, e), nil
+			return employeeMap(c.App, usersLib.Location(app, c.Context), e), nil
 		})
 	})
 
-	regCtx("employee_for_user", `employee_for_user({ user_id }) -> { id, user_id, employee_code, manager_id, name, mobile, email, verified, profile_complete } | nil`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("employee_for_user", `employee_for_user({ user_id }) -> { id, user_id, employee_code, manager_id, schedule_id, name, mobile, email, verified, profile_complete, ... } | nil`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			obj, err := requireObjectArg("employee_for_user", args)
 			if err != nil {
@@ -71,11 +71,11 @@ func installScriptBindings(app *core.App) {
 			if err != nil || !found {
 				return nil, err
 			}
-			return employeeMap(c.App, e), nil
+			return employeeMap(c.App, usersLib.Location(app, c.Context), e), nil
 		})
 	})
 
-	regCtx("get_ex_employee", `get_ex_employee({ id }) -> { id, user_id, name, mobile, email, terminated_at } | nil`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("get_ex_employee", `get_ex_employee({ id }) -> { id, created_at, user_id, name, mobile, email, terminated_at } | nil`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			id, err := parseIDArg("get_ex_employee", "ex_employee", args)
 			if err != nil {
@@ -89,18 +89,20 @@ func installScriptBindings(app *core.App) {
 			if err != nil || !found {
 				return nil, err
 			}
+			loc := usersLib.Location(app, c.Context)
 			return map[string]any{
 				"id":            x.ID,
+				"created_at":    formatTimePtr(x.CreatedAt, loc),
 				"user_id":       x.UserID,
 				"name":          x.Name,
 				"mobile":        string(x.Mobile),
 				"email":         x.Email,
-				"terminated_at": x.TerminatedAt.In(usersLib.Location(app, c.Context)).Format(time.RFC3339),
+				"terminated_at": x.TerminatedAt.In(loc).Format(time.RFC3339),
 			}, nil
 		})
 	})
 
-	regCtx("get_applicant", `get_applicant({ id }) -> { id, user_id, name, mobile, email, gender, job_form_id, remarks, address } | nil`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("get_applicant", `get_applicant({ id }) -> { id, created_at, updated_at, user_id, name, mobile, email, date_of_birth, gender, resume_vnode_id, job_form_id, remarks, address, answers_json } | nil`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			id, err := parseIDArg("get_applicant", "applicant", args)
 			if err != nil {
@@ -114,21 +116,27 @@ func installScriptBindings(app *core.App) {
 			if err != nil || !found {
 				return nil, err
 			}
+			loc := usersLib.Location(app, c.Context)
 			return map[string]any{
-				"id":          a.ID,
-				"user_id":     a.UserID,
-				"name":        a.Name,
-				"mobile":      string(a.Mobile),
-				"email":       a.Email,
-				"gender":      derefStr(a.Gender),
-				"job_form_id": derefInt64(a.JobFormID),
-				"remarks":     derefStr(a.Remarks),
-				"address":     derefStr(a.Address),
+				"id":              a.ID,
+				"created_at":      formatTimePtr(a.CreatedAt, loc),
+				"updated_at":      formatTimePtr(a.UpdatedAt, loc),
+				"user_id":         a.UserID,
+				"name":            a.Name,
+				"mobile":          string(a.Mobile),
+				"email":           a.Email,
+				"date_of_birth":   formatDatePtr(a.DateOfBirth),
+				"gender":          derefStr(a.Gender),
+				"resume_vnode_id": derefInt64(a.ResumeVNodeID),
+				"job_form_id":     derefInt64(a.JobFormID),
+				"remarks":         derefStr(a.Remarks),
+				"address":         derefStr(a.Address),
+				"answers_json":    a.AnswersJSON,
 			}, nil
 		})
 	})
 
-	regCtx("get_hr_preferences", `get_hr_preferences() -> { employee_id_format, attendance_range_meters, attendance_latitude, attendance_longitude }`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("get_hr_preferences", `get_hr_preferences() -> { employee_id_format, attendance_range_meters, attendance_latitude, attendance_longitude, shift_duration, default_timezone, default_schedule_id }`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, _ ...any) (any, error) {
 			fn, ok := c.App.GetItem[hr.GetPreferencesFunc]("hr", "services", "get_preferences")
 			if !ok || fn == nil {
@@ -143,6 +151,9 @@ func installScriptBindings(app *core.App) {
 				"attendance_range_meters": derefFloat(p.AttendanceRangeMeters),
 				"attendance_latitude":     derefFloat(p.AttendanceLatitude),
 				"attendance_longitude":    derefFloat(p.AttendanceLongitude),
+				"shift_duration":          formatDurationPtr(p.ShiftDuration),
+				"default_timezone":        derefStr(p.DefaultTimezone),
+				"default_schedule_id":     derefInt64(p.DefaultScheduleID),
 			}, nil
 		})
 	})
@@ -425,21 +436,57 @@ func installHITLBindings(app *core.App) {
 	})
 }
 
-func employeeMap(app *core.App, e hr.Employee) map[string]any {
+func employeeMap(app *core.App, loc *time.Location, e hr.Employee) map[string]any {
 	complete := hr.EmployeeProfileComplete(e)
 	if fn, ok := app.GetItem[hr.EmployeeProfileCompleteFunc]("hr", "services", "employee_profile_complete"); ok && fn != nil {
 		complete = fn(e)
 	}
 	return map[string]any{
-		"id":               e.ID,
-		"user_id":          e.UserID,
-		"employee_code":    e.EmployeeCode,
-		"manager_id":       derefInt64(e.ManagerID),
-		"name":             derefStr(e.Name),
-		"mobile":           derefPhone(e.Mobile),
-		"email":            derefStr(e.Email),
-		"verified":         e.Verified,
-		"profile_complete": complete,
+		"id":                         e.ID,
+		"created_at":                 formatTimePtr(e.CreatedAt, loc),
+		"updated_at":                 formatTimePtr(e.UpdatedAt, loc),
+		"user_id":                    e.UserID,
+		"employee_code":              e.EmployeeCode,
+		"manager_id":                 derefInt64(e.ManagerID),
+		"schedule_id":                derefInt64(e.ScheduleID),
+		"name":                       derefStr(e.Name),
+		"mobile":                     derefPhone(e.Mobile),
+		"email":                      derefStr(e.Email),
+		"verified":                   e.Verified,
+		"profile_complete":           complete,
+		"fathers_name":               derefStr(e.FathersName),
+		"date_of_birth":              formatDatePtr(e.DateOfBirth),
+		"gender":                     derefStr(e.Gender),
+		"marital_status":             derefStr(e.MaritalStatus),
+		"nationality":                derefStr(e.Nationality),
+		"is_disabled":                derefBool(e.IsDisabled),
+		"disability_type":            derefStr(e.DisabilityType),
+		"photograph_vnode_id":        derefInt64(e.PhotographVNodeID),
+		"blood_group":                derefStr(e.BloodGroup),
+		"identification_mark":        derefStr(e.IdentificationMark),
+		"present_address":            derefStr(e.PresentAddress),
+		"present_pin_code":           derefStr(e.PresentPinCode),
+		"permanent_address":          derefStr(e.PermanentAddress),
+		"permanent_pin_code":         derefStr(e.PermanentPinCode),
+		"emergency_contact_name":     derefStr(e.EmergencyContactName),
+		"emergency_contact_relation": derefStr(e.EmergencyContactRelation),
+		"emergency_contact_mobile":   derefPhone(e.EmergencyContactMobile),
+		"pf_number":                  derefStr(e.PFNumber),
+		"aadhar_number":              derefStr(e.AadharNumber),
+		"pan_number":                 derefStr(e.PANNumber),
+		"aadhar_vnode_id":            derefInt64(e.AadharVNodeID),
+		"pan_vnode_id":               derefInt64(e.PANVNodeID),
+		"passport_vnode_id":          derefInt64(e.PassportVNodeID),
+		"resume_vnode_id":            derefInt64(e.ResumeVNodeID),
+		"account_holder_name":        derefStr(e.AccountHolderName),
+		"account_number":             derefStr(e.AccountNumber),
+		"account_ifsc_code":          derefStr(e.AccountIFSCCode),
+		"account_type":               derefStr(e.AccountType),
+		"qualifications":             derefStr(e.Qualifications),
+		"date_of_joining":            formatDatePtr(e.DateOfJoining),
+		"probation_end_date":         formatDatePtr(e.ProbationEndDate),
+		"base_salary":                derefStr(e.BaseSalary),
+		"hourly_wage":                derefStr(e.HourlyWage),
 	}
 }
 
@@ -554,4 +601,32 @@ func derefFloat(p *float64) any {
 		return nil
 	}
 	return *p
+}
+
+func derefBool(p *bool) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+func formatDatePtr(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	return t.Format("2006-01-02")
+}
+
+func formatTimePtr(t *time.Time, loc *time.Location) any {
+	if t == nil {
+		return nil
+	}
+	return t.In(loc).Format(time.RFC3339)
+}
+
+func formatDurationPtr(d *time.Duration) any {
+	if d == nil {
+		return nil
+	}
+	return d.String()
 }
