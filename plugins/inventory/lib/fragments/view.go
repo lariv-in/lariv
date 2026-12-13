@@ -78,7 +78,7 @@ type MovementRow struct {
 	TransactingParty   string
 	VehicleType        string
 	VehicleNumber      string
-	EwayBill           string
+	References         string
 	Driver             string
 	DeliveryChallan    string
 	CreatedBy          string
@@ -153,7 +153,7 @@ type FormView struct {
 	TransactingPartyHref    string
 	VehicleType             string
 	VehicleNumber           string
-	EwayBill                string
+	ReferencesJSON          string
 	DriverID                string
 	DriverDisplay           string
 	DriverHref              string
@@ -191,6 +191,7 @@ type FormView struct {
 	PreviewAction           string
 	InTemplate              string
 	OutTemplate             string
+	DefaultReferencesJSON   string
 }
 
 type DeleteView struct {

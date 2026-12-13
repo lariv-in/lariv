@@ -20,6 +20,62 @@ func installMigration(app *core.App) error {
 		Up:      createInventoryUp,
 		Down:    createInventoryDown,
 	})
+	registry.Add(busNamespace, migration.Migration{
+		Name:    "inventory_references_jsonb",
+		Version: 2,
+		Up:      inventoryReferencesJSONBUp,
+		Down:    inventoryReferencesJSONBDown,
+	})
+	return nil
+}
+
+func inventoryReferencesJSONBUp(ctx context.Context, tx pgx.Tx) error {
+	for _, table := range []string{"inventory_stock_movements_in", "inventory_stock_movements_out"} {
+		statements := []string{
+			`ALTER TABLE ` + table + ` ADD COLUMN IF NOT EXISTS "references" jsonb NOT NULL DEFAULT '[]'::jsonb`,
+			`UPDATE ` + table + ` SET "references" = "references" || jsonb_build_array(jsonb_build_array('E-Way Bill No.', BTRIM(eway_bill))) WHERE NULLIF(BTRIM(eway_bill), '') IS NOT NULL`,
+			`ALTER TABLE ` + table + ` DROP COLUMN IF EXISTS eway_bill`,
+		}
+		for _, stmt := range statements {
+			if _, err := tx.Exec(ctx, stmt); err != nil {
+				return err
+			}
+		}
+	}
+	statements := []string{
+		`ALTER TABLE inventory_stock_movements_process ADD COLUMN IF NOT EXISTS "references" jsonb NOT NULL DEFAULT '[]'::jsonb`,
+		`ALTER TABLE inventory_preferences ADD COLUMN IF NOT EXISTS default_references jsonb NOT NULL DEFAULT '[]'::jsonb`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func inventoryReferencesJSONBDown(ctx context.Context, tx pgx.Tx) error {
+	for _, table := range []string{"inventory_stock_movements_in", "inventory_stock_movements_out"} {
+		statements := []string{
+			`ALTER TABLE ` + table + ` ADD COLUMN IF NOT EXISTS eway_bill text`,
+			`UPDATE ` + table + ` SET eway_bill = NULLIF((SELECT elem->>1 FROM jsonb_array_elements("references") elem WHERE elem->>0 = 'E-Way Bill No.' LIMIT 1), '') WHERE jsonb_typeof("references") = 'array'`,
+			`ALTER TABLE ` + table + ` DROP COLUMN IF EXISTS "references"`,
+		}
+		for _, stmt := range statements {
+			if _, err := tx.Exec(ctx, stmt); err != nil {
+				return err
+			}
+		}
+	}
+	statements := []string{
+		`ALTER TABLE inventory_stock_movements_process DROP COLUMN IF EXISTS "references"`,
+		`ALTER TABLE inventory_preferences DROP COLUMN IF EXISTS default_references`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

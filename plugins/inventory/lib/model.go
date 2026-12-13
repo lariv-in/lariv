@@ -23,10 +23,11 @@ func installModels(app *core.App) {
 		&pgdb.Field[time.Time]{Column: "datetime", Required: true},
 		&pgdb.Field[*time.Time]{Column: "vehicle_out_datetime"},
 		&pgdb.Field[string]{Column: "number", Required: true},
+		&pgdb.Field[[][2]string]{Column: "references", Type: "jsonb", JSONSchema: []string{"[any][0]", "[any][1]"}},
 		&pgdb.Field[int64]{Column: "transacting_party_id", Required: true},
 		&pgdb.Field[*string]{Column: "vehicle_type"},
 		&pgdb.Field[*string]{Column: "vehicle_number"},
-		&pgdb.Field[*string]{Column: "eway_bill"},
+		&pgdb.Field[[][2]string]{Column: "references", Type: "jsonb", JSONSchema: []string{"[any][0]", "[any][1]"}},
 		&pgdb.Field[*int64]{Column: "driver_id"},
 		&pgdb.Field[*int64]{Column: "created_by_id"},
 	}
@@ -40,6 +41,7 @@ func installModels(app *core.App) {
 		&pgdb.Field[*time.Time]{Column: "updated_at"},
 		&pgdb.Field[time.Time]{Column: "datetime", Required: true},
 		&pgdb.Field[string]{Column: "number", Required: true},
+		&pgdb.Field[[][2]string]{Column: "references", Type: "jsonb", JSONSchema: []string{"[any][0]", "[any][1]"}},
 		&pgdb.Field[int64]{Column: "transacting_party_id", Required: true},
 		&pgdb.Field[*int64]{Column: "created_by_id"},
 	})

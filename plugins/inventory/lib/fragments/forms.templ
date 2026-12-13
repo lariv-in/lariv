@@ -42,9 +42,9 @@ templ MovementForm(v FormView) {
 				<lariv-input-datetime name="vehicle_out_datetime" label="Vehicle out" value={ v.VehicleOut }></lariv-input-datetime>
 				<lariv-input-text name="vehicle_type" label="Vehicle type" value={ v.VehicleType }></lariv-input-text>
 				<lariv-input-text name="vehicle_number" label="Vehicle number" value={ v.VehicleNumber }></lariv-input-text>
-				<lariv-input-text name="eway_bill" label="E-way bill" value={ v.EwayBill }></lariv-input-text>
 				<lariv-input-foreign-key id="driver" name="driver_id" label="Driver" value={ v.DriverID } display={ v.DriverDisplay } href={ v.DriverHref } placeholder="Select a driver…"></lariv-input-foreign-key>
 			}
+			<lariv-input-key-value name="references" label="References" value={ v.ReferencesJSON }></lariv-input-key-value>
 			if v.Kind == "in" {
 				<lariv-input-foreign-key id="challan" name="delivery_challan" label="Delivery challan" value={ v.ChallanID } display={ v.ChallanDisplay } href={ v.ChallanHref } placeholder="Select a file…"></lariv-input-foreign-key>
 			}
@@ -81,6 +81,7 @@ templ PreferencesForm(v FormView) {
 			<lariv-input-textarea name="terms_and_conditions" label="Terms and conditions" value={ v.Terms }></lariv-input-textarea>
 			<lariv-input-foreign-key id="logo" name="logo_vnode_id" label="Logo" value={ v.LogoID } display={ v.LogoDisplay } href={ v.LogoHref } placeholder="Select a logo…"></lariv-input-foreign-key>
 			<lariv-input-foreign-key id="signature" name="signature_vnode_id" label="Signature" value={ v.SignatureID } display={ v.SignatureDisplay } href={ v.SignatureHref } placeholder="Select a signature…"></lariv-input-foreign-key>
+			<lariv-input-key-value name="default_references" label="Default Movement Reference Field" value={ v.DefaultReferencesJSON }></lariv-input-key-value>
 			<lariv-input-code-textarea name="movement_in_template" label="In movement Typst template" language="typst" value={ v.InTemplate }></lariv-input-code-textarea>
 			<lariv-input-code-textarea name="movement_out_template" label="Out movement Typst template" language="typst" value={ v.OutTemplate }></lariv-input-code-textarea>
 		</lariv-container-column>

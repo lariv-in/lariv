@@ -16,6 +16,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 	contacts "github.com/lariv-in/lariv/plugins/contacts/lib"
 	filesystem "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	"github.com/lariv-in/lariv/plugins/inventory/lib/fragments"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
@@ -38,7 +39,7 @@ var inMovementCols = []webcomponents.ColumnSpec{
 	{Key: "transacting_party", Label: "Transacting party"},
 	{Key: "vehicle_type", Label: "Vehicle type"},
 	{Key: "vehicle_number", Label: "Vehicle number"},
-	{Key: "eway_bill", Label: "E-way bill"},
+	{Key: "references", Label: "References"},
 	{Key: "driver", Label: "Driver"},
 	{Key: "delivery_challan", Label: "Delivery challan"},
 	{Key: "created_by", Label: "Created by"},
@@ -51,7 +52,7 @@ var outMovementCols = []webcomponents.ColumnSpec{
 	{Key: "transacting_party", Label: "Transacting party"},
 	{Key: "vehicle_type", Label: "Vehicle type"},
 	{Key: "vehicle_number", Label: "Vehicle number"},
-	{Key: "eway_bill", Label: "E-way bill"},
+	{Key: "references", Label: "References"},
 	{Key: "driver", Label: "Driver"},
 	{Key: "created_by", Label: "Created by"},
 }
@@ -60,6 +61,7 @@ var processMovementCols = []webcomponents.ColumnSpec{
 	{Key: "number", Label: "Number"},
 	{Key: "datetime", Label: "Datetime"},
 	{Key: "transacting_party", Label: "Transacting party"},
+	{Key: "references", Label: "References"},
 	{Key: "created_by", Label: "Created by"},
 }
 
@@ -405,9 +407,9 @@ func movementSelectedPage(app *core.App, w http.ResponseWriter, r *http.Request)
 	page := min(q.Page, webcomponents.PageCount(total, q.PageSize))
 	var rows []webcomponents.SelectedRow
 	if total > 0 {
-		selectExpr := `SELECT id, number, datetime, NULL::timestamptz, transacting_party_id, '', '', '', NULL::bigint, NULL::bigint, created_by_id`
+		selectExpr := `SELECT id, number, datetime, NULL::timestamptz, transacting_party_id, '', '', COALESCE("references", '[]'::jsonb), NULL::bigint, NULL::bigint, created_by_id`
 		if kind == kindIn {
-			selectExpr = `SELECT id, number, datetime, vehicle_out_datetime, transacting_party_id, coalesce(vehicle_type, ''), coalesce(vehicle_number, ''), coalesce(eway_bill, ''), driver_id, delivery_challan, created_by_id`
+			selectExpr = `SELECT id, number, datetime, vehicle_out_datetime, transacting_party_id, coalesce(vehicle_type, ''), coalesce(vehicle_number, ''), COALESCE("references", '[]'::jsonb), driver_id, delivery_challan, created_by_id`
 		}
 		found, err := pool.Query(r.Context(), fmt.Sprintf(
 			`%s FROM %s WHERE id = ANY($1) ORDER BY %s LIMIT $2 OFFSET $3`,
@@ -421,13 +423,14 @@ func movementSelectedPage(app *core.App, w http.ResponseWriter, r *http.Request)
 		for found.Next() {
 			var (
 				mid, customerID                 int64
-				number, vehType, vehNum, eway   string
+				number, vehType, vehNum         string
+				refs                            [][2]string
 				datetime                        time.Time
 				vehOut, driverID, challanID, cb *int64
 				vehOutTime                      *time.Time
 			)
 			_ = vehOut
-			if err := found.Scan(&mid, &number, &datetime, &vehOutTime, &customerID, &vehType, &vehNum, &eway, &driverID, &challanID, &cb); err != nil {
+			if err := found.Scan(&mid, &number, &datetime, &vehOutTime, &customerID, &vehType, &vehNum, &refs, &driverID, &challanID, &cb); err != nil {
 				internalError(w, "selected movements scan", err)
 				return
 			}
@@ -437,7 +440,7 @@ func movementSelectedPage(app *core.App, w http.ResponseWriter, r *http.Request)
 				if cb != nil && *cb > 0 {
 					createdBy = userName(r.Context(), pool, *cb)
 				}
-				cells = []string{number, formatPDFTime(datetime, loc), customerName(r.Context(), app, customerID), createdBy}
+				cells = []string{number, formatPDFTime(datetime, loc), customerName(r.Context(), app, customerID), financecommon.FormatReferences(refs), createdBy}
 			} else {
 				vehOutStr := ""
 				if vehOutTime != nil {
@@ -455,7 +458,7 @@ func movementSelectedPage(app *core.App, w http.ResponseWriter, r *http.Request)
 				if cb != nil && *cb > 0 {
 					createdBy = userName(r.Context(), pool, *cb)
 				}
-				cells = []string{number, formatPDFTime(datetime, loc), vehOutStr, customerName(r.Context(), app, customerID), vehType, vehNum, eway, driver, challan, createdBy}
+				cells = []string{number, formatPDFTime(datetime, loc), vehOutStr, customerName(r.Context(), app, customerID), vehType, vehNum, financecommon.FormatReferences(refs), driver, challan, createdBy}
 			}
 			rows = append(rows, webcomponents.SelectedRow{
 				Key:   strconv.FormatInt(mid, 10),
@@ -535,13 +538,13 @@ func movementSortColumns(kind string) map[string]string {
 		"number":            "number",
 		"datetime":          "datetime",
 		"transacting_party": "transacting_party_id",
+		"references":        `coalesce("references"::text, '[]')`,
 		"created_by":        "coalesce(created_by_id, 0)",
 	}
 	if kind != kindProcess {
 		cols["vehicle_out_datetime"] = "vehicle_out_datetime"
 		cols["vehicle_type"] = "coalesce(vehicle_type, '')"
 		cols["vehicle_number"] = "coalesce(vehicle_number, '')"
-		cols["eway_bill"] = "coalesce(eway_bill, '')"
 		cols["driver"] = "coalesce(driver_id, 0)"
 	}
 	if kind == kindIn {
@@ -637,18 +640,18 @@ func renderMovements(app *core.App, w http.ResponseWriter, r *http.Request, kind
 		customerID      int64
 		vehicleType     string
 		vehicleNumber   string
-		ewayBill        string
+		references      [][2]string
 		driverID        *int64
 		deliveryChallan *int64
 		createdByID     *int64
 	}
 	var found []row
 	if filterErr == "" {
-		selectExpr := `SELECT id, number, datetime, NULL::timestamptz, transacting_party_id, '', '', '', NULL::bigint, NULL::bigint, created_by_id`
+		selectExpr := `SELECT id, number, datetime, NULL::timestamptz, transacting_party_id, '', '', COALESCE("references", '[]'::jsonb), NULL::bigint, NULL::bigint, created_by_id`
 		if kind == kindOut {
-			selectExpr = `SELECT id, number, datetime, vehicle_out_datetime, transacting_party_id, coalesce(vehicle_type, ''), coalesce(vehicle_number, ''), coalesce(eway_bill, ''), driver_id, NULL::bigint, created_by_id`
+			selectExpr = `SELECT id, number, datetime, vehicle_out_datetime, transacting_party_id, coalesce(vehicle_type, ''), coalesce(vehicle_number, ''), COALESCE("references", '[]'::jsonb), driver_id, NULL::bigint, created_by_id`
 		} else if kind == kindIn {
-			selectExpr = `SELECT id, number, datetime, vehicle_out_datetime, transacting_party_id, coalesce(vehicle_type, ''), coalesce(vehicle_number, ''), coalesce(eway_bill, ''), driver_id, delivery_challan, created_by_id`
+			selectExpr = `SELECT id, number, datetime, vehicle_out_datetime, transacting_party_id, coalesce(vehicle_type, ''), coalesce(vehicle_number, ''), COALESCE("references", '[]'::jsonb), driver_id, delivery_challan, created_by_id`
 		}
 		rows, err := pool.Query(r.Context(), fmt.Sprintf(`%s FROM %s WHERE %s ORDER BY %s LIMIT $%d OFFSET $%d`,
 			selectExpr, table, where, order, len(args)+1, len(args)+2), append(args, size, offset)...)
@@ -659,7 +662,7 @@ func renderMovements(app *core.App, w http.ResponseWriter, r *http.Request, kind
 		defer rows.Close()
 		for rows.Next() {
 			var item row
-			if err := rows.Scan(&item.id, &item.number, &item.datetime, &item.vehicleOut, &item.customerID, &item.vehicleType, &item.vehicleNumber, &item.ewayBill, &item.driverID, &item.deliveryChallan, &item.createdByID); err != nil {
+			if err := rows.Scan(&item.id, &item.number, &item.datetime, &item.vehicleOut, &item.customerID, &item.vehicleType, &item.vehicleNumber, &item.references, &item.driverID, &item.deliveryChallan, &item.createdByID); err != nil {
 				internalError(w, "movements scan", err)
 				return
 			}
@@ -713,7 +716,7 @@ func renderMovements(app *core.App, w http.ResponseWriter, r *http.Request, kind
 			TransactingParty:   customerName(r.Context(), app, item.customerID),
 			VehicleType:        item.vehicleType,
 			VehicleNumber:      item.vehicleNumber,
-			EwayBill:           item.ewayBill,
+			References:         financecommon.FormatReferences(item.references),
 			Driver:             driver,
 			DeliveryChallan:    challan,
 			CreatedBy:          createdBy,
@@ -808,6 +811,18 @@ func movementDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func defaultInventoryReferences(ctx context.Context, app *core.App) string {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		return "[]"
+	}
+	var refs [][2]string
+	if err := pool.QueryRow(ctx, `SELECT COALESCE(default_references, '[]'::jsonb) FROM inventory.inventory_preferences WHERE id = 1`).Scan(&refs); err != nil {
+		return "[]"
+	}
+	return financecommon.MarshalReferencesJSON(refs)
+}
+
 func movementCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	kind, ok := parseKind(r.PathValue("kind"))
 	if !ok {
@@ -816,7 +831,12 @@ func movementCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "New " + kindLabel(kind) + " movement", Modal: true,
-		Main: fragments.MovementForm(movementFormView(app, fragments.FormView{Title: "New " + kindLabel(kind) + " movement", Kind: kind, Action: webcomponents.WithFor(createAction(app, kind), r), Datetime: formatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())), LinesJSON: defaultMovementLinesJSON(), InputsJSON: defaultMovementLinesJSON(), OutputsJSON: defaultMovementLinesJSON()})),
+		Main: fragments.MovementForm(movementFormView(app, fragments.FormView{
+			Title: "New " + kindLabel(kind) + " movement", Kind: kind,
+			Action: webcomponents.WithFor(createAction(app, kind), r), Datetime: formatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())),
+			ReferencesJSON: defaultInventoryReferences(r.Context(), app),
+			LinesJSON: defaultMovementLinesJSON(), InputsJSON: defaultMovementLinesJSON(), OutputsJSON: defaultMovementLinesJSON(),
+		})),
 	})
 }
 
@@ -990,7 +1010,14 @@ func preferencesSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "preferences save pool", err)
 		return
 	}
-	prefs := preferencesFromValues(requestValues(r))
+	vals := requestValues(r)
+	prefs, refErr := preferencesFromValuesErr(vals)
+	if refErr != nil {
+		form := preferencesForm(r.Context(), app, prefs, refErr.Error())
+		form.DefaultReferencesJSON = vals.Get("default_references")
+		renderFormError(app, w, r, fragments.Page{Title: "Inventory preferences", Main: fragments.PreferencesForm(form)})
+		return
+	}
 	if err := savePreferences(r.Context(), pool, prefs); err != nil {
 		renderFormError(app, w, r, fragments.Page{Title: "Inventory preferences", Main: fragments.PreferencesForm(preferencesForm(r.Context(), app, prefs, err.Error()))})
 		return
@@ -1108,11 +1135,15 @@ func partyFromRequest(r *http.Request, app *core.App, kind string) (partyInput, 
 	form := fragments.FormView{
 		Kind: kind, Number: vals.Get("number"), Datetime: vals.Get("datetime"), VehicleOut: vals.Get("vehicle_out_datetime"),
 		TransactingPartyID: vals.Get("transacting_party_id"), VehicleType: vals.Get("vehicle_type"), VehicleNumber: vals.Get("vehicle_number"),
-		EwayBill: vals.Get("eway_bill"), DriverID: vals.Get("driver_id"), ChallanID: vals.Get("delivery_challan"),
+		ReferencesJSON: vals.Get("references"), DriverID: vals.Get("driver_id"), ChallanID: vals.Get("delivery_challan"),
 		LinesJSON: vals.Get("lines"),
 	}
 	if err != nil {
 		return partyInput{}, form, err
+	}
+	refs, err := financecommon.ParseReferencesJSON(vals.Get("references"))
+	if err != nil {
+		return partyInput{}, form, fmt.Errorf("references must be valid JSON")
 	}
 	customerID := parsePositiveInt64(vals.Get("transacting_party_id"))
 	if err := requireCustomer(r.Context(), app, customerID); err != nil {
@@ -1145,7 +1176,7 @@ func partyFromRequest(r *http.Request, app *core.App, kind string) (partyInput, 
 	input := partyInput{
 		CreatedByID: actor.UserID, Number: vals.Get("number"), Datetime: dt, VehicleOutDatetime: vehicleOut,
 		TransactingPartyID: customerID, VehicleType: vals.Get("vehicle_type"), VehicleNumber: vals.Get("vehicle_number"),
-		EwayBill: vals.Get("eway_bill"), DriverID: driverID, DeliveryChallan: challan, Lines: lines,
+		References: refs, DriverID: driverID, DeliveryChallan: challan, Lines: lines,
 		InIDs: parseIDList(vals["in_ids"]), ProcessIDs: parseIDList(vals["process_ids"]),
 	}
 	return input, form, nil
@@ -1156,12 +1187,16 @@ func processFromRequest(r *http.Request, app *core.App) (processInput, fragments
 	actor, _ := actorFromBus(app, r.Context())
 	form := fragments.FormView{
 		Kind: kindProcess, Number: vals.Get("number"), Datetime: vals.Get("datetime"), TransactingPartyID: vals.Get("transacting_party_id"),
-		InputsJSON: vals.Get("inputs"), OutputsJSON: vals.Get("outputs"),
+		ReferencesJSON: vals.Get("references"), InputsJSON: vals.Get("inputs"), OutputsJSON: vals.Get("outputs"),
 	}
 	loc := usersLib.Location(app, r.Context())
 	dt, err := parseDatetime(vals.Get("datetime"), loc)
 	if err != nil {
 		return processInput{}, form, err
+	}
+	refs, err := financecommon.ParseReferencesJSON(vals.Get("references"))
+	if err != nil {
+		return processInput{}, form, fmt.Errorf("references must be valid JSON")
 	}
 	customerID := parsePositiveInt64(vals.Get("transacting_party_id"))
 	if err := requireCustomer(r.Context(), app, customerID); err != nil {
@@ -1175,7 +1210,7 @@ func processFromRequest(r *http.Request, app *core.App) (processInput, fragments
 	if err != nil {
 		return processInput{}, form, fmt.Errorf("outputs: %w", err)
 	}
-	return processInput{CreatedByID: actor.UserID, Number: vals.Get("number"), Datetime: dt, TransactingPartyID: customerID, Inputs: inputs, Outputs: outputs}, form, nil
+	return processInput{CreatedByID: actor.UserID, Number: vals.Get("number"), Datetime: dt, TransactingPartyID: customerID, References: refs, Inputs: inputs, Outputs: outputs}, form, nil
 }
 
 func requireCustomer(ctx context.Context, app *core.App, id int64) error {
@@ -1255,7 +1290,7 @@ type movementHeader struct {
 	TransactingPartyID int64
 	VehicleType        *string
 	VehicleNumber      *string
-	EwayBill           *string
+	References         [][2]string
 	DriverID           *int64
 	DeliveryChallan    *int64
 	CreatedByID        *int64
@@ -1266,14 +1301,14 @@ func loadMovement(ctx context.Context, pool *pgxpool.Pool, kind string, id int64
 	var err error
 	switch kind {
 	case kindProcess:
-		err = pool.QueryRow(ctx, `SELECT id, number, datetime, transacting_party_id, created_by_id FROM inventory.inventory_stock_movements_process WHERE id = $1`, id).
-			Scan(&header.ID, &header.Number, &header.Datetime, &header.TransactingPartyID, &header.CreatedByID)
+		err = pool.QueryRow(ctx, `SELECT id, number, datetime, transacting_party_id, COALESCE("references", '[]'::jsonb), created_by_id FROM inventory.inventory_stock_movements_process WHERE id = $1`, id).
+			Scan(&header.ID, &header.Number, &header.Datetime, &header.TransactingPartyID, &header.References, &header.CreatedByID)
 	case kindOut:
-		err = pool.QueryRow(ctx, `SELECT id, number, datetime, vehicle_out_datetime, transacting_party_id, vehicle_type, vehicle_number, eway_bill, driver_id, created_by_id FROM inventory.inventory_stock_movements_out WHERE id = $1`, id).
-			Scan(&header.ID, &header.Number, &header.Datetime, &header.VehicleOutDatetime, &header.TransactingPartyID, &header.VehicleType, &header.VehicleNumber, &header.EwayBill, &header.DriverID, &header.CreatedByID)
+		err = pool.QueryRow(ctx, `SELECT id, number, datetime, vehicle_out_datetime, transacting_party_id, vehicle_type, vehicle_number, COALESCE("references", '[]'::jsonb), driver_id, created_by_id FROM inventory.inventory_stock_movements_out WHERE id = $1`, id).
+			Scan(&header.ID, &header.Number, &header.Datetime, &header.VehicleOutDatetime, &header.TransactingPartyID, &header.VehicleType, &header.VehicleNumber, &header.References, &header.DriverID, &header.CreatedByID)
 	default:
-		err = pool.QueryRow(ctx, `SELECT id, number, datetime, vehicle_out_datetime, transacting_party_id, vehicle_type, vehicle_number, eway_bill, driver_id, delivery_challan, created_by_id FROM inventory.inventory_stock_movements_in WHERE id = $1`, id).
-			Scan(&header.ID, &header.Number, &header.Datetime, &header.VehicleOutDatetime, &header.TransactingPartyID, &header.VehicleType, &header.VehicleNumber, &header.EwayBill, &header.DriverID, &header.DeliveryChallan, &header.CreatedByID)
+		err = pool.QueryRow(ctx, `SELECT id, number, datetime, vehicle_out_datetime, transacting_party_id, vehicle_type, vehicle_number, COALESCE("references", '[]'::jsonb), driver_id, delivery_challan, created_by_id FROM inventory.inventory_stock_movements_in WHERE id = $1`, id).
+			Scan(&header.ID, &header.Number, &header.Datetime, &header.VehicleOutDatetime, &header.TransactingPartyID, &header.VehicleType, &header.VehicleNumber, &header.References, &header.DriverID, &header.DeliveryChallan, &header.CreatedByID)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return movementHeader{}, false, nil
@@ -1299,11 +1334,13 @@ func movementFields(ctx context.Context, app *core.App, pool *pgxpool.Pool, head
 		fields = append(fields,
 			fragments.Field{Label: "Vehicle type", Value: deref(header.VehicleType)},
 			fragments.Field{Label: "Vehicle number", Value: deref(header.VehicleNumber)},
-			fragments.Field{Label: "E-way bill", Value: deref(header.EwayBill)},
 		)
 		if header.DriverID != nil {
 			fields = append(fields, fragments.Field{Label: "Driver", Value: contactName(ctx, app, *header.DriverID), Href: externalPath(app, "contacts", "detail", "id", strconv.FormatInt(*header.DriverID, 10))})
 		}
+	}
+	for _, ref := range financecommon.NormalizeReferences(header.References) {
+		fields = append(fields, fragments.Field{Label: ref[0], Value: ref[1]})
 	}
 	if header.DeliveryChallan != nil {
 		fields = append(fields, fragments.Field{Label: "Delivery challan", Value: nodeName(ctx, app, *header.DeliveryChallan), Href: externalPath(app, "filesystem", "node", "id", strconv.FormatInt(*header.DeliveryChallan, 10))})
@@ -1398,7 +1435,7 @@ func buildMovementPDF(ctx context.Context, app *core.App, pool *pgxpool.Pool, he
 		Number: header.Number, Datetime: formatPDFTime(header.Datetime, usersLib.Location(app, ctx)), MovementType: kindLabel(header.Kind),
 		Customer: customerParty(ctx, app, header.TransactingPartyID), Driver: driverParty(ctx, app, header.DriverID),
 		VehicleType: deref(header.VehicleType), VehicleNumber: deref(header.VehicleNumber),
-		EwayBill: deref(header.EwayBill), Lines: lines,
+		References: financecommon.NormalizeReferences(header.References), Lines: lines,
 	}
 	applyPrefs(&doc, prefs)
 	source, assets, err := renderTypst(ctx, app, templateFor(prefs, header.Kind, tmplOverride), doc)
@@ -1415,7 +1452,7 @@ func movementFormFromHeader(ctx context.Context, app *core.App, pool *pgxpool.Po
 	form := fragments.FormView{
 		Kind: header.Kind, Number: header.Number, Datetime: formatDatetimeLocal(header.Datetime, loc),
 		TransactingPartyID: strconv.FormatInt(header.TransactingPartyID, 10), TransactingPartyDisplay: customerName(ctx, app, header.TransactingPartyID),
-		VehicleType: deref(header.VehicleType), VehicleNumber: deref(header.VehicleNumber), EwayBill: deref(header.EwayBill),
+		VehicleType: deref(header.VehicleType), VehicleNumber: deref(header.VehicleNumber), ReferencesJSON: financecommon.MarshalReferencesJSON(header.References),
 		DriverID: idString(header.DriverID), ChallanID: idString(header.DeliveryChallan),
 		LinesJSON: defaultMovementLinesJSON(), InputsJSON: defaultMovementLinesJSON(), OutputsJSON: defaultMovementLinesJSON(),
 	}
@@ -1518,6 +1555,11 @@ func sourceItems(ctx context.Context, pool *pgxpool.Pool, outID int64, ins bool)
 }
 
 func preferencesFromValues(vals map[string][]string) preferences {
+	p, _ := preferencesFromValuesErr(vals)
+	return p
+}
+
+func preferencesFromValuesErr(vals map[string][]string) (preferences, error) {
 	get := func(k string) string {
 		if len(vals[k]) == 0 {
 			return ""
@@ -1535,7 +1577,12 @@ func preferencesFromValues(vals map[string][]string) preferences {
 	if id := parsePositiveInt64(get("signature_vnode_id")); id > 0 {
 		p.SignatureVNodeID = &id
 	}
-	return p
+	refs, err := financecommon.ParseReferencesJSON(get("default_references"))
+	if err != nil {
+		return p, fmt.Errorf("default_references must be valid JSON")
+	}
+	p.DefaultReferences = refs
+	return p, nil
 }
 
 func preferencesForm(ctx context.Context, app *core.App, prefs preferences, errText string) fragments.FormView {
@@ -1554,6 +1601,7 @@ func preferencesForm(ctx context.Context, app *core.App, prefs preferences, errT
 		LogoID: idString(prefs.LogoVNodeID), LogoDisplay: logoDisplay, LogoHref: webcomponents.AppendQuery(fileHref, "for", "logo"),
 		SignatureID: idString(prefs.SignatureVNodeID), SignatureDisplay: signatureDisplay, SignatureHref: webcomponents.AppendQuery(fileHref, "for", "signature"),
 		InTemplate: prefs.MovementInTemplate, OutTemplate: prefs.MovementOutTemplate,
+		DefaultReferencesJSON: financecommon.MarshalReferencesJSON(prefs.DefaultReferences),
 	}
 }
 
@@ -1574,6 +1622,9 @@ func movementFormView(app *core.App, form fragments.FormView) fragments.FormView
 	form.ProcessCreateHref = routePath(app, nameMovementCreate, "kind", kindProcess)
 	form.InSelectedHref = routePath(app, nameInSelected)
 	form.ProcessSelectedHref = routePath(app, nameProcessSelected)
+	if form.ReferencesJSON == "" {
+		form.ReferencesJSON = "[]"
+	}
 	if form.LinesJSON == "" {
 		form.LinesJSON = defaultMovementLinesJSON()
 	}

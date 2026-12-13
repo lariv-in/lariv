@@ -22,7 +22,8 @@
   [Customer], [{{ typst .Customer.Name }}],
   [Address], [{{ .Customer.Address }}],
   [Vehicle], [{{ typst .VehicleType }} {{ typst .VehicleNumber }}],
-  {{ if .EwayBill }}[E-way bill], [{{ typst .EwayBill }}],{{ end }}
+  {{ range .References }}[{{ typst (index . 0) }}], [{{ typst (index . 1) }}],
+  {{ end }}
   [Driver], [{{ typst .Driver.Name }}],
 )
 

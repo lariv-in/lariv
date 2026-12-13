@@ -20,14 +20,14 @@ func renderSample(t *testing.T, tmpl string, kind string) string {
 
 func TestDefaultTemplatesRenderSampleFields(t *testing.T) {
 	in := renderSample(t, defaultInTemplate, kindIn)
-	for _, want := range []string{"SM-2026-1", "Sample customer", "Cement", "Acme", "Goods received in good condition.", "MH12AB1234"} {
+	for _, want := range []string{"SM-2026-1", "Sample customer", "Cement", "Acme", "Goods received in good condition.", "MH12AB1234", "PO-123", "391234567890"} {
 		if !strings.Contains(in, want) {
 			t.Fatalf("in template missing %q\n%s", want, in)
 		}
 	}
 	compileTypst(t, in)
 	out := renderSample(t, defaultOutTemplate, kindOut)
-	for _, want := range []string{"DELIVERY CHALLAN", "Sample customer", "27AAAAA0000A1Z5", "Cement", "Sample driver", "Challan No.:* SM-2026-1"} {
+	for _, want := range []string{"DELIVERY CHALLAN", "Sample customer", "27AAAAA0000A1Z5", "Cement", "Sample driver", "Challan No.:* SM-2026-1", "PO-123", "391234567890"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("out template missing %q\n%s", want, out)
 		}

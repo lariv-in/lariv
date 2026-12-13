@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
+	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 )
 
@@ -37,7 +38,7 @@ type partyInput struct {
 	TransactingPartyID int64
 	VehicleType        string
 	VehicleNumber      string
-	EwayBill           string
+	References         [][2]string
 	DriverID           *int64
 	DeliveryChallan    *int64
 	InIDs              []int64
@@ -50,6 +51,7 @@ type processInput struct {
 	Number             string
 	Datetime           time.Time
 	TransactingPartyID int64
+	References         [][2]string
 	Inputs             []LineInput
 	Outputs            []LineInput
 }
@@ -66,6 +68,7 @@ type preferences struct {
 	SignatureVNodeID     *int64
 	MovementInTemplate   string
 	MovementOutTemplate  string
+	DefaultReferences    [][2]string
 }
 
 func optionalText(raw string) *string {
@@ -311,10 +314,10 @@ func createIn(ctx context.Context, pool *pgxpool.Pool, input partyInput) (int64,
 	var id int64
 	err = tx.QueryRow(ctx, `
 		INSERT INTO inventory.inventory_stock_movements_in
-			(created_at, updated_at, datetime, vehicle_out_datetime, number, transacting_party_id, vehicle_type, vehicle_number, eway_bill, driver_id, delivery_challan, created_by_id)
+			(created_at, updated_at, datetime, vehicle_out_datetime, number, transacting_party_id, vehicle_type, vehicle_number, "references", driver_id, delivery_challan, created_by_id)
 		VALUES (now(), now(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
 		input.Datetime, input.VehicleOutDatetime, number, input.TransactingPartyID,
-		optionalText(input.VehicleType), optionalText(input.VehicleNumber), optionalText(input.EwayBill),
+		optionalText(input.VehicleType), optionalText(input.VehicleNumber), financecommon.NormalizeReferences(input.References),
 		input.DriverID, input.DeliveryChallan, positiveID(input.CreatedByID),
 	).Scan(&id)
 	if err != nil {
@@ -343,10 +346,10 @@ func updateIn(ctx context.Context, pool *pgxpool.Pool, id int64, input partyInpu
 	tag, err := tx.Exec(ctx, `
 		UPDATE inventory.inventory_stock_movements_in
 		SET updated_at = now(), datetime = $2, vehicle_out_datetime = $3, number = $4, transacting_party_id = $5,
-			vehicle_type = $6, vehicle_number = $7, eway_bill = $8, driver_id = $9, delivery_challan = $10
+			vehicle_type = $6, vehicle_number = $7, "references" = $8, driver_id = $9, delivery_challan = $10
 		WHERE id = $1`,
 		id, input.Datetime, input.VehicleOutDatetime, number, input.TransactingPartyID,
-		optionalText(input.VehicleType), optionalText(input.VehicleNumber), optionalText(input.EwayBill),
+		optionalText(input.VehicleType), optionalText(input.VehicleNumber), financecommon.NormalizeReferences(input.References),
 		input.DriverID, input.DeliveryChallan)
 	if err != nil {
 		return err
@@ -405,10 +408,10 @@ func createOut(ctx context.Context, pool *pgxpool.Pool, input partyInput) (int64
 	var id int64
 	err = tx.QueryRow(ctx, `
 		INSERT INTO inventory.inventory_stock_movements_out
-			(created_at, updated_at, datetime, vehicle_out_datetime, number, transacting_party_id, vehicle_type, vehicle_number, eway_bill, driver_id, created_by_id)
+			(created_at, updated_at, datetime, vehicle_out_datetime, number, transacting_party_id, vehicle_type, vehicle_number, "references", driver_id, created_by_id)
 		VALUES (now(), now(), $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
 		input.Datetime, input.VehicleOutDatetime, number, input.TransactingPartyID,
-		optionalText(input.VehicleType), optionalText(input.VehicleNumber), optionalText(input.EwayBill),
+		optionalText(input.VehicleType), optionalText(input.VehicleNumber), financecommon.NormalizeReferences(input.References),
 		input.DriverID, positiveID(input.CreatedByID),
 	).Scan(&id)
 	if err != nil {
@@ -447,10 +450,10 @@ func updateOut(ctx context.Context, pool *pgxpool.Pool, id int64, input partyInp
 	tag, err := tx.Exec(ctx, `
 		UPDATE inventory.inventory_stock_movements_out
 		SET updated_at = now(), datetime = $2, vehicle_out_datetime = $3, number = $4, transacting_party_id = $5,
-			vehicle_type = $6, vehicle_number = $7, eway_bill = $8, driver_id = $9
+			vehicle_type = $6, vehicle_number = $7, "references" = $8, driver_id = $9
 		WHERE id = $1`,
 		id, input.Datetime, input.VehicleOutDatetime, number, input.TransactingPartyID,
-		optionalText(input.VehicleType), optionalText(input.VehicleNumber), optionalText(input.EwayBill), input.DriverID)
+		optionalText(input.VehicleType), optionalText(input.VehicleNumber), financecommon.NormalizeReferences(input.References), input.DriverID)
 	if err != nil {
 		return err
 	}
@@ -512,9 +515,9 @@ func createProcess(ctx context.Context, pool *pgxpool.Pool, input processInput) 
 	var id int64
 	err = tx.QueryRow(ctx, `
 		INSERT INTO inventory.inventory_stock_movements_process
-			(created_at, updated_at, datetime, number, transacting_party_id, created_by_id)
-		VALUES (now(), now(), $1, $2, $3, $4) RETURNING id`,
-		input.Datetime, number, input.TransactingPartyID, positiveID(input.CreatedByID)).Scan(&id)
+			(created_at, updated_at, datetime, number, transacting_party_id, "references", created_by_id)
+		VALUES (now(), now(), $1, $2, $3, $4, $5) RETURNING id`,
+		input.Datetime, number, input.TransactingPartyID, financecommon.NormalizeReferences(input.References), positiveID(input.CreatedByID)).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -547,8 +550,8 @@ func updateProcess(ctx context.Context, pool *pgxpool.Pool, id int64, input proc
 	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE inventory.inventory_stock_movements_process
-		SET updated_at = now(), datetime = $2, number = $3, transacting_party_id = $4 WHERE id = $1`,
-		id, input.Datetime, number, input.TransactingPartyID)
+		SET updated_at = now(), datetime = $2, number = $3, transacting_party_id = $4, "references" = $5 WHERE id = $1`,
+		id, input.Datetime, number, input.TransactingPartyID, financecommon.NormalizeReferences(input.References))
 	if err != nil {
 		return err
 	}
@@ -746,9 +749,11 @@ func loadPreferences(ctx context.Context, q interface {
 	var format, name, address, phone, email, gstin, terms, inTmpl, outTmpl *string
 	err := q.QueryRow(ctx, `
 		SELECT movement_number_format, company_name, company_address, company_phone, company_email, company_gstin,
-			terms_and_conditions, logo_vnode_id, signature_vnode_id, movement_in_template, movement_out_template
+			terms_and_conditions, logo_vnode_id, signature_vnode_id, movement_in_template, movement_out_template,
+			COALESCE(default_references, '[]'::jsonb)
 		FROM inventory.inventory_preferences WHERE id = 1`).Scan(
-		&format, &name, &address, &phone, &email, &gstin, &terms, &p.LogoVNodeID, &p.SignatureVNodeID, &inTmpl, &outTmpl)
+		&format, &name, &address, &phone, &email, &gstin, &terms, &p.LogoVNodeID, &p.SignatureVNodeID, &inTmpl, &outTmpl,
+		&p.DefaultReferences)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return preferences{MovementNumberFormat: defaultMovementNumberFormat}, nil
 	}
@@ -775,8 +780,8 @@ func savePreferences(ctx context.Context, pool *pgxpool.Pool, p preferences) err
 		INSERT INTO inventory.inventory_preferences (
 			id, created_at, updated_at, movement_number_format, company_name, company_address, company_phone,
 			company_email, company_gstin, terms_and_conditions, logo_vnode_id, signature_vnode_id,
-			movement_in_template, movement_out_template)
-		VALUES (1, now(), now(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+			movement_in_template, movement_out_template, default_references)
+		VALUES (1, now(), now(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		ON CONFLICT (id) DO UPDATE SET
 			updated_at = now(),
 			movement_number_format = EXCLUDED.movement_number_format,
@@ -789,10 +794,12 @@ func savePreferences(ctx context.Context, pool *pgxpool.Pool, p preferences) err
 			logo_vnode_id = EXCLUDED.logo_vnode_id,
 			signature_vnode_id = EXCLUDED.signature_vnode_id,
 			movement_in_template = EXCLUDED.movement_in_template,
-			movement_out_template = EXCLUDED.movement_out_template`,
+			movement_out_template = EXCLUDED.movement_out_template,
+			default_references = EXCLUDED.default_references`,
 		optionalText(p.MovementNumberFormat), optionalText(p.CompanyName), optionalText(p.CompanyAddress),
 		optionalText(p.CompanyPhone), optionalText(p.CompanyEmail), optionalText(p.CompanyGSTIN), optionalText(p.Terms),
-		p.LogoVNodeID, p.SignatureVNodeID, optionalText(p.MovementInTemplate), optionalText(p.MovementOutTemplate))
+		p.LogoVNodeID, p.SignatureVNodeID, optionalText(p.MovementInTemplate), optionalText(p.MovementOutTemplate),
+		financecommon.NormalizeReferences(p.DefaultReferences))
 	return err
 }
 

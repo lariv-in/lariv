@@ -89,6 +89,7 @@ func TestPostgresCreatesStockAndInMovement(t *testing.T) {
 	movementID, err := createIn(ctx, pool, partyInput{
 		Datetime:           time.Date(2026, 4, 2, 9, 0, 0, 0, time.UTC),
 		TransactingPartyID: customerID,
+		References:         [][2]string{{"PO", "123"}},
 		Lines:              []LineInput{{StockID: stockID, Qty: qty, QtyType: "quantity"}},
 	})
 	if err != nil {

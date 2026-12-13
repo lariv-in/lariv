@@ -4,7 +4,7 @@
     Number, Datetime, MovementType,
     Customer { Name, Address, Gstin, Phone, Email },
     Lines [ { Stock, Qty, Unit, QtyType } ],
-    VehicleType, VehicleNumber, EwayBill,
+    VehicleType, VehicleNumber, References,
     Driver { Name, Phone, Email },
     CompanyName, CompanyAddress, CompanyPhone, CompanyEmail, CompanyGstin,
     Terms, Logo, Signature
@@ -51,7 +51,7 @@
     *Date:* {{ typst .Datetime }} \
     {{ if .VehicleType }}*Vehicle:* {{ typst .VehicleType }} \ {{ end }}
     {{ if .VehicleNumber }}*Vehicle No.:* {{ typst .VehicleNumber }} \ {{ end }}
-    {{ if .EwayBill }}*E-Way Bill:* {{ typst .EwayBill }} \ {{ end }}
+    {{ range .References }}*{{ typst (index . 0) }}:* {{ typst (index . 1) }} \ {{ end }}
     {{ if .Driver.Name }}*Driver:* {{ typst .Driver.Name }}{{ end }}
   ],
 )

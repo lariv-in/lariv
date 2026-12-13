@@ -229,11 +229,15 @@ func TestPreferencesFormResolvesFileNamesAndForIDs(t *testing.T) {
 
 	logoID, sigID := int64(11), int64(22)
 	view := preferencesForm(context.Background(), app, preferences{
-		LogoVNodeID:      &logoID,
-		SignatureVNodeID: &sigID,
+		LogoVNodeID:       &logoID,
+		SignatureVNodeID:  &sigID,
+		DefaultReferences: [][2]string{{"PO", "123"}},
 	}, "")
 	if view.LogoDisplay != "acme-logo.png" || view.SignatureDisplay != "director-sig.png" {
 		t.Fatalf("displays = (%q, %q)", view.LogoDisplay, view.SignatureDisplay)
+	}
+	if view.DefaultReferencesJSON != `[["PO","123"]]` {
+		t.Fatalf("DefaultReferencesJSON = %q", view.DefaultReferencesJSON)
 	}
 	if view.LogoHref != "/dashboard/filesystem/file-select?for=logo" {
 		t.Fatalf("LogoHref = %q", view.LogoHref)
@@ -308,5 +312,56 @@ func TestMovementKindsHaveAllColumnSortFilterAndCreate(t *testing.T) {
 				t.Fatalf("%s missing sort link for %q", kind, col.Key)
 			}
 		}
+	}
+}
+
+func TestMovementFormsRenderReferencesInput(t *testing.T) {
+	app := newTestApp(t)
+	h := routeHandler(t, app, nameMovementCreate)
+	for _, kind := range []string{kindIn, kindOut, kindProcess} {
+		req := httptest.NewRequest(http.MethodGet, "/dashboard/inventory/movements/"+kind+"/create", nil)
+		req.SetPathValue("kind", kind)
+		req.Header.Set("X-Test-User", "1:admin:1")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("create form %s status = %d: %s", kind, rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), `<lariv-input-key-value name="references" label="References" value="[]"`) {
+			t.Fatalf("create form %s missing references input:\n%s", kind, rec.Body.String())
+		}
+	}
+}
+
+func TestPreferencesFormRendersDefaultReferencesInput(t *testing.T) {
+	app := newTestApp(t)
+	var buf bytes.Buffer
+	if err := fragments.PreferencesForm(preferencesForm(context.Background(), app, preferences{
+		DefaultReferences: [][2]string{{"Reference", ""}},
+	}, "")).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), `<lariv-input-key-value name="default_references" label="Default Movement Reference Field" value="[[&#34;Reference&#34;,&#34;&#34;]]"`) {
+		t.Fatalf("preferences form missing default_references input:\n%s", buf.String())
+	}
+}
+
+func TestInvalidReferencesJSONReturnsError(t *testing.T) {
+	app := newTestApp(t)
+	form := url.Values{
+		"datetime":   {"2026-04-02T09:00"},
+		"references": {"{not-json"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/dashboard/inventory/movements/process/create", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	_, fv, err := processFromRequest(req, app)
+	if err == nil || !strings.Contains(err.Error(), "references must be valid JSON") {
+		t.Fatalf("expected invalid references error, got %v", err)
+	}
+	if fv.ReferencesJSON != "{not-json" {
+		t.Fatalf("preserved ReferencesJSON = %q", fv.ReferencesJSON)
+	}
+	if _, err := preferencesFromValuesErr(map[string][]string{"default_references": {"{not-json"}}); err == nil {
+		t.Fatal("expected error for invalid default_references")
 	}
 }

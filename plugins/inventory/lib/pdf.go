@@ -50,10 +50,10 @@ type pdfDoc struct {
 	MovementType   string    `json:"MovementType"`
 	Customer       pdfParty  `json:"Customer"`
 	Driver         pdfParty  `json:"Driver"`
-	VehicleType    string    `json:"VehicleType"`
-	VehicleNumber  string    `json:"VehicleNumber"`
-	EwayBill       string    `json:"EwayBill"`
-	Lines          []pdfLine `json:"Lines"`
+	VehicleType    string      `json:"VehicleType"`
+	VehicleNumber  string      `json:"VehicleNumber"`
+	References     [][2]string `json:"References"`
+	Lines          []pdfLine   `json:"Lines"`
 	CompanyName    string    `json:"CompanyName"`
 	CompanyAddress string    `json:"CompanyAddress"`
 	CompanyPhone   string    `json:"CompanyPhone"`
@@ -99,7 +99,7 @@ func sampleDoc(kind string, prefs preferences) pdfDoc {
 		MovementType:   kindLabel(kind),
 		VehicleType:    "Truck",
 		VehicleNumber:  "MH12AB1234",
-		EwayBill:       "391234567890",
+		References:     [][2]string{{"Reference", "PO-123"}, {"E-Way Bill No.", "391234567890"}},
 		CompanyName:    firstNonEmpty(prefs.CompanyName, "Acme"),
 		CompanyAddress: financecommon.TypstAddressLines(financecommon.TypstMarkup(firstNonEmpty(prefs.CompanyAddress, "Pune"))),
 		CompanyPhone:   firstNonEmpty(prefs.CompanyPhone, "020"),
