@@ -75,9 +75,8 @@ func TestSelfEmployeeFormExcludesAdminFields(t *testing.T) {
 	html := buf.String()
 
 	for _, wantField := range []string{
-		`name="name"`,
-		`name="mobile"`,
-		`name="email"`,
+		`name="user_display"`,
+		`disabled`,
 		`name="fathers_name"`,
 		`name="date_of_birth"`,
 		`name="present_address"`,
@@ -86,11 +85,15 @@ func TestSelfEmployeeFormExcludesAdminFields(t *testing.T) {
 		`name="qualifications"`,
 	} {
 		if !strings.Contains(html, wantField) {
-			t.Errorf("expected user-editable field %s in form", wantField)
+			t.Errorf("expected field %s in form", wantField)
 		}
 	}
 
 	for _, adminField := range []string{
+		`name="user_id"`,
+		`name="name"`,
+		`name="mobile"`,
+		`name="email"`,
 		`name="employee_code"`,
 		`name="date_of_joining"`,
 		`name="probation_end_date"`,
@@ -101,7 +104,7 @@ func TestSelfEmployeeFormExcludesAdminFields(t *testing.T) {
 		`name="verified"`,
 	} {
 		if strings.Contains(html, adminField) {
-			t.Errorf("admin-exclusive field %s must not appear in self-edit form", adminField)
+			t.Errorf("non-self-editable field %s must not appear in self-edit form", adminField)
 		}
 	}
 }

@@ -140,12 +140,10 @@ templ EmployeeForm(v EmployeeFormView) {
 			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 		}
 		<lariv-field-title slot="inputs" label={ v.Title }></lariv-field-title>
-		if v.IsCreate && v.CanEditAdmin {
+		if v.CanEditAdmin {
 			<lariv-input-foreign-key slot="inputs" id="user_id" name="user_id" label="User" value={ v.E.UserID } display={ v.E.UserDisplay } href={ v.UserHref } placeholder="Select user…" required></lariv-input-foreign-key>
 		} else {
-			<lariv-input-text slot="inputs" name="name" label="Name" value={ v.E.Name } required></lariv-input-text>
-			<lariv-input-phone slot="inputs" name="mobile" label="Mobile" value={ v.E.Mobile } required></lariv-input-phone>
-			<lariv-input-text slot="inputs" name="email" label="Email" value={ v.E.Email } required></lariv-input-text>
+			<lariv-input-text slot="inputs" name="user_display" label="User" value={ v.E.UserDisplay } disabled></lariv-input-text>
 		}
 		if v.CanEditAdmin {
 			<lariv-label-newline slot="inputs" title="Employment">

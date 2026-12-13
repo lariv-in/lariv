@@ -308,18 +308,35 @@ func TestAdminEmployeeCreateFormUsesUserFkey(t *testing.T) {
 		}
 	}
 
-	// Edit form (IsCreate: false) and self-create (CanEditAdmin: false) still render name/mobile/email and omit user_id.
+	// Admin edit form also renders user_id fkey and omits name/mobile/email.
+	vAdminEdit := view
+	vAdminEdit.IsCreate = false
+	vAdminEdit.CanEditAdmin = true
+	buf.Reset()
+	if err := fragments.EmployeeForm(vAdminEdit).Render(context.Background(), &buf); err != nil {
+		t.Fatalf("render admin_edit: %v", err)
+	}
+	adminEditOut := buf.String()
+	if !strings.Contains(adminEditOut, `name="user_id"`) {
+		t.Fatalf("admin_edit must render user_id fkey field, got:\n%s", adminEditOut)
+	}
+	for _, forbidden := range []string{`name="name"`, `name="mobile"`, `name="email"`} {
+		if strings.Contains(adminEditOut, forbidden) {
+			t.Fatalf("admin_edit must not embed user field %s", forbidden)
+		}
+	}
+
+	// Non-admin form renders disabled user_display and omits user_id and name/mobile/email.
 	for _, tc := range []struct {
-		name         string
-		isCreate     bool
-		canEditAdmin bool
+		name     string
+		isCreate bool
 	}{
-		{"admin_edit", false, true},
-		{"self_create", true, false},
+		{"self_create", true},
+		{"self_edit", false},
 	} {
 		v := view
 		v.IsCreate = tc.isCreate
-		v.CanEditAdmin = tc.canEditAdmin
+		v.CanEditAdmin = false
 		buf.Reset()
 		if err := fragments.EmployeeForm(v).Render(context.Background(), &buf); err != nil {
 			t.Fatalf("render %s: %v", tc.name, err)
@@ -328,9 +345,12 @@ func TestAdminEmployeeCreateFormUsesUserFkey(t *testing.T) {
 		if strings.Contains(out, `name="user_id"`) {
 			t.Fatalf("%s must not render user_id fkey field", tc.name)
 		}
-		for _, needed := range []string{`name="name"`, `name="mobile"`, `name="email"`} {
-			if !strings.Contains(out, needed) {
-				t.Fatalf("%s missing %s", tc.name, needed)
+		if !strings.Contains(out, `name="user_display"`) || !strings.Contains(out, `disabled`) {
+			t.Fatalf("%s must render disabled user_display field, got:\n%s", tc.name, out)
+		}
+		for _, forbidden := range []string{`name="name"`, `name="mobile"`, `name="email"`} {
+			if strings.Contains(out, forbidden) {
+				t.Fatalf("%s must not render %s", tc.name, forbidden)
 			}
 		}
 	}

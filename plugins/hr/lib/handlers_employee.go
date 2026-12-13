@@ -161,13 +161,38 @@ func employeeEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		seeOther(w, r, routePath(app, namePeople))
 		return
 	}
-	person := personInput{Name: first(vals, "name"), Mobile: first(vals, "mobile"), Email: first(vals, "email")}
-	if err := validatePerson(person.Name, person.Mobile, person.Email); err != nil {
-		renderEmployeeFormError(app, w, r, "Edit employee", routePath(app, nameEmpEditSub, strconv.FormatInt(id, 10)), vals, err.Error(), false)
-		return
+	canAdmin := actorCanEditAdmin(app, r)
+	userID := existing.UserID
+	if canAdmin {
+		if raw := strings.TrimSpace(first(vals, "user_id")); raw != "" {
+			parsedUID, err := parseInt64(raw)
+			if err != nil || parsedUID <= 0 {
+				renderEmployeeFormError(app, w, r, "Edit employee", routePath(app, nameEmpEditSub, strconv.FormatInt(id, 10)), vals, "user is required", false)
+				return
+			}
+			if _, found, err := findUserByID(ctx, pool, parsedUID); err != nil {
+				serverError(w, err)
+				return
+			} else if !found {
+				renderEmployeeFormError(app, w, r, "Edit employee", routePath(app, nameEmpEditSub, strconv.FormatInt(id, 10)), vals, "selected user not found", false)
+				return
+			}
+			if parsedUID != existing.UserID {
+				var dup int
+				if err := pool.QueryRow(ctx, `SELECT count(*) FROM hr.hr_employees WHERE user_id = $1 AND id <> $2`, parsedUID, existing.ID).Scan(&dup); err != nil {
+					serverError(w, err)
+					return
+				}
+				if dup > 0 {
+					renderEmployeeFormError(app, w, r, "Edit employee", routePath(app, nameEmpEditSub, strconv.FormatInt(id, 10)), vals, "user already has an employee record", false)
+					return
+				}
+			}
+			userID = parsedUID
+		}
 	}
 	profile := profileFromVals(vals)
-	if err := saveEmployeeProfile(ctx, app, pool, existing, person, profile, files, actorCanEditAdmin(app, r)); err != nil {
+	if err := saveEmployeeProfile(ctx, app, pool, existing, userID, profile, files, canAdmin); err != nil {
 		renderEmployeeFormError(app, w, r, "Edit employee", routePath(app, nameEmpEditSub, strconv.FormatInt(id, 10)), vals, err.Error(), false)
 		return
 	}
@@ -216,16 +241,6 @@ func employeeSelfEditSubmit(app *core.App, w http.ResponseWriter, r *http.Reques
 		return
 	}
 	vals, files := requestForm(r)
-	person := personInput{Name: first(vals, "name"), Mobile: first(vals, "mobile"), Email: first(vals, "email")}
-	if err := validatePerson(person.Name, person.Mobile, person.Email); err != nil {
-		v := employeeValuesFromVals(vals)
-		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
-			Title: "Edit employee details",
-			Modal: true,
-			Main:  employeeFormMain(app, "Edit employee details", routePath(app, nameSelfEmpSub), v, err.Error(), false, false),
-		})
-		return
-	}
 	profile := profileFromVals(vals)
 	// Strip admin-exclusive fields on self-service updates.
 	profile.Verified = false
@@ -236,8 +251,10 @@ func employeeSelfEditSubmit(app *core.App, w http.ResponseWriter, r *http.Reques
 	profile.ScheduleID = existing.ScheduleID
 	profile.BaseSalary = ""
 	profile.HourlyWage = ""
-	if err := saveEmployeeProfile(ctx, app, pool, existing, person, profile, files, false); err != nil {
+	if err := saveEmployeeProfile(ctx, app, pool, existing, existing.UserID, profile, files, false); err != nil {
 		v := employeeValuesFromVals(vals)
+		v.UserID = itoa64(existing.UserID)
+		v.UserDisplay = existing.User.Name
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title: "Edit employee details",
 			Modal: true,
@@ -248,25 +265,23 @@ func employeeSelfEditSubmit(app *core.App, w http.ResponseWriter, r *http.Reques
 	seeOther(w, r, selfProfilePath(app))
 }
 
-func saveEmployeeProfile(ctx context.Context, app *core.App, pool *pgxpool.Pool, existing Employee, person personInput, profile employeeProfileInput, files map[string]*multipart.FileHeader, applyAdmin bool) error {
+func saveEmployeeProfile(ctx context.Context, app *core.App, pool *pgxpool.Pool, existing Employee, userID int64, profile employeeProfileInput, files map[string]*multipart.FileHeader, applyAdmin bool) error {
 	if err := applyEmployeeUploads(ctx, app, existing.ID, existing.UserID, files, &profile, &existing); err != nil {
 		return err
-	}
-	parsedMobile, err := parseHRPhone(person.Mobile)
-	if err != nil {
-		return &ValidationError{Msg: "enter a valid mobile number"}
 	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `UPDATE users.users SET name=$2, phone=$3, email=$4, updated_at=now() WHERE id=$1`,
-		existing.UserID, strings.TrimSpace(person.Name), parsedMobile, nullable(person.Email)); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx, `UPDATE hr.hr_employees SET updated_at=now() WHERE id=$1`, existing.ID); err != nil {
-		return err
+	if applyAdmin && userID > 0 && userID != existing.UserID {
+		if _, err := tx.Exec(ctx, `UPDATE hr.hr_employees SET user_id=$2, updated_at=now() WHERE id=$1`, existing.ID, userID); err != nil {
+			return err
+		}
+	} else {
+		if _, err := tx.Exec(ctx, `UPDATE hr.hr_employees SET updated_at=now() WHERE id=$1`, existing.ID); err != nil {
+			return err
+		}
 	}
 	if err := applyProfile(ctx, tx, existing.ID, profile); err != nil {
 		return err

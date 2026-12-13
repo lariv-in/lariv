@@ -81,6 +81,7 @@ func employeeValuesFromModel(e Employee) fragments.EmployeeValues {
 		sched = itoa64(*e.ScheduleID)
 	}
 	return fragments.EmployeeValues{
+		UserID: itoa64(e.UserID), UserDisplay: e.User.Name,
 		Name: e.User.Name, Mobile: string(e.User.Phone), Email: str(e.User.Email),
 		FathersName: str(e.FathersName), DateOfBirth: dateStr(e.DateOfBirth), Gender: str(e.Gender),
 		MaritalStatus: str(e.MaritalStatus), Nationality: str(e.Nationality), IsDisabled: disabled, DisabilityType: str(e.DisabilityType),
@@ -230,31 +231,31 @@ func employeeFormMain(app *core.App, title, action string, v fragments.EmployeeV
 	var managerHref string
 	var userHref string
 	var schedules []fragments.ScheduleOption
-	if canAdmin && app != nil {
-		managerHref = userPickerPath(app, "manager_id")
-		if isCreate {
-			userHref = userPickerPath(app, "user_id")
-		}
+	if app != nil {
 		if pool, err := poolOf(app); err == nil {
-			if v.ManagerID != "" && v.ManagerDisplay == "" {
-				v.ManagerDisplay = userDisplayLabel(context.Background(), pool, v.ManagerID)
-			}
 			if v.UserID != "" && v.UserDisplay == "" {
 				v.UserDisplay = userDisplayLabel(context.Background(), pool, v.UserID)
 			}
-			if rs, err := pool.Query(context.Background(), `SELECT id, name, is_default FROM hr_holidays.hr_work_schedules ORDER BY is_default DESC, id ASC`); err == nil {
-				for rs.Next() {
-					var id int64
-					var name string
-					var isDef bool
-					if err := rs.Scan(&id, &name, &isDef); err == nil {
-						if isDef && !strings.EqualFold(strings.TrimSpace(name), "Default") {
-							name += " (Default)"
-						}
-						schedules = append(schedules, fragments.ScheduleOption{ID: strconv.FormatInt(id, 10), Label: name})
-					}
+			if canAdmin {
+				managerHref = userPickerPath(app, "manager_id")
+				userHref = userPickerPath(app, "user_id")
+				if v.ManagerID != "" && v.ManagerDisplay == "" {
+					v.ManagerDisplay = userDisplayLabel(context.Background(), pool, v.ManagerID)
 				}
-				rs.Close()
+				if rs, err := pool.Query(context.Background(), `SELECT id, name, is_default FROM hr_holidays.hr_work_schedules ORDER BY is_default DESC, id ASC`); err == nil {
+					for rs.Next() {
+						var id int64
+						var name string
+						var isDef bool
+						if err := rs.Scan(&id, &name, &isDef); err == nil {
+							if isDef && !strings.EqualFold(strings.TrimSpace(name), "Default") {
+								name += " (Default)"
+							}
+							schedules = append(schedules, fragments.ScheduleOption{ID: strconv.FormatInt(id, 10), Label: name})
+						}
+					}
+					rs.Close()
+				}
 			}
 		}
 	}
