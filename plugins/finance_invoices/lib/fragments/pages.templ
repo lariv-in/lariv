@@ -27,6 +27,12 @@ templ HubPage(v HubView) {
 						if lineColEnabled(v.Enabled, "number") {
 							@sortLink(v.SortNumber, "Number")
 						}
+						if lineColEnabled(v.Enabled, "status") {
+							@sortLink(v.SortStatus, "Status")
+						}
+						if v.ShowOverdue && lineColEnabled(v.Enabled, "is_overdue") {
+							@sortLink(v.SortOverdue, "IsOverdue")
+						}
 						if lineColEnabled(v.Enabled, "transacting_party") {
 							@sortLink(v.SortTransactingParty, "Transacting party")
 						}
@@ -61,6 +67,16 @@ templ HubPage(v HubView) {
 						<lariv-table-row href={ row.Href }>
 							if lineColEnabled(v.Enabled, "number") {
 								<span>{ row.Number }</span>
+							}
+							if lineColEnabled(v.Enabled, "status") {
+								@statusTableBadge(row.Status, row.StatusColor)
+							}
+							if v.ShowOverdue && lineColEnabled(v.Enabled, "is_overdue") {
+								if row.IsOverdue {
+									@statusTableBadge(row.OverdueText, "#dc2626")
+								} else {
+									<span>—</span>
+								}
 							}
 							if lineColEnabled(v.Enabled, "transacting_party") {
 								<span>{ row.Customer }</span>
@@ -127,9 +143,30 @@ templ sortLink(h financecommon.SortHeader, fallback string) {
 	}
 }
 
+templ statusBadge(label string, color string) {
+	<span style={ statusBadgeStyle(color) }>
+		if color != "" {
+			<span style={ statusDotStyle(color) }></span>
+		}
+		<span>{ label }</span>
+	</span>
+}
+
+templ statusTableBadge(label string, color string) {
+	<span style={ statusTableBadgeStyle(color) }>
+		if color != "" {
+			<span style={ statusDotStyle(color) }></span>
+		}
+		<span>{ label }</span>
+	</span>
+}
+
 templ DetailPage(v DetailView) {
 	<lariv-container-column>
 		<lariv-detail-header title={ v.Title }>
+			for _, action := range v.StatusActions {
+				<lariv-button-post slot="actions" action={ action.Action } label={ action.Label } variant={ action.Variant } style={ statusButtonStyle(action.Color) } fit></lariv-button-post>
+			}
 			if v.PDFHref != "" {
 				<lariv-button-modal slot="actions" href={ v.PDFHref } icon="file-type-pdf" aria-label="PDF" title="PDF" shape="square" variant="plain"></lariv-button-modal>
 			}
@@ -160,6 +197,16 @@ templ DetailPage(v DetailView) {
 		</lariv-detail-header>
 		<lariv-detail>
 			<lariv-field-text label="Number">{ v.Number }</lariv-field-text>
+			if v.Status != "" {
+				<lariv-field-text label="Status">
+					@statusBadge(v.Status, v.StatusColor)
+				</lariv-field-text>
+			}
+			if v.IsOverdue {
+				<lariv-field-text label="Overdue">
+					@statusBadge(v.OverdueText, "#dc2626")
+				</lariv-field-text>
+			}
 			for _, ref := range v.References {
 				<lariv-field-text label={ ref[0] }>{ ref[1] }</lariv-field-text>
 			}
@@ -266,6 +313,24 @@ templ DetailPage(v DetailView) {
 				}
 			</div>
 		</lariv-table>
+		if len(v.PaymentTermLines) > 0 {
+			<lariv-table title="Payment Term" views="list" view="list" storage-key="finance-invoice-detail-payment-term">
+				<div slot="displays" data-view="list">
+					<lariv-table-list-content>
+						<lariv-table-row header>
+							<span>Due Date</span>
+							<span>Amount</span>
+						</lariv-table-row>
+						for _, pt := range v.PaymentTermLines {
+							<lariv-table-row>
+								<span>{ pt.DueDate }</span>
+								<span>{ pt.Amount }</span>
+							</lariv-table-row>
+						}
+					</lariv-table-list-content>
+				</div>
+			</lariv-table>
+		}
 	</lariv-container-column>
 }
 
@@ -278,8 +343,14 @@ templ InvoiceForm(v InvoiceFormView) {
 			<lariv-input-datetime name="datetime" label="Date & Time" value={ v.Datetime } required></lariv-input-datetime>
 			<lariv-input-date name="delivery_date" label="Delivery Date" value={ v.DeliveryDate }></lariv-input-date>
 			<lariv-input-text name="number" label="Number (optional)" value={ v.Number }></lariv-input-text>
+			<lariv-input-select name="status" label="Status" value={ v.Status }>
+				for _, opt := range v.Statuses {
+					<option value={ opt.Value } selected?={ opt.Selected }>{ opt.Label }</option>
+				}
+			</lariv-input-select>
 			<lariv-input-key-value name="references" label="References" value={ v.ReferencesJSON }></lariv-input-key-value>
 			<lariv-input-textarea name="remarks" label="Remarks" value={ v.Remarks }></lariv-input-textarea>
+			<lariv-input-payment-term id="payment_term" name="payment_term" label="Payment Term" value={ v.PaymentTermJSON }></lariv-input-payment-term>
 			<lariv-input-invoice-lines id="lines" name="lines" label="Line Items" value={ v.LinesJSON } qty-measures={ qtyMeasuresJSON() }></lariv-input-invoice-lines>
 			if len(v.Addons) > 0 {
 				<lariv-container-column data-slot="addons">

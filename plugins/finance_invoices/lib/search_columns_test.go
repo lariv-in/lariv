@@ -11,10 +11,10 @@ import (
 // (for autocomplete and field queries) and that plain text matches the text columns, not just number.
 func TestInvoiceSearchCoversEveryColumn(t *testing.T) {
 	want := map[string][]string{
-		"quotations": {"number", "references", "payment_reference", "remarks", "bank_account_id", "delivery_date", "quotation_payment_term_id"},
-		"draft":      {"number", "references", "payment_reference", "remarks", "bank_account_id", "delivery_date", "draft_payment_term_id"},
-		"posted":     {"number", "references", "payment_reference", "remarks", "posted_at", "journal_id", "journal_entry_id", "posted_payment_term_id"},
-		"cancelled":  {"number", "references", "payment_reference", "remarks", "posted_invoice_id", "cancelled_at", "credit_note_id", "journal_id"},
+		"quotations": {"number", "status", "references", "payment_reference", "remarks", "bank_account_id", "delivery_date", "quotation_payment_term_id"},
+		"draft":      {"number", "status", "references", "payment_reference", "remarks", "bank_account_id", "delivery_date", "draft_payment_term_id"},
+		"posted":     {"number", "status", "IsOverdue", "references", "payment_reference", "remarks", "posted_at", "journal_id", "journal_entry_id", "posted_payment_term_id"},
+		"cancelled":  {"number", "status", "references", "payment_reference", "remarks", "posted_invoice_id", "cancelled_at", "credit_note_id", "journal_id"},
 	}
 	for tab, cols := range want {
 		m := invoiceTabModel(tab)

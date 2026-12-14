@@ -44,6 +44,12 @@ func installMigration(app *core.App) error {
 		Up:      invoicePreferencesDefaultReferencesUp,
 		Down:    invoicePreferencesDefaultReferencesDown,
 	})
+	registry.Add(busNamespace, migration.Migration{
+		Name:    "invoice_status_enum",
+		Version: 6,
+		Up:      invoiceStatusEnumUp,
+		Down:    invoiceStatusEnumDown,
+	})
 	return nil
 }
 
@@ -82,6 +88,28 @@ func invoicePreferencesDefaultReferencesUp(ctx context.Context, tx pgx.Tx) error
 
 func invoicePreferencesDefaultReferencesDown(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `ALTER TABLE invoice_preferences DROP COLUMN IF EXISTS default_references`)
+	return err
+}
+
+func invoiceStatusEnumUp(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, `DO $$ BEGIN CREATE TYPE invoice_status AS ENUM ('Not Sent', 'Sent', 'Paid'); EXCEPTION WHEN duplicate_object THEN NULL; END $$`); err != nil {
+		return err
+	}
+	for _, table := range []string{"quotation_invoices", "draft_invoices", "posted_invoices", "cancelled_invoices"} {
+		if _, err := tx.Exec(ctx, `ALTER TABLE `+table+` ADD COLUMN IF NOT EXISTS status invoice_status NOT NULL DEFAULT 'Not Sent'`); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func invoiceStatusEnumDown(ctx context.Context, tx pgx.Tx) error {
+	for _, table := range []string{"quotation_invoices", "draft_invoices", "posted_invoices", "cancelled_invoices"} {
+		if _, err := tx.Exec(ctx, `ALTER TABLE `+table+` DROP COLUMN IF EXISTS status`); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(ctx, `DROP TYPE IF EXISTS invoice_status`)
 	return err
 }
 

@@ -2,9 +2,11 @@ package lib
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
+	"strconv"
 	"strings"
 	"time"
 
@@ -181,12 +183,13 @@ func createInvoiceDocTx(ctx context.Context, app *core.App, pool *pgxpool.Pool, 
 		}
 	}
 	var id int64
+	status := normalizeInvoiceStatus(in.Status)
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s (
-			created_at, updated_at, number, "references", payment_reference, bank_account_id, remarks, datetime, delivery_date, transacting_party_id
-		) VALUES (now(), now(), NULLIF($1, ''), $2, NULLIF($3, ''), $4, NULLIF($5, ''), $6, $7, $8)
+			created_at, updated_at, number, status, "references", payment_reference, bank_account_id, remarks, datetime, delivery_date, transacting_party_id
+		) VALUES (now(), now(), NULLIF($1, ''), $2::finance_invoices.invoice_status, $3, NULLIF($4, ''), $5, NULLIF($6, ''), $7, $8, $9)
 		RETURNING id`, hdrTable),
-		num, financecommon.NormalizeReferences(in.References),
+		num, status, financecommon.NormalizeReferences(in.References),
 		strings.TrimSpace(in.PaymentReference), in.BankAccountID, strings.TrimSpace(in.Remarks),
 		in.Datetime, in.DeliveryDate, in.TransactingPartyID,
 	).Scan(&id)
@@ -194,6 +197,9 @@ func createInvoiceDocTx(ctx context.Context, app *core.App, pool *pgxpool.Pool, 
 		return 0, err
 	}
 	if err := insertInvoiceDocLines(ctx, tx, kind, id, in, getProd); err != nil {
+		return 0, err
+	}
+	if err := saveUnpostedPaymentTerm(ctx, tx, kind, id, in.PaymentTerm); err != nil {
 		return 0, err
 	}
 	if after != nil {
@@ -235,10 +241,12 @@ func updateInvoiceDocTx(ctx context.Context, app *core.App, pool *pgxpool.Pool, 
 		fkCol = "quotation_invoice_id"
 	}
 	tag, err := tx.Exec(ctx, fmt.Sprintf(`
-		UPDATE %s SET updated_at = now(), number = NULLIF($1, ''), "references" = $2,
-		payment_reference = NULLIF($3, ''), bank_account_id = $4, remarks = NULLIF($5, ''), datetime = $6, delivery_date = $7, transacting_party_id = $8
-		WHERE id = $9`, hdrTable),
-		strings.TrimSpace(in.Number), financecommon.NormalizeReferences(in.References),
+		UPDATE %s SET updated_at = now(), number = NULLIF($1, ''),
+		status = COALESCE(NULLIF($2, '')::finance_invoices.invoice_status, status),
+		"references" = $3,
+		payment_reference = NULLIF($4, ''), bank_account_id = $5, remarks = NULLIF($6, ''), datetime = $7, delivery_date = $8, transacting_party_id = $9
+		WHERE id = $10`, hdrTable),
+		strings.TrimSpace(in.Number), normalizeOptionalInvoiceStatus(in.Status), financecommon.NormalizeReferences(in.References),
 		strings.TrimSpace(in.PaymentReference), in.BankAccountID, strings.TrimSpace(in.Remarks),
 		in.Datetime, in.DeliveryDate, in.TransactingPartyID, id,
 	)
@@ -255,6 +263,9 @@ func updateInvoiceDocTx(ctx context.Context, app *core.App, pool *pgxpool.Pool, 
 		return err
 	}
 	if err := insertInvoiceDocLines(ctx, tx, kind, id, in, getProd); err != nil {
+		return err
+	}
+	if err := saveUnpostedPaymentTerm(ctx, tx, kind, id, in.PaymentTerm); err != nil {
 		return err
 	}
 	if after != nil {
@@ -462,12 +473,12 @@ func createDraftFromQuotation(ctx context.Context, app *core.App, pool *pgxpool.
 	var custID int64
 	var num, payRef, remarks string
 	var refs [][2]string
-	var bankAcctID *int64
+	var bankAcctID, qTermID *int64
 	err = tx.QueryRow(ctx, `
 		SELECT COALESCE(number, ''), COALESCE("references", '[]'::jsonb), COALESCE(payment_reference, ''),
-		       bank_account_id, COALESCE(remarks, ''), datetime, delivery_date, transacting_party_id
+		       bank_account_id, COALESCE(remarks, ''), datetime, delivery_date, transacting_party_id, quotation_payment_term_id
 		FROM finance_invoices.quotation_invoices WHERE id = $1`, quotationID).
-		Scan(&num, &refs, &payRef, &bankAcctID, &remarks, &dt, &delDate, &custID)
+		Scan(&num, &refs, &payRef, &bankAcctID, &remarks, &dt, &delDate, &custID, &qTermID)
 	if err != nil {
 		return 0, err
 	}
@@ -483,6 +494,9 @@ func createDraftFromQuotation(ctx context.Context, app *core.App, pool *pgxpool.
 		return 0, err
 	}
 	if err := copyInvoiceLinesAndTaxes(ctx, tx, quotationTableSpec, quotationID, draftTableSpec, draftID); err != nil {
+		return 0, err
+	}
+	if err := copyUnpostedPaymentTerm(ctx, tx, "quotation", qTermID, "draft", draftID); err != nil {
 		return 0, err
 	}
 	if err := runTransitionHooks(ctx, app, tx, KindQuotation, quotationID, KindDraft, draftID); err != nil {
@@ -516,12 +530,12 @@ func createDraftFromIssued(ctx context.Context, app *core.App, pool *pgxpool.Poo
 	var custID int64
 	var num, payRef, remarks string
 	var refs [][2]string
-	var bankAcctID *int64
+	var bankAcctID, pTermID *int64
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 		SELECT COALESCE(number, ''), COALESCE("references", '[]'::jsonb), COALESCE(payment_reference, ''),
-		       bank_account_id, COALESCE(remarks, ''), datetime, delivery_date, transacting_party_id
+		       bank_account_id, COALESCE(remarks, ''), datetime, delivery_date, transacting_party_id, posted_payment_term_id
 		FROM finance_invoices.%s WHERE id = $1`, header), srcID).
-		Scan(&num, &refs, &payRef, &bankAcctID, &remarks, &dt, &delDate, &custID)
+		Scan(&num, &refs, &payRef, &bankAcctID, &remarks, &dt, &delDate, &custID, &pTermID)
 	if err != nil {
 		return 0, err
 	}
@@ -539,10 +553,127 @@ func createDraftFromIssued(ctx context.Context, app *core.App, pool *pgxpool.Poo
 	if err := copyInvoiceLinesAndTaxes(ctx, tx, srcSpec, srcID, draftTableSpec, draftID); err != nil {
 		return 0, err
 	}
+	if err := copyPostedPaymentTermToDraft(ctx, tx, pTermID, draftID); err != nil {
+		return 0, err
+	}
 	if err := runTransitionHooks(ctx, app, tx, kind, srcID, KindDraft, draftID); err != nil {
 		return 0, err
 	}
 	return draftID, tx.Commit(ctx)
+}
+
+const (
+	StatusNotSent = "Not Sent"
+	StatusSent    = "Sent"
+	StatusPaid    = "Paid"
+)
+
+type invoiceStatusDef struct {
+	Value string
+	Slug  string
+	Color string
+}
+
+var invoiceStatuses = []invoiceStatusDef{
+	{Value: StatusNotSent, Slug: "not-sent", Color: "#6b7280"},
+	{Value: StatusSent, Slug: "sent", Color: "#2563eb"},
+	{Value: StatusPaid, Slug: "paid", Color: "#16a34a"},
+}
+
+func invoiceStatusColor(status string) string {
+	for _, s := range invoiceStatuses {
+		if s.Value == status {
+			return s.Color
+		}
+	}
+	return "#6b7280"
+}
+
+func invoiceStatusFromSlug(slug string) (string, bool) {
+	for _, s := range invoiceStatuses {
+		if s.Slug == slug || s.Value == slug {
+			return s.Value, true
+		}
+	}
+	return "", false
+}
+
+func normalizeOptionalInvoiceStatus(raw string) string {
+	if s, ok := invoiceStatusFromSlug(strings.TrimSpace(raw)); ok {
+		return s
+	}
+	return ""
+}
+
+func normalizeInvoiceStatus(raw string) string {
+	if s := normalizeOptionalInvoiceStatus(raw); s != "" {
+		return s
+	}
+	return StatusNotSent
+}
+
+func formatOverdueDuration(d time.Duration) string {
+	if d <= 0 {
+		return ""
+	}
+	totalMinutes := int64(d / time.Minute)
+	if totalMinutes <= 0 {
+		return "1m"
+	}
+	days := totalMinutes / (24 * 60)
+	hours := (totalMinutes % (24 * 60)) / 60
+	mins := totalMinutes % 60
+	var parts []string
+	if days > 0 {
+		parts = append(parts, fmt.Sprintf("%dd", days))
+	}
+	if hours > 0 {
+		parts = append(parts, fmt.Sprintf("%dh", hours))
+	}
+	if days == 0 && mins > 0 {
+		parts = append(parts, fmt.Sprintf("%dm", mins))
+	}
+	return strings.Join(parts, " ")
+}
+
+func computeOverdue(dueDate *time.Time, status string, now time.Time, loc *time.Location) (bool, string) {
+	if dueDate == nil || status == StatusPaid {
+		return false, ""
+	}
+	if loc == nil {
+		loc = time.UTC
+	}
+	cutoff := time.Date(dueDate.Year(), dueDate.Month(), dueDate.Day(), 0, 0, 0, 0, loc)
+	if !now.After(cutoff) {
+		return false, ""
+	}
+	dur := formatOverdueDuration(now.Sub(cutoff))
+	if dur == "" {
+		return true, "Overdue"
+	}
+	return true, "Overdue by " + dur
+}
+
+func updateInvoiceStatus(ctx context.Context, pool *pgxpool.Pool, kind DetailKind, id int64, status string) error {
+	var table string
+	switch kind {
+	case KindQuotation:
+		table = "finance_invoices.quotation_invoices"
+	case KindPosted:
+		table = "finance_invoices.posted_invoices"
+	case KindCancelled:
+		table = "finance_invoices.cancelled_invoices"
+	default:
+		table = "finance_invoices.draft_invoices"
+	}
+	tag, err := pool.Exec(ctx, fmt.Sprintf(`UPDATE %s SET updated_at = now(), status = $1::finance_invoices.invoice_status WHERE id = $2`, table), status, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return nil
 }
 
 func nextQuotationNumber(ctx context.Context, tx pgx.Tx, dt time.Time) (string, error) {
@@ -579,12 +710,18 @@ func duplicateUnpostedInvoice(ctx context.Context, pool *pgxpool.Pool, kind Deta
 	var custID int64
 	var payRef, remarks string
 	var refs [][2]string
-	var bankAcctID *int64
+	var bankAcctID, srcTermID *int64
+	termCol := "draft_payment_term_id"
+	termKind := "draft"
+	if kind == KindQuotation {
+		termCol = "quotation_payment_term_id"
+		termKind = "quotation"
+	}
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 		SELECT COALESCE("references", '[]'::jsonb), COALESCE(payment_reference, ''),
-		       bank_account_id, COALESCE(remarks, ''), datetime, delivery_date, transacting_party_id
-		FROM finance_invoices.%s WHERE id = $1`, table), srcID).
-		Scan(&refs, &payRef, &bankAcctID, &remarks, &dt, &delDate, &custID)
+		       bank_account_id, COALESCE(remarks, ''), datetime, delivery_date, transacting_party_id, %s
+		FROM finance_invoices.%s WHERE id = $1`, termCol, table), srcID).
+		Scan(&refs, &payRef, &bankAcctID, &remarks, &dt, &delDate, &custID, &srcTermID)
 	if err != nil {
 		return 0, err
 	}
@@ -608,6 +745,9 @@ func duplicateUnpostedInvoice(ctx context.Context, pool *pgxpool.Pool, kind Deta
 		return 0, err
 	}
 	if err := copyInvoiceLinesAndTaxes(ctx, tx, spec, srcID, spec, dstID); err != nil {
+		return 0, err
+	}
+	if err := copyUnpostedPaymentTerm(ctx, tx, termKind, srcTermID, termKind, dstID); err != nil {
 		return 0, err
 	}
 	return dstID, tx.Commit(ctx)
@@ -714,14 +854,14 @@ func postDraftInvoiceWithJE(ctx context.Context, app *core.App, pool *pgxpool.Po
 	var dt time.Time
 	var delDate *time.Time
 	var custID int64
-	var num, payRef, remarks string
+	var num, payRef, remarks, status string
 	var refs [][2]string
-	var bankAcctID *int64
+	var bankAcctID, draftTermID *int64
 	err = tx.QueryRow(ctx, `
 		SELECT datetime, delivery_date, transacting_party_id, COALESCE(number, ''), COALESCE("references", '[]'::jsonb),
-		       COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, '')
+		       COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, ''), status::text, draft_payment_term_id
 		FROM finance_invoices.draft_invoices WHERE id = $1 FOR UPDATE`, draftID).
-		Scan(&dt, &delDate, &custID, &num, &refs, &payRef, &bankAcctID, &remarks)
+		Scan(&dt, &delDate, &custID, &num, &refs, &payRef, &bankAcctID, &remarks, &status, &draftTermID)
 	if err != nil {
 		return 0, err
 	}
@@ -834,14 +974,26 @@ func postDraftInvoiceWithJE(ctx context.Context, app *core.App, pool *pgxpool.Po
 	if err != nil {
 		return 0, err
 	}
+	var postedTermID *int64
+	if draftTermID != nil && *draftTermID > 0 {
+		var grandTotal formula.Decimal
+		totExpr := financecommon.GrandTotalSQLExpr("d", "finance_invoices.draft_invoice_lines", "draft_invoice_id", "finance_invoices.draft_invoice_line_taxes", "draft_invoice_line_id", "finance_invoices.draft_invoice_taxes", "draft_invoice_id")
+		if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT %s FROM finance_invoices.draft_invoices d WHERE d.id = $1`, totExpr), draftID).Scan(&grandTotal); err != nil {
+			return 0, err
+		}
+		postedTermID, err = materializePostedPaymentTerm(ctx, tx, *draftTermID, dt, grandTotal)
+		if err != nil {
+			return 0, err
+		}
+	}
 	var postedID int64
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO finance_invoices.posted_invoices (
-			created_at, updated_at, posted_at, number, "references", payment_reference, bank_account_id, remarks,
-			journal_id, datetime, delivery_date, transacting_party_id, journal_entry_id
-		) VALUES (now(), now(), now(), $1, $2, NULLIF($3, ''), $4, NULLIF($5, ''), $6, $7, $8, $9, $10)
+			created_at, updated_at, posted_at, number, status, "references", payment_reference, bank_account_id, remarks,
+			journal_id, datetime, delivery_date, transacting_party_id, journal_entry_id, posted_payment_term_id
+		) VALUES (now(), now(), now(), $1, $2::finance_invoices.invoice_status, $3, NULLIF($4, ''), $5, NULLIF($6, ''), $7, $8, $9, $10, $11, $12)
 		RETURNING id`,
-		num, financecommon.NormalizeReferences(refs), payRef, bankAcctID, remarks, journalID, dt, delDate, custID, jeID,
+		num, status, financecommon.NormalizeReferences(refs), payRef, bankAcctID, remarks, journalID, dt, delDate, custID, jeID, postedTermID,
 	).Scan(&postedID); err != nil {
 		return 0, err
 	}
@@ -897,14 +1049,14 @@ func cancelPostedInvoice(ctx context.Context, app *core.App, pool *pgxpool.Pool,
 	var dt time.Time
 	var delDate *time.Time
 	var jid, custID, jeID int64
-	var num, payRef, remarks string
+	var num, payRef, remarks, status string
 	var refs [][2]string
-	var bankAcctID *int64
+	var bankAcctID, postedTermID *int64
 	err = tx.QueryRow(ctx, `
-		SELECT posted_at, number, COALESCE("references", '[]'::jsonb), COALESCE(payment_reference, ''),
-		       bank_account_id, COALESCE(remarks, ''), journal_id, datetime, delivery_date, transacting_party_id, journal_entry_id
+		SELECT posted_at, number, status::text, COALESCE("references", '[]'::jsonb), COALESCE(payment_reference, ''),
+		       bank_account_id, COALESCE(remarks, ''), journal_id, datetime, delivery_date, transacting_party_id, journal_entry_id, posted_payment_term_id
 		FROM finance_invoices.posted_invoices WHERE id = $1 FOR UPDATE`, postedID).
-		Scan(&postedAt, &num, &refs, &payRef, &bankAcctID, &remarks, &jid, &dt, &delDate, &custID, &jeID)
+		Scan(&postedAt, &num, &status, &refs, &payRef, &bankAcctID, &remarks, &jid, &dt, &delDate, &custID, &jeID, &postedTermID)
 	if err != nil {
 		return 0, err
 	}
@@ -918,14 +1070,18 @@ func cancelPostedInvoice(ctx context.Context, app *core.App, pool *pgxpool.Pool,
 	if err != nil {
 		return 0, err
 	}
+	cancelledTermID, err := clonePostedPaymentTerm(ctx, tx, postedTermID)
+	if err != nil {
+		return 0, err
+	}
 	var cancelledID int64
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO finance_invoices.cancelled_invoices (
-			created_at, updated_at, posted_invoice_id, posted_at, cancelled_at, number, "references", payment_reference, bank_account_id, remarks,
-			credit_note_id, journal_id, datetime, delivery_date, transacting_party_id
-		) VALUES (now(), now(), $1, $2, now(), $3, $4, NULLIF($5, ''), $6, NULLIF($7, ''), $8, $9, $10, $11, $12)
+			created_at, updated_at, posted_invoice_id, posted_at, cancelled_at, number, status, "references", payment_reference, bank_account_id, remarks,
+			credit_note_id, journal_id, datetime, delivery_date, transacting_party_id, posted_payment_term_id
+		) VALUES (now(), now(), $1, $2, now(), $3, $4::finance_invoices.invoice_status, $5, NULLIF($6, ''), $7, NULLIF($8, ''), $9, $10, $11, $12, $13, $14)
 		RETURNING id`,
-		postedID, postedAt, num, financecommon.NormalizeReferences(refs), payRef, bankAcctID, remarks, cnID, jid, dt, delDate, custID,
+		postedID, postedAt, num, status, financecommon.NormalizeReferences(refs), payRef, bankAcctID, remarks, cnID, jid, dt, delDate, custID, cancelledTermID,
 	).Scan(&cancelledID); err != nil {
 		return 0, err
 	}
@@ -1239,6 +1395,13 @@ func searchInvoicesPage(ctx context.Context, pool *pgxpool.Pool, tab string, f i
 				return fmt.Sprintf("COALESCE(%s.number, '#' || %s.id::text) COLLATE public.natural_sort %s, %s.id %s", alias, alias, dir, alias, dir)
 			}
 			return fmt.Sprintf("%s.number %s, %s.id %s", alias, dir, alias, dir)
+		case "status":
+			return fmt.Sprintf("%s.status::text %s, %s.id %s", alias, dir, alias, dir)
+		case "is_overdue":
+			if tab == "posted" {
+				return fmt.Sprintf("(%s.status <> 'Paid'::finance_invoices.invoice_status AND pt.due_date IS NOT NULL AND now() > pt.due_date::timestamptz) %s, pt.due_date %s NULLS LAST, %s.id %s", alias, dir, dir, alias, dir)
+			}
+			return fmt.Sprintf("%s.id %s", alias, dir)
 		case "transacting_party":
 			return fmt.Sprintf("MAX(CASE WHEN cust.is_individual THEN COALESCE(cust_ct.name, '') ELSE COALESCE(cust_co.name, '') END) %s, %s.id %s", dir, alias, dir)
 		case "date":
@@ -1273,7 +1436,7 @@ func searchInvoicesPage(ctx context.Context, pool *pgxpool.Pool, tab string, f i
 	switch tab {
 	case "quotations":
 		tot := totalExprFor("q", "finance_invoices.quotation_invoice_lines", "quotation_invoice_id", "finance_invoices.quotation_invoice_line_taxes", "quotation_invoice_line_id", "finance_invoices.quotation_invoice_taxes", "quotation_invoice_id")
-		sqlStr = fmt.Sprintf(`SELECT q.id, 'quotations', COALESCE(q.number, '#' || q.id::text), q.transacting_party_id, q.datetime, q.delivery_date,
+		sqlStr = fmt.Sprintf(`SELECT q.id, 'quotations', COALESCE(q.number, '#' || q.id::text), q.status::text, q.transacting_party_id, q.datetime, q.delivery_date, NULL::date,
 			       COALESCE(q."references", '[]'::jsonb), COALESCE(q.payment_reference, ''), q.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(bk.bank_name, '')), COALESCE(q.remarks, ''),
 			       %s
 			FROM finance_invoices.quotation_invoices q
@@ -1283,18 +1446,19 @@ func searchInvoicesPage(ctx context.Context, pool *pgxpool.Pool, tab string, f i
 			GROUP BY q.id ORDER BY %s LIMIT $2 OFFSET $3`, tot, extraJoins("q"), orderExpr("q", true, tot))
 	case "posted":
 		tot := totalExprFor("p", "finance_invoices.posted_invoice_lines", "posted_invoice_id", "finance_invoices.posted_invoice_line_taxes", "posted_invoice_line_id", "finance_invoices.posted_invoice_taxes", "posted_invoice_id")
-		sqlStr = fmt.Sprintf(`SELECT p.id, 'posted', p.number, p.transacting_party_id, p.datetime, p.delivery_date,
+		sqlStr = fmt.Sprintf(`SELECT p.id, 'posted', p.number, p.status::text, p.transacting_party_id, p.datetime, p.delivery_date, MAX(pt.due_date),
 			       COALESCE(p."references", '[]'::jsonb), COALESCE(p.payment_reference, ''), p.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(bk.bank_name, '')), COALESCE(p.remarks, ''),
 			       %s
 			FROM finance_invoices.posted_invoices p
-			LEFT JOIN finance_invoices.posted_invoice_lines l ON l.posted_invoice_id = p.id%s
+			LEFT JOIN finance_invoices.posted_invoice_lines l ON l.posted_invoice_id = p.id
+			LEFT JOIN (SELECT posted_payment_term_id, MAX(due_date) AS due_date FROM finance_invoices.posted_payment_term_lines GROUP BY posted_payment_term_id) pt ON pt.posted_payment_term_id = p.posted_payment_term_id%s
 			WHERE NOT EXISTS (SELECT 1 FROM finance_invoices.cancelled_invoices c WHERE c.posted_invoice_id = p.id)
 			  AND ($1 = '' OR `+invoicePlainSQL(tab, "p")+`)
 			  AND ($4::bigint = 0 OR p.transacting_party_id = $4)
-			GROUP BY p.id ORDER BY %s LIMIT $2 OFFSET $3`, tot, extraJoins("p"), orderExpr("p", false, tot))
+			GROUP BY p.id, pt.due_date ORDER BY %s LIMIT $2 OFFSET $3`, tot, extraJoins("p"), orderExpr("p", false, tot))
 	case "cancelled":
 		tot := totalExprFor("c", "finance_invoices.cancelled_invoice_lines", "cancelled_invoice_id", "finance_invoices.cancelled_invoice_line_taxes", "cancelled_invoice_line_id", "finance_invoices.cancelled_invoice_taxes", "cancelled_invoice_id")
-		sqlStr = fmt.Sprintf(`SELECT c.id, 'cancelled', c.number, c.transacting_party_id, c.datetime, c.delivery_date,
+		sqlStr = fmt.Sprintf(`SELECT c.id, 'cancelled', c.number, c.status::text, c.transacting_party_id, c.datetime, c.delivery_date, NULL::date,
 			       COALESCE(c."references", '[]'::jsonb), COALESCE(c.payment_reference, ''), c.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(bk.bank_name, '')), COALESCE(c.remarks, ''),
 			       %s
 			FROM finance_invoices.cancelled_invoices c
@@ -1304,7 +1468,7 @@ func searchInvoicesPage(ctx context.Context, pool *pgxpool.Pool, tab string, f i
 			GROUP BY c.id ORDER BY %s LIMIT $2 OFFSET $3`, tot, extraJoins("c"), orderExpr("c", false, tot))
 	default:
 		tot := totalExprFor("d", "finance_invoices.draft_invoice_lines", "draft_invoice_id", "finance_invoices.draft_invoice_line_taxes", "draft_invoice_line_id", "finance_invoices.draft_invoice_taxes", "draft_invoice_id")
-		sqlStr = fmt.Sprintf(`SELECT d.id, 'drafts', COALESCE(d.number, '#' || d.id::text), d.transacting_party_id, d.datetime, d.delivery_date,
+		sqlStr = fmt.Sprintf(`SELECT d.id, 'drafts', COALESCE(d.number, '#' || d.id::text), d.status::text, d.transacting_party_id, d.datetime, d.delivery_date, NULL::date,
 			       COALESCE(d."references", '[]'::jsonb), COALESCE(d.payment_reference, ''), d.bank_account_id, MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(bk.bank_name, '')), COALESCE(d.remarks, ''),
 			       %s
 			FROM finance_invoices.draft_invoices d
@@ -1323,7 +1487,7 @@ func searchInvoicesPage(ctx context.Context, pool *pgxpool.Pool, tab string, f i
 	for rows.Next() {
 		var s InvoiceSummary
 		var baName, baNum, baBank string
-		if err := rows.Scan(&s.ID, &s.Kind, &s.Number, &s.TransactingPartyID, &s.Datetime, &s.DeliveryDate, &s.References, &s.PaymentReference, &s.BankAccountID, &baName, &baNum, &baBank, &s.Remarks, &s.Total); err != nil {
+		if err := rows.Scan(&s.ID, &s.Kind, &s.Number, &s.Status, &s.TransactingPartyID, &s.Datetime, &s.DeliveryDate, &s.DueDate, &s.References, &s.PaymentReference, &s.BankAccountID, &baName, &baNum, &baBank, &s.Remarks, &s.Total); err != nil {
 			return nil, err
 		}
 		s.BankAccount = financecommon.FormatBankAccountLabel(baName, baNum, baBank)
@@ -1598,4 +1762,318 @@ func poolFromBus(app *core.App) (*pgxpool.Pool, error) {
 		return nil, errors.New("db.pg not found in the app bus; is lariv.pgdb installed?")
 	}
 	return pool, nil
+}
+
+func unpostedPaymentTermTables(kind string) (hdrTable, lineTable, termCol, fkCol string) {
+	if kind == "quotation" {
+		return "finance_invoices.quotation_payment_terms", "finance_invoices.quotation_payment_term_lines", "quotation_payment_term_id", "quotation_payment_term_id"
+	}
+	return "finance_invoices.draft_payment_terms", "finance_invoices.draft_payment_term_lines", "draft_payment_term_id", "draft_payment_term_id"
+}
+
+func parsePaymentTermJSON(raw string) ([]PaymentTermLineInput, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || raw == "[]" {
+		return nil, nil
+	}
+	var in []PaymentTermLineInput
+	if err := json.Unmarshal([]byte(raw), &in); err != nil {
+		return nil, errors.New("Payment Term must be valid JSON.")
+	}
+	out := make([]PaymentTermLineInput, 0, len(in))
+	for _, item := range in {
+		dk := strings.TrimSpace(item.DateKind)
+		if dk == "" {
+			dk = "relative"
+		}
+		if dk != "relative" && dk != "absolute" {
+			return nil, errors.New("Payment Term date kind must be relative or absolute.")
+		}
+		ak := strings.TrimSpace(item.AmountKind)
+		if ak == "" {
+			ak = "percentage"
+		}
+		if ak != "percentage" && ak != "absolute" {
+			return nil, errors.New("Payment Term amount kind must be percentage or absolute.")
+		}
+		if dk == "absolute" {
+			if _, err := time.Parse("2006-01-02", strings.TrimSpace(item.DueDate)); err != nil {
+				return nil, errors.New("Payment Term due date must be YYYY-MM-DD.")
+			}
+		} else {
+			days, err := strconv.ParseInt(strings.TrimSpace(item.DueDays), 10, 64)
+			if err != nil || days < 0 {
+				return nil, errors.New("Payment Term due days must be a non-negative integer.")
+			}
+		}
+		if ak == "percentage" {
+			pct, err := formula.ParseDecimal(strings.TrimSpace(item.AmountPercentage))
+			if err != nil || pct.Sign() < 0 {
+				return nil, errors.New("Payment Term percentage must be a non-negative number.")
+			}
+		} else {
+			amt, err := formula.ParseDecimal(strings.TrimSpace(item.Amount))
+			if err != nil || amt.Sign() < 0 {
+				return nil, errors.New("Payment Term amount must be a non-negative number.")
+			}
+		}
+		out = append(out, PaymentTermLineInput{
+			DateKind:         dk,
+			DueDate:          strings.TrimSpace(item.DueDate),
+			DueDays:          strings.TrimSpace(item.DueDays),
+			AmountKind:       ak,
+			Amount:           strings.TrimSpace(item.Amount),
+			AmountPercentage: strings.TrimSpace(item.AmountPercentage),
+		})
+	}
+	return out, nil
+}
+
+func saveUnpostedPaymentTerm(ctx context.Context, tx pgx.Tx, kind string, docID int64, lines []PaymentTermLineInput) error {
+	docTable := "finance_invoices.draft_invoices"
+	if kind == "quotation" {
+		docTable = "finance_invoices.quotation_invoices"
+	}
+	termTable, lineTable, termCol, fkCol := unpostedPaymentTermTables(kind)
+
+	var existingTermID *int64
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT %s FROM %s WHERE id = $1`, termCol, docTable), docID).Scan(&existingTermID); err != nil {
+		return err
+	}
+	if len(lines) == 0 {
+		if existingTermID != nil && *existingTermID > 0 {
+			if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE id = $1`, docTable, termCol), docID); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = $1`, termTable), *existingTermID); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	var termID int64
+	if existingTermID != nil && *existingTermID > 0 {
+		termID = *existingTermID
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s WHERE %s = $1`, lineTable, fkCol), termID); err != nil {
+			return err
+		}
+	} else {
+		if err := tx.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s (created_at, updated_at) VALUES (now(), now()) RETURNING id`, termTable)).Scan(&termID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = $1 WHERE id = $2`, docTable, termCol), termID, docID); err != nil {
+			return err
+		}
+	}
+
+	for i, ln := range lines {
+		var dueDate *time.Time
+		var dueDur *int64
+		if ln.DateKind == "absolute" {
+			t, err := time.Parse("2006-01-02", ln.DueDate)
+			if err != nil {
+				return err
+			}
+			dueDate = &t
+		} else {
+			days, err := strconv.ParseInt(ln.DueDays, 10, 64)
+			if err != nil {
+				return err
+			}
+			ns := days * int64(24*time.Hour)
+			dueDur = &ns
+		}
+		var amt, pct *formula.Decimal
+		if ln.AmountKind == "absolute" {
+			d, err := formula.ParseDecimal(ln.Amount)
+			if err != nil {
+				return err
+			}
+			amt = &d
+		} else {
+			d, err := formula.ParseDecimal(ln.AmountPercentage)
+			if err != nil {
+				return err
+			}
+			pct = &d
+		}
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`
+			INSERT INTO %s (created_at, updated_at, %s, line_order, date_kind, due_date, due_duration, amount_kind, amount, amount_percentage)
+			VALUES (now(), now(), $1, $2, $3, $4, $5, $6, $7, $8)`, lineTable, fkCol),
+			termID, i+1, ln.DateKind, dueDate, dueDur, ln.AmountKind, amt, pct,
+		); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func loadUnpostedPaymentTermJSON(ctx context.Context, pool *pgxpool.Pool, kind string, docID int64) (string, error) {
+	docTable := "finance_invoices.draft_invoices"
+	if kind == "quotation" {
+		docTable = "finance_invoices.quotation_invoices"
+	}
+	_, lineTable, termCol, fkCol := unpostedPaymentTermTables(kind)
+	var termID *int64
+	if err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT %s FROM %s WHERE id = $1`, termCol, docTable), docID).Scan(&termID); err != nil {
+		return "[]", err
+	}
+	if termID == nil || *termID <= 0 {
+		return "[]", nil
+	}
+	rows, err := pool.Query(ctx, fmt.Sprintf(`
+		SELECT date_kind, due_date, due_duration, amount_kind, amount, amount_percentage
+		FROM %s WHERE %s = $1 ORDER BY line_order, id`, lineTable, fkCol), *termID)
+	if err != nil {
+		return "[]", err
+	}
+	defer rows.Close()
+	out := make([]PaymentTermLineInput, 0)
+	for rows.Next() {
+		var dk, ak string
+		var dd *time.Time
+		var dur *int64
+		var amt, pct *formula.Decimal
+		if err := rows.Scan(&dk, &dd, &dur, &ak, &amt, &pct); err != nil {
+			return "[]", err
+		}
+		item := PaymentTermLineInput{DateKind: dk, AmountKind: ak}
+		if dk == "absolute" && dd != nil {
+			item.DueDate = dd.Format("2006-01-02")
+		} else if dur != nil {
+			item.DueDays = strconv.FormatInt(*dur/int64(24*time.Hour), 10)
+		}
+		if ak == "absolute" && amt != nil {
+			item.Amount = amt.String()
+		} else if pct != nil {
+			item.AmountPercentage = pct.String()
+		}
+		out = append(out, item)
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return "[]", err
+	}
+	return string(b), nil
+}
+
+func copyUnpostedPaymentTerm(ctx context.Context, tx pgx.Tx, srcKind string, srcTermID *int64, dstKind string, dstDocID int64) error {
+	if srcTermID == nil || *srcTermID <= 0 {
+		return nil
+	}
+	_, srcLineTable, _, srcFKCol := unpostedPaymentTermTables(srcKind)
+	dstTermTable, dstLineTable, dstTermCol, dstFKCol := unpostedPaymentTermTables(dstKind)
+	dstDocTable := "finance_invoices.draft_invoices"
+	if dstKind == "quotation" {
+		dstDocTable = "finance_invoices.quotation_invoices"
+	}
+	var newTermID int64
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s (created_at, updated_at) VALUES (now(), now()) RETURNING id`, dstTermTable)).Scan(&newTermID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`
+		INSERT INTO %s (created_at, updated_at, %s, line_order, date_kind, due_date, due_duration, amount_kind, amount, amount_percentage)
+		SELECT now(), now(), $1, line_order, date_kind, due_date, due_duration, amount_kind, amount, amount_percentage
+		FROM %s WHERE %s = $2 ORDER BY line_order, id`, dstLineTable, dstFKCol, srcLineTable, srcFKCol), newTermID, *srcTermID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET %s = $1 WHERE id = $2`, dstDocTable, dstTermCol), newTermID, dstDocID)
+	return err
+}
+
+func materializePostedPaymentTerm(ctx context.Context, tx pgx.Tx, draftTermID int64, anchor time.Time, grandTotal formula.Decimal) (*int64, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT line_order, date_kind, due_date, due_duration, amount_kind, amount, amount_percentage
+		FROM finance_invoices.draft_payment_term_lines
+		WHERE draft_payment_term_id = $1 ORDER BY line_order, id`, draftTermID)
+	if err != nil {
+		return nil, err
+	}
+	type rawLine struct {
+		order  int
+		dk, ak string
+		dd     *time.Time
+		dur    *int64
+		amt    *formula.Decimal
+		pct    *formula.Decimal
+	}
+	var rawLines []rawLine
+	for rows.Next() {
+		var l rawLine
+		if err := rows.Scan(&l.order, &l.dk, &l.dd, &l.dur, &l.ak, &l.amt, &l.pct); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rawLines = append(rawLines, l)
+	}
+	rows.Close()
+	if len(rawLines) == 0 {
+		return nil, nil
+	}
+	var postedTermID int64
+	if err := tx.QueryRow(ctx, `INSERT INTO finance_invoices.posted_payment_terms (created_at, updated_at) VALUES (now(), now()) RETURNING id`).Scan(&postedTermID); err != nil {
+		return nil, err
+	}
+	hundred, _ := formula.ParseDecimal("100")
+	for _, l := range rawLines {
+		due := anchor
+		if l.dk == "absolute" && l.dd != nil {
+			due = *l.dd
+		} else if l.dur != nil {
+			due = anchor.Add(time.Duration(*l.dur))
+		}
+		amt := formula.Zero
+		if l.ak == "absolute" && l.amt != nil {
+			amt = *l.amt
+		} else if l.pct != nil {
+			amt, err = grandTotal.Mul(*l.pct).Div(hundred)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO finance_invoices.posted_payment_term_lines (created_at, updated_at, posted_payment_term_id, line_order, due_date, amount)
+			VALUES (now(), now(), $1, $2, $3, $4)`,
+			postedTermID, l.order, due.Format("2006-01-02"), amt,
+		); err != nil {
+			return nil, err
+		}
+	}
+	return &postedTermID, nil
+}
+
+func clonePostedPaymentTerm(ctx context.Context, tx pgx.Tx, srcTermID *int64) (*int64, error) {
+	if srcTermID == nil || *srcTermID <= 0 {
+		return nil, nil
+	}
+	var newTermID int64
+	if err := tx.QueryRow(ctx, `INSERT INTO finance_invoices.posted_payment_terms (created_at, updated_at) VALUES (now(), now()) RETURNING id`).Scan(&newTermID); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO finance_invoices.posted_payment_term_lines (created_at, updated_at, posted_payment_term_id, line_order, due_date, amount)
+		SELECT now(), now(), $1, line_order, due_date, amount
+		FROM finance_invoices.posted_payment_term_lines WHERE posted_payment_term_id = $2 ORDER BY line_order, id`, newTermID, *srcTermID); err != nil {
+		return nil, err
+	}
+	return &newTermID, nil
+}
+
+func copyPostedPaymentTermToDraft(ctx context.Context, tx pgx.Tx, srcTermID *int64, draftID int64) error {
+	if srcTermID == nil || *srcTermID <= 0 {
+		return nil
+	}
+	var newTermID int64
+	if err := tx.QueryRow(ctx, `INSERT INTO finance_invoices.draft_payment_terms (created_at, updated_at) VALUES (now(), now()) RETURNING id`).Scan(&newTermID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO finance_invoices.draft_payment_term_lines (created_at, updated_at, draft_payment_term_id, line_order, date_kind, due_date, due_duration, amount_kind, amount, amount_percentage)
+		SELECT now(), now(), $1, line_order, 'absolute', due_date, NULL, 'absolute', amount, NULL
+		FROM finance_invoices.posted_payment_term_lines WHERE posted_payment_term_id = $2 ORDER BY line_order, id`, newTermID, *srcTermID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `UPDATE finance_invoices.draft_invoices SET draft_payment_term_id = $1 WHERE id = $2`, newTermID, draftID)
+	return err
 }

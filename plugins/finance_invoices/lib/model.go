@@ -72,6 +72,7 @@ func buildInvoiceModel(app *core.App, key string) *pgdb.Model {
 	}
 	fields = append(fields,
 		&pgdb.Field[*string]{Column: "number"},
+		&pgdb.Field[string]{Column: "status", Required: true, HasDef: true, Expression: "status::text"},
 		&pgdb.Field[[][2]string]{Column: "references", Type: "jsonb", JSONSchema: []string{"[any][0]", "[any][1]"}},
 		&pgdb.Field[*string]{Column: "payment_reference"},
 		bankAccountID,
@@ -100,6 +101,21 @@ func buildInvoiceModel(app *core.App, key string) *pgdb.Model {
 		fields = append(fields,
 			&pgdb.Field[int64]{Column: "journal_entry_id", Required: true},
 			&pgdb.Field[*int64]{Column: "posted_payment_term_id"},
+			&pgdb.Field[bool]{
+				Column: "IsOverdue",
+				Expression: `(
+					"finance_invoices"."posted_invoices"."status" <> 'Paid'::finance_invoices.invoice_status
+					AND EXISTS (
+						SELECT 1 FROM finance_invoices.posted_payment_term_lines ptl
+						WHERE ptl.posted_payment_term_id = "finance_invoices"."posted_invoices"."posted_payment_term_id"
+					)
+					AND now() > (
+						SELECT MAX(ptl.due_date)::timestamptz
+						FROM finance_invoices.posted_payment_term_lines ptl
+						WHERE ptl.posted_payment_term_id = "finance_invoices"."posted_invoices"."posted_payment_term_id"
+					)
+				)`,
+			},
 		)
 	case "cancelled":
 		fields = append(fields, &pgdb.Field[*int64]{Column: "posted_payment_term_id"})

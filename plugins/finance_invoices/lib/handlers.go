@@ -132,9 +132,10 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 		exportHref = ""
 	}
 	q := strings.TrimSpace(vals.Get("q"))
-	sortKey, _, sortDir := financecommon.ParseSort(vals.Get("sort"), map[string]string{
+	sortMap := map[string]string{
 		"id":                "id",
 		"number":            "number",
+		"status":            "status",
 		"transacting_party": "transacting_party",
 		"date":              "date",
 		"delivery_date":     "delivery_date",
@@ -143,18 +144,28 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 		"bank_account":      "bank_account",
 		"remarks":           "remarks",
 		"total":             "total",
-	}, "id", "desc")
+	}
+	if kind == KindPosted {
+		sortMap["is_overdue"] = "is_overdue"
+	}
+	sortKey, _, sortDir := financecommon.ParseSort(vals.Get("sort"), sortMap, "id", "desc")
 	hubSpecs := []webcomponents.ColumnSpec{
 		{Key: "number", Label: "Number", Default: true},
-		{Key: "transacting_party", Label: "Transacting party", Default: true},
-		{Key: "date", Label: "Date", Default: true},
-		{Key: "delivery_date", Label: "Delivery Date"},
-		{Key: "references", Label: "References"},
-		{Key: "payment_reference", Label: "Payment Ref"},
-		{Key: "bank_account", Label: "Bank Account"},
-		{Key: "remarks", Label: "Remarks"},
-		{Key: "total", Label: "Total", Default: true},
+		{Key: "status", Label: "Status", Default: true},
 	}
+	if kind == KindPosted {
+		hubSpecs = append(hubSpecs, webcomponents.ColumnSpec{Key: "is_overdue", Label: "IsOverdue", Default: true})
+	}
+	hubSpecs = append(hubSpecs,
+		webcomponents.ColumnSpec{Key: "transacting_party", Label: "Transacting party", Default: true},
+		webcomponents.ColumnSpec{Key: "date", Label: "Date", Default: true},
+		webcomponents.ColumnSpec{Key: "delivery_date", Label: "Delivery Date"},
+		webcomponents.ColumnSpec{Key: "references", Label: "References"},
+		webcomponents.ColumnSpec{Key: "payment_reference", Label: "Payment Ref"},
+		webcomponents.ColumnSpec{Key: "bank_account", Label: "Bank Account"},
+		webcomponents.ColumnSpec{Key: "remarks", Label: "Remarks"},
+		webcomponents.ColumnSpec{Key: "total", Label: "Total", Default: true},
+	)
 	addons := usableHubAddons(app, hubSpecs)
 	extraColumns := make([]fragments.HubExtraColumn, 0, len(addons))
 	for _, a := range addons {
@@ -219,12 +230,21 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 		if s.DeliveryDate != nil {
 			delivDate = s.DeliveryDate.Format("2006-01-02")
 		}
+		var isOverdue bool
+		var overdueText string
+		if kind == KindPosted {
+			isOverdue, overdueText = computeOverdue(s.DueDate, s.Status, time.Now(), usersLib.Location(app, ctx))
+		}
 		rows = append(rows, fragments.HubRow{
 			IDText:           idStr,
 			Href:             href,
 			EditHref:         editHref,
 			DeleteHref:       deleteHref,
 			Number:           s.Number,
+			Status:           s.Status,
+			StatusColor:      invoiceStatusColor(s.Status),
+			IsOverdue:        isOverdue,
+			OverdueText:      overdueText,
 			Customer:         transactingPartyLabel(app, ctx, s.TransactingPartyID),
 			Date:             s.Datetime.In(usersLib.Location(app, ctx)).Format("2006-01-02"),
 			DeliveryDate:     delivDate,
@@ -262,6 +282,9 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 		PrevHref:             prevHref,
 		NextHref:             nextHref,
 		SortNumber:           financecommon.BuildSortHeader(action, vals, "Number", "number", sortKey, sortDir),
+		SortStatus:           financecommon.BuildSortHeader(action, vals, "Status", "status", sortKey, sortDir),
+		ShowOverdue:          kind == KindPosted,
+		SortOverdue:          financecommon.BuildSortHeader(action, vals, "IsOverdue", "is_overdue", sortKey, sortDir),
 		SortTransactingParty: financecommon.BuildSortHeader(action, vals, "Transacting party", "transacting_party", sortKey, sortDir),
 		SortDate:             financecommon.BuildSortHeader(action, vals, "Date", "date", sortKey, sortDir),
 		SortDeliveryDate:     financecommon.BuildSortHeader(action, vals, "Delivery Date", "delivery_date", sortKey, sortDir),
@@ -348,6 +371,21 @@ func optInt64Ptr(v int64) *int64 {
 	return &v
 }
 
+const defaultPaymentTermJSON = `[{"date_kind":"relative","due_days":"15","amount_kind":"percentage","amount_percentage":"100"}]`
+
+func invoiceStatusOptions(selected string) []fragments.StatusOption {
+	selected = normalizeInvoiceStatus(selected)
+	opts := make([]fragments.StatusOption, 0, len(invoiceStatuses))
+	for _, s := range invoiceStatuses {
+		opts = append(opts, fragments.StatusOption{
+			Value:    s.Value,
+			Label:    s.Value,
+			Selected: s.Value == selected,
+		})
+	}
+	return opts
+}
+
 func draftCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	baID, baDisp := defaultInvoiceBankAccount(r.Context(), app)
 	renderPage(app, w, r, fragments.Page{
@@ -362,7 +400,10 @@ func draftCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
 			BankAccountID:          baID,
 			BankAccountDisplay:     baDisp,
+			Status:                 StatusNotSent,
+			Statuses:               invoiceStatusOptions(StatusNotSent),
 			ReferencesJSON:         defaultInvoiceReferences(r.Context(), app),
+			PaymentTermJSON:        defaultPaymentTermJSON,
 			Datetime:               financecommon.FormatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())),
 			LinesJSON:              "[]",
 			Addons:                 renderFormAddons(r.Context(), app, 0),
@@ -388,7 +429,10 @@ func quotationCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) 
 			TransactingPartyPicker: "/dashboard/transacting-parties/pick?for=transacting_party",
 			BankAccountID:          baID,
 			BankAccountDisplay:     baDisp,
+			Status:                 StatusNotSent,
+			Statuses:               invoiceStatusOptions(StatusNotSent),
 			ReferencesJSON:         defaultInvoiceReferences(r.Context(), app),
+			PaymentTermJSON:        defaultPaymentTermJSON,
 			Datetime:               financecommon.FormatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())),
 			LinesJSON:              "[]",
 		}),
@@ -404,6 +448,10 @@ func handleDocCreate(app *core.App, w http.ResponseWriter, r *http.Request, kind
 	cid := parsePositiveInt64(r.FormValue("transacting_party_id"))
 	dtStr := strings.TrimSpace(r.FormValue("datetime"))
 	delivStr := strings.TrimSpace(r.FormValue("delivery_date"))
+	paymentTermRaw := strings.TrimSpace(r.FormValue("payment_term"))
+	if paymentTermRaw == "" {
+		paymentTermRaw = "[]"
+	}
 	linesRaw := strings.TrimSpace(r.FormValue("lines"))
 	action := webcomponents.WithFor(routePath(app, nameDraftCreateSub), r)
 	cancel := routePath(app, nameDraftsList)
@@ -438,10 +486,13 @@ func handleDocCreate(app *core.App, w http.ResponseWriter, r *http.Request, kind
 				BankAccountID:           r.FormValue("bank_account_id"),
 				BankAccountDisplay:      bankAccountDisplay(r.Context(), app, parsePositiveInt64(r.FormValue("bank_account_id"))),
 				Number:                  r.FormValue("number"),
+				Status:                  normalizeInvoiceStatus(r.FormValue("status")),
+				Statuses:                invoiceStatusOptions(r.FormValue("status")),
 				ReferencesJSON:          r.FormValue("references"),
 				Datetime:                dtStr,
 				DeliveryDate:            delivStr,
 				Remarks:                 r.FormValue("remarks"),
+				PaymentTermJSON:         paymentTermRaw,
 				LinesJSON:               linesRaw,
 				Addons:                  addonSections,
 			}),
@@ -471,6 +522,11 @@ func handleDocCreate(app *core.App, w http.ResponseWriter, r *http.Request, kind
 		renderErr("References must be valid JSON.")
 		return
 	}
+	paymentTerm, err := parsePaymentTermJSON(paymentTermRaw)
+	if err != nil {
+		renderErr(err.Error())
+		return
+	}
 	pool, err := poolFromBus(app)
 	if err != nil {
 		internalError(w, "handleDocCreate pool", err)
@@ -483,9 +539,11 @@ func handleDocCreate(app *core.App, w http.ResponseWriter, r *http.Request, kind
 		Datetime:           dt,
 		DeliveryDate:       delivDate,
 		Number:             r.FormValue("number"),
+		Status:             normalizeInvoiceStatus(r.FormValue("status")),
 		References:         refs,
 		Remarks:            r.FormValue("remarks"),
 		Lines:              lines,
+		PaymentTerm:        paymentTerm,
 	}, saveHook)
 	if err != nil {
 		renderErr(err.Error())
@@ -507,38 +565,38 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 	var headerSQL, linesSQL, lineTaxTable, headerTaxTable, headerTaxCol string
 	switch kind {
 	case KindQuotation:
-		headerSQL = `SELECT COALESCE(q.number, '#' || q.id::text), COALESCE(q."references", '[]'::jsonb), COALESCE(q.payment_reference, ''), q.bank_account_id, COALESCE(q.remarks, ''), q.transacting_party_id, q.datetime, q.delivery_date, 0::bigint, 0::bigint FROM finance_invoices.quotation_invoices q WHERE q.id = $1`
+		headerSQL = `SELECT COALESCE(q.number, '#' || q.id::text), q.status::text, COALESCE(q."references", '[]'::jsonb), COALESCE(q.payment_reference, ''), q.bank_account_id, COALESCE(q.remarks, ''), q.transacting_party_id, q.datetime, q.delivery_date, NULL::date, q.quotation_payment_term_id, 0::bigint, 0::bigint FROM finance_invoices.quotation_invoices q WHERE q.id = $1`
 		linesSQL = `SELECT id, product_name, hsn_code, COALESCE(remarks, ''), quantity, qty_unit, rate, pre_tax_amount FROM finance_invoices.quotation_invoice_lines WHERE quotation_invoice_id = $1 ORDER BY id`
 		lineTaxTable = "finance_invoices.quotation_invoice_line_taxes"
 		headerTaxTable = "finance_invoices.quotation_invoice_taxes"
 		headerTaxCol = "quotation_invoice_id"
 	case KindPosted:
-		headerSQL = `SELECT p.number, COALESCE(p."references", '[]'::jsonb), COALESCE(p.payment_reference, ''), p.bank_account_id, COALESCE(p.remarks, ''), p.transacting_party_id, p.datetime, p.delivery_date, p.journal_entry_id, 0::bigint FROM finance_invoices.posted_invoices p WHERE p.id = $1`
+		headerSQL = `SELECT p.number, p.status::text, COALESCE(p."references", '[]'::jsonb), COALESCE(p.payment_reference, ''), p.bank_account_id, COALESCE(p.remarks, ''), p.transacting_party_id, p.datetime, p.delivery_date, (SELECT MAX(ptl.due_date) FROM finance_invoices.posted_payment_term_lines ptl WHERE ptl.posted_payment_term_id = p.posted_payment_term_id), p.posted_payment_term_id, p.journal_entry_id, 0::bigint FROM finance_invoices.posted_invoices p WHERE p.id = $1`
 		linesSQL = `SELECT id, product_name, hsn_code, COALESCE(remarks, ''), quantity, qty_unit, rate, pre_tax_amount FROM finance_invoices.posted_invoice_lines WHERE posted_invoice_id = $1 ORDER BY id`
 		lineTaxTable = "finance_invoices.posted_invoice_line_taxes"
 		headerTaxTable = "finance_invoices.posted_invoice_taxes"
 		headerTaxCol = "posted_invoice_id"
 	case KindCancelled:
-		headerSQL = `SELECT c.number, COALESCE(c."references", '[]'::jsonb), COALESCE(c.payment_reference, ''), c.bank_account_id, COALESCE(c.remarks, ''), c.transacting_party_id, c.datetime, c.delivery_date, 0::bigint, c.credit_note_id FROM finance_invoices.cancelled_invoices c WHERE c.id = $1`
+		headerSQL = `SELECT c.number, c.status::text, COALESCE(c."references", '[]'::jsonb), COALESCE(c.payment_reference, ''), c.bank_account_id, COALESCE(c.remarks, ''), c.transacting_party_id, c.datetime, c.delivery_date, NULL::date, c.posted_payment_term_id, 0::bigint, c.credit_note_id FROM finance_invoices.cancelled_invoices c WHERE c.id = $1`
 		linesSQL = `SELECT id, product_name, hsn_code, COALESCE(remarks, ''), quantity, qty_unit, rate, pre_tax_amount FROM finance_invoices.cancelled_invoice_lines WHERE cancelled_invoice_id = $1 ORDER BY id`
 		lineTaxTable = "finance_invoices.cancelled_invoice_line_taxes"
 		headerTaxTable = "finance_invoices.cancelled_invoice_taxes"
 		headerTaxCol = "cancelled_invoice_id"
 	default:
-		headerSQL = `SELECT COALESCE(d.number, '#' || d.id::text), COALESCE(d."references", '[]'::jsonb), COALESCE(d.payment_reference, ''), d.bank_account_id, COALESCE(d.remarks, ''), d.transacting_party_id, d.datetime, d.delivery_date, 0::bigint, 0::bigint FROM finance_invoices.draft_invoices d WHERE d.id = $1`
+		headerSQL = `SELECT COALESCE(d.number, '#' || d.id::text), d.status::text, COALESCE(d."references", '[]'::jsonb), COALESCE(d.payment_reference, ''), d.bank_account_id, COALESCE(d.remarks, ''), d.transacting_party_id, d.datetime, d.delivery_date, NULL::date, d.draft_payment_term_id, 0::bigint, 0::bigint FROM finance_invoices.draft_invoices d WHERE d.id = $1`
 		linesSQL = `SELECT id, product_name, hsn_code, COALESCE(remarks, ''), quantity, qty_unit, rate, pre_tax_amount FROM finance_invoices.draft_invoice_lines WHERE draft_invoice_id = $1 ORDER BY id`
 		lineTaxTable = "finance_invoices.draft_invoice_line_taxes"
 		headerTaxTable = "finance_invoices.draft_invoice_taxes"
 		headerTaxCol = "draft_invoice_id"
 	}
 
-	var num, payRef, rem string
+	var num, status, payRef, rem string
 	var refs [][2]string
-	var bankAcctID *int64
+	var bankAcctID, termID *int64
 	var cid, jeID, cnID int64
 	var dt time.Time
-	var delivDate *time.Time
-	if err := pool.QueryRow(r.Context(), headerSQL, id).Scan(&num, &refs, &payRef, &bankAcctID, &rem, &cid, &dt, &delivDate, &jeID, &cnID); err != nil {
+	var delivDate, termDueDate *time.Time
+	if err := pool.QueryRow(r.Context(), headerSQL, id).Scan(&num, &status, &refs, &payRef, &bankAcctID, &rem, &cid, &dt, &delivDate, &termDueDate, &termID, &jeID, &cnID); err != nil {
 		return fragments.DetailView{}, err
 	}
 
@@ -653,6 +711,9 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 	v := fragments.DetailView{
 		Title:                num,
 		Number:               num,
+		Status:               status,
+		StatusColor:          invoiceStatusColor(status),
+		StatusActions:        invoiceStatusActions(app, kind, idStr, status),
 		Customer:             transactingPartyLabel(app, r.Context(), cid),
 		TransactingPartyHref: fmt.Sprintf("/dashboard/finance/transacting-parties/%d", cid),
 		Date:                 dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
@@ -667,19 +728,19 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 		LineColumns:          lineCols,
 		LineEnabled:          lineEnabled,
 		Lines:                lineRows,
+		PaymentTermLines:     loadDetailPaymentTermLines(r.Context(), pool, kind, termID, dt),
 	}
 	switch kind {
 	case KindQuotation:
 		v.Title = "Quotation " + num
 		v.PDFHref = routePath(app, nameQuotationPDFModal, "id", idStr)
-		v.DuplicateAction = routePath(app, nameQuotationDuplicate, "id", idStr)
 		v.EditHref = routePath(app, nameQuotationEdit, "id", idStr)
 		v.CreateDraftHref = routePath(app, nameQuotationToDraft, "id", idStr)
 		v.DeleteHref = routePath(app, nameQuotationDelete, "id", idStr)
 	case KindPosted:
 		v.Title = "Posted invoice " + num
 		v.PDFHref = routePath(app, namePostedPDFModal, "id", idStr)
-		v.DuplicateAction = routePath(app, namePostedDuplicate, "id", idStr)
+		v.IsOverdue, v.OverdueText = computeOverdue(termDueDate, status, time.Now(), usersLib.Location(app, r.Context()))
 		v.NewDraftHref = routePath(app, namePostedNewDraft, "id", idStr)
 		v.ResetDraftHref = routePath(app, namePostedResetDraft, "id", idStr)
 		v.PayHref = routePath(app, namePostedPay, "id", idStr)
@@ -689,7 +750,6 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 	case KindCancelled:
 		v.Title = "Cancelled invoice " + num
 		v.PDFHref = routePath(app, nameCancelledPDFModal, "id", idStr)
-		v.DuplicateAction = routePath(app, nameCancelledDuplicate, "id", idStr)
 		v.NewDraftHref = routePath(app, nameCancelledNewDraft, "id", idStr)
 		v.CreditHref = fmt.Sprintf("/dashboard/finance-credit-notes/c/%d", cnID)
 		v.CreditID = strconv.FormatInt(cnID, 10)
@@ -702,6 +762,41 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 		v.DeleteHref = routePath(app, nameDraftDelete, "id", idStr)
 	}
 	return v, nil
+}
+
+func loadDetailPaymentTermLines(ctx context.Context, pool financecommon.DBQuerier, kind DetailKind, termID *int64, anchor time.Time) []fragments.DetailPaymentTermLine {
+	if termID == nil || *termID <= 0 {
+		return nil
+	}
+	tab := "drafts"
+	switch kind {
+	case KindQuotation:
+		tab = "quotations"
+	case KindPosted:
+		tab = "posted"
+	case KindCancelled:
+		tab = "cancelled"
+	}
+	termTable, termColumn := invoicePaymentTermTable(tab)
+	term := financecommon.LoadPaymentTerm(ctx, pool, financecommon.PaymentTermQuery{
+		Table:     termTable,
+		Column:    termColumn,
+		TermID:    termID,
+		Anchor:    anchor,
+		MinorUnit: 2,
+		Concrete:  kind == KindPosted || kind == KindCancelled,
+	})
+	if len(term.Lines) == 0 {
+		return nil
+	}
+	out := make([]fragments.DetailPaymentTermLine, 0, len(term.Lines))
+	for _, l := range term.Lines {
+		out = append(out, fragments.DetailPaymentTermLine{
+			DueDate: l.DueDateDisplay,
+			Amount:  l.Amount,
+		})
+	}
+	return out
 }
 
 func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -853,15 +948,15 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	var num, rem string
+	var num, status, rem string
 	var refs [][2]string
 	var cid int64
 	var bankAcctID *int64
 	var dt time.Time
 	var delivDate *time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT COALESCE(number, ''), COALESCE("references", '[]'::jsonb), COALESCE(remarks, ''), transacting_party_id, bank_account_id, datetime, delivery_date
-		FROM finance_invoices.draft_invoices WHERE id = $1`, id).Scan(&num, &refs, &rem, &cid, &bankAcctID, &dt, &delivDate)
+		SELECT COALESCE(number, ''), status::text, COALESCE("references", '[]'::jsonb), COALESCE(remarks, ''), transacting_party_id, bank_account_id, datetime, delivery_date
+		FROM finance_invoices.draft_invoices WHERE id = $1`, id).Scan(&num, &status, &refs, &rem, &cid, &bankAcctID, &dt, &delivDate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -873,6 +968,11 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	lines, err := loadInvoiceEditLines(r.Context(), pool, "draft", id)
 	if err != nil {
 		internalError(w, "draftEditForm lines", err)
+		return
+	}
+	paymentTermJSON, err := loadUnpostedPaymentTermJSON(r.Context(), pool, "draft", id)
+	if err != nil {
+		internalError(w, "draftEditForm payment_term", err)
 		return
 	}
 	lb, _ := json.Marshal(lines)
@@ -900,10 +1000,13 @@ func draftEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			BankAccountID:           baIDStr,
 			BankAccountDisplay:      baDisp,
 			Number:                  num,
+			Status:                  status,
+			Statuses:                invoiceStatusOptions(status),
 			ReferencesJSON:          financecommon.MarshalReferencesJSON(refs),
 			Datetime:                financecommon.FormatDatetimeLocal(dt, usersLib.Location(app, r.Context())),
 			DeliveryDate:            financecommon.FormatOptionalDate(delivDate),
 			Remarks:                 rem,
+			PaymentTermJSON:         paymentTermJSON,
 			LinesJSON:               string(lb),
 			Addons:                  renderFormAddons(r.Context(), app, id),
 		}),
@@ -921,6 +1024,10 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	cid := parsePositiveInt64(r.FormValue("transacting_party_id"))
 	dtStr := strings.TrimSpace(r.FormValue("datetime"))
 	delivStr := strings.TrimSpace(r.FormValue("delivery_date"))
+	paymentTermRaw := strings.TrimSpace(r.FormValue("payment_term"))
+	if paymentTermRaw == "" {
+		paymentTermRaw = "[]"
+	}
 	linesRaw := strings.TrimSpace(r.FormValue("lines"))
 	renderErr := func(msg string) {
 		renderFormError(app, w, r, fragments.Page{
@@ -938,10 +1045,13 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 				BankAccountID:           r.FormValue("bank_account_id"),
 				BankAccountDisplay:      bankAccountDisplay(r.Context(), app, parsePositiveInt64(r.FormValue("bank_account_id"))),
 				Number:                  r.FormValue("number"),
+				Status:                  normalizeInvoiceStatus(r.FormValue("status")),
+				Statuses:                invoiceStatusOptions(r.FormValue("status")),
 				ReferencesJSON:          r.FormValue("references"),
 				Datetime:                dtStr,
 				DeliveryDate:            delivStr,
 				Remarks:                 r.FormValue("remarks"),
+				PaymentTermJSON:         paymentTermRaw,
 				LinesJSON:               linesRaw,
 				Addons:                  renderFormAddons(r.Context(), app, id),
 			}),
@@ -971,6 +1081,11 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		renderErr("References must be valid JSON.")
 		return
 	}
+	paymentTerm, err := parsePaymentTermJSON(paymentTermRaw)
+	if err != nil {
+		renderErr(err.Error())
+		return
+	}
 	pool, err := poolFromBus(app)
 	if err != nil {
 		internalError(w, "draftEditSubmit pool", err)
@@ -982,9 +1097,11 @@ func draftEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Datetime:           dt,
 		DeliveryDate:       delivDate,
 		Number:             r.FormValue("number"),
+		Status:             normalizeInvoiceStatus(r.FormValue("status")),
 		References:         refs,
 		Remarks:            r.FormValue("remarks"),
 		Lines:              lines,
+		PaymentTerm:        paymentTerm,
 	}, formAddonSaveHook(app, r.Form)); err != nil {
 		renderErr(err.Error())
 		return
@@ -1446,16 +1563,16 @@ func quotationEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	var num, rem string
+	var num, status, rem string
 	var refs [][2]string
 	var cid int64
 	var bankAcctID *int64
 	var dt time.Time
 	var delivDate *time.Time
 	err = pool.QueryRow(r.Context(), `
-		SELECT COALESCE(number, ''), COALESCE("references", '[]'::jsonb), COALESCE(remarks, ''), transacting_party_id, bank_account_id, datetime, delivery_date
+		SELECT COALESCE(number, ''), status::text, COALESCE("references", '[]'::jsonb), COALESCE(remarks, ''), transacting_party_id, bank_account_id, datetime, delivery_date
 		FROM finance_invoices.quotation_invoices WHERE id = $1`, id).
-		Scan(&num, &refs, &rem, &cid, &bankAcctID, &dt, &delivDate)
+		Scan(&num, &status, &refs, &rem, &cid, &bankAcctID, &dt, &delivDate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -1467,6 +1584,11 @@ func quotationEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	lines, err := loadInvoiceEditLines(r.Context(), pool, "quotation", id)
 	if err != nil {
 		internalError(w, "quotationEditForm lines", err)
+		return
+	}
+	paymentTermJSON, err := loadUnpostedPaymentTermJSON(r.Context(), pool, "quotation", id)
+	if err != nil {
+		internalError(w, "quotationEditForm payment_term", err)
 		return
 	}
 	linesJSON, _ := json.Marshal(lines)
@@ -1491,10 +1613,13 @@ func quotationEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			BankAccountID:           baIDStr,
 			BankAccountDisplay:      baDisp,
 			Number:                  num,
+			Status:                  status,
+			Statuses:                invoiceStatusOptions(status),
 			ReferencesJSON:          financecommon.MarshalReferencesJSON(refs),
 			Datetime:                financecommon.FormatDatetimeLocal(dt, usersLib.Location(app, r.Context())),
 			DeliveryDate:            financecommon.FormatOptionalDate(delivDate),
 			Remarks:                 rem,
+			PaymentTermJSON:         paymentTermJSON,
 			LinesJSON:               string(linesJSON),
 		}),
 	})
@@ -1511,6 +1636,10 @@ func quotationEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 	cid := parsePositiveInt64(r.FormValue("transacting_party_id"))
 	dtStr := strings.TrimSpace(r.FormValue("datetime"))
 	delivStr := strings.TrimSpace(r.FormValue("delivery_date"))
+	paymentTermRaw := strings.TrimSpace(r.FormValue("payment_term"))
+	if paymentTermRaw == "" {
+		paymentTermRaw = "[]"
+	}
 	linesRaw := strings.TrimSpace(r.FormValue("lines"))
 	renderErr := func(msg string) {
 		renderFormError(app, w, r, fragments.Page{
@@ -1528,10 +1657,13 @@ func quotationEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 				BankAccountID:           r.FormValue("bank_account_id"),
 				BankAccountDisplay:      bankAccountDisplay(r.Context(), app, parsePositiveInt64(r.FormValue("bank_account_id"))),
 				Number:                  r.FormValue("number"),
+				Status:                  normalizeInvoiceStatus(r.FormValue("status")),
+				Statuses:                invoiceStatusOptions(r.FormValue("status")),
 				ReferencesJSON:          r.FormValue("references"),
 				Datetime:                dtStr,
 				DeliveryDate:            delivStr,
 				Remarks:                 r.FormValue("remarks"),
+				PaymentTermJSON:         paymentTermRaw,
 				LinesJSON:               linesRaw,
 			}),
 		})
@@ -1560,6 +1692,11 @@ func quotationEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 		renderErr("References must be valid JSON.")
 		return
 	}
+	paymentTerm, err := parsePaymentTermJSON(paymentTermRaw)
+	if err != nil {
+		renderErr(err.Error())
+		return
+	}
 	pool, err := poolFromBus(app)
 	if err != nil {
 		internalError(w, "quotationEditSubmit pool", err)
@@ -1571,9 +1708,11 @@ func quotationEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 		Datetime:           dt,
 		DeliveryDate:       delivDate,
 		Number:             r.FormValue("number"),
+		Status:             normalizeInvoiceStatus(r.FormValue("status")),
 		References:         refs,
 		Remarks:            r.FormValue("remarks"),
 		Lines:              lines,
+		PaymentTerm:        paymentTerm,
 	}); err != nil {
 		renderErr(err.Error())
 		return
@@ -1746,10 +1885,10 @@ func cancelledNewDraftSubmit(app *core.App, w http.ResponseWriter, r *http.Reque
 	newDraftFromIssuedSubmit(app, w, r, KindCancelled, nameCancelledNewDraftSub, nameCancelledDetail)
 }
 
-func duplicateInvoiceSubmit(app *core.App, w http.ResponseWriter, r *http.Request, kind DetailKind) {
+func draftDuplicateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, err := poolFromBus(app)
 	if err != nil {
-		internalError(w, "duplicateInvoiceSubmit pool", err)
+		internalError(w, "draftDuplicateSubmit pool", err)
 		return
 	}
 	id := parsePositiveInt64(r.PathValue("id"))
@@ -1757,45 +1896,85 @@ func duplicateInvoiceSubmit(app *core.App, w http.ResponseWriter, r *http.Reques
 		http.NotFound(w, r)
 		return
 	}
-	var newID int64
-	targetRoute := nameDraftDetail
-	switch kind {
-	case KindQuotation:
-		newID, err = duplicateUnpostedInvoice(r.Context(), pool, KindQuotation, id)
-		targetRoute = nameQuotationDetail
-	case KindDraft:
-		newID, err = duplicateUnpostedInvoice(r.Context(), pool, KindDraft, id)
-	case KindPosted, KindCancelled:
-		newID, err = createDraftFromIssued(r.Context(), app, pool, kind, id)
-	default:
-		http.NotFound(w, r)
-		return
-	}
+	newID, err := duplicateUnpostedInvoice(r.Context(), pool, KindDraft, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
 	}
 	if err != nil {
-		internalError(w, "duplicateInvoiceSubmit", err)
+		internalError(w, "draftDuplicateSubmit", err)
 		return
 	}
-	http.Redirect(w, r, routePath(app, targetRoute, "id", strconv.FormatInt(newID, 10)), http.StatusSeeOther)
+	http.Redirect(w, r, routePath(app, nameDraftDetail, "id", strconv.FormatInt(newID, 10)), http.StatusSeeOther)
 }
 
-func draftDuplicateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
-	duplicateInvoiceSubmit(app, w, r, KindDraft)
+func invoiceStatusActions(app *core.App, kind DetailKind, idStr, currentStatus string) []fragments.StatusAction {
+	var routeName string
+	switch kind {
+	case KindQuotation:
+		routeName = nameQuotationStatus
+	case KindPosted:
+		routeName = namePostedStatus
+	case KindCancelled:
+		routeName = nameCancelledStatus
+	default:
+		routeName = nameDraftStatus
+	}
+	actions := make([]fragments.StatusAction, 0, len(invoiceStatuses))
+	for _, s := range invoiceStatuses {
+		if s.Value == currentStatus {
+			continue
+		}
+		actions = append(actions, fragments.StatusAction{
+			Label:   s.Value,
+			Variant: "outline",
+			Color:   s.Color,
+			Action:  routePath(app, routeName, "id", idStr, "slug", s.Slug),
+		})
+	}
+	return actions
 }
 
-func quotationDuplicateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
-	duplicateInvoiceSubmit(app, w, r, KindQuotation)
+func invoiceStatusSubmit(app *core.App, w http.ResponseWriter, r *http.Request, kind DetailKind, detailRoute string) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "invoiceStatusSubmit pool", err)
+		return
+	}
+	id := parsePositiveInt64(r.PathValue("id"))
+	if id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	status, ok := invoiceStatusFromSlug(r.PathValue("slug"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if err := updateInvoiceStatus(r.Context(), pool, kind, id, status); errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
+		internalError(w, "invoiceStatusSubmit", err)
+		return
+	}
+	http.Redirect(w, r, routePath(app, detailRoute, "id", strconv.FormatInt(id, 10)), http.StatusSeeOther)
 }
 
-func postedDuplicateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
-	duplicateInvoiceSubmit(app, w, r, KindPosted)
+func draftStatusSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	invoiceStatusSubmit(app, w, r, KindDraft, nameDraftDetail)
 }
 
-func cancelledDuplicateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
-	duplicateInvoiceSubmit(app, w, r, KindCancelled)
+func quotationStatusSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	invoiceStatusSubmit(app, w, r, KindQuotation, nameQuotationDetail)
+}
+
+func postedStatusSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	invoiceStatusSubmit(app, w, r, KindPosted, namePostedDetail)
+}
+
+func cancelledStatusSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	invoiceStatusSubmit(app, w, r, KindCancelled, nameCancelledDetail)
 }
 
 func postedResetDraftForm(app *core.App, w http.ResponseWriter, r *http.Request) {

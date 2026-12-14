@@ -298,26 +298,39 @@ type LineTaxRate struct {
 	TaxType    string `json:"tax_type"`
 }
 
+type PaymentTermLineInput struct {
+	DateKind         string `json:"date_kind"`
+	DueDate          string `json:"due_date,omitempty"`
+	DueDays          string `json:"due_days,omitempty"`
+	AmountKind       string `json:"amount_kind"`
+	Amount           string `json:"amount,omitempty"`
+	AmountPercentage string `json:"amount_percentage,omitempty"`
+}
+
 type InvoiceInput struct {
 	TransactingPartyID int64
 	Datetime           time.Time
 	DeliveryDate       *time.Time
 	Number             string
+	Status             string
 	References         [][2]string
 	PaymentReference   string
 	BankAccountID      *int64
 	Remarks            string
 	TaxIDs             []int64
 	Lines              []LineInput
+	PaymentTerm        []PaymentTermLineInput
 }
 
 type InvoiceSummary struct {
 	ID                 int64
 	Kind               string
 	Number             string
+	Status             string
 	TransactingPartyID int64
 	Datetime           time.Time
 	DeliveryDate       *time.Time
+	DueDate            *time.Time
 	References         [][2]string
 	PaymentReference   string
 	BankAccountID      *int64

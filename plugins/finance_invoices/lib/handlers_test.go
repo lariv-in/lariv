@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
@@ -213,16 +214,78 @@ func TestDuplicateButtonAndRoutes(t *testing.T) {
 		t.Fatalf("Install: %v", err)
 	}
 
-	cases := []struct {
+	key, err := httplib.Key(app, routeOwner, nameDraftDuplicate)
+	if err != nil {
+		t.Fatalf("httplib.Key(%q): %v", nameDraftDuplicate, err)
+	}
+	rt, err := routes[key](app)
+	if err != nil {
+		t.Fatalf("route %q: %v", nameDraftDuplicate, err)
+	}
+	if rt.Method != http.MethodPost || rt.Path != "/dashboard/finance-invoices/i/{id}/duplicate" {
+		t.Fatalf("route %q = (%s %s), want (POST /dashboard/finance-invoices/i/{id}/duplicate)", nameDraftDuplicate, rt.Method, rt.Path)
+	}
+
+	for _, removed := range []string{"quotation_duplicate", "posted_duplicate", "cancelled_duplicate"} {
+		if _, err := httplib.Key(app, routeOwner, removed); err == nil {
+			t.Fatalf("expected route %q to be removed", removed)
+		}
+	}
+}
+
+func TestInvoiceStatusUIAndRoutes(t *testing.T) {
+	if s, ok := invoiceStatusFromSlug("not-sent"); !ok || s != StatusNotSent {
+		t.Fatalf("invoiceStatusFromSlug(not-sent) = (%q, %v)", s, ok)
+	}
+	if s, ok := invoiceStatusFromSlug("sent"); !ok || s != StatusSent {
+		t.Fatalf("invoiceStatusFromSlug(sent) = (%q, %v)", s, ok)
+	}
+	if s, ok := invoiceStatusFromSlug("paid"); !ok || s != StatusPaid {
+		t.Fatalf("invoiceStatusFromSlug(paid) = (%q, %v)", s, ok)
+	}
+	if _, ok := invoiceStatusFromSlug("unknown"); ok {
+		t.Fatal("expected unknown status slug to fail")
+	}
+
+	app := &core.App{}
+	routes := map[string]core.AppGetter[httplib.Route]{}
+	frags := map[string]httplib.HTMLFrag{}
+	app.SetItem(&routes, "routes")
+	app.SetItem(&frags, "html_frags")
+	app.SetItem(&migration.Registry{}, "migrations")
+	app.SetItem(&map[string]any{}, "dashboard", "apps")
+	app.SetItem(&map[string]any{}, "finance_accounts", "sidebar_items")
+	app.SetItem(&map[string]any{}, "finance_accounts", "preferences_addons")
+	app.SetItem(&map[string]any{}, "finance_accounts", "source_docs")
+	app.SetItem(&map[string]any{}, "finance_transacting_parties", "sidebar_items")
+	app.SetItem(&map[string]any{}, "finance_transacting_parties", "journal_sections")
+	app.SetItem(testGuard, "users", "guards", "auth")
+	app.SetItem(testCurrentUser, "users", "current_user")
+	app.SetItem(&map[string]webcomponents.Component{}, "web_components")
+	webcomponents.SeedTopbarButtons(app)
+	_ = webcomponents.RegisterEmbedded(app)
+	_ = webcomponents.RegisterRoutes(app)
+	app.SetItem(&map[string]any{}, codemirror.BusNamespace, codemirror.LanguagesKey)
+	_ = codemirror.RegisterComponents(app)
+	_ = codemirror.SeedDefaultLanguages(app)
+	_ = httplib.Register(app, "lariv.users.topbar", httplib.HTMLFragFunc(func(*core.App, context.Context) templ.Component {
+		return templ.Raw("")
+	}))
+	SeedExtensions(app)
+	if err := Install(app); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+
+	statusCases := []struct {
 		name string
 		path string
 	}{
-		{nameDraftDuplicate, "/dashboard/finance-invoices/i/{id}/duplicate"},
-		{nameQuotationDuplicate, "/dashboard/finance-invoices/quotations/{id}/duplicate"},
-		{namePostedDuplicate, "/dashboard/finance-invoices/posted/{id}/duplicate"},
-		{nameCancelledDuplicate, "/dashboard/finance-invoices/cancelled/{id}/duplicate"},
+		{nameDraftStatus, "/dashboard/finance-invoices/i/{id}/status/{slug}"},
+		{nameQuotationStatus, "/dashboard/finance-invoices/quotations/{id}/status/{slug}"},
+		{namePostedStatus, "/dashboard/finance-invoices/posted/{id}/status/{slug}"},
+		{nameCancelledStatus, "/dashboard/finance-invoices/cancelled/{id}/status/{slug}"},
 	}
-	for _, tc := range cases {
+	for _, tc := range statusCases {
 		key, err := httplib.Key(app, routeOwner, tc.name)
 		if err != nil {
 			t.Fatalf("httplib.Key(%q): %v", tc.name, err)
@@ -234,5 +297,149 @@ func TestDuplicateButtonAndRoutes(t *testing.T) {
 		if rt.Method != http.MethodPost || rt.Path != tc.path {
 			t.Fatalf("route %q = (%s %s), want (POST %s)", tc.name, rt.Method, rt.Path, tc.path)
 		}
+	}
+
+	actions := invoiceStatusActions(app, KindPosted, "7", StatusNotSent)
+	if len(actions) != 2 || actions[0].Label != StatusSent || actions[1].Label != StatusPaid {
+		t.Fatalf("unexpected status actions for Not Sent: %+v", actions)
+	}
+	if actions[0].Action != "/dashboard/finance-invoices/posted/7/status/sent" {
+		t.Fatalf("unexpected action URL: %q", actions[0].Action)
+	}
+
+	var buf bytes.Buffer
+	err := fragments.DetailPage(fragments.DetailView{
+		Title:         "Posted invoice INV-7",
+		Number:        "INV-7",
+		Status:        StatusNotSent,
+		StatusColor:   invoiceStatusColor(StatusNotSent),
+		StatusActions: actions,
+		IsOverdue:     true,
+		OverdueText:   "Overdue by 2d 3h",
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatalf("DetailPage.Render: %v", err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`<lariv-field-text label="Status">`,
+		`Not Sent`,
+		`<lariv-field-text label="Overdue">`,
+		`Overdue by 2d 3h`,
+		`<lariv-button-post slot="actions" action="/dashboard/finance-invoices/posted/7/status/sent" label="Sent" variant="outline"`,
+		`<lariv-button-post slot="actions" action="/dashboard/finance-invoices/posted/7/status/paid" label="Paid" variant="outline"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("DetailPage missing %q:\n%s", want, html)
+		}
+	}
+
+	var formBuf bytes.Buffer
+	if err := fragments.InvoiceForm(fragments.InvoiceFormView{
+		Title:     "New Draft Invoice",
+		Action:    "/dashboard/finance-invoices/create",
+		Submit:    "Create Draft",
+		Status:    StatusSent,
+		Statuses:  invoiceStatusOptions(StatusSent),
+		LinesJSON: "[]",
+	}).Render(context.Background(), &formBuf); err != nil {
+		t.Fatalf("InvoiceForm.Render: %v", err)
+	}
+	if !strings.Contains(formBuf.String(), `<lariv-input-select name="status" label="Status" value="Sent">`) {
+		t.Fatalf("InvoiceForm missing status select:\n%s", formBuf.String())
+	}
+
+	var hubBuf bytes.Buffer
+	if err := fragments.HubPage(fragments.HubView{
+		Title:       "Posted Invoices",
+		ShowOverdue: true,
+		Rows: []fragments.HubRow{{
+			Number:      "INV-7",
+			Status:      StatusSent,
+			StatusColor: invoiceStatusColor(StatusSent),
+			IsOverdue:   true,
+			OverdueText: "Overdue by 2d 3h",
+		}},
+	}).Render(context.Background(), &hubBuf); err != nil {
+		t.Fatalf("HubPage.Render: %v", err)
+	}
+	if !strings.Contains(hubBuf.String(), "Overdue by 2d 3h") {
+		t.Fatalf("HubPage missing overdue badge:\n%s", hubBuf.String())
+	}
+}
+
+func TestComputeOverdue(t *testing.T) {
+	due := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+
+	if ok, txt := computeOverdue(nil, StatusNotSent, time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC), time.UTC); ok || txt != "" {
+		t.Fatalf("nil due date = (%v, %q), want (false, \"\")", ok, txt)
+	}
+	if ok, txt := computeOverdue(&due, StatusPaid, time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC), time.UTC); ok || txt != "" {
+		t.Fatalf("paid invoice = (%v, %q), want (false, \"\")", ok, txt)
+	}
+	if ok, txt := computeOverdue(&due, StatusSent, time.Date(2026, 12, 9, 23, 59, 0, 0, time.UTC), time.UTC); ok || txt != "" {
+		t.Fatalf("before midnight = (%v, %q), want (false, \"\")", ok, txt)
+	}
+	if ok, txt := computeOverdue(&due, StatusSent, time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC), time.UTC); ok || txt != "" {
+		t.Fatalf("exact midnight = (%v, %q), want (false, \"\")", ok, txt)
+	}
+	if ok, txt := computeOverdue(&due, StatusSent, time.Date(2026, 12, 12, 3, 15, 0, 0, time.UTC), time.UTC); !ok || txt != "Overdue by 2d 3h" {
+		t.Fatalf("after midnight = (%v, %q), want (true, %q)", ok, txt, "Overdue by 2d 3h")
+	}
+	if ok, txt := computeOverdue(&due, StatusNotSent, time.Date(2026, 12, 10, 0, 25, 0, 0, time.UTC), time.UTC); !ok || txt != "Overdue by 25m" {
+		t.Fatalf("25m after midnight = (%v, %q), want (true, %q)", ok, txt, "Overdue by 25m")
+	}
+}
+
+func TestPaymentTermFormDetailAndParser(t *testing.T) {
+	lines, err := parsePaymentTermJSON(`[{"date_kind":"relative","due_days":"30","amount_kind":"percentage","amount_percentage":"50"},{"date_kind":"absolute","due_date":"2026-12-31","amount_kind":"absolute","amount":"250.50"}]`)
+	if err != nil {
+		t.Fatalf("parsePaymentTermJSON valid: %v", err)
+	}
+	if len(lines) != 2 || lines[0].DueDays != "30" || lines[0].AmountPercentage != "50" || lines[1].DueDate != "2026-12-31" || lines[1].Amount != "250.50" {
+		t.Fatalf("unexpected parsed lines: %+v", lines)
+	}
+	if empty, err := parsePaymentTermJSON("[]"); err != nil || len(empty) != 0 {
+		t.Fatalf("parsePaymentTermJSON empty = (%+v, %v)", empty, err)
+	}
+	if _, err := parsePaymentTermJSON(`[{"date_kind":"absolute","due_date":"bad","amount_kind":"percentage","amount_percentage":"50"}]`); err == nil {
+		t.Fatal("expected error for invalid due_date")
+	}
+
+	var formBuf bytes.Buffer
+	if err := fragments.InvoiceForm(fragments.InvoiceFormView{
+		Title:           "New Draft Invoice",
+		Action:          "/dashboard/finance-invoices/create",
+		Submit:          "Create Draft",
+		Status:          StatusNotSent,
+		Statuses:        invoiceStatusOptions(StatusNotSent),
+		PaymentTermJSON: `[{"date_kind":"relative","due_days":"15","amount_kind":"percentage","amount_percentage":"100"}]`,
+		LinesJSON:       "[]",
+	}).Render(context.Background(), &formBuf); err != nil {
+		t.Fatalf("InvoiceForm.Render: %v", err)
+	}
+	if !strings.Contains(formBuf.String(), `<lariv-input-payment-term id="payment_term" name="payment_term" label="Payment Term"`) {
+		t.Fatalf("InvoiceForm missing payment term component:\n%s", formBuf.String())
+	}
+
+	var detailBuf bytes.Buffer
+	if err := fragments.DetailPage(fragments.DetailView{
+		Title:  "Posted invoice INV-9",
+		Number: "INV-9",
+		PaymentTermLines: []fragments.DetailPaymentTermLine{
+			{DueDate: "31 Dec 2026", Amount: "500.00"},
+		},
+	}).Render(context.Background(), &detailBuf); err != nil {
+		t.Fatalf("DetailPage.Render: %v", err)
+	}
+	detailHTML := detailBuf.String()
+	for _, want := range []string{`<lariv-table title="Payment Term"`, `<span>Due Date</span>`, `<span>Amount</span>`, `<span>31 Dec 2026</span>`, `<span>500.00</span>`} {
+		if !strings.Contains(detailHTML, want) {
+			t.Fatalf("DetailPage missing %q:\n%s", want, detailHTML)
+		}
+	}
+
+	if !strings.Contains(defaultPaymentTermJSON, `"due_days":"15"`) || !strings.Contains(defaultPaymentTermJSON, `"amount_percentage":"100"`) {
+		t.Fatalf("unexpected defaultPaymentTermJSON: %s", defaultPaymentTermJSON)
 	}
 }

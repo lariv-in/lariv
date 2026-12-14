@@ -57,8 +57,9 @@ func setupInvoiceAddonsDB(t *testing.T) *pgxpool.Pool {
 		`CREATE TABLE bank_accounts.bank_accounts (id bigserial PRIMARY KEY, name text, account_number text, ifsc_code text)`,
 		`CREATE TABLE bank_accounts.banks (ifsc text PRIMARY KEY, bank_name text)`,
 		`CREATE TABLE finance_invoices.test_sites (id bigserial PRIMARY KEY, invoice_id bigint NOT NULL, name text NOT NULL)`,
+		`CREATE TYPE finance_invoices.invoice_status AS ENUM ('Not Sent', 'Sent', 'Paid')`,
 	}
-	common := `number text, "references" jsonb NOT NULL DEFAULT '[]'::jsonb, payment_reference text, bank_account_id bigint, remarks text,
+	common := `number text, status finance_invoices.invoice_status NOT NULL DEFAULT 'Not Sent', "references" jsonb NOT NULL DEFAULT '[]'::jsonb, payment_reference text, bank_account_id bigint, remarks text,
 		datetime timestamptz NOT NULL, delivery_date date, transacting_party_id bigint NOT NULL`
 	stmts = append(stmts,
 		`CREATE TABLE finance_invoices.draft_invoices (id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz, `+common+`, draft_payment_term_id bigint)`,

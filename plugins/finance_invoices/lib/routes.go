@@ -39,6 +39,7 @@ const (
 	nameDraftPost                 = "draft_post"
 	nameDraftPostSub              = "draft_post_submit"
 	nameDraftDuplicate            = "draft_duplicate"
+	nameDraftStatus               = "draft_status"
 	nameDraftPDFModal             = "draft_pdf_modal"
 	nameQuotationCreate           = "quotation_create"
 	nameQuotationCreateSub        = "quotation_create_submit"
@@ -49,7 +50,7 @@ const (
 	nameQuotationDeleteSub        = "quotation_delete_submit"
 	nameQuotationToDraft          = "quotation_to_draft"
 	nameQuotationToDraftSub       = "quotation_to_draft_submit"
-	nameQuotationDuplicate        = "quotation_duplicate"
+	nameQuotationStatus           = "quotation_status"
 	nameQuotationPDFModal         = "quotation_pdf_modal"
 	namePostedDetail              = "posted_detail"
 	namePostedResetDraft          = "posted_reset_draft"
@@ -60,12 +61,12 @@ const (
 	namePostedCancelSub           = "posted_cancel_submit"
 	namePostedPay                 = "posted_pay"
 	namePostedPaySub              = "posted_pay_submit"
-	namePostedDuplicate           = "posted_duplicate"
+	namePostedStatus              = "posted_status"
 	namePostedPDFModal            = "posted_pdf_modal"
 	nameCancelledDetail           = "cancelled_detail"
 	nameCancelledNewDraft         = "cancelled_new_draft"
 	nameCancelledNewDraftSub      = "cancelled_new_draft_submit"
-	nameCancelledDuplicate        = "cancelled_duplicate"
+	nameCancelledStatus           = "cancelled_status"
 	nameCancelledPDFModal         = "cancelled_pdf_modal"
 	nameBulkPDFs                  = "bulk_pdfs"
 )
@@ -103,6 +104,7 @@ var routeTable = []routeSpec{
 	{nameDraftPost, http.MethodGet, "/dashboard/finance-invoices/i/{id}/post", draftPostForm},
 	{nameDraftPostSub, http.MethodPost, "/dashboard/finance-invoices/i/{id}/post", draftPostSubmit},
 	{nameDraftDuplicate, http.MethodPost, "/dashboard/finance-invoices/i/{id}/duplicate", draftDuplicateSubmit},
+	{nameDraftStatus, http.MethodPost, "/dashboard/finance-invoices/i/{id}/status/{slug}", draftStatusSubmit},
 	{nameDraftPDFModal, http.MethodGet, "/dashboard/finance-invoices/i/{id}/pdf", draftPDFModal},
 	{nameQuotationCreate, http.MethodGet, "/dashboard/finance-invoices/quotations/create", quotationCreateForm},
 	{nameQuotationCreateSub, http.MethodPost, "/dashboard/finance-invoices/quotations/create", quotationCreateSubmit},
@@ -113,7 +115,7 @@ var routeTable = []routeSpec{
 	{nameQuotationDeleteSub, http.MethodPost, "/dashboard/finance-invoices/quotations/{id}/delete", quotationDeleteSubmit},
 	{nameQuotationToDraft, http.MethodGet, "/dashboard/finance-invoices/quotations/{id}/create-draft", quotationToDraftForm},
 	{nameQuotationToDraftSub, http.MethodPost, "/dashboard/finance-invoices/quotations/{id}/create-draft", quotationToDraftSubmit},
-	{nameQuotationDuplicate, http.MethodPost, "/dashboard/finance-invoices/quotations/{id}/duplicate", quotationDuplicateSubmit},
+	{nameQuotationStatus, http.MethodPost, "/dashboard/finance-invoices/quotations/{id}/status/{slug}", quotationStatusSubmit},
 	{nameQuotationPDFModal, http.MethodGet, "/dashboard/finance-invoices/quotations/{id}/pdf", quotationPDFModal},
 	{namePostedDetail, http.MethodGet, "/dashboard/finance-invoices/posted/{id}", postedDetailPage},
 	{namePostedResetDraft, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/reset-draft", postedResetDraftForm},
@@ -124,12 +126,12 @@ var routeTable = []routeSpec{
 	{namePostedCancelSub, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/cancel", postedCancelSubmit},
 	{namePostedPay, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/pay", postedPayForm},
 	{namePostedPaySub, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/pay", postedPaySubmit},
-	{namePostedDuplicate, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/duplicate", postedDuplicateSubmit},
+	{namePostedStatus, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/status/{slug}", postedStatusSubmit},
 	{namePostedPDFModal, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/pdf", postedPDFModal},
 	{nameCancelledDetail, http.MethodGet, "/dashboard/finance-invoices/cancelled/{id}", cancelledDetailPage},
 	{nameCancelledNewDraft, http.MethodGet, "/dashboard/finance-invoices/cancelled/{id}/new-draft", cancelledNewDraftForm},
 	{nameCancelledNewDraftSub, http.MethodPost, "/dashboard/finance-invoices/cancelled/{id}/new-draft", cancelledNewDraftSubmit},
-	{nameCancelledDuplicate, http.MethodPost, "/dashboard/finance-invoices/cancelled/{id}/duplicate", cancelledDuplicateSubmit},
+	{nameCancelledStatus, http.MethodPost, "/dashboard/finance-invoices/cancelled/{id}/status/{slug}", cancelledStatusSubmit},
 	{nameCancelledPDFModal, http.MethodGet, "/dashboard/finance-invoices/cancelled/{id}/pdf", cancelledPDFModal},
 	{nameBulkPDFs, http.MethodGet, "/dashboard/finance-invoices/bulk-pdfs", bulkPDFs},
 }
