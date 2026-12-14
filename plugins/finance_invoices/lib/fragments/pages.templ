@@ -31,7 +31,7 @@ templ HubPage(v HubView) {
 							@sortLink(v.SortStatus, "Status")
 						}
 						if v.ShowOverdue && lineColEnabled(v.Enabled, "is_overdue") {
-							@sortLink(v.SortOverdue, "IsOverdue")
+							@sortLink(v.SortOverdue, "Is Overdue")
 						}
 						if lineColEnabled(v.Enabled, "transacting_party") {
 							@sortLink(v.SortTransactingParty, "Transacting party")

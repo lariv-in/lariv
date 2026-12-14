@@ -6,8 +6,10 @@ package fragments
 
 //lint:file-ignore SA4006 This context is only used if a nested component is present.
 
-import "github.com/a-h/templ"
-import templruntime "github.com/a-h/templ/runtime"
+import (
+	"github.com/a-h/templ"
+	templruntime "github.com/a-h/templ/runtime"
+)
 
 import (
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
@@ -247,7 +249,7 @@ func HubPage(v HubView) templ.Component {
 			}
 		}
 		if v.ShowOverdue && lineColEnabled(v.Enabled, "is_overdue") {
-			templ_7745c5c3_Err = sortLink(v.SortOverdue, "IsOverdue").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = sortLink(v.SortOverdue, "Is Overdue").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

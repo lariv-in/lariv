@@ -102,7 +102,7 @@ func buildInvoiceModel(app *core.App, key string) *pgdb.Model {
 			&pgdb.Field[int64]{Column: "journal_entry_id", Required: true},
 			&pgdb.Field[*int64]{Column: "posted_payment_term_id"},
 			&pgdb.Field[bool]{
-				Column: "IsOverdue",
+				Column: "is_overdue",
 				Expression: `(
 					"finance_invoices"."posted_invoices"."status" <> 'Paid'::finance_invoices.invoice_status
 					AND EXISTS (

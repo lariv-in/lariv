@@ -154,7 +154,7 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 		{Key: "status", Label: "Status", Default: true},
 	}
 	if kind == KindPosted {
-		hubSpecs = append(hubSpecs, webcomponents.ColumnSpec{Key: "is_overdue", Label: "IsOverdue", Default: true})
+		hubSpecs = append(hubSpecs, webcomponents.ColumnSpec{Key: "is_overdue", Label: "is_overdue", Default: true})
 	}
 	hubSpecs = append(hubSpecs,
 		webcomponents.ColumnSpec{Key: "transacting_party", Label: "Transacting party", Default: true},
@@ -284,7 +284,7 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 		SortNumber:           financecommon.BuildSortHeader(action, vals, "Number", "number", sortKey, sortDir),
 		SortStatus:           financecommon.BuildSortHeader(action, vals, "Status", "status", sortKey, sortDir),
 		ShowOverdue:          kind == KindPosted,
-		SortOverdue:          financecommon.BuildSortHeader(action, vals, "IsOverdue", "is_overdue", sortKey, sortDir),
+		SortOverdue:          financecommon.BuildSortHeader(action, vals, "Is Overdue", "is_overdue", sortKey, sortDir),
 		SortTransactingParty: financecommon.BuildSortHeader(action, vals, "Transacting party", "transacting_party", sortKey, sortDir),
 		SortDate:             financecommon.BuildSortHeader(action, vals, "Date", "date", sortKey, sortDir),
 		SortDeliveryDate:     financecommon.BuildSortHeader(action, vals, "Delivery Date", "delivery_date", sortKey, sortDir),
@@ -561,7 +561,8 @@ func handleDocCreate(app *core.App, w http.ResponseWriter, r *http.Request, kind
 func buildDetailView(r *http.Request, app *core.App, pool interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 	Query(context.Context, string, ...any) (pgx.Rows, error)
-}, kind DetailKind, id int64) (fragments.DetailView, error) {
+}, kind DetailKind, id int64,
+) (fragments.DetailView, error) {
 	var headerSQL, linesSQL, lineTaxTable, headerTaxTable, headerTaxCol string
 	switch kind {
 	case KindQuotation:
@@ -859,7 +860,8 @@ func quotationDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 // line editor. kind is "quotation" or "draft".
 func loadInvoiceEditLines(ctx context.Context, pool interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
-}, kind string, docID int64) ([]LineInput, error) {
+}, kind string, docID int64,
+) ([]LineInput, error) {
 	lineTable, lineFK, lineTaxTable, lineTaxFK :=
 		"finance_invoices.draft_invoice_lines", "draft_invoice_id",
 		"finance_invoices.draft_invoice_line_taxes", "draft_invoice_line_id"
