@@ -6,6 +6,8 @@ import "github.com/lariv-in/lariv/core"
 type ProvidePhase struct{}
 
 func (ProvidePhase) Begin(app *core.App) error {
+	seedLuaExtensions(app)
+	seedTemplateExtensions(app)
 	return nil
 }
 

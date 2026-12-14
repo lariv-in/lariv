@@ -157,6 +157,12 @@ func TestAppTileRoutesModelsAndComponents(t *testing.T) {
 	if _, ok := reg["lariv-document-template-sync"]; !ok {
 		t.Fatal("missing lariv-document-template-sync web component")
 	}
+	if _, ok := reg["lariv-document-info-tooltip"]; !ok {
+		t.Fatal("missing lariv-document-info-tooltip web component")
+	}
+	if _, ok := reg["lariv-document-content-editor"]; !ok {
+		t.Fatal("missing lariv-document-content-editor web component")
+	}
 	if _, ok := reg["lariv-milkdown-crepe"]; !ok {
 		t.Fatal("missing lariv-milkdown-crepe web component")
 	}
@@ -207,8 +213,8 @@ func TestCreateFormPrefillsDocumentNumber(t *testing.T) {
 		t.Fatalf("GET create partial status = %d", rec.Code)
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "<lariv-milkdown-crepe") {
-		t.Fatalf("create form missing lariv-milkdown-crepe: %s", body)
+	if !strings.Contains(body, "<lariv-document-content-editor") || !strings.Contains(body, "<lariv-milkdown-crepe") {
+		t.Fatalf("create form missing dual content editor: %s", body)
 	}
 	if !strings.Contains(body, `name="document_number"`) || !strings.Contains(body, `value="DOC-`) {
 		t.Fatalf("create form missing prefilled document_number: %s", body)

@@ -1,7 +1,5 @@
 package fragments
 
-import "strings"
-
 templ DocumentForm(v FormView) {
 	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
 		<lariv-document-template-sync slot="inputs" endpoint={ v.TemplateDefaultsHref }>
@@ -29,8 +27,8 @@ templ DocumentForm(v FormView) {
 					create-href={ v.TagsCreateHref }
 					placeholder="Select tags…"
 				></lariv-input-many-to-many>
-				@luaScriptDropdown(v.LuaScript, "", false, false)
-				<lariv-milkdown-crepe name="content" label="Content" value={ v.Content } placeholder="Write your document in Markdown..."></lariv-milkdown-crepe>
+				@luaScriptInput(v.LuaScript, "", v.LuaTooltip, false, false)
+				@documentContentEditor(v.Content, "", "content", false, false)
 			</lariv-container-column>
 		</lariv-document-template-sync>
 		<lariv-container-row slot="actions">
@@ -120,15 +118,28 @@ templ TagForm(v TagFormView) {
 	</lariv-form>
 }
 
-templ luaScriptDropdown(value, saved string, hasError, disabled bool) {
-	<details open?={ strings.TrimSpace(value) != "" } style="border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 15%, transparent); border-radius: 0.25rem; padding: 0.5rem 0.75rem;">
-		<summary style="cursor: pointer; font-size: 0.875rem; font-weight: 700; line-height: 1.5rem; user-select: none;">Lua Script</summary>
-		<div style="margin-top: 0.5rem;">
-			if disabled {
-				<lariv-input-code-textarea language="lua" value={ value } disabled></lariv-input-code-textarea>
-			} else {
-				<lariv-input-code-textarea name="lua_script" language="lua" value={ value } placeholder="return { title = 'Hello' }" { savedValueAttrs(hasError, saved)... }></lariv-input-code-textarea>
-			}
+templ luaScriptInput(value, saved, tooltip string, hasError, disabled bool) {
+	<div style="display: flex; flex-direction: column; gap: 0.25rem;">
+		<div style="display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.875rem; font-weight: 700; line-height: 1.5rem;">
+			<span>Lua Script</span>
+			<lariv-document-info-tooltip label="Lua Script info" text={ luaTooltipText(tooltip) }></lariv-document-info-tooltip>
 		</div>
-	</details>
+		if disabled {
+			<lariv-input-code-textarea language="lua" value={ value } disabled></lariv-input-code-textarea>
+		} else {
+			<lariv-input-code-textarea name="lua_script" language="lua" value={ value } placeholder="return { title = 'Hello' }" { savedValueAttrs(hasError, saved)... }></lariv-input-code-textarea>
+		}
+	</div>
+}
+
+templ documentContentEditor(value, saved, name string, hasError, readonly bool) {
+	<lariv-document-content-editor>
+		if readonly {
+			<lariv-milkdown-crepe label="Content (Rich Text)" value={ value } no-tabs readonly></lariv-milkdown-crepe>
+			<lariv-input-code-textarea label="Content (Markdown)" language="markdown" value={ value } disabled></lariv-input-code-textarea>
+		} else {
+			<lariv-milkdown-crepe name={ name } label="Content (Rich Text)" value={ value } placeholder="Write your document in Markdown..." no-tabs { savedValueAttrs(hasError, saved)... }></lariv-milkdown-crepe>
+			<lariv-input-code-textarea label="Content (Markdown)" language="markdown" value={ value } placeholder="Write your document in Markdown..."></lariv-input-code-textarea>
+		}
+	</lariv-document-content-editor>
 }

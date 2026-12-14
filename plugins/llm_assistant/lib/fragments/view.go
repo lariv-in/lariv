@@ -89,19 +89,17 @@ type ChatMessageView struct {
 
 // ChatView renders the main interactive chat page.
 type ChatView struct {
-	SessionID         int64
-	SessionTitle      string
-	WSURL             string
-	UploadURL         string
-	RenderMarkdownURL string
-	HistoryPanelURL   string
-	NewChatURL        string
-	ContextUsed       string
-	ContextMax        string
-	ContextPercent    int
-	ContextClass      string
-	Messages          []ChatMessageView
-	RecentSessions    []SessionRowView
+	SessionTitle    string
+	WSURL           string
+	UploadURL       string
+	HistoryPanelURL string
+	ContextUsed     string
+	ContextMax      string
+	ContextPercent  int
+	ContextClass    string
+	Running         bool
+	Messages        []ChatMessageView
+	RecentSessions  []SessionRowView
 }
 
 // SessionRowView is one row in the history table or side panel.
@@ -118,6 +116,7 @@ type HistoryPanelView struct {
 	PreferencesURL    string
 	SidebarChatPrefix string
 	DraftURL          string
+	RefreshCacheURL   string
 	Chat              *ChatView
 }
 

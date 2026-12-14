@@ -44,6 +44,8 @@ const HOST_STYLE = `
   font-family: Satoshi, sans-serif;
 }
 :host([hidden]) { display: none; }
+:host([no-tabs]) [part="mode-toggle"] { display: none; }
+:host([no-tabs]) [part="header"]:has(label[part="label"]:empty) { display: none; }
 :host-context([data-theme="dark"]) {
   color: var(--lariv-base-content, #a6adbb);
 }
@@ -468,6 +470,7 @@ export class LarivMilkdownCrepe extends HTMLElement {
   }
 
   #setMode(nextMode) {
+    if (this.hasAttribute("no-tabs") && nextMode !== "wysiwyg") return;
     if (nextMode === this.#mode) return;
     const isBuiltin = nextMode === "wysiwyg" || nextMode === "source";
     const targetCustom = !isBuiltin ? this.#customTabs.find((t) => t.key === nextMode) : null;

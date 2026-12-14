@@ -173,16 +173,8 @@ func createInvoiceDocTx(ctx context.Context, app *core.App, pool *pgxpool.Pool, 
 	if kind == "quotation" {
 		hdrTable = "finance_invoices.quotation_invoices"
 		if num == "" {
-			var fmtStr string
-			_ = tx.QueryRow(ctx, `SELECT COALESCE(NULLIF(quotation_number_format, ''), $1) FROM finance_invoices.invoice_preferences WHERE id = 1`, defaultQuotationNumFmt).Scan(&fmtStr)
-			if fmtStr == "" {
-				fmtStr = defaultQuotationNumFmt
-			}
-			var seq int64
-			if err := tx.QueryRow(ctx, `SELECT nextval('finance_invoices.quotation_number_seq')`).Scan(&seq); err != nil {
-				return 0, err
-			}
-			num, err = financecommon.RenderNumberTemplate(fmtStr, financecommon.NewNumberTemplateData(seq, in.Datetime, "QT"))
+			var err error
+			num, err = nextQuotationNumber(ctx, tx, in.Datetime)
 			if err != nil {
 				return 0, err
 			}
@@ -551,6 +543,74 @@ func createDraftFromIssued(ctx context.Context, app *core.App, pool *pgxpool.Poo
 		return 0, err
 	}
 	return draftID, tx.Commit(ctx)
+}
+
+func nextQuotationNumber(ctx context.Context, tx pgx.Tx, dt time.Time) (string, error) {
+	var fmtStr string
+	_ = tx.QueryRow(ctx, `SELECT COALESCE(NULLIF(quotation_number_format, ''), $1) FROM finance_invoices.invoice_preferences WHERE id = 1`, defaultQuotationNumFmt).Scan(&fmtStr)
+	if fmtStr == "" {
+		fmtStr = defaultQuotationNumFmt
+	}
+	var seq int64
+	if err := tx.QueryRow(ctx, `SELECT nextval('finance_invoices.quotation_number_seq')`).Scan(&seq); err != nil {
+		return "", err
+	}
+	return financecommon.RenderNumberTemplate(fmtStr, financecommon.NewNumberTemplateData(seq, dt, "QT"))
+}
+
+// duplicateUnpostedInvoice copies a draft or quotation invoice into a new invoice of the
+// same kind, including its header taxes, lines, and per-line taxes.
+func duplicateUnpostedInvoice(ctx context.Context, pool *pgxpool.Pool, kind DetailKind, srcID int64) (int64, error) {
+	table := "draft_invoices"
+	spec := draftTableSpec
+	if kind == KindQuotation {
+		table = "quotation_invoices"
+		spec = quotationTableSpec
+	}
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var dt time.Time
+	var delDate *time.Time
+	var custID int64
+	var payRef, remarks string
+	var refs [][2]string
+	var bankAcctID *int64
+	err = tx.QueryRow(ctx, fmt.Sprintf(`
+		SELECT COALESCE("references", '[]'::jsonb), COALESCE(payment_reference, ''),
+		       bank_account_id, COALESCE(remarks, ''), datetime, delivery_date, transacting_party_id
+		FROM finance_invoices.%s WHERE id = $1`, table), srcID).
+		Scan(&refs, &payRef, &bankAcctID, &remarks, &dt, &delDate, &custID)
+	if err != nil {
+		return 0, err
+	}
+
+	var num string
+	if kind == KindQuotation {
+		num, err = nextQuotationNumber(ctx, tx, dt)
+		if err != nil {
+			return 0, err
+		}
+	}
+
+	var dstID int64
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`
+		INSERT INTO finance_invoices.%s (
+			created_at, updated_at, number, "references", payment_reference, bank_account_id, remarks, datetime, delivery_date, transacting_party_id
+		) VALUES (now(), now(), NULLIF($1, ''), $2, NULLIF($3, ''), $4, NULLIF($5, ''), $6, $7, $8)
+		RETURNING id`, table),
+		num, financecommon.NormalizeReferences(refs), payRef, bankAcctID, remarks, dt, delDate, custID,
+	).Scan(&dstID); err != nil {
+		return 0, err
+	}
+	if err := copyInvoiceLinesAndTaxes(ctx, tx, spec, srcID, spec, dstID); err != nil {
+		return 0, err
+	}
+	return dstID, tx.Commit(ctx)
 }
 
 type postJEOverride struct {

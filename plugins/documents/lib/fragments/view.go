@@ -130,6 +130,7 @@ type DetailView struct {
 	IssuedDate          string
 	Content             string
 	LuaScript           string
+	LuaTooltip          string
 	TagsJSON            string
 	TagsHref            string
 	TagsCreateHref      string
@@ -188,6 +189,7 @@ type HistoryDetailView struct {
 	IssuedDate     string
 	Content        string
 	LuaScript      string
+	LuaTooltip     string
 }
 
 // FormView drives DocumentForm.
@@ -208,6 +210,7 @@ type FormView struct {
 	IssuedDate           string
 	Content              string
 	LuaScript            string
+	LuaTooltip           string
 	TagsJSON             string
 	TagsHref             string
 	TagsCreateHref       string

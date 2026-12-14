@@ -131,28 +131,31 @@ templ DetailPage(v DetailView) {
 	<lariv-container-column>
 		<lariv-detail-header title={ v.Title }>
 			if v.PDFHref != "" {
-				<lariv-button-modal slot="actions" href={ v.PDFHref } label="PDF" variant="neutral" fit></lariv-button-modal>
+				<lariv-button-modal slot="actions" href={ v.PDFHref } icon="file-type-pdf" aria-label="PDF" title="PDF" shape="square" variant="plain"></lariv-button-modal>
+			}
+			if v.DuplicateAction != "" {
+				<lariv-button-post slot="actions" action={ v.DuplicateAction } icon="copy" aria-label="Duplicate" title="Duplicate" shape="square" variant="plain"></lariv-button-post>
 			}
 			if v.EditHref != "" {
-				<lariv-button-modal slot="actions" href={ v.EditHref } label="Edit" variant="primary" fit></lariv-button-modal>
+				<lariv-button-modal slot="actions" href={ v.EditHref } icon="pencil" aria-label="Edit" title="Edit" shape="square" variant="plain"></lariv-button-modal>
 			}
 			if v.CreateDraftHref != "" {
-				<lariv-button-modal slot="actions" href={ v.CreateDraftHref } label="Create Draft" variant="primary" fit></lariv-button-modal>
+				<lariv-button-modal slot="actions" href={ v.CreateDraftHref } icon="file-plus" aria-label="Create Draft" title="Create Draft" shape="square" variant="primary"></lariv-button-modal>
 			}
 			if v.PostHref != "" {
-				<lariv-button-modal slot="actions" href={ v.PostHref } label="Post" variant="primary" fit></lariv-button-modal>
+				<lariv-button-modal slot="actions" href={ v.PostHref } icon="send" aria-label="Post" title="Post" shape="square" variant="primary"></lariv-button-modal>
 			}
 			if v.NewDraftHref != "" {
-				<lariv-button-modal slot="actions" href={ v.NewDraftHref } label="New Draft" variant="primary" fit></lariv-button-modal>
+				<lariv-button-modal slot="actions" href={ v.NewDraftHref } icon="file-plus" aria-label="New Draft" title="New Draft" shape="square" variant="primary"></lariv-button-modal>
 			}
 			if v.ResetDraftHref != "" {
-				<lariv-button-modal slot="actions" href={ v.ResetDraftHref } label="Reset to Draft" variant="neutral" fit></lariv-button-modal>
+				<lariv-button-modal slot="actions" href={ v.ResetDraftHref } icon="arrow-back-up" aria-label="Reset to Draft" title="Reset to Draft" shape="square" variant="plain"></lariv-button-modal>
 			}
 			if v.PayHref != "" {
-				<lariv-button-modal slot="actions" href={ v.PayHref } label="Record Payment" variant="primary" fit></lariv-button-modal>
+				<lariv-button-modal slot="actions" href={ v.PayHref } icon="cash" aria-label="Record Payment" title="Record Payment" shape="square" variant="primary"></lariv-button-modal>
 			}
 			if v.CancelHref != "" {
-				<lariv-button-modal slot="actions" href={ v.CancelHref } label="Cancel" variant="danger" fit></lariv-button-modal>
+				<lariv-button-modal slot="actions" href={ v.CancelHref } icon="ban" aria-label="Cancel" title="Cancel" shape="square" variant="error"></lariv-button-modal>
 			}
 		</lariv-detail-header>
 		<lariv-detail>

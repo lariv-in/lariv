@@ -2,61 +2,361 @@ package lib
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"log"
+	"fmt"
+	"iter"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
-	"github.com/gorilla/websocket"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
+	larivmarkdown "github.com/lariv-in/lariv/plugins/lariv_markdown/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
-var wsUpgrader = websocket.Upgrader{
-	ReadBufferSize:  4096,
-	WriteBufferSize: 4096,
-	CheckOrigin:     func(_ *http.Request) bool { return true },
+// SessionChat implements webcomponents.Chat for a single llm_assistant session.
+type SessionChat struct {
+	app       *core.App
+	pool      *pgxpool.Pool
+	hub       *TurnHub
+	actor     usersLib.Actor
+	sessionID int64
 }
 
-// WSIncomingMessage is the JSON payload sent from the browser chat component.
-type WSIncomingMessage struct {
-	SessionID   int64   `json:"session_id"`
-	Message     string  `json:"message"`
-	Files       []int64 `json:"files"`
-	Attach      bool    `json:"attach"`
-	Stop        bool    `json:"stop"`
-	HITLID      string  `json:"hitl_id"`
-	HITLApprove bool    `json:"hitl_approve"`
-	HITLDeny    bool    `json:"hitl_deny"`
-}
-
-// ParseWSMessage decodes either a flat JSON payload or an envelope `{ body: ... }`.
-func ParseWSMessage(raw []byte) (WSIncomingMessage, error) {
-	var env struct {
-		Body *WSIncomingMessage `json:"body"`
+// NewSessionChat constructs a SessionChat for sessionID.
+func NewSessionChat(app *core.App, pool *pgxpool.Pool, hub *TurnHub, actor usersLib.Actor, sessionID int64) *SessionChat {
+	return &SessionChat{
+		app:       app,
+		pool:      pool,
+		hub:       hub,
+		actor:     actor,
+		sessionID: sessionID,
 	}
-	if err := json.Unmarshal(raw, &env); err == nil && env.Body != nil {
-		env.Body.Message = strings.TrimSpace(env.Body.Message)
-		return *env.Body, nil
+}
+
+func (c *SessionChat) Stream(ctx context.Context) iter.Seq2[webcomponents.ChatMessage, error] {
+	return func(yield func(webcomponents.ChatMessage, error) bool) {
+		if c.hub == nil {
+			yield(webcomponents.ChatMessage{}, errors.New("turn hub not initialized"))
+			return
+		}
+		ch, cancelSub := c.hub.Subscribe(c.sessionID)
+		defer cancelSub()
+
+		var thoughtBuf strings.Builder
+		var textBuf strings.Builder
+		thoughtDirty := false
+		textDirty := false
+		const renderInterval = 80 * time.Millisecond
+		var lastRender time.Time
+
+		flushThought := func(partial bool) bool {
+			if thoughtBuf.Len() == 0 {
+				return true
+			}
+			thoughtDirty = false
+			lastRender = time.Now()
+			return yield(webcomponents.ChatMessage{
+				Type:    "thought",
+				Partial: partial,
+				HTML:    larivmarkdown.RenderSafe(thoughtBuf.String()),
+			}, nil)
+		}
+
+		flushText := func(partial bool) bool {
+			if textBuf.Len() == 0 {
+				return true
+			}
+			textDirty = false
+			lastRender = time.Now()
+			return yield(webcomponents.ChatMessage{
+				Type:    "text",
+				Partial: partial,
+				HTML:    larivmarkdown.RenderSafe(textBuf.String()),
+			}, nil)
+		}
+
+		ticker := time.NewTicker(renderInterval)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if thoughtDirty {
+					if !flushThought(true) {
+						return
+					}
+				}
+				if textDirty {
+					if !flushText(true) {
+						return
+					}
+				}
+			case m, ok := <-ch:
+				if !ok {
+					return
+				}
+				p, _ := m.Payload.(map[string]any)
+				switch m.Type {
+				case "thought_delta":
+					delta, _ := p["delta"].(string)
+					if delta != "" {
+						thoughtBuf.WriteString(delta)
+						thoughtDirty = true
+						if time.Since(lastRender) >= renderInterval {
+							if !flushThought(true) {
+								return
+							}
+						}
+					}
+				case "text_delta":
+					if thoughtBuf.Len() > 0 {
+						if !flushThought(false) {
+							return
+						}
+						thoughtBuf.Reset()
+					}
+					delta, _ := p["delta"].(string)
+					if delta != "" {
+						textBuf.WriteString(delta)
+						textDirty = true
+						if time.Since(lastRender) >= renderInterval {
+							if !flushText(true) {
+								return
+							}
+						}
+					}
+				case "tool_call":
+					if thoughtBuf.Len() > 0 {
+						if !flushThought(false) {
+							return
+						}
+						thoughtBuf.Reset()
+					}
+					if textBuf.Len() > 0 {
+						if !flushText(false) {
+							return
+						}
+						textBuf.Reset()
+					}
+					id, _ := p["id"].(string)
+					name, _ := p["name"].(string)
+					html, _ := p["html"].(string)
+					if !yield(webcomponents.ChatMessage{
+						Type: "tool_call",
+						ToolCall: &webcomponents.ChatToolCall{
+							ID:        id,
+							Name:      name,
+							Arguments: p["arguments"],
+							HTML:      html,
+						},
+					}, nil) {
+						return
+					}
+				case "tool_result":
+					id, _ := p["id"].(string)
+					name, _ := p["name"].(string)
+					res, _ := p["result"].(string)
+					html, _ := p["html"].(string)
+					if !yield(webcomponents.ChatMessage{
+						Type: "tool_result",
+						ToolResult: &webcomponents.ChatToolResult{
+							ID:     id,
+							Name:   name,
+							Result: res,
+							HTML:   html,
+						},
+					}, nil) {
+						return
+					}
+				case "hitl_request":
+					id, _ := p["id"].(string)
+					bindingName, _ := p["binding_name"].(string)
+					if !yield(webcomponents.ChatMessage{
+						Type: "hitl_request",
+						HITLRequest: &webcomponents.ChatHITLRequest{
+							ID:          id,
+							BindingName: bindingName,
+							Args:        p["args"],
+						},
+					}, nil) {
+						return
+					}
+				case "hitl_resolved":
+					id, _ := p["id"].(string)
+					bindingName, _ := p["binding_name"].(string)
+					approved, _ := p["approved"].(bool)
+					if !yield(webcomponents.ChatMessage{
+						Type: "hitl_resolved",
+						HITLResolved: &webcomponents.ChatHITLResolved{
+							ID:          id,
+							BindingName: bindingName,
+							Approved:    approved,
+						},
+					}, nil) {
+						return
+					}
+				case "context_usage":
+					cu := contextUsageFromPayload(p)
+					if cu != nil {
+						if !yield(webcomponents.ChatMessage{
+							Type:         "context_usage",
+							ContextUsage: cu,
+						}, nil) {
+							return
+						}
+					}
+				case "turn_done":
+					if thoughtBuf.Len() > 0 {
+						if !flushThought(false) {
+							return
+						}
+						thoughtBuf.Reset()
+					}
+					if textBuf.Len() > 0 {
+						if !flushText(false) {
+							return
+						}
+						textBuf.Reset()
+					}
+					if !yield(webcomponents.ChatMessage{Type: "turn_done"}, nil) {
+						return
+					}
+				case "error":
+					if thoughtBuf.Len() > 0 {
+						if !flushThought(false) {
+							return
+						}
+						thoughtBuf.Reset()
+					}
+					if textBuf.Len() > 0 {
+						if !flushText(false) {
+							return
+						}
+						textBuf.Reset()
+					}
+					errMsg, _ := p["error"].(string)
+					if !yield(webcomponents.ChatMessage{Type: "error", Error: errMsg}, nil) {
+						return
+					}
+				}
+			}
+		}
 	}
-	var flat WSIncomingMessage
-	if err := json.Unmarshal(raw, &flat); err != nil {
-		return WSIncomingMessage{}, err
+}
+
+func (c *SessionChat) Send(ctx context.Context, input webcomponents.ChatInput) error {
+	if input.HITLID != "" && (input.HITLApprove || input.HITLDeny) {
+		if c.hub != nil {
+			c.hub.ResolveApproval(input.HITLID, input.HITLApprove && !input.HITLDeny)
+		}
+		return nil
 	}
-	flat.Message = strings.TrimSpace(flat.Message)
-	return flat, nil
+
+	fileIDs := parseFileIDs(input.Files)
+	if input.Message == "" && len(fileIDs) == 0 {
+		return nil
+	}
+
+	if c.hub == nil {
+		return errors.New("turn hub not initialized")
+	}
+	if c.hub.IsRunning(c.sessionID) {
+		return errors.New("a turn is already running for this session")
+	}
+
+	turnBaseCtx := context.WithoutCancel(ctx)
+	go func() {
+		err := RunTurn(turnBaseCtx, c.app, c.pool, nil, TurnRequest{
+			SessionID: c.sessionID,
+			UserID:    c.actor.UserID,
+			Role:      c.actor.Role,
+			Superuser: c.actor.Superuser,
+			Message:   input.Message,
+			FileIDs:   fileIDs,
+		})
+		if err != nil {
+			if errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "context canceled") {
+				c.hub.Broadcast(c.sessionID, TurnStreamMsg{
+					Type:    "turn_done",
+					Payload: map[string]any{"session_id": c.sessionID, "canceled": true},
+				})
+			} else {
+				c.hub.Broadcast(c.sessionID, TurnStreamMsg{
+					Type: "error",
+					Payload: map[string]any{
+						"session_id": c.sessionID,
+						"error":      err.Error(),
+					},
+				})
+			}
+		}
+	}()
+	return nil
 }
 
-func (m WSIncomingMessage) IsAttach() bool {
-	return m.Attach && !m.Stop && m.Message == "" && len(m.Files) == 0
+func (c *SessionChat) Stop(_ context.Context) error {
+	if c.hub != nil {
+		c.hub.Cancel(c.sessionID)
+	}
+	return nil
 }
 
-func (m WSIncomingMessage) IsStop() bool {
-	return m.Stop && !m.Attach && m.Message == "" && len(m.Files) == 0
+func parseFileIDs(raw []any) []int64 {
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make([]int64, 0, len(raw))
+	for _, item := range raw {
+		switch v := item.(type) {
+		case float64:
+			if v > 0 {
+				out = append(out, int64(v))
+			}
+		case int64:
+			if v > 0 {
+				out = append(out, v)
+			}
+		case string:
+			if id, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil && id > 0 {
+				out = append(out, id)
+			}
+		}
+	}
+	return out
 }
 
-func (m WSIncomingMessage) IsHITL() bool {
-	return m.HITLID != "" && (m.HITLApprove || m.HITLDeny) && !m.Stop && !m.Attach && m.Message == "" && len(m.Files) == 0
+func contextUsageFromPayload(p map[string]any) *webcomponents.ChatContextUsage {
+	if p == nil {
+		return nil
+	}
+	toStr := func(v any) string {
+		if v == nil {
+			return "0"
+		}
+		if s, ok := v.(string); ok {
+			return s
+		}
+		return fmt.Sprint(v)
+	}
+	pct, _ := p["percent"].(float64)
+	if pct == 0 {
+		if n, ok := p["percent"].(int); ok {
+			pct = float64(n)
+		}
+	}
+	cls, _ := p["class"].(string)
+	return &webcomponents.ChatContextUsage{
+		Used:    toStr(p["used"]),
+		Max:     toStr(p["max"]),
+		Percent: pct,
+		Class:   cls,
+	}
 }
 
 func handleWS(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -65,173 +365,24 @@ func handleWS(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-	conn, err := wsUpgrader.Upgrade(w, r, nil)
-	if err != nil {
-		log.Printf("llm_assistant: ws upgrade: %v", err)
+	sid, err := strconv.ParseInt(strings.TrimSpace(r.PathValue("id")), 10, 64)
+	if err != nil || sid <= 0 {
+		http.Error(w, "invalid session id", http.StatusBadRequest)
 		return
 	}
-	defer conn.Close()
-
 	pool, err := dbPool(app)
 	if err != nil {
-		_ = conn.WriteJSON(TurnStreamMsg{Type: "error", Payload: map[string]string{"error": err.Error()}})
+		serverError(w, err)
+		return
+	}
+	if _, found, err := GetSession(r.Context(), pool, sid, actor.UserID, actor.Superuser); err != nil {
+		serverError(w, err)
+		return
+	} else if !found {
+		http.Error(w, "session not found", http.StatusNotFound)
 		return
 	}
 	hub := GetTurnHub(app)
-	if hub == nil {
-		_ = conn.WriteJSON(TurnStreamMsg{Type: "error", Payload: map[string]string{"error": "turn hub not initialized"}})
-		return
-	}
-
-	writeCh := make(chan TurnStreamMsg, 64)
-	doneCh := make(chan struct{})
-	go func() {
-		defer close(doneCh)
-		for msg := range writeCh {
-			if err := conn.WriteJSON(msg); err != nil {
-				return
-			}
-		}
-	}()
-
-	var unsub func()
-	var subSessionID int64
-	subscribe := func(sid int64) {
-		if sid <= 0 || sid == subSessionID {
-			return
-		}
-		if unsub != nil {
-			unsub()
-		}
-		subSessionID = sid
-		ch, cancelSub := hub.Subscribe(sid)
-		stopForward := make(chan struct{})
-		unsub = func() {
-			close(stopForward)
-			cancelSub()
-		}
-		go func() {
-			for {
-				select {
-				case m, ok := <-ch:
-					if !ok {
-						return
-					}
-					select {
-					case writeCh <- m:
-					default:
-					}
-				case <-stopForward:
-					return
-				}
-			}
-		}()
-	}
-	defer func() {
-		if unsub != nil {
-			unsub()
-		}
-		close(writeCh)
-		<-doneCh
-	}()
-
-	for {
-		_, raw, err := conn.ReadMessage()
-		if err != nil {
-			return
-		}
-		msg, err := ParseWSMessage(raw)
-		if err != nil {
-			writeCh <- TurnStreamMsg{Type: "error", Payload: map[string]string{"error": err.Error()}}
-			continue
-		}
-
-		if msg.IsHITL() {
-			hub.ResolveApproval(msg.HITLID, msg.HITLApprove && !msg.HITLDeny)
-			continue
-		}
-
-		if msg.IsStop() {
-			if msg.SessionID > 0 {
-				if _, found, _ := GetSession(r.Context(), pool, msg.SessionID, actor.UserID, actor.Superuser); found {
-					hub.Cancel(msg.SessionID)
-				}
-			}
-			continue
-		}
-
-		if msg.IsAttach() {
-			if msg.SessionID > 0 {
-				if sess, found, _ := GetSession(r.Context(), pool, msg.SessionID, actor.UserID, actor.Superuser); found {
-					subscribe(msg.SessionID)
-					writeCh <- TurnStreamMsg{
-						Type: "attached",
-						Payload: map[string]any{
-							"session_id":    msg.SessionID,
-							"running":       hub.IsRunning(msg.SessionID),
-							"context_usage": ContextUsagePayload(msg.SessionID, uint32(sess.ContextTokens), DefaultInputTokenLimit),
-						},
-					}
-				}
-			}
-			continue
-		}
-
-		if msg.Message == "" && len(msg.Files) == 0 {
-			continue
-		}
-
-		sid := msg.SessionID
-		if sid <= 0 {
-			sess, err := CreateSession(r.Context(), pool, actor.UserID, "")
-			if err != nil {
-				writeCh <- TurnStreamMsg{Type: "error", Payload: map[string]string{"error": err.Error()}}
-				continue
-			}
-			sid = sess.ID
-			writeCh <- TurnStreamMsg{
-				Type:    "session_created",
-				Payload: map[string]any{"session_id": sid},
-			}
-		} else {
-			if _, found, err := GetSession(r.Context(), pool, sid, actor.UserID, actor.Superuser); err != nil || !found {
-				writeCh <- TurnStreamMsg{Type: "error", Payload: map[string]string{"error": "session not found"}}
-				continue
-			}
-		}
-
-		subscribe(sid)
-		if hub.IsRunning(sid) {
-			writeCh <- TurnStreamMsg{Type: "error", Payload: map[string]string{"error": "a turn is already running for this session"}}
-			continue
-		}
-
-		turnBaseCtx := context.WithoutCancel(r.Context())
-		go func(sessionID int64, m WSIncomingMessage) {
-			err := RunTurn(turnBaseCtx, app, pool, nil, TurnRequest{
-				SessionID: sessionID,
-				UserID:    actor.UserID,
-				Role:      actor.Role,
-				Superuser: actor.Superuser,
-				Message:   m.Message,
-				FileIDs:   m.Files,
-			})
-			if err != nil {
-				if errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "context canceled") {
-					hub.Broadcast(sessionID, TurnStreamMsg{
-						Type:    "turn_done",
-						Payload: map[string]any{"session_id": sessionID, "canceled": true},
-					})
-				} else {
-					hub.Broadcast(sessionID, TurnStreamMsg{
-						Type: "error",
-						Payload: map[string]any{
-							"session_id": sessionID,
-							"error":      err.Error(),
-						},
-					})
-				}
-			}
-		}(sid, msg)
-	}
+	chat := NewSessionChat(app, pool, hub, actor, sid)
+	webcomponents.ChatWSHandler(chat).ServeHTTP(w, r)
 }

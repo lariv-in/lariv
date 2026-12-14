@@ -12,9 +12,91 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/lariv-in/lariv/core"
 	lua "github.com/yuin/gopher-lua"
 	"github.com/yuin/gopher-lua/parse"
 )
+
+const (
+	busLuaEnvPatches     = "lua_env_patches"
+	busLuaTooltipPatches = "lua_tooltip_patches"
+)
+
+// DefaultLuaTooltip describes the base Lua sandbox environment for document scripts.
+const DefaultLuaTooltip = "Runs in a sandboxed Lua environment and must return a table.\nThe returned table is passed as the root data (.) to the Markdown Go template.\nGlobals: string, table, math, ipairs, pairs, next, pcall, xpcall, select, tonumber, tostring, type, unpack, assert, error."
+
+// LuaEnvPatchFunc customizes a document Lua sandbox before the script executes.
+type LuaEnvPatchFunc = func(ctx context.Context, app *core.App, l *lua.LState) error
+
+// LuaTooltipPatchFunc customizes the info tooltip shown on the Lua Script input label.
+type LuaTooltipPatchFunc = func(ctx context.Context, app *core.App, current string) string
+
+func seedLuaExtensions(app *core.App) {
+	if app == nil {
+		return
+	}
+	if _, ok := app.GetItem[*map[string]any](BusNamespace, busLuaEnvPatches); !ok {
+		app.SetItem(&map[string]any{}, BusNamespace, busLuaEnvPatches)
+	}
+	if _, ok := app.GetItem[*map[string]any](BusNamespace, busLuaTooltipPatches); !ok {
+		app.SetItem(&map[string]any{}, BusNamespace, busLuaTooltipPatches)
+	}
+}
+
+// RegisterLuaEnvPatch registers a named Lua environment patcher on app.
+func RegisterLuaEnvPatch(app *core.App, key string, fn LuaEnvPatchFunc) error {
+	if app == nil {
+		return errors.New("app is nil")
+	}
+	if strings.TrimSpace(key) == "" {
+		return errors.New("lua env patch key is required")
+	}
+	if fn == nil {
+		return errors.New("lua env patch function is nil")
+	}
+	seedLuaExtensions(app)
+	app.SetItem(fn, BusNamespace, busLuaEnvPatches, key)
+	return nil
+}
+
+// RegisterLuaTooltipPatch registers a named Lua input tooltip patcher on app.
+func RegisterLuaTooltipPatch(app *core.App, key string, fn LuaTooltipPatchFunc) error {
+	if app == nil {
+		return errors.New("app is nil")
+	}
+	if strings.TrimSpace(key) == "" {
+		return errors.New("lua tooltip patch key is required")
+	}
+	if fn == nil {
+		return errors.New("lua tooltip patch function is nil")
+	}
+	seedLuaExtensions(app)
+	app.SetItem(fn, BusNamespace, busLuaTooltipPatches, key)
+	return nil
+}
+
+// BuildLuaTooltip returns the Lua Script input tooltip after applying all registered patches.
+func BuildLuaTooltip(ctx context.Context, app *core.App) string {
+	tooltip := DefaultLuaTooltip
+	if app == nil {
+		return tooltip
+	}
+	coll, ok := app.GetItem[*map[string]any](BusNamespace, busLuaTooltipPatches)
+	if !ok || coll == nil || len(*coll) == 0 {
+		return tooltip
+	}
+	keys := make([]string, 0, len(*coll))
+	for k := range *coll {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if fn, ok := (*coll)[k].(LuaTooltipPatchFunc); ok && fn != nil {
+			tooltip = fn(ctx, app, tooltip)
+		}
+	}
+	return tooltip
+}
 
 type luaLimits struct {
 	MaxSourceBytes  int
@@ -179,7 +261,7 @@ func (c *luaInstructionLimitContext) Err() error {
 	return nil
 }
 
-func newDocumentLuaSandbox(ctx context.Context, lim luaLimits) *lua.LState {
+func newDocumentLuaSandbox(ctx context.Context, app *core.App, lim luaLimits) (*lua.LState, error) {
 	l := lua.NewState(lua.Options{SkipOpenLibs: true})
 	for _, lib := range []struct {
 		name string
@@ -254,10 +336,37 @@ func newDocumentLuaSandbox(ctx context.Context, lim luaLimits) *lua.LState {
 			}))
 		}
 	}
-	return l
+	if err := applyLuaEnvPatches(ctx, app, l); err != nil {
+		l.Close()
+		return nil, err
+	}
+	return l, nil
 }
 
-func evalDocumentLua(ctx context.Context, cache *luaCompileCache, ttl time.Duration, maxEntries int, src string) (any, error) {
+func applyLuaEnvPatches(ctx context.Context, app *core.App, l *lua.LState) error {
+	if app == nil {
+		return nil
+	}
+	coll, ok := app.GetItem[*map[string]any](BusNamespace, busLuaEnvPatches)
+	if !ok || coll == nil || len(*coll) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(*coll))
+	for k := range *coll {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if fn, ok := (*coll)[k].(LuaEnvPatchFunc); ok && fn != nil {
+			if err := fn(ctx, app, l); err != nil {
+				return fmt.Errorf("apply lua env patch %q: %w", k, err)
+			}
+		}
+	}
+	return nil
+}
+
+func evalDocumentLua(ctx context.Context, app *core.App, cache *luaCompileCache, ttl time.Duration, maxEntries int, src string) (any, error) {
 	if strings.TrimSpace(src) == "" {
 		return map[string]any{}, nil
 	}
@@ -285,7 +394,10 @@ func evalDocumentLua(ctx context.Context, cache *luaCompileCache, ttl time.Durat
 		return nil, err
 	}
 
-	l := newDocumentLuaSandbox(ctx, lim)
+	l, err := newDocumentLuaSandbox(ctx, app, lim)
+	if err != nil {
+		return nil, err
+	}
 	defer l.Close()
 	l.Push(l.NewFunctionFromProto(proto))
 	if err := l.PCall(0, 1, nil); err != nil {

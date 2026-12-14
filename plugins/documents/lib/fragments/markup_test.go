@@ -69,7 +69,10 @@ func TestDocumentsMarkup(t *testing.T) {
 		`<lariv-input-text name="document_number" label="Document Number" value="DOC-005"></lariv-input-text>`,
 		`<lariv-input-text name="revision_number" label="Revision Number" value="2"></lariv-input-text>`,
 		`<lariv-input-date name="issued_date" label="Issued Date" value="2026-12-07"></lariv-input-date>`,
-		`<lariv-milkdown-crepe name="content" label="Content" value="# Heading" placeholder="Write your document in Markdown..."></lariv-milkdown-crepe>`,
+		`<lariv-document-content-editor>`,
+		`<lariv-milkdown-crepe name="content" label="Content (Rich Text)" value="# Heading" placeholder="Write your document in Markdown..." no-tabs></lariv-milkdown-crepe>`,
+		`<lariv-input-code-textarea label="Content (Markdown)" language="markdown" value="# Heading" placeholder="Write your document in Markdown..."></lariv-input-code-textarea>`,
+		`<lariv-document-info-tooltip label="Lua Script info"`,
 	} {
 		if !strings.Contains(detailHTML, want) {
 			t.Errorf("missing %q in DetailPage:\n%s", want, detailHTML)
@@ -141,8 +144,8 @@ func TestDocumentsMarkup(t *testing.T) {
 	if !strings.Contains(formHTML, `<lariv-input-date name="issued_date" label="Issued Date" value="2026-12-07"></lariv-input-date>`) {
 		t.Errorf("missing issued_date input:\n%s", formHTML)
 	}
-	if !strings.Contains(formHTML, `<lariv-milkdown-crepe name="content" label="Content" value="Hello"`) {
-		t.Errorf("missing lariv-milkdown-crepe input:\n%s", formHTML)
+	if !strings.Contains(formHTML, `<lariv-milkdown-crepe name="content" label="Content (Rich Text)" value="Hello"`) || !strings.Contains(formHTML, `<lariv-input-code-textarea label="Content (Markdown)" language="markdown" value="Hello"`) {
+		t.Errorf("missing dual content editor inputs:\n%s", formHTML)
 	}
 
 	buf.Reset()
@@ -219,8 +222,12 @@ func TestDocumentsMarkup(t *testing.T) {
 		`<lariv-document-dirty-form autosave-action="/dashboard/documents/5/autosave">`,
 		`data-autosave-status`,
 		`<lariv-input-text name="expected_updated_at" value="2026-12-08T10:00:00Z" hidden></lariv-input-text>`,
-		`<lariv-document-editor-layout>`,
-		`<lariv-document-preview-tab slot="tab" data-tab="preview" data-label="Preview" preview-action="/dashboard/documents/preview"></lariv-document-preview-tab>`,
+		`<lariv-window-panes storage-key="documents:detail-panes">`,
+		`<div data-pane="wysiwyg" data-label="Content (Rich Text)">`,
+		`<div data-pane="preview" data-label="Preview">`,
+		`<lariv-document-preview-tab preview-action="/dashboard/documents/preview"></lariv-document-preview-tab>`,
+		`<div data-pane="markdown" data-label="Content (Markdown)" data-enabled="false">`,
+		`<div data-pane="lua" data-label="Lua Script" data-enabled="false">`,
 	} {
 		if !strings.Contains(autosaveHTML, want) {
 			t.Errorf("missing %q in autosave DetailPage:\n%s", want, autosaveHTML)

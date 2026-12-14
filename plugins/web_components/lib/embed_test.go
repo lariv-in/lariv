@@ -585,3 +585,37 @@ func TestJsonObjectComponent(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowPanesComponent(t *testing.T) {
+	t.Parallel()
+	app := newTestApp()
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+	reg, err := FromApp(app)
+	if err != nil {
+		t.Fatalf("FromApp: %v", err)
+	}
+
+	c, ok := reg["lariv-window-panes"]
+	if !ok {
+		t.Fatal("expected lariv-window-panes")
+	}
+	for _, want := range []string{
+		`customElements.define("lariv-window-panes"`,
+		`[part="header"]`,
+		`[part="panes"]`,
+		`[part="resizer"]`,
+		`localStorage.getItem(this.#storageKey())`,
+		`localStorage.setItem(`,
+		`localStorage.removeItem(this.#storageKey())`,
+		`touch-action: none`,
+		`addEventListener("pointermove"`,
+		`addEventListener("pointerdown"`,
+		`setPointerCapture`,
+	} {
+		if !strings.Contains(c.Source, want) {
+			t.Fatalf("lariv-window-panes missing %q", want)
+		}
+	}
+}

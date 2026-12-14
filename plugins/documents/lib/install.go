@@ -26,6 +26,12 @@ var editorLayoutSource string
 //go:embed js/lariv-document-template-sync.js
 var templateSyncSource string
 
+//go:embed js/lariv-document-info-tooltip.js
+var infoTooltipSource string
+
+//go:embed js/lariv-document-content-editor.js
+var contentEditorSource string
+
 // Install registers the documents models, migration, web component, fragments, routes, and dashboard tile.
 func Install(app *core.App) error {
 	if app == nil {
@@ -69,6 +75,18 @@ func Install(app *core.App) error {
 	if err := webcomponents.Register(app, webcomponents.Component{
 		Tag:    "lariv-document-template-sync",
 		Source: templateSyncSource,
+	}); err != nil {
+		return err
+	}
+	if err := webcomponents.Register(app, webcomponents.Component{
+		Tag:    "lariv-document-info-tooltip",
+		Source: infoTooltipSource,
+	}); err != nil {
+		return err
+	}
+	if err := webcomponents.Register(app, webcomponents.Component{
+		Tag:    "lariv-document-content-editor",
+		Source: contentEditorSource,
 	}); err != nil {
 		return err
 	}

@@ -69,27 +69,16 @@ iframe {
       });
     }
 
-    const tabEditor = this.closest("lariv-milkdown-crepe");
     const form = this.closest("lariv-form") || document.getElementById("document-detail-form");
-    const layout = this.closest("lariv-document-editor-layout");
+    const layout = this.closest("lariv-window-panes") || this.closest("lariv-document-editor-layout");
 
-    if (tabEditor) {
-      this.#editor = tabEditor;
-      this.#listenTarget = null;
-      this.#editor.addEventListener("lariv-milkdown-tab-change", this.#onTabChange);
-      const key = this.getAttribute("data-tab") || "preview";
-      if (this.#editor.mode === key) {
-        void this.#refresh();
-      }
-    } else {
-      this.#editor = layout?.querySelector("lariv-milkdown-crepe") || form?.querySelector("lariv-milkdown-crepe") || null;
-      this.#listenTarget = form || this.#editor;
-      this.#listenTarget?.addEventListener("input", this.#onInput);
-      this.#listenTarget?.addEventListener("change", this.#onInput);
-      this.#listenTarget?.addEventListener("lariv-selection-changed", this.#onInput);
-      this.#listenTarget?.addEventListener("lariv-select", this.#onInput);
-      void this.#refresh();
-    }
+    this.#editor = layout?.querySelector('[name="content"]') || form?.querySelector('[name="content"]') || null;
+    this.#listenTarget = form || this.#editor;
+    this.#listenTarget?.addEventListener("input", this.#onInput);
+    this.#listenTarget?.addEventListener("change", this.#onInput);
+    this.#listenTarget?.addEventListener("lariv-selection-changed", this.#onInput);
+    this.#listenTarget?.addEventListener("lariv-select", this.#onInput);
+    void this.#refresh();
   }
 
   disconnectedCallback() {
@@ -99,7 +88,6 @@ iframe {
     }
     this.#cleanupScrollRestore?.();
     this.#cleanupScrollRestore = null;
-    this.#editor?.removeEventListener("lariv-milkdown-tab-change", this.#onTabChange);
     this.#listenTarget?.removeEventListener("input", this.#onInput);
     this.#listenTarget?.removeEventListener("change", this.#onInput);
     this.#listenTarget?.removeEventListener("lariv-selection-changed", this.#onInput);

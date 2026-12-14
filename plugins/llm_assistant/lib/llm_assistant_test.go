@@ -17,6 +17,7 @@ import (
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 func TestContextUsageAndFormat(t *testing.T) {
@@ -49,25 +50,67 @@ func TestContextUsageAndFormat(t *testing.T) {
 	if payload["session_id"] != int64(42) || payload["used"] != "750k" || payload["max"] != "1M" || payload["percent"] != 75 || payload["class"] != "progress-warning" {
 		t.Fatalf("unexpected ContextUsagePayload: %+v", payload)
 	}
+	cu := contextUsageFromPayload(payload)
+	if cu == nil || cu.Used != "750k" || cu.Max != "1M" || cu.Percent != 75 || cu.Class != "progress-warning" {
+		t.Fatalf("unexpected contextUsageFromPayload: %+v", cu)
+	}
 }
 
-func TestParseWSMessage(t *testing.T) {
-	m, err := ParseWSMessage([]byte(`{"body":{"session_id":12,"message":" hi ","files":[3,4]}}`))
+func TestSessionChatStreamAndParseInput(t *testing.T) {
+	m, err := webcomponents.ParseChatInput([]byte(`{"body":{"message":" hi ","files":[3,4]}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.SessionID != 12 || m.Message != "hi" || len(m.Files) != 2 {
-		t.Fatalf("unexpected parsed msg: %+v", m)
+	if m.Message != "hi" || len(m.Files) != 2 {
+		t.Fatalf("unexpected parsed input: %+v", m)
 	}
 
-	attach, err := ParseWSMessage([]byte(`{"session_id":5,"attach":true}`))
-	if err != nil || !attach.IsAttach() || attach.IsStop() {
-		t.Fatalf("unexpected attach: %+v err=%v", attach, err)
-	}
+	hub := NewTurnHub()
+	chat := NewSessionChat(nil, nil, hub, usersLib.Actor{UserID: 1}, 42)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
-	hitl, err := ParseWSMessage([]byte(`{"session_id":5,"hitl_id":"abc","hitl_approve":true}`))
-	if err != nil || !hitl.IsHITL() || !hitl.HITLApprove {
-		t.Fatalf("unexpected hitl: %+v err=%v", hitl, err)
+	gotCh := make(chan webcomponents.ChatMessage, 8)
+	go func() {
+		for msg, err := range chat.Stream(ctx) {
+			if err != nil {
+				return
+			}
+			gotCh <- msg
+		}
+	}()
+
+	// Wait briefly for subscription to register, then broadcast events.
+	time.Sleep(20 * time.Millisecond)
+	hub.Broadcast(42, TurnStreamMsg{Type: "thought_delta", Payload: map[string]any{"delta": "*thinking*"}})
+	hub.Broadcast(42, TurnStreamMsg{Type: "text_delta", Payload: map[string]any{"delta": "**hello**"}})
+	hub.Broadcast(42, TurnStreamMsg{Type: "turn_done", Payload: map[string]any{}})
+
+	var msgs []webcomponents.ChatMessage
+	deadline := time.After(time.Second)
+	for {
+		select {
+		case msg := <-gotCh:
+			msgs = append(msgs, msg)
+			if msg.Type == "turn_done" {
+				goto done
+			}
+		case <-deadline:
+			t.Fatalf("timed out waiting for turn_done, got %+v", msgs)
+		}
+	}
+done:
+	var gotThought, gotText bool
+	for _, msg := range msgs {
+		if msg.Type == "thought" && strings.Contains(msg.HTML, "<em>thinking</em>") {
+			gotThought = true
+		}
+		if msg.Type == "text" && strings.Contains(msg.HTML, "<strong>hello</strong>") {
+			gotText = true
+		}
+	}
+	if !gotThought || !gotText {
+		t.Fatalf("expected thought and text messages, got %+v", msgs)
 	}
 }
 
@@ -610,5 +653,56 @@ func TestBuiltinToolFormatters(t *testing.T) {
 	errHTML := renderToolHTML(ctx, app, "read_webpage", true, json.RawMessage(`{"error":"HTTP 404"}`))
 	if !strings.Contains(errHTML, "HTTP 404") {
 		t.Fatalf("expected error message in %s", errHTML)
+	}
+}
+
+type fakeLimitClient struct {
+	calls int
+	limit uint32
+}
+
+func (f *fakeLimitClient) StreamModelInteraction(_ context.Context, _ CreateInteractionInput) (<-chan StreamEvent, error) {
+	return nil, nil
+}
+func (f *fakeLimitClient) CreateModelInteractionText(_ context.Context, _, _, _ string, _ int32) (string, *UsageStats, error) {
+	return "", nil, nil
+}
+func (f *fakeLimitClient) UploadFile(_ context.Context, _ []byte, _, _ string) (UploadedFile, error) {
+	return UploadedFile{}, nil
+}
+func (f *fakeLimitClient) GetInputTokenLimit(_ context.Context, _ string) (uint32, error) {
+	f.calls++
+	return f.limit, nil
+}
+
+func TestTurnHubCacheAndRefreshEndpoint(t *testing.T) {
+	app := newTestApp(t)
+	mux := mountRoutes(t, app)
+	hub := GetTurnHub(app)
+	if hub == nil {
+		t.Fatal("expected TurnHub on app")
+	}
+
+	fc := &fakeLimitClient{limit: 500_000}
+	ctx := context.Background()
+	if got := hub.GetInputTokenLimit(ctx, fc, "gemini-test"); got != 500_000 || fc.calls != 1 {
+		t.Fatalf("unexpected first limit=%d calls=%d", got, fc.calls)
+	}
+	if got := hub.GetInputTokenLimit(ctx, fc, "gemini-test"); got != 500_000 || fc.calls != 1 {
+		t.Fatalf("expected cached limit=500000 with calls=1, got limit=%d calls=%d", got, fc.calls)
+	}
+
+	// Calling refresh-cache endpoint clears the cache.
+	req := httptest.NewRequest(http.MethodPost, routeHref(app, nameRefreshCache), nil)
+	req.Header.Set("X-Test-User", "1:admin:1")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("expected 204 from refresh-cache, got %d", rec.Code)
+	}
+
+	fc.limit = 750_000
+	if got := hub.GetInputTokenLimit(ctx, fc, "gemini-test"); got != 750_000 || fc.calls != 2 {
+		t.Fatalf("expected refreshed limit=750000 with calls=2, got limit=%d calls=%d", got, fc.calls)
 	}
 }

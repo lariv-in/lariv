@@ -1,7 +1,11 @@
-import "./lariv-llm-chat.js";
+import "./lariv-chat.js";
+import "./lariv-chat-context.js";
+import "./lariv-button-modal.js";
 import { fetchFragment } from "./lariv-runtime.js";
 
 class LarivLLMChatToggle extends HTMLElement {
+  static _seq = 0;
+
   connectedCallback() {
     if (this._init) return;
     this._init = true;
@@ -78,6 +82,68 @@ class LarivLLMChatToggle extends HTMLElement {
         if (draftUrl) this.loadSessionUrl(host, draftUrl, "New Chat");
       });
     }
+    const refreshBtn = host.querySelector("[data-llm-refresh-cache]");
+    if (refreshBtn) {
+      refreshBtn.addEventListener("click", async () => {
+        const url = refreshBtn.getAttribute("data-refresh-url") || "";
+        if (!url || refreshBtn.disabled) return;
+        refreshBtn.disabled = true;
+        refreshBtn.style.opacity = "0.5";
+        try {
+          await fetch(url, { method: "POST", credentials: "same-origin" });
+        } finally {
+          refreshBtn.disabled = false;
+          refreshBtn.style.opacity = "";
+        }
+      });
+    }
+    this.wireChatSlots(host);
+  }
+
+  wireChatSlots(root) {
+    const chat = root.querySelector("lariv-chat");
+    if (!chat || chat.dataset.llmWired) return;
+    chat.dataset.llmWired = "1";
+
+    const attachBtn = chat.querySelector("[data-attach]");
+    const fileInput = chat.querySelector("[data-file-input]");
+    if (attachBtn && fileInput) {
+      attachBtn.addEventListener("click", () => fileInput.click());
+      fileInput.addEventListener("change", async () => {
+        const uploadUrl = fileInput.getAttribute("data-upload-url") || "";
+        if (!fileInput.files.length || !uploadUrl) return;
+        for (const f of fileInput.files) {
+          const fd = new FormData();
+          fd.append("file", f);
+          const res = await fetch(uploadUrl, { method: "POST", body: fd });
+          if (res.ok) {
+            const info = await res.json();
+            if (typeof chat.addAttachment === "function") {
+              chat.addAttachment(info);
+            }
+          }
+        }
+        fileInput.value = "";
+      });
+    }
+
+    const vnodeTarget = chat.querySelector("[data-vnode-target]");
+    const vnodePicker = chat.querySelector("[data-vnode-picker]");
+    if (vnodeTarget && vnodePicker) {
+      const uid = `llm-vnode-picker-target-${++LarivLLMChatToggle._seq}`;
+      vnodeTarget.id = uid;
+      const baseHref = (vnodePicker.getAttribute("href") || "/dashboard/filesystem/file-select").split("?")[0];
+      vnodePicker.setAttribute("href", `${baseHref}?for=${encodeURIComponent(uid)}`);
+      vnodeTarget.addEventListener("lariv-select", (e) => {
+        const id = Number.parseInt(e.detail?.value ?? vnodeTarget.value, 10);
+        if (Number.isFinite(id) && id > 0 && typeof chat.addAttachment === "function") {
+          const name = (e.detail?.display || vnodeTarget.getAttribute("display") || "").trim() || `File #${id}`;
+          chat.addAttachment({ id, name });
+        }
+        vnodeTarget.value = "";
+        vnodeTarget.removeAttribute("display");
+      });
+    }
   }
 
   async loadSessionUrl(host, url, title) {
@@ -87,6 +153,7 @@ class LarivLLMChatToggle extends HTMLElement {
       const frag = await fetchFragment(url, { credentials: "same-origin", cache: "no-store" });
       if (!frag || frag.status < 200 || frag.status >= 300) return;
       container.replaceChildren(...frag.nodes);
+      this.wireChatSlots(container);
       const nameEl = host.querySelector("#session-name-container");
       if (nameEl && title !== undefined) {
         nameEl.textContent = title || "New Chat";

@@ -177,19 +177,25 @@ templ DetailForm(v DetailView) {
 				placeholder="Select tags…"
 				data-saved-value={ v.SavedTags }
 			></lariv-input-many-to-many>
-			if v.PreviewAction != "" {
-				<lariv-document-editor-layout>
-					<lariv-container-column>
-						@luaScriptDropdown(v.LuaScript, v.SavedLuaScript, v.Error != "", false)
-						<lariv-milkdown-crepe name="content" label="Content" value={ v.Content } placeholder="Write your document in Markdown..." { savedValueAttrs(v.Error != "", v.SavedContent)... }>
-							<lariv-document-preview-tab slot="tab" data-tab="preview" data-label="Preview" preview-action={ v.PreviewAction }></lariv-document-preview-tab>
-						</lariv-milkdown-crepe>
-					</lariv-container-column>
-				</lariv-document-editor-layout>
-			} else {
-				@luaScriptDropdown(v.LuaScript, v.SavedLuaScript, v.Error != "", false)
-				<lariv-milkdown-crepe name="content" label="Content" value={ v.Content } placeholder="Write your document in Markdown..." { savedValueAttrs(v.Error != "", v.SavedContent)... }></lariv-milkdown-crepe>
-			}
+			<lariv-document-content-editor>
+				<lariv-window-panes storage-key="documents:detail-panes">
+					<div data-pane="wysiwyg" data-label="Content (Rich Text)">
+						<lariv-milkdown-crepe name="content" label="Content (Rich Text)" value={ v.Content } placeholder="Write your document in Markdown..." no-tabs { savedValueAttrs(v.Error != "", v.SavedContent)... }></lariv-milkdown-crepe>
+					</div>
+					if v.PreviewAction != "" {
+						<div data-pane="preview" data-label="Preview">
+							<div style="font-size: 0.875rem; font-weight: 700; line-height: 1.5rem; margin-bottom: 0.25rem;">Preview</div>
+							<lariv-document-preview-tab preview-action={ v.PreviewAction }></lariv-document-preview-tab>
+						</div>
+					}
+					<div data-pane="markdown" data-label="Content (Markdown)" data-enabled="false">
+						<lariv-input-code-textarea label="Content (Markdown)" language="markdown" value={ v.Content } placeholder="Write your document in Markdown..."></lariv-input-code-textarea>
+					</div>
+					<div data-pane="lua" data-label="Lua Script" data-enabled="false">
+						@luaScriptInput(v.LuaScript, v.SavedLuaScript, v.LuaTooltip, v.Error != "", false)
+					</div>
+				</lariv-window-panes>
+			</lariv-document-content-editor>
 		</lariv-container-column>
 	</lariv-form>
 }
@@ -249,8 +255,8 @@ templ HistoryDetailPage(v HistoryDetailView) {
 		<lariv-input-text label="Name" value={ v.Name } readonly></lariv-input-text>
 		<lariv-input-text label="Revision Number" value={ v.RevisionNumber } readonly></lariv-input-text>
 		<lariv-input-date label="Issued Date" value={ v.IssuedDate } readonly></lariv-input-date>
-		@luaScriptDropdown(v.LuaScript, "", false, true)
-		<lariv-milkdown-crepe label="Content" value={ v.Content } readonly></lariv-milkdown-crepe>
+		@luaScriptInput(v.LuaScript, "", v.LuaTooltip, false, true)
+		@documentContentEditor(v.Content, "", "", false, true)
 	</lariv-container-column>
 }
 

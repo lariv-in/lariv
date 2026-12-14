@@ -61,7 +61,7 @@ func buildChatView(ctx context.Context, app *core.App, pool *pgxpool.Pool, actor
 	var sess Session
 	var messages []fragments.ChatMessageView
 	if sid > 0 {
-		s, found, err := GetSession(ctx, pool, sid, actor.UserID, actor.Superuser)
+		s, rawMsgs, found, err := LoadSessionWithMessages(ctx, pool, sid, actor.UserID, actor.Superuser)
 		if err != nil {
 			return nil, false, err
 		}
@@ -69,32 +69,34 @@ func buildChatView(ctx context.Context, app *core.App, pool *pgxpool.Pool, actor
 			return nil, false, nil
 		}
 		sess = s
-		rawMsgs, err := LoadSessionMessages(ctx, pool, sid)
+		messages = toChatMessageViews(ctx, app, rawMsgs)
+	} else {
+		s, err := CreateSession(ctx, pool, actor.UserID, "")
 		if err != nil {
 			return nil, false, err
 		}
-		messages = toChatMessageViews(ctx, app, rawMsgs)
+		sess = s
 	}
 
 	cu := NewContextUsageView(uint32(sess.ContextTokens), DefaultInputTokenLimit)
+	hub := GetTurnHub(app)
+	running := hub != nil && hub.IsRunning(sess.ID)
 	title := strings.TrimSpace(sess.Title)
 	if title == "" {
 		title = "New Chat"
 	}
 
 	return &fragments.ChatView{
-		SessionID:         sess.ID,
-		SessionTitle:      title,
-		WSURL:             routeHref(app, nameChatWS),
-		UploadURL:         routeHref(app, nameChatUpload),
-		RenderMarkdownURL: routeHref(app, nameRenderMarkdown),
-		HistoryPanelURL:   routeHref(app, nameHistoryPanel),
-		NewChatURL:        routeHref(app, nameSidebarSession, 0),
-		ContextUsed:       FormatTokenCount(cu.Used),
-		ContextMax:        FormatTokenCount(cu.Max),
-		ContextPercent:    int(cu.Percent()),
-		ContextClass:      cu.ProgressClass(),
-		Messages:          messages,
+		SessionTitle:    title,
+		WSURL:           routeHref(app, nameChatWS, sess.ID),
+		UploadURL:       routeHref(app, nameChatUpload),
+		HistoryPanelURL: routeHref(app, nameHistoryPanel),
+		ContextUsed:     FormatTokenCount(cu.Used),
+		ContextMax:      FormatTokenCount(cu.Max),
+		ContextPercent:  int(cu.Percent()),
+		ContextClass:    cu.ProgressClass(),
+		Running:         running,
+		Messages:        messages,
 	}, true, nil
 }
 
@@ -105,6 +107,8 @@ func toChatMessageViews(ctx context.Context, app *core.App, raw []MessageWithPar
 			ID:   m.Message.ID,
 			Role: m.Message.Role,
 		}
+		var thoughtBuf strings.Builder
+		var textBuf strings.Builder
 		for _, p := range m.Parts {
 			switch p.Kind {
 			case PartKindText:
@@ -112,9 +116,9 @@ func toChatMessageViews(ctx context.Context, app *core.App, raw []MessageWithPar
 					continue
 				}
 				if p.Thought {
-					v.Thought += p.Text.Text
+					thoughtBuf.WriteString(p.Text.Text)
 				} else {
-					v.Text += p.Text.Text
+					textBuf.WriteString(p.Text.Text)
 				}
 			case PartKindInlineData:
 				if p.InlineData != nil && p.InlineData.DisplayName != "" {
@@ -173,15 +177,17 @@ func toChatMessageViews(ctx context.Context, app *core.App, raw []MessageWithPar
 				}
 			}
 		}
-		if v.Thought != "" {
-			v.Thought = larivmarkdown.RenderSafe(v.Thought)
+		if thoughtBuf.Len() > 0 {
+			v.Thought = larivmarkdown.RenderSafe(thoughtBuf.String())
 		}
-		if v.Text != "" {
-			v.Text = larivmarkdown.RenderSafe(v.Text)
+		if textBuf.Len() > 0 {
+			if v.Role == "user" {
+				v.Text = textBuf.String()
+			} else {
+				v.Text = larivmarkdown.RenderSafe(textBuf.String())
+			}
 		}
 		if v.Text != "" || v.Thought != "" || len(v.Tools) > 0 || len(v.Files) > 0 {
-			// Group tool-response-only rows (including legacy "user" tool_result rows)
-			// into the preceding model message's Work section.
 			if len(v.Tools) > 0 && v.Text == "" && v.Thought == "" && len(v.Files) == 0 {
 				if len(out) > 0 && out[len(out)-1].Role == "model" {
 					out[len(out)-1].Tools = append(out[len(out)-1].Tools, v.Tools...)
@@ -193,16 +199,6 @@ func toChatMessageViews(ctx context.Context, app *core.App, raw []MessageWithPar
 		}
 	}
 	return out
-}
-
-func handleRenderMarkdown(_ *core.App, w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = io.WriteString(w, larivmarkdown.RenderSafe(string(body)))
 }
 
 func handleHistoryPanel(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -249,6 +245,7 @@ func handleHistoryPanel(app *core.App, w http.ResponseWriter, r *http.Request) {
 			PreferencesURL:    prefsURL,
 			SidebarChatPrefix: prefix,
 			DraftURL:          draftURL,
+			RefreshCacheURL:   routeHref(app, nameRefreshCache),
 			Chat:              chatView,
 		},
 	})
@@ -339,6 +336,17 @@ func handleChatUpload(app *core.App, w http.ResponseWriter, r *http.Request) {
 var historyColumnSpecs = []webcomponents.ColumnSpec{
 	{Key: "title", Label: "Title", Default: true},
 	{Key: "updated", Label: "Updated"},
+}
+
+func handleRefreshCache(app *core.App, w http.ResponseWriter, r *http.Request) {
+	if _, ok := currentActor(app, r); !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	if hub := GetTurnHub(app); hub != nil {
+		hub.InvalidateCache()
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func handleHistoryList(app *core.App, w http.ResponseWriter, r *http.Request) {

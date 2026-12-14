@@ -14,7 +14,7 @@ const (
 	nameChat            = "chat"
 	nameChatWS          = "ws"
 	nameChatUpload      = "chat_upload"
-	nameRenderMarkdown  = "render_markdown"
+	nameRefreshCache    = "refresh_cache"
 	nameHistoryPanel    = "history_panel"
 	nameSidebarSession  = "sidebar_session"
 	nameHistory         = "history"
@@ -67,9 +67,9 @@ func authHandler(fn routeHandlerFunc) func(*core.App) (http.Handler, error) {
 func routeSpecs() []routeSpec {
 	return []routeSpec{
 		{nameChat, http.MethodGet, "/dashboard/llm-assistant", authHandler(handleChat)},
-		{nameChatWS, http.MethodGet, "/dashboard/llm-assistant/ws", authHandler(handleWS)},
+		{nameChatWS, http.MethodGet, "/dashboard/llm-assistant/ws/{id}", authHandler(handleWS)},
 		{nameChatUpload, http.MethodPost, "/dashboard/llm-assistant/chat-upload", authHandler(handleChatUpload)},
-		{nameRenderMarkdown, http.MethodPost, "/dashboard/llm-assistant/render-markdown", authHandler(handleRenderMarkdown)},
+		{nameRefreshCache, http.MethodPost, "/dashboard/llm-assistant/refresh-cache", authHandler(handleRefreshCache)},
 		{nameHistoryPanel, http.MethodGet, "/dashboard/llm-assistant/history-panel", authHandler(handleHistoryPanel)},
 		{nameSidebarSession, http.MethodGet, "/dashboard/llm-assistant/sidebar-chat/{id}", authHandler(handleSidebarSession)},
 		{nameHistory, http.MethodGet, "/dashboard/llm-assistant/history", authHandler(handleHistoryList)},

@@ -149,6 +149,7 @@ type DetailView struct {
 	LineEnabled          map[string]bool
 	Lines                []DetailLineRow
 	PDFHref              string
+	DuplicateAction      string
 	EditHref             string
 	CreateDraftHref      string
 	ResetDraftHref       string

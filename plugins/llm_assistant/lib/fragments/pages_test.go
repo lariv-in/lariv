@@ -91,10 +91,14 @@ func TestSkillsListViewContextMenu(t *testing.T) {
 	}
 }
 
-func TestChatViewToolFormatting(t *testing.T) {
+func TestChatViewSlots(t *testing.T) {
 	var buf bytes.Buffer
 	err := chatView(&ChatView{
-		SessionID: 1,
+		WSURL:          "/dashboard/llm-assistant/ws/1",
+		UploadURL:      "/dashboard/llm-assistant/chat-upload",
+		ContextUsed:    "1.2k",
+		ContextMax:     "1M",
+		ContextPercent: 1,
 		Messages: []ChatMessageView{
 			{
 				ID:   1,
@@ -120,10 +124,21 @@ func TestChatViewToolFormatting(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := buf.String()
-	if !strings.Contains(html, `<div class="custom-args">formatted args</div>`) {
-		t.Fatalf("expected custom formatted body in %s", html)
+	for _, want := range []string{
+		`<lariv-chat`,
+		`ws-url="/dashboard/llm-assistant/ws/1"`,
+		`<template data-history>`,
+		`<div class="custom-args">formatted args</div>`,
+		`<lariv-chat-context slot="context" used="1.2k" max="1M" percent="1"`,
+		`slot="message-actions"`,
+		`data-chat-action="toggle"`,
+		`data-upload-url="/dashboard/llm-assistant/chat-upload"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing %q in %s", want, html)
+		}
 	}
-	if !strings.Contains(html, `{&#34;ok&#34;:true}`) || strings.Count(html, "<pre") != 1 {
-		t.Fatalf("expected single <pre> fallback for unformatted tool in %s", html)
+	if strings.Contains(html, "render-markdown-url") || strings.Contains(html, "session-id") {
+		t.Fatalf("unexpected legacy attribute in %s", html)
 	}
 }

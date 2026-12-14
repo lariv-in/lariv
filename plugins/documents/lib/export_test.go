@@ -2,12 +2,15 @@ package lib
 
 import (
 	"context"
+	"errors"
 	"html/template"
 	"strings"
 	"testing"
+	texttemplate "text/template"
 	"time"
 
 	"github.com/lariv-in/lariv/core"
+	lua "github.com/yuin/gopher-lua"
 )
 
 func TestRenderDocumentHTMLDefaultTemplate(t *testing.T) {
@@ -144,7 +147,7 @@ func TestLuaSandboxAndLimits(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := evalDocumentLua(context.Background(), newLuaCache(), 10*time.Minute, 128, tc.script)
+			_, err := evalDocumentLua(context.Background(), nil, newLuaCache(), 10*time.Minute, 128, tc.script)
 			if err == nil {
 				t.Fatalf("expected error for %s, got nil", tc.name)
 			}
@@ -209,11 +212,102 @@ func TestDocumentsLuaCacheSettingsFromConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	out, err := renderDocumentHTMLWithCache(context.Background(), newLuaCache(), ttl, maxEntries, Document{
+	out, err := renderDocumentHTMLWithCache(context.Background(), nil, newLuaCache(), ttl, maxEntries, Document{
 		LuaScript: `return { msg = "configured" }`,
 		Content:   `Hello {{.msg}}`,
 	}, tmpl)
 	if err != nil || !strings.Contains(out, "Hello configured") {
 		t.Fatalf("renderDocumentHTMLWithCache = (%q, %v)", out, err)
+	}
+}
+
+func TestLuaEnvAndTooltipPatching(t *testing.T) {
+	app := &core.App{}
+	if err := (ProvidePhase{}).Begin(app); err != nil {
+		t.Fatalf("ProvidePhase.Begin: %v", err)
+	}
+
+	if err := RegisterLuaEnvPatch(app, "a_greeting", func(_ context.Context, _ *core.App, l *lua.LState) error {
+		l.SetGlobal("greeting", lua.LString("hello"))
+		return nil
+	}); err != nil {
+		t.Fatalf("RegisterLuaEnvPatch: %v", err)
+	}
+	if err := RegisterLuaEnvPatch(app, "b_override", func(_ context.Context, _ *core.App, l *lua.LState) error {
+		prev := l.GetGlobal("greeting").String()
+		l.SetGlobal("greeting", lua.LString(prev+" world"))
+		return nil
+	}); err != nil {
+		t.Fatalf("RegisterLuaEnvPatch: %v", err)
+	}
+
+	out, err := RenderDocumentHTML(context.Background(), app, Document{
+		LuaScript: `return { msg = greeting }`,
+		Content:   `{{.msg}}`,
+	}, `<div>{{.Content}}</div>`)
+	if err != nil {
+		t.Fatalf("RenderDocumentHTML: %v", err)
+	}
+	if !strings.Contains(out, "hello world") {
+		t.Fatalf("expected patched lua global in output, got %q", out)
+	}
+
+	if err := RegisterLuaTooltipPatch(app, "custom", func(_ context.Context, _ *core.App, current string) string {
+		return current + "\n\nCustom: greeting"
+	}); err != nil {
+		t.Fatalf("RegisterLuaTooltipPatch: %v", err)
+	}
+	tooltip := BuildLuaTooltip(context.Background(), app)
+	if !strings.Contains(tooltip, DefaultLuaTooltip) || !strings.Contains(tooltip, "Custom: greeting") {
+		t.Fatalf("unexpected tooltip: %q", tooltip)
+	}
+
+	if err := RegisterLuaEnvPatch(app, "c_fail", func(context.Context, *core.App, *lua.LState) error {
+		return errors.New("boom")
+	}); err != nil {
+		t.Fatalf("RegisterLuaEnvPatch fail: %v", err)
+	}
+	if _, err := RenderDocumentHTML(context.Background(), app, Document{
+		LuaScript: `return { msg = "x" }`,
+		Content:   `{{.msg}}`,
+	}, `<div>{{.Content}}</div>`); err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("expected patch error, got %v", err)
+	}
+}
+
+func TestTemplatePatching(t *testing.T) {
+	app := &core.App{}
+	if err := (ProvidePhase{}).Begin(app); err != nil {
+		t.Fatalf("ProvidePhase.Begin: %v", err)
+	}
+	if err := RegisterTextTemplatePatch(app, "partial", func(_ context.Context, _ *core.App, tmpl *texttemplate.Template) error {
+		if tmpl.Lookup("hello") == nil {
+			_, err := tmpl.New("hello").Parse(`Hello **{{.name}}**`)
+			return err
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("RegisterTextTemplatePatch: %v", err)
+	}
+	if err := RegisterHTMLTemplatePatch(app, "wrapper", func(_ context.Context, _ *core.App, tmpl *template.Template) error {
+		if tmpl.Lookup("footer") == nil {
+			_, err := tmpl.New("footer").Parse(`<footer>{{.DocumentNumber}}</footer>`)
+			return err
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("RegisterHTMLTemplatePatch: %v", err)
+	}
+
+	out, err := RenderDocumentHTML(context.Background(), app, Document{
+		DocumentNumber: "DOC-42",
+		LuaScript:      `return { name = "World" }`,
+		Content:        `{{template "hello" .}}`,
+	}, `<article>{{.Content}}{{template "footer" .}}</article>`)
+	if err != nil {
+		t.Fatalf("RenderDocumentHTML: %v", err)
+	}
+	if !strings.Contains(out, "<strong>World</strong>") || !strings.Contains(out, "<footer>DOC-42</footer>") {
+		t.Fatalf("unexpected rendered output: %q", out)
 	}
 }

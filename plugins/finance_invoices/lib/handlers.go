@@ -672,12 +672,14 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 	case KindQuotation:
 		v.Title = "Quotation " + num
 		v.PDFHref = routePath(app, nameQuotationPDFModal, "id", idStr)
+		v.DuplicateAction = routePath(app, nameQuotationDuplicate, "id", idStr)
 		v.EditHref = routePath(app, nameQuotationEdit, "id", idStr)
 		v.CreateDraftHref = routePath(app, nameQuotationToDraft, "id", idStr)
 		v.DeleteHref = routePath(app, nameQuotationDelete, "id", idStr)
 	case KindPosted:
 		v.Title = "Posted invoice " + num
 		v.PDFHref = routePath(app, namePostedPDFModal, "id", idStr)
+		v.DuplicateAction = routePath(app, namePostedDuplicate, "id", idStr)
 		v.NewDraftHref = routePath(app, namePostedNewDraft, "id", idStr)
 		v.ResetDraftHref = routePath(app, namePostedResetDraft, "id", idStr)
 		v.PayHref = routePath(app, namePostedPay, "id", idStr)
@@ -687,12 +689,14 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 	case KindCancelled:
 		v.Title = "Cancelled invoice " + num
 		v.PDFHref = routePath(app, nameCancelledPDFModal, "id", idStr)
+		v.DuplicateAction = routePath(app, nameCancelledDuplicate, "id", idStr)
 		v.NewDraftHref = routePath(app, nameCancelledNewDraft, "id", idStr)
 		v.CreditHref = fmt.Sprintf("/dashboard/finance-credit-notes/c/%d", cnID)
 		v.CreditID = strconv.FormatInt(cnID, 10)
 	default:
 		v.Title = "Draft invoice " + num
 		v.PDFHref = routePath(app, nameDraftPDFModal, "id", idStr)
+		v.DuplicateAction = routePath(app, nameDraftDuplicate, "id", idStr)
 		v.EditHref = routePath(app, nameDraftEdit, "id", idStr)
 		v.PostHref = routePath(app, nameDraftPost, "id", idStr)
 		v.DeleteHref = routePath(app, nameDraftDelete, "id", idStr)
@@ -1740,6 +1744,58 @@ func cancelledNewDraftForm(app *core.App, w http.ResponseWriter, r *http.Request
 
 func cancelledNewDraftSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	newDraftFromIssuedSubmit(app, w, r, KindCancelled, nameCancelledNewDraftSub, nameCancelledDetail)
+}
+
+func duplicateInvoiceSubmit(app *core.App, w http.ResponseWriter, r *http.Request, kind DetailKind) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "duplicateInvoiceSubmit pool", err)
+		return
+	}
+	id := parsePositiveInt64(r.PathValue("id"))
+	if id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	var newID int64
+	targetRoute := nameDraftDetail
+	switch kind {
+	case KindQuotation:
+		newID, err = duplicateUnpostedInvoice(r.Context(), pool, KindQuotation, id)
+		targetRoute = nameQuotationDetail
+	case KindDraft:
+		newID, err = duplicateUnpostedInvoice(r.Context(), pool, KindDraft, id)
+	case KindPosted, KindCancelled:
+		newID, err = createDraftFromIssued(r.Context(), app, pool, kind, id)
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		internalError(w, "duplicateInvoiceSubmit", err)
+		return
+	}
+	http.Redirect(w, r, routePath(app, targetRoute, "id", strconv.FormatInt(newID, 10)), http.StatusSeeOther)
+}
+
+func draftDuplicateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	duplicateInvoiceSubmit(app, w, r, KindDraft)
+}
+
+func quotationDuplicateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	duplicateInvoiceSubmit(app, w, r, KindQuotation)
+}
+
+func postedDuplicateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	duplicateInvoiceSubmit(app, w, r, KindPosted)
+}
+
+func cancelledDuplicateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	duplicateInvoiceSubmit(app, w, r, KindCancelled)
 }
 
 func postedResetDraftForm(app *core.App, w http.ResponseWriter, r *http.Request) {

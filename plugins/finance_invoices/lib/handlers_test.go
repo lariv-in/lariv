@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
+	"github.com/lariv-in/lariv/plugins/finance_invoices/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	codemirror "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
@@ -137,5 +139,100 @@ func TestInvoiceRoutesAndValidation422(t *testing.T) {
 	}
 	if !strings.Contains(quotRec.Body.String(), `<lariv-input-key-value name="references" label="References" value="[]"`) {
 		t.Fatalf("expected default empty references on quotation create form, got:\n%s", quotRec.Body.String())
+	}
+}
+
+func TestDuplicateButtonAndRoutes(t *testing.T) {
+	var buf bytes.Buffer
+	err := fragments.DetailPage(fragments.DetailView{
+		Title:           "Draft invoice #7",
+		PDFHref:         "/dashboard/finance-invoices/i/7/pdf",
+		DuplicateAction: "/dashboard/finance-invoices/i/7/duplicate",
+		EditHref:        "/dashboard/finance-invoices/i/7/edit",
+		CreateDraftHref: "/dashboard/finance-invoices/quotations/7/create-draft",
+		PostHref:        "/dashboard/finance-invoices/i/7/post",
+		NewDraftHref:    "/dashboard/finance-invoices/posted/7/new-draft",
+		ResetDraftHref:  "/dashboard/finance-invoices/posted/7/reset-draft",
+		PayHref:         "/dashboard/finance-invoices/posted/7/pay",
+		CancelHref:      "/dashboard/finance-invoices/posted/7/cancel",
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatalf("DetailPage.Render: %v", err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`<lariv-button-modal slot="actions" href="/dashboard/finance-invoices/i/7/pdf" icon="file-type-pdf" aria-label="PDF" title="PDF" shape="square" variant="plain"></lariv-button-modal>`,
+		`<lariv-button-post slot="actions" action="/dashboard/finance-invoices/i/7/duplicate" icon="copy" aria-label="Duplicate" title="Duplicate" shape="square" variant="plain"></lariv-button-post>`,
+		`<lariv-button-modal slot="actions" href="/dashboard/finance-invoices/i/7/edit" icon="pencil" aria-label="Edit" title="Edit" shape="square" variant="plain"></lariv-button-modal>`,
+		`<lariv-button-modal slot="actions" href="/dashboard/finance-invoices/quotations/7/create-draft" icon="file-plus" aria-label="Create Draft" title="Create Draft" shape="square" variant="primary"></lariv-button-modal>`,
+		`<lariv-button-modal slot="actions" href="/dashboard/finance-invoices/i/7/post" icon="send" aria-label="Post" title="Post" shape="square" variant="primary"></lariv-button-modal>`,
+		`<lariv-button-modal slot="actions" href="/dashboard/finance-invoices/posted/7/new-draft" icon="file-plus" aria-label="New Draft" title="New Draft" shape="square" variant="primary"></lariv-button-modal>`,
+		`<lariv-button-modal slot="actions" href="/dashboard/finance-invoices/posted/7/reset-draft" icon="arrow-back-up" aria-label="Reset to Draft" title="Reset to Draft" shape="square" variant="plain"></lariv-button-modal>`,
+		`<lariv-button-modal slot="actions" href="/dashboard/finance-invoices/posted/7/pay" icon="cash" aria-label="Record Payment" title="Record Payment" shape="square" variant="primary"></lariv-button-modal>`,
+		`<lariv-button-modal slot="actions" href="/dashboard/finance-invoices/posted/7/cancel" icon="ban" aria-label="Cancel" title="Cancel" shape="square" variant="error"></lariv-button-modal>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("DetailPage missing icon button %q:\n%s", want, html)
+		}
+	}
+
+	var emptyBuf bytes.Buffer
+	if err := fragments.DetailPage(fragments.DetailView{Title: "Draft invoice #7"}).Render(context.Background(), &emptyBuf); err != nil {
+		t.Fatalf("DetailPage.Render empty: %v", err)
+	}
+	if strings.Contains(emptyBuf.String(), `icon="copy"`) {
+		t.Fatalf("DetailPage rendered duplicate button when DuplicateAction is empty:\n%s", emptyBuf.String())
+	}
+
+	app := &core.App{}
+	routes := map[string]core.AppGetter[httplib.Route]{}
+	frags := map[string]httplib.HTMLFrag{}
+	app.SetItem(&routes, "routes")
+	app.SetItem(&frags, "html_frags")
+	app.SetItem(&migration.Registry{}, "migrations")
+	app.SetItem(&map[string]any{}, "dashboard", "apps")
+	app.SetItem(&map[string]any{}, "finance_accounts", "sidebar_items")
+	app.SetItem(&map[string]any{}, "finance_accounts", "preferences_addons")
+	app.SetItem(&map[string]any{}, "finance_accounts", "source_docs")
+	app.SetItem(&map[string]any{}, "finance_transacting_parties", "sidebar_items")
+	app.SetItem(&map[string]any{}, "finance_transacting_parties", "journal_sections")
+	app.SetItem(testGuard, "users", "guards", "auth")
+	app.SetItem(testCurrentUser, "users", "current_user")
+	app.SetItem(&map[string]webcomponents.Component{}, "web_components")
+	webcomponents.SeedTopbarButtons(app)
+	_ = webcomponents.RegisterEmbedded(app)
+	_ = webcomponents.RegisterRoutes(app)
+	app.SetItem(&map[string]any{}, codemirror.BusNamespace, codemirror.LanguagesKey)
+	_ = codemirror.RegisterComponents(app)
+	_ = codemirror.SeedDefaultLanguages(app)
+	_ = httplib.Register(app, "lariv.users.topbar", httplib.HTMLFragFunc(func(*core.App, context.Context) templ.Component {
+		return templ.Raw("")
+	}))
+	SeedExtensions(app)
+	if err := Install(app); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+
+	cases := []struct {
+		name string
+		path string
+	}{
+		{nameDraftDuplicate, "/dashboard/finance-invoices/i/{id}/duplicate"},
+		{nameQuotationDuplicate, "/dashboard/finance-invoices/quotations/{id}/duplicate"},
+		{namePostedDuplicate, "/dashboard/finance-invoices/posted/{id}/duplicate"},
+		{nameCancelledDuplicate, "/dashboard/finance-invoices/cancelled/{id}/duplicate"},
+	}
+	for _, tc := range cases {
+		key, err := httplib.Key(app, routeOwner, tc.name)
+		if err != nil {
+			t.Fatalf("httplib.Key(%q): %v", tc.name, err)
+		}
+		rt, err := routes[key](app)
+		if err != nil {
+			t.Fatalf("route %q: %v", tc.name, err)
+		}
+		if rt.Method != http.MethodPost || rt.Path != tc.path {
+			t.Fatalf("route %q = (%s %s), want (POST %s)", tc.name, rt.Method, rt.Path, tc.path)
+		}
 	}
 }

@@ -78,10 +78,11 @@ export class LarivDocumentEditorLayout extends HTMLElement {
 }
 @media (max-width: 767px) {
   [part="layout"] {
-    display: block;
+    grid-template-columns: minmax(0, 1fr);
   }
   [part="preview-pane"] {
-    display: none;
+    position: static;
+    height: 28rem;
   }
 }
 </style>
@@ -108,30 +109,18 @@ export class LarivDocumentEditorLayout extends HTMLElement {
   }
 
   #syncLayout() {
-    const editor = this.querySelector("lariv-milkdown-crepe");
     const preview = this.querySelector("lariv-document-preview-tab");
-    const isMobile = this.#mql ? this.#mql.matches : false;
-
-    if (!editor || !preview) {
+    if (!preview) {
       if (this.#previewPane) this.#previewPane.hidden = true;
       return;
     }
-
-    if (isMobile) {
-      if (this.#previewPane) this.#previewPane.hidden = true;
-      if (preview.parentElement !== editor || preview.getAttribute("slot") !== "tab") {
-        preview.setAttribute("slot", "tab");
-        editor.appendChild(preview);
-      }
-    } else {
-      if (this.#previewPane) this.#previewPane.hidden = false;
-      if (preview.parentElement !== this || preview.getAttribute("slot") !== "preview") {
-        preview.setAttribute("slot", "preview");
-        preview.removeAttribute("hidden");
-        this.appendChild(preview);
-      } else if (preview.hasAttribute("hidden")) {
-        preview.removeAttribute("hidden");
-      }
+    if (this.#previewPane) this.#previewPane.hidden = false;
+    if (preview.parentElement !== this || preview.getAttribute("slot") !== "preview") {
+      preview.setAttribute("slot", "preview");
+      preview.removeAttribute("hidden");
+      this.appendChild(preview);
+    } else if (preview.hasAttribute("hidden")) {
+      preview.removeAttribute("hidden");
     }
   }
 }

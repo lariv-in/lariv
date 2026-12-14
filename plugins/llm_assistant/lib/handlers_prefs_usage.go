@@ -204,6 +204,11 @@ func handlePrefsPost(app *core.App, w http.ResponseWriter, r *http.Request) {
 		MaxOutputTokens:         maxOut,
 		ChatAttachmentsParentID: parentID,
 	})
+	if err == nil {
+		if hub := GetTurnHub(app); hub != nil {
+			hub.InvalidateCache()
+		}
+	}
 	if err != nil {
 		view.Error = err.Error()
 		populatePreferencesViewOptions(r.Context(), app, Preferences{APIKey: view.APIKey}, view)

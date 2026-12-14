@@ -416,6 +416,146 @@ type partLoc struct {
 	partIdx int
 }
 
+// LoadSessionWithMessages loads the session and its ordered messages + parts for history display in a single SQL query.
+func LoadSessionWithMessages(ctx context.Context, pool *pgxpool.Pool, sessionID, userID int64, superuser bool) (Session, []MessageWithParts, bool, error) {
+	if pool == nil {
+		return Session{}, nil, false, errors.New("database pool not available")
+	}
+	rows, err := pool.Query(ctx, `
+		SELECT
+			s.id, s.created_at, s.updated_at, s.title, s.user_id, s.context_tokens,
+			m.id, m.role,
+			p.id, p.kind, p.thought, p.thought_signature,
+			pt.text,
+			pid.display_name, pid.mime_type, pid.vnode_id,
+			pfd.display_name, pfd.file_uri, pfd.mime_type, pfd.vnode_id,
+			pfc.function_call_id, pfc.name, pfc.args,
+			pfr.function_response_id, pfr.name, pfr.response
+		FROM `+tableSessions+` s
+		LEFT JOIN `+tableSessionMessages+` m ON m.session_id = s.id
+		LEFT JOIN `+tableMessageParts+` p ON p.message_id = m.id
+		LEFT JOIN `+tablePartTexts+` pt ON pt.part_id = p.id
+		LEFT JOIN `+tablePartInlineData+` pid ON pid.part_id = p.id
+		LEFT JOIN `+tablePartFileData+` pfd ON pfd.part_id = p.id
+		LEFT JOIN `+tablePartFunctionCalls+` pfc ON pfc.part_id = p.id
+		LEFT JOIN `+tablePartFunctionResps+` pfr ON pfr.part_id = p.id
+		WHERE s.id = $1 AND ($2 OR s.user_id = $3)
+		ORDER BY m.id ASC, p.part_order ASC, p.id ASC
+	`, sessionID, superuser, userID)
+	if err != nil {
+		return Session{}, nil, false, err
+	}
+	defer rows.Close()
+
+	var sess Session
+	var found bool
+	var msgs []MessageWithParts
+	byMsgID := map[int64]int{}
+
+	for rows.Next() {
+		var (
+			msgID, partID            *int64
+			msgRole, partKind        *string
+			partThought              *bool
+			partThoughtSig           []byte
+			ptText                   *string
+			pidDisp, pidMime         *string
+			pidVNode                 *int64
+			pfdDisp, pfdURI, pfdMime *string
+			pfdVNode                 *int64
+			pfcID, pfcName           *string
+			pfcArgs                  []byte
+			pfrID, pfrName           *string
+			pfrResp                  []byte
+		)
+		if err := rows.Scan(
+			&sess.ID, &sess.CreatedAt, &sess.UpdatedAt, &sess.Title, &sess.UserID, &sess.ContextTokens,
+			&msgID, &msgRole,
+			&partID, &partKind, &partThought, &partThoughtSig,
+			&ptText,
+			&pidDisp, &pidMime, &pidVNode,
+			&pfdDisp, &pfdURI, &pfdMime, &pfdVNode,
+			&pfcID, &pfcName, &pfcArgs,
+			&pfrID, &pfrName, &pfrResp,
+		); err != nil {
+			return Session{}, nil, false, err
+		}
+		found = true
+		if msgID == nil {
+			continue
+		}
+		idx, ok := byMsgID[*msgID]
+		if !ok {
+			idx = len(msgs)
+			byMsgID[*msgID] = idx
+			msgs = append(msgs, MessageWithParts{
+				Message: SessionMessage{
+					ID:        *msgID,
+					SessionID: sess.ID,
+					Role:      derefStr(msgRole),
+				},
+			})
+		}
+		if partID == nil || partKind == nil {
+			continue
+		}
+		p := SessionMessagePart{
+			ID:        *partID,
+			MessageID: *msgID,
+			Kind:      PartKind(*partKind),
+			Thought:   (partThought != nil && *partThought) || len(partThoughtSig) > 0,
+		}
+		switch p.Kind {
+		case PartKindText:
+			if ptText != nil {
+				p.Text = &PartText{PartID: p.ID, Text: *ptText}
+			}
+		case PartKindInlineData:
+			p.InlineData = &PartInlineData{
+				PartID:      p.ID,
+				DisplayName: derefStr(pidDisp),
+				MimeType:    derefStr(pidMime),
+				VNodeID:     pidVNode,
+			}
+		case PartKindFileData:
+			p.FileData = &PartFileData{
+				PartID:      p.ID,
+				DisplayName: derefStr(pfdDisp),
+				FileURI:     derefStr(pfdURI),
+				MimeType:    derefStr(pfdMime),
+				VNodeID:     pfdVNode,
+			}
+		case PartKindFunctionCall:
+			var args map[string]any
+			if len(pfcArgs) > 0 {
+				_ = json.Unmarshal(pfcArgs, &args)
+			}
+			p.FunctionCall = &PartFunctionCall{
+				PartID:         p.ID,
+				FunctionCallID: derefStr(pfcID),
+				Name:           derefStr(pfcName),
+				Args:           args,
+			}
+		case PartKindFunctionResponse:
+			var resp json.RawMessage
+			if len(pfrResp) > 0 {
+				resp = json.RawMessage(pfrResp)
+			}
+			p.FunctionResponse = &PartFunctionResponse{
+				PartID:             p.ID,
+				FunctionResponseID: derefStr(pfrID),
+				Name:               derefStr(pfrName),
+				Response:           resp,
+			}
+		}
+		msgs[idx].Parts = append(msgs[idx].Parts, p)
+	}
+	if err := rows.Err(); err != nil {
+		return Session{}, nil, false, err
+	}
+	return sess, msgs, found, nil
+}
+
 // LoadSessionMessages returns all messages and normalized parts for sessionID in chronological order.
 func LoadSessionMessages(ctx context.Context, pool *pgxpool.Pool, sessionID int64) ([]MessageWithParts, error) {
 	if pool == nil {

@@ -28,6 +28,9 @@ func RegisterTool(app *core.App, def ToolDefinition) {
 		app.SetItem(m, busNamespace, busTools)
 	}
 	(*m)[def.Name] = def
+	if hub := GetTurnHub(app); hub != nil {
+		hub.InvalidateCache()
+	}
 }
 
 // GetTool returns one registered tool by name.

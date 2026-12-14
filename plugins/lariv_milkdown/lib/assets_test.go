@@ -59,6 +59,7 @@ func TestComponentSourceFillsAssetURLs(t *testing.T) {
 		`slot[name="tab"]`,
 		`lariv-milkdown-tab-change`,
 		`addTab`,
+		`no-tabs`,
 	} {
 		if !strings.Contains(crepeSrc, want) {
 			t.Fatalf("crepe component source missing %q", want)

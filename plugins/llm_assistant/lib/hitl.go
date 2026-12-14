@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
+	imodels "google.golang.org/genai/interactions/models/interactions"
 )
 
 // RegisterHITL registers a HITL-gated script binding on the bus.
@@ -49,12 +50,19 @@ type HITLDecision struct {
 	Approved bool
 }
 
-// TurnHub coordinates active turns, cancellation, and pending HITL approvals across WebSockets.
+// TurnHub coordinates active turns, cancellation, pending HITL approvals, and cached turn setup.
 type TurnHub struct {
 	mu      sync.Mutex
 	cancels map[int64]context.CancelFunc
 	hitl    map[string]chan HITLDecision
 	subs    map[int64]map[chan TurnStreamMsg]struct{}
+
+	cacheMu      sync.RWMutex
+	cachedPrefs  *Preferences
+	cachedClient InteractionsClient
+	cachedAPIKey string
+	cachedTools  []imodels.Tool
+	cachedLimits map[string]uint32
 }
 
 // TurnStreamMsg is an event broadcast to WebSocket subscribers of a session.
@@ -66,10 +74,121 @@ type TurnStreamMsg struct {
 // NewTurnHub constructs a TurnHub.
 func NewTurnHub() *TurnHub {
 	return &TurnHub{
-		cancels: map[int64]context.CancelFunc{},
-		hitl:    map[string]chan HITLDecision{},
-		subs:    map[int64]map[chan TurnStreamMsg]struct{}{},
+		cancels:      map[int64]context.CancelFunc{},
+		hitl:         map[string]chan HITLDecision{},
+		subs:         map[int64]map[chan TurnStreamMsg]struct{}{},
+		cachedLimits: map[string]uint32{},
 	}
+}
+
+// InvalidateCache clears all cached preferences, client, tools, and model token limits.
+func (h *TurnHub) InvalidateCache() {
+	if h == nil {
+		return
+	}
+	h.cacheMu.Lock()
+	h.cachedPrefs = nil
+	h.cachedClient = nil
+	h.cachedAPIKey = ""
+	h.cachedTools = nil
+	h.cachedLimits = map[string]uint32{}
+	h.cacheMu.Unlock()
+}
+
+// GetPreferences returns cached Preferences or loads and caches them.
+func (h *TurnHub) GetPreferences(ctx context.Context, pool *pgxpool.Pool) (Preferences, error) {
+	if h == nil {
+		return LoadPreferences(ctx, pool)
+	}
+	h.cacheMu.RLock()
+	if h.cachedPrefs != nil {
+		p := *h.cachedPrefs
+		h.cacheMu.RUnlock()
+		return p, nil
+	}
+	h.cacheMu.RUnlock()
+
+	p, err := LoadPreferences(ctx, pool)
+	if err != nil {
+		return Preferences{}, err
+	}
+	h.cacheMu.Lock()
+	pCopy := p
+	h.cachedPrefs = &pCopy
+	h.cacheMu.Unlock()
+	return p, nil
+}
+
+// GetClient returns a cached InteractionsClient for apiKey or creates and caches one.
+func (h *TurnHub) GetClient(ctx context.Context, apiKey string) (InteractionsClient, error) {
+	if h == nil {
+		return NewInteractionsClient(ctx, apiKey)
+	}
+	h.cacheMu.RLock()
+	if h.cachedClient != nil && h.cachedAPIKey == apiKey {
+		c := h.cachedClient
+		h.cacheMu.RUnlock()
+		return c, nil
+	}
+	h.cacheMu.RUnlock()
+
+	c, err := NewInteractionsClient(ctx, apiKey)
+	if err != nil {
+		return nil, err
+	}
+	h.cacheMu.Lock()
+	h.cachedClient = c
+	h.cachedAPIKey = apiKey
+	h.cacheMu.Unlock()
+	return c, nil
+}
+
+// GetTools returns cached tool declarations or builds and caches them.
+func (h *TurnHub) GetTools(app *core.App) []imodels.Tool {
+	if h == nil {
+		return BuildInteractionTools(app)
+	}
+	h.cacheMu.RLock()
+	if h.cachedTools != nil {
+		tools := h.cachedTools
+		h.cacheMu.RUnlock()
+		return tools
+	}
+	h.cacheMu.RUnlock()
+
+	tools := BuildInteractionTools(app)
+	h.cacheMu.Lock()
+	h.cachedTools = tools
+	h.cacheMu.Unlock()
+	return tools
+}
+
+// GetInputTokenLimit returns the cached input token limit for model or fetches and caches it.
+func (h *TurnHub) GetInputTokenLimit(ctx context.Context, client InteractionsClient, model string) uint32 {
+	if h != nil {
+		h.cacheMu.RLock()
+		if limit, ok := h.cachedLimits[model]; ok && limit > 0 {
+			h.cacheMu.RUnlock()
+			return limit
+		}
+		h.cacheMu.RUnlock()
+	}
+
+	var limit uint32 = DefaultInputTokenLimit
+	if client != nil {
+		if l, _ := client.GetInputTokenLimit(ctx, model); l > 0 {
+			limit = l
+		}
+	}
+	if h != nil {
+		h.cacheMu.Lock()
+		if h.cachedLimits == nil {
+			h.cachedLimits = map[string]uint32{}
+		}
+		h.cachedLimits[model] = limit
+		h.cacheMu.Unlock()
+	}
+	return limit
 }
 
 // GetTurnHub returns the TurnHub from the app bus.

@@ -48,13 +48,13 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 	}
 	defer cancel()
 
-	prefs, err := LoadPreferences(turnCtx, pool)
+	prefs, err := hub.GetPreferences(turnCtx, pool)
 	if err != nil {
 		return err
 	}
 	model := ResolveChatModel(app, prefs)
 	if client == nil {
-		client, err = NewInteractionsClient(turnCtx, ResolveAPIKey(prefs))
+		client, err = hub.GetClient(turnCtx, ResolveAPIKey(prefs))
 		if err != nil {
 			return err
 		}
@@ -152,7 +152,7 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 	if comp, ok, _ := LatestCompaction(turnCtx, pool, req.SessionID); ok && comp.Summary != "" && prevID == "" {
 		sysPrompt += "\n\nConversation summary so far:\n" + comp.Summary
 	}
-	tools := BuildInteractionTools(app)
+	tools := hub.GetTools(app)
 
 	var currentInput imodels.InteractionsInput
 	if len(inputContents) == 1 && inputContents[0].TextContent != nil {
@@ -171,11 +171,7 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 	var inputLimit uint32
 	resolveInputLimit := func() uint32 {
 		if inputLimit == 0 {
-			if l, _ := client.GetInputTokenLimit(turnCtx, model); l > 0 {
-				inputLimit = l
-			} else {
-				inputLimit = DefaultInputTokenLimit
-			}
+			inputLimit = hub.GetInputTokenLimit(turnCtx, client, model)
 		}
 		return inputLimit
 	}

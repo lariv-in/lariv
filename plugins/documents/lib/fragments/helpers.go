@@ -1,6 +1,18 @@
 package fragments
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
+
+const defaultLuaTooltipFallback = "Runs in a sandboxed Lua environment and must return a table.\nThe returned table is passed as the root data (.) to the Markdown Go template.\nGlobals: string, table, math, ipairs, pairs, next, pcall, xpcall, select, tonumber, tostring, type, unpack, assert, error."
+
+func luaTooltipText(tooltip string) string {
+	if strings.TrimSpace(tooltip) != "" {
+		return tooltip
+	}
+	return defaultLuaTooltipFallback
+}
 
 func tagBadgeStyle(hex string) string {
 	if hex == "" {

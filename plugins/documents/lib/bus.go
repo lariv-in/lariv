@@ -15,7 +15,11 @@ package lib
 //
 // Writes:
 //
-//	documents.default_html_template string, optional default HTML template override
+//	documents.default_html_template    string, optional default HTML template override
+//	documents.lua_env_patches          *map[string]any of LuaEnvPatchFunc, seeded empty in Provide
+//	documents.lua_tooltip_patches      *map[string]any of LuaTooltipPatchFunc, seeded empty in Provide
+//	documents.text_template_patches    *map[string]any of TextTemplatePatchFunc, seeded empty in Provide
+//	documents.html_template_patches    *map[string]any of HTMLTemplatePatchFunc, seeded empty in Provide
 //	models.documents.document          *pgdb.Model for documents.documents
 //	models.documents.document_template *pgdb.Model for documents.document_templates
 //	models.documents.preferences       *pgdb.Model for documents.document_preferences
