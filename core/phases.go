@@ -20,7 +20,11 @@ type PhaseMeta struct {
 type Phase struct {
 	PhaseInterface
 	PhaseMeta
+	// Dependencies must be installed, and run before this phase.
 	Dependencies []PhaseMeta
+	// After lists phases that, if installed, run before this phase. Unlike
+	// Dependencies, a phase listed here that is not installed is not an error.
+	After []PhaseMeta
 }
 
 type PhaseInterface interface {
@@ -63,6 +67,17 @@ func TopoSortPhases(phases ...Phase) ([]Phase, error) {
 		for _, dep := range phase.Dependencies {
 			if _, exists := indexMap[dep]; !exists {
 				return nil, errors.New("missing dependency: " + dep.Name + " required by " + phase.Name)
+			}
+			dependents[dep] = append(dependents[dep], phase.PhaseMeta)
+			inDegree[phase.PhaseMeta]++
+		}
+	}
+
+	// Ordering-only edges: applied only when the earlier phase is installed.
+	for _, phase := range phases {
+		for _, dep := range phase.After {
+			if _, exists := indexMap[dep]; !exists {
+				continue
 			}
 			dependents[dep] = append(dependents[dep], phase.PhaseMeta)
 			inDegree[phase.PhaseMeta]++

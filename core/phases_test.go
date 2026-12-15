@@ -83,3 +83,29 @@ func TestTopoSortPhasesErrors(t *testing.T) {
 		t.Fatalf("expected cyclic dependency error, got %v", err)
 	}
 }
+
+func TestTopoSortPhasesAfterIsOptional(t *testing.T) {
+	aMeta := PhaseMeta{Name: "a", Version: "v0.0.1", Fingerprint: uuid.New(), Url: "https://example.com/a"}
+	bMeta := PhaseMeta{Name: "b", Version: "v0.0.1", Fingerprint: uuid.New(), Url: "https://example.com/b"}
+
+	// b runs after a when a is installed, even though b is listed first.
+	sorted, err := TopoSortPhases(
+		Phase{PhaseInterface: noopPhase{}, PhaseMeta: bMeta, After: []PhaseMeta{aMeta}},
+		Phase{PhaseInterface: noopPhase{}, PhaseMeta: aMeta},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sorted[0].PhaseMeta != aMeta || sorted[1].PhaseMeta != bMeta {
+		t.Fatalf("unexpected order: %v, %v", sorted[0].Name, sorted[1].Name)
+	}
+
+	// A missing After phase is not an error.
+	sorted, err = TopoSortPhases(Phase{PhaseInterface: noopPhase{}, PhaseMeta: bMeta, After: []PhaseMeta{aMeta}})
+	if err != nil || len(sorted) != 1 {
+		t.Fatalf("sorted = %d, err = %v", len(sorted), err)
+	}
+	if err := ValidatePhases(sorted...); err != nil {
+		t.Fatalf("ValidatePhases: %v", err)
+	}
+}

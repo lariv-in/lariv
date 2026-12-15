@@ -1,13 +1,14 @@
 package lib
 
 import (
+	"context"
 	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
-	"syscall"
 )
 
 var (
@@ -17,28 +18,6 @@ var (
 
 // maxBinaryBytes is the largest replacement binary accepted in one request.
 const maxBinaryBytes = 512 << 20
-
-// executablePath resolves the running binary. Tests replace it.
-var executablePath = currentExecutable
-
-// execProcess replaces the current process image. Tests replace it.
-var execProcess = defaultExec
-
-func currentExecutable() (string, error) {
-	exe, err := os.Executable()
-	if err != nil {
-		return "", err
-	}
-	resolved, err := filepath.EvalSymlinks(exe)
-	if err != nil {
-		return "", err
-	}
-	return resolved, nil
-}
-
-func defaultExec(exe string) error {
-	return syscall.Exec(exe, os.Args, os.Environ())
-}
 
 // verifySignature reports whether sig is a valid Ed25519 signature of binary.
 func verifySignature(pub ed25519.PublicKey, binary, sig []byte) error {
@@ -51,16 +30,18 @@ func verifySignature(pub ed25519.PublicKey, binary, sig []byte) error {
 	return nil
 }
 
-// replaceExecutable overwrites the file at exe with data.
+// replaceExecutable atomically overwrites the file at targetPath with data.
 // Linux refuses to open a running executable for write (ETXTBSY), so the new
-// bytes are written beside exe and renamed onto that path. The caller then
-// re-execs exe, not the staging name.
-func replaceExecutable(exe string, data []byte) error {
-	staging := exe + ".new"
-	f, err := os.OpenFile(staging, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o755)
+// bytes are written beside targetPath and renamed onto that path.
+func replaceExecutable(targetPath string, data []byte) error {
+	dir := filepath.Dir(targetPath)
+	base := filepath.Base(targetPath)
+	f, err := os.CreateTemp(dir, base+".new.*")
 	if err != nil {
 		return fmt.Errorf("create staging binary: %w", err)
 	}
+	staging := f.Name()
+
 	_, writeErr := f.Write(data)
 	closeErr := f.Close()
 	if writeErr != nil {
@@ -75,11 +56,17 @@ func replaceExecutable(exe string, data []byte) error {
 		os.Remove(staging)
 		return fmt.Errorf("chmod staging binary: %w", err)
 	}
-	if err := os.Rename(staging, exe); err != nil {
+	if err := os.Rename(staging, targetPath); err != nil {
 		os.Remove(staging)
-		return fmt.Errorf("replace current binary: %w", err)
+		return fmt.Errorf("replace binary: %w", err)
 	}
 	return nil
+}
+
+// defaultRestartCommand runs command through sh and returns its combined
+// stdout and stderr, whether or not it succeeded.
+func defaultRestartCommand(ctx context.Context, command string) ([]byte, error) {
+	return exec.CommandContext(ctx, "sh", "-c", command).CombinedOutput()
 }
 
 func readLimited(r io.Reader, limit int64) ([]byte, error) {
