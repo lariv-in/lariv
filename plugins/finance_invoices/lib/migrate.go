@@ -50,6 +50,12 @@ func installMigration(app *core.App) error {
 		Up:      invoiceStatusEnumUp,
 		Down:    invoiceStatusEnumDown,
 	})
+	registry.Add(busNamespace, migration.Migration{
+		Name:    "invoice_preferences_signature",
+		Version: 7,
+		Up:      invoicePreferencesSignatureUp,
+		Down:    invoicePreferencesSignatureDown,
+	})
 	return nil
 }
 
@@ -72,6 +78,32 @@ func invoicePreferencesCompanyDown(ctx context.Context, tx pgx.Tx) error {
 		`ALTER TABLE invoice_preferences ADD COLUMN IF NOT EXISTS default_bank_account_id bigint REFERENCES bank_accounts.bank_accounts(id) ON UPDATE CASCADE ON DELETE SET NULL`,
 		`DROP INDEX IF EXISTS idx_invoice_preferences_company_id`,
 		`ALTER TABLE invoice_preferences DROP COLUMN IF EXISTS company_id`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func invoicePreferencesSignatureUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE invoice_preferences ADD COLUMN IF NOT EXISTS signature_vnode_id bigint REFERENCES filesystem.filesystem_nodes(id) ON UPDATE CASCADE ON DELETE SET NULL`,
+		`CREATE INDEX IF NOT EXISTS idx_invoice_preferences_signature_vnode_id ON invoice_preferences (signature_vnode_id)`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func invoicePreferencesSignatureDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`DROP INDEX IF EXISTS idx_invoice_preferences_signature_vnode_id`,
+		`ALTER TABLE invoice_preferences DROP COLUMN IF EXISTS signature_vnode_id`,
 	}
 	for _, stmt := range statements {
 		if _, err := tx.Exec(ctx, stmt); err != nil {

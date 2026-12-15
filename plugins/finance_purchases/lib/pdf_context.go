@@ -184,12 +184,15 @@ func loadPurchasePDF(ctx context.Context, pool *pgxpool.Pool, tab string, id int
 
 	// Purchase preferences hold the issuing company as plain text columns.
 	var coName, coAddr, coPhone string
-	var defaultBank *int64
-	if pool.QueryRow(ctx, `SELECT COALESCE(company_name, ''), COALESCE(company_address, ''), COALESCE(company_phone, ''), default_bank_account_id
-		FROM finance_purchases.purchase_preferences WHERE id = 1`).Scan(&coName, &coAddr, &coPhone, &defaultBank) == nil {
+	var defaultBank, signatureVNodeID *int64
+	if pool.QueryRow(ctx, `SELECT COALESCE(company_name, ''), COALESCE(company_address, ''), COALESCE(company_phone, ''), default_bank_account_id, signature_vnode_id
+		FROM finance_purchases.purchase_preferences WHERE id = 1`).Scan(&coName, &coAddr, &coPhone, &defaultBank, &signatureVNodeID) == nil {
 		root.CompanyName = strings.Join(strings.Fields(coName), " ")
 		root.CompanyAddress = financecommon.TypstAddressLines(financecommon.TypstMarkup(strings.TrimSpace(coAddr)))
 		root.CompanyPhone = strings.TrimSpace(coPhone)
+		if signatureVNodeID != nil && *signatureVNodeID > 0 {
+			root.CompanySignatureVNodeID = signatureVNodeID
+		}
 	}
 	bankID := int64(0)
 	switch {

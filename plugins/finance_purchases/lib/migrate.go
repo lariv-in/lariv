@@ -58,6 +58,12 @@ func installMigration(app *core.App) error {
 		Up:      purchasePreferencesDefaultReferencesUp,
 		Down:    purchasePreferencesDefaultReferencesDown,
 	})
+	registry.Add(busNamespace, migration.Migration{
+		Name:    "purchase_preferences_signature",
+		Version: 8,
+		Up:      purchasePreferencesSignatureUp,
+		Down:    purchasePreferencesSignatureDown,
+	})
 	return nil
 }
 
@@ -69,6 +75,32 @@ func purchasePreferencesDefaultReferencesUp(ctx context.Context, tx pgx.Tx) erro
 func purchasePreferencesDefaultReferencesDown(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `ALTER TABLE purchase_preferences DROP COLUMN IF EXISTS default_references`)
 	return err
+}
+
+func purchasePreferencesSignatureUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE purchase_preferences ADD COLUMN IF NOT EXISTS signature_vnode_id bigint REFERENCES filesystem.filesystem_nodes(id) ON UPDATE CASCADE ON DELETE SET NULL`,
+		`CREATE INDEX IF NOT EXISTS idx_purchase_preferences_signature_vnode_id ON purchase_preferences (signature_vnode_id)`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func purchasePreferencesSignatureDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`DROP INDEX IF EXISTS idx_purchase_preferences_signature_vnode_id`,
+		`ALTER TABLE purchase_preferences DROP COLUMN IF EXISTS signature_vnode_id`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func purchaseInternalNumberUp(ctx context.Context, tx pgx.Tx) error {

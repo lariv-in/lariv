@@ -147,11 +147,11 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 		return "", err
 	}
 	var fmtStr, tmplStr string
-	var defaultBankAcctID *int64
+	var defaultBankAcctID, signatureVNodeID *int64
 	var defaultRefs [][2]string
 	err = pool.QueryRow(ctx, `
-		SELECT COALESCE(purchase_number_format, ''), COALESCE(purchase_pdf_template, ''), default_bank_account_id, COALESCE(default_references, '[]'::jsonb)
-		FROM finance_purchases.purchase_preferences WHERE id = 1`).Scan(&fmtStr, &tmplStr, &defaultBankAcctID, &defaultRefs)
+		SELECT COALESCE(purchase_number_format, ''), COALESCE(purchase_pdf_template, ''), default_bank_account_id, signature_vnode_id, COALESCE(default_references, '[]'::jsonb)
+		FROM finance_purchases.purchase_preferences WHERE id = 1`).Scan(&fmtStr, &tmplStr, &defaultBankAcctID, &signatureVNodeID, &defaultRefs)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return "", err
 	}
@@ -166,12 +166,22 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 		bankVal = strconv.FormatInt(*defaultBankAcctID, 10)
 		bankDisp = financecommon.BankAccountLabel(ctx, pool, *defaultBankAcctID)
 	}
+	var sigVal, sigDisp, sigHref string
+	if signatureVNodeID != nil && *signatureVNodeID > 0 {
+		sigVal = strconv.FormatInt(*signatureVNodeID, 10)
+		_ = pool.QueryRow(ctx, `SELECT filesystem.decode_label(path) FROM filesystem.filesystem_nodes WHERE id = $1`, *signatureVNodeID).Scan(&sigDisp)
+		sigDisp = strings.TrimSpace(sigDisp)
+	}
+	if href, pathErr := httplib.Path(app, "filesystem", "file_select"); pathErr == nil && href != "" {
+		sigHref = href + "?for=purchase_signature"
+	}
 	return fmt.Sprintf(
 		`<lariv-input-text name="purchase_number_format" label="Internal Purchase Number Format" value="%s"></lariv-input-text>`+
 			`<lariv-input-foreign-key id="purchase_default_bank_account" name="default_bank_account_id" label="Default Bank Account" value="%s" display="%s" href="/dashboard/bank-accounts/pick?for=purchase_default_bank_account" placeholder="Select bank account…"></lariv-input-foreign-key>`+
+			`<lariv-input-foreign-key id="purchase_signature" name="signature_vnode_id" label="Signature" value="%s" display="%s" href="%s" placeholder="Select a signature…"></lariv-input-foreign-key>`+
 			`<lariv-input-key-value name="default_references" label="Default Purchase Reference Field" value="%s"></lariv-input-key-value>`+
 			`<lariv-input-code-textarea name="purchase_pdf_template" label="Purchase Typst Template" language="typst" value="%s"></lariv-input-code-textarea>`,
-		html.EscapeString(fmtStr), html.EscapeString(bankVal), html.EscapeString(bankDisp), html.EscapeString(financecommon.MarshalReferencesJSON(defaultRefs)), html.EscapeString(tmplStr),
+		html.EscapeString(fmtStr), html.EscapeString(bankVal), html.EscapeString(bankDisp), html.EscapeString(sigVal), html.EscapeString(sigDisp), html.EscapeString(sigHref), html.EscapeString(financecommon.MarshalReferencesJSON(defaultRefs)), html.EscapeString(tmplStr),
 	), nil
 }
 
@@ -188,16 +198,20 @@ func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error
 	if bid := parsePositiveInt64(r.FormValue("default_bank_account_id")); bid > 0 {
 		defaultBankAcctID = &bid
 	}
+	var signatureVNodeID *int64
+	if id := parsePositiveInt64(r.FormValue("signature_vnode_id")); id > 0 {
+		signatureVNodeID = &id
+	}
 	defaultRefs, err := financecommon.ParseReferencesJSON(r.FormValue("default_references"))
 	if err != nil {
 		return fmt.Errorf("default_references: %w", err)
 	}
 	tmplStr := r.FormValue("purchase_pdf_template")
 	_, err = tx.Exec(ctx, `
-		INSERT INTO finance_purchases.purchase_preferences (id, created_at, updated_at, purchase_number_format, default_bank_account_id, purchase_pdf_template, default_references)
-		VALUES (1, now(), now(), $1, $2, NULLIF($3, ''), $4)
-		ON CONFLICT (id) DO UPDATE SET updated_at = now(), purchase_number_format = EXCLUDED.purchase_number_format, default_bank_account_id = EXCLUDED.default_bank_account_id, purchase_pdf_template = EXCLUDED.purchase_pdf_template, default_references = EXCLUDED.default_references`,
-		fmtStr, defaultBankAcctID, tmplStr, defaultRefs)
+		INSERT INTO finance_purchases.purchase_preferences (id, created_at, updated_at, purchase_number_format, default_bank_account_id, signature_vnode_id, purchase_pdf_template, default_references)
+		VALUES (1, now(), now(), $1, $2, $3, NULLIF($4, ''), $5)
+		ON CONFLICT (id) DO UPDATE SET updated_at = now(), purchase_number_format = EXCLUDED.purchase_number_format, default_bank_account_id = EXCLUDED.default_bank_account_id, signature_vnode_id = EXCLUDED.signature_vnode_id, purchase_pdf_template = EXCLUDED.purchase_pdf_template, default_references = EXCLUDED.default_references`,
+		fmtStr, defaultBankAcctID, signatureVNodeID, tmplStr, defaultRefs)
 	return err
 }
 

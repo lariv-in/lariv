@@ -208,6 +208,10 @@ func loadInvoicePDF(ctx context.Context, app *core.App, pool *pgxpool.Pool, tab 
 		root.CompanyGSTIN = company.GSTIN
 		root.CompanyLogoVNodeID = company.LogoVNodeID
 	}
+	var signatureVNodeID *int64
+	if err := pool.QueryRow(ctx, `SELECT signature_vnode_id FROM finance_invoices.invoice_preferences WHERE id = 1`).Scan(&signatureVNodeID); err == nil && signatureVNodeID != nil && *signatureVNodeID > 0 {
+		root.CompanySignatureVNodeID = signatureVNodeID
+	}
 	bankID := int64(0)
 	switch {
 	case bankAcctID != nil && *bankAcctID > 0:
