@@ -18,6 +18,7 @@ var templateColumnSpecs = []webcomponents.ColumnSpec{
 	{Key: "name", Label: "Name", Default: true},
 	{Key: "document_number_format", Label: "Document Number Format", Default: true},
 	{Key: "tags", Label: "Tags", Default: true},
+	{Key: "owner", Label: "Owner"},
 }
 
 func templateListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -31,6 +32,7 @@ func templateListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	actor := requestActor(app, r)
 	vals := requestValues(r)
 	q := strings.TrimSpace(vals.Get("q"))
 	sort := strings.TrimSpace(vals.Get("sort"))
@@ -38,7 +40,7 @@ func templateListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
 	cols, enabled, encoded := webcomponents.ParseColumns(vals.Get("columns"), templateColumnSpecs)
 
-	rows, total, err := listDocumentTemplates(r.Context(), pool, model, q, sort, pageNum, pageSize)
+	rows, total, err := listDocumentTemplates(r.Context(), pool, model, q, sort, pageNum, pageSize, &actor)
 	var searchErr string
 	if err != nil {
 		var valErr ValidationError
@@ -63,6 +65,17 @@ func templateListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var ownersByID map[int64]string
+	if enabled == nil || enabled["owner"] {
+		ownerIDs := make([]*int64, 0, len(rows))
+		for _, row := range rows {
+			ownerIDs = append(ownerIDs, row.OwnerID)
+		}
+		if loaded, err := ownerNames(r.Context(), pool, ownerIDs); err == nil {
+			ownersByID = loaded
+		}
+	}
+
 	basePath := routePath(app, nameTemplateList)
 	pages := max(int((total+int64(pageSize)-1)/int64(pageSize)), 1)
 	viewRows := make([]fragments.TemplateRow, 0, len(rows))
@@ -79,15 +92,25 @@ func templateListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		if strings.TrimSpace(numFmt) == "" {
 			numFmt = defaultDocumentNumberFormat
 		}
+		editHref, deleteHref := "", ""
+		if row.Access.Allows(RightWrite, actor) {
+			editHref = routePath(app, nameTemplateEdit, idStr)
+			deleteHref = routePath(app, nameTemplateDelete, idStr)
+		}
+		var ownerDisplay string
+		if row.OwnerID != nil {
+			ownerDisplay = ownersByID[*row.OwnerID]
+		}
 		viewRows = append(viewRows, fragments.TemplateRow{
 			IDText:               idStr,
 			Name:                 row.Name,
 			DocumentNumberFormat: numFmt,
 			Tags:                 tagBadges,
+			Owner:                ownerDisplay,
 			Href:                 routePath(app, nameTemplateDetail, idStr),
-			EditHref:             routePath(app, nameTemplateEdit, idStr),
+			EditHref:             editHref,
 			DuplicateAction:      routePath(app, nameTemplateDuplicate, idStr),
-			DeleteHref:           routePath(app, nameTemplateDelete, idStr),
+			DeleteHref:           deleteHref,
 		})
 	}
 	schema := ""
@@ -155,6 +178,9 @@ func templateCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 		return
 	}
 	row, err := insertDocumentTemplate(r.Context(), pool, name, numFmt, htmlTmpl, tagIDs)
+	if err == nil {
+		err = grantNew(r.Context(), pool, kindTemplate, row.ID, requestActor(app, r))
+	}
 	if err != nil {
 		view.Error = err.Error()
 		renderPage(app, w, r, statusFor(err), fragments.Page{
@@ -178,6 +204,9 @@ func templateDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, err := poolFromBus(app)
 	if err != nil {
 		serverError(w, err)
+		return
+	}
+	if !requireAccess(app, w, r, pool, kindTemplate, id, RightRead) {
 		return
 	}
 	tmpl, err := findDocumentTemplate(r.Context(), pool, id)
@@ -220,6 +249,16 @@ func templateDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		DuplicateAction:      routePath(app, nameTemplateDuplicate, idStr),
 		DeleteHref:           routePath(app, nameTemplateDelete, idStr),
 	}
+	actor := requestActor(app, r)
+	if !tmpl.Access.Allows(RightWrite, actor) {
+		view.EditHref, view.DeleteHref = "", ""
+	}
+	if AuthorizeSetAccess(tmpl.Access, actor) == nil {
+		view.PermissionsHref = routePath(app, nameTemplatePermissions, idStr)
+	}
+	view.OwnerName = ownerName(r.Context(), pool, tmpl.OwnerID)
+	view.RoleName = derefString(tmpl.Role)
+	view.AccessSummary = tmpl.Permissions.Summary()
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   tmpl.Name,
 		Crumbs:  []fragments.Crumb{{Label: "Documents", Href: routePath(app, nameList)}, {Label: "Templates", Href: routePath(app, nameTemplateList)}, {Label: tmpl.Name}},
@@ -237,6 +276,9 @@ func templateEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, err := poolFromBus(app)
 	if err != nil {
 		serverError(w, err)
+		return
+	}
+	if !requireAccess(app, w, r, pool, kindTemplate, id, RightWrite) {
 		return
 	}
 	tmpl, err := findDocumentTemplate(r.Context(), pool, id)
@@ -295,6 +337,9 @@ func templateEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	if !requireAccess(app, w, r, pool, kindTemplate, id, RightWrite) {
+		return
+	}
 	idStr := itoa64(id)
 	name, numFmt, htmlTmpl, tagIDs, view, err := readTemplateForm(app, r, pool)
 	view.Title = "Edit template"
@@ -342,6 +387,9 @@ func templateDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	if !requireAccess(app, w, r, pool, kindTemplate, id, RightWrite) {
+		return
+	}
 	tmpl, err := findDocumentTemplate(r.Context(), pool, id)
 	if err != nil {
 		if errors.As(err, &NotFoundError{}) {
@@ -377,6 +425,9 @@ func templateDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 		serverError(w, err)
 		return
 	}
+	if !requireAccess(app, w, r, pool, kindTemplate, id, RightWrite) {
+		return
+	}
 	if err := deleteDocumentTemplate(r.Context(), pool, id); err != nil {
 		if !errors.As(err, &NotFoundError{}) {
 			serverError(w, err)
@@ -397,7 +448,13 @@ func templateDuplicateSubmit(app *core.App, w http.ResponseWriter, r *http.Reque
 		serverError(w, err)
 		return
 	}
+	if !requireAccess(app, w, r, pool, kindTemplate, id, RightRead) {
+		return
+	}
 	created, err := duplicateDocumentTemplate(r.Context(), pool, id)
+	if err == nil {
+		err = grantNew(r.Context(), pool, kindTemplate, created.ID, requestActor(app, r))
+	}
 	if err != nil {
 		if errors.As(err, &NotFoundError{}) {
 			http.Redirect(w, r, routePath(app, nameTemplateList), http.StatusSeeOther)
@@ -420,6 +477,7 @@ func templateSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	actor := requestActor(app, r)
 	vals := requestValues(r)
 	q := strings.TrimSpace(vals.Get("q"))
 	forID := strings.TrimSpace(vals.Get("for"))
@@ -427,7 +485,7 @@ func templateSelectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pageNum := parsePositiveInt(vals.Get("page"), 1)
 	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
 
-	rows, total, err := listDocumentTemplates(r.Context(), pool, model, q, sort, pageNum, pageSize)
+	rows, total, err := listDocumentTemplates(r.Context(), pool, model, q, sort, pageNum, pageSize, &actor, RightExecute)
 	var searchErr string
 	if err != nil {
 		var valErr ValidationError
@@ -506,6 +564,10 @@ type templateDefaultsResponse struct {
 func templateDefaultsHandler(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, _ := poolFromBus(app)
 	templateID := parseOptionalID(r.URL.Query().Get("template_id"))
+	if err := templateUsable(r.Context(), pool, requestActor(app, r), templateID); err != nil {
+		failAccess(w, err)
+		return
+	}
 	docNum, err := previewNextDocumentNumber(r.Context(), pool, templateID)
 	if err != nil {
 		if errors.As(err, &NotFoundError{}) {

@@ -51,7 +51,7 @@ func serve(app *core.App) error {
 		serveMux.ServeHTTP(w, r.WithContext(ctx))
 	})
 
-	listener, err := listen(config.Network, config.Address)
+	listener, err := listen(config.Network, os.ExpandEnv(config.Address))
 	if err != nil {
 		return err
 	}

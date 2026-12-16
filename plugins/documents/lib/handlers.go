@@ -33,6 +33,7 @@ var documentColumnSpecs = []webcomponents.ColumnSpec{
 	{Key: "revision_number", Label: "Revision Number", Default: true},
 	{Key: "issued_date", Label: "Issued Date", Default: true},
 	{Key: "tags", Label: "Tags", Default: true},
+	{Key: "owner", Label: "Owner"},
 	{Key: "created_at", Label: "Created"},
 	{Key: "updated_at", Label: "Updated"},
 }
@@ -48,6 +49,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	actor := requestActor(app, r)
 	vals := requestValues(r)
 	q := strings.TrimSpace(vals.Get("q"))
 	sort := strings.TrimSpace(vals.Get("sort"))
@@ -55,7 +57,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
 	colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(vals.Get("columns"), documentColumnSpecs)
 
-	rows, total, err := listDocuments(r.Context(), pool, model, q, sort, pageNum, pageSize, colEnabled)
+	rows, total, err := listDocuments(r.Context(), pool, model, q, sort, pageNum, pageSize, colEnabled, &actor)
 	var searchErr string
 	if err != nil {
 		var valErr ValidationError
@@ -70,7 +72,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	view := buildListViewForPath(app, pool, usersLib.Location(app, r.Context()), model, routePath(app, nameList), routePath(app, nameCreate), rows, total, q, sort, pageNum, pageSize, searchErr, colOpts, colEnabled, colEncoded)
+	view := buildListViewForPath(app, pool, usersLib.Location(app, r.Context()), actor, model, routePath(app, nameList), routePath(app, nameCreate), rows, total, q, sort, pageNum, pageSize, searchErr, colOpts, colEnabled, colEncoded)
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   "Documents",
 		Crumbs:  []fragments.Crumb{{Label: "Documents"}},
@@ -79,7 +81,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func buildListViewForPath(app *core.App, pool *pgxpool.Pool, loc *time.Location, model interface{ LuceneSchema() (string, error) }, basePath, createHref string, rows []Document, total int64, q, sort string, page, pageSize int, searchErr string, colOpts []webcomponents.ColumnOption, colEnabled map[string]bool, colEncoded string) fragments.ListView {
+func buildListViewForPath(app *core.App, pool *pgxpool.Pool, loc *time.Location, actor usersLib.Actor, model interface{ LuceneSchema() (string, error) }, basePath, createHref string, rows []Document, total int64, q, sort string, page, pageSize int, searchErr string, colOpts []webcomponents.ColumnOption, colEnabled map[string]bool, colEncoded string) fragments.ListView {
 	pages := max(int((total+int64(pageSize)-1)/int64(pageSize)), 1)
 	var tagsByDoc map[int64][]DocumentTag
 	if colEnabled == nil || colEnabled["tags"] {
@@ -89,6 +91,16 @@ func buildListViewForPath(app *core.App, pool *pgxpool.Pool, loc *time.Location,
 		}
 		if loaded, err := listTagsForDocuments(context.Background(), pool, docIDs); err == nil {
 			tagsByDoc = loaded
+		}
+	}
+	var ownersByID map[int64]string
+	if colEnabled == nil || colEnabled["owner"] {
+		ownerIDs := make([]*int64, 0, len(rows))
+		for _, row := range rows {
+			ownerIDs = append(ownerIDs, row.OwnerID)
+		}
+		if loaded, err := ownerNames(context.Background(), pool, ownerIDs); err == nil {
+			ownersByID = loaded
 		}
 	}
 	rowViews := make([]fragments.DocumentRow, 0, len(rows))
@@ -101,6 +113,14 @@ func buildListViewForPath(app *core.App, pool *pgxpool.Pool, loc *time.Location,
 				Color: u24ToHex(uint32(t.Color)),
 			})
 		}
+		deleteHref := ""
+		if row.Access.Allows(RightWrite, actor) {
+			deleteHref = routePath(app, nameDelete, idStr)
+		}
+		var ownerDisplay string
+		if row.OwnerID != nil {
+			ownerDisplay = ownersByID[*row.OwnerID]
+		}
 		rowViews = append(rowViews, fragments.DocumentRow{
 			IDText:         idStr,
 			DocumentNumber: row.DocumentNumber,
@@ -108,10 +128,11 @@ func buildListViewForPath(app *core.App, pool *pgxpool.Pool, loc *time.Location,
 			RevisionNumber: row.RevisionNumber,
 			IssuedDate:     formatDate(row.IssuedDate),
 			Tags:           tagBadges,
+			Owner:          ownerDisplay,
 			Created:        formatTime(row.CreatedAt, loc),
 			Updated:        formatTime(row.UpdatedAt, loc),
 			Href:           routePath(app, nameDetail, idStr),
-			DeleteHref:     routePath(app, nameDelete, idStr),
+			DeleteHref:     deleteHref,
 		})
 	}
 	schema := ""
@@ -150,7 +171,7 @@ func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	var defaultTagIDs []int64
 	if pool != nil {
 		if prefs, err := loadPreferences(r.Context(), pool); err == nil && prefs.DefaultTemplateID != nil {
-			if tmpl, err := findDocumentTemplate(r.Context(), pool, *prefs.DefaultTemplateID); err == nil {
+			if tmpl, err := findDocumentTemplate(r.Context(), pool, *prefs.DefaultTemplateID); err == nil && templateUsable(r.Context(), pool, requestActor(app, r), &tmpl.ID) == nil {
 				templateID = &tmpl.ID
 				templateIDStr = itoa64(tmpl.ID)
 				templateDisplay = tmpl.Name
@@ -221,6 +242,10 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := templateUsable(r.Context(), pool, requestActor(app, r), templateID); err != nil {
+		failAccess(w, err)
+		return
+	}
 	templateIDStr, templateDisplay := resolveTemplateDisplay(r.Context(), pool, templateID)
 	tagsJSON := "[]"
 	if len(tagIDs) > 0 {
@@ -289,6 +314,10 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		}, crumbs)
 		return
 	}
+	if err := grantNew(r.Context(), pool, kindDocument, created.ID, requestActor(app, r)); err != nil {
+		serverError(w, err)
+		return
+	}
 	http.Redirect(w, r, routePath(app, nameDetail, itoa64(created.ID)), http.StatusSeeOther)
 }
 
@@ -318,6 +347,9 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	if !requireAccess(app, w, r, pool, kindDocument, id, RightRead) {
+		return
+	}
 	doc, err := getDocument(r.Context(), pool, id)
 	if err != nil {
 		if errors.As(err, &NotFoundError{}) {
@@ -334,26 +366,34 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	idStr := itoa64(doc.ID)
-	view := buildDetailView(app, pool, r.Context(), doc, doc.TemplateID, tags, tags, idStr, doc.DocumentNumber, doc.Name, doc.RevisionNumber, formatDate(doc.IssuedDate), doc.Content, doc.LuaScript, "")
+	actor := requestActor(app, r)
+	view := buildDetailView(app, pool, r.Context(), actor, doc, doc.TemplateID, tags, tags, idStr, doc.DocumentNumber, doc.Name, doc.RevisionNumber, formatDate(doc.IssuedDate), doc.Content, doc.LuaScript, "")
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   doc.DocumentNumber,
 		Crumbs:  []fragments.Crumb{{Label: "Documents", Href: routePath(app, nameList)}, {Label: doc.DocumentNumber}},
-		Sidebar: detailSidebar(app, doc),
+		Sidebar: detailSidebar(app, doc, actor),
 		Main:    fragments.DetailPage(view),
 	})
 }
 
-func buildDetailView(app *core.App, pool *pgxpool.Pool, ctx context.Context, doc Document, currentTemplateID *int64, currentTags, savedTags []DocumentTag, idStr, docNumber, name, revisionNumber, issuedDate, content, luaScript, errMsg string) fragments.DetailView {
+func buildDetailView(app *core.App, pool *pgxpool.Pool, ctx context.Context, actor usersLib.Actor, doc Document, currentTemplateID *int64, currentTags, savedTags []DocumentTag, idStr, docNumber, name, revisionNumber, issuedDate, content, luaScript, errMsg string) fragments.DetailView {
 	exportHTMLHref := routePath(app, nameExportHTML, idStr)
 	templateIDStr, templateDisplay := resolveTemplateDisplay(ctx, pool, currentTemplateID)
 	savedTemplateIDStr := ""
 	if doc.TemplateID != nil {
 		savedTemplateIDStr = itoa64(*doc.TemplateID)
 	}
+	readOnly := !doc.Access.Allows(RightWrite, actor)
+	autosaveAction := routePath(app, nameAutosave, idStr)
+	deleteHref := routePath(app, nameDelete, idStr)
+	if readOnly {
+		autosaveAction = ""
+		deleteHref = ""
+	}
 	return fragments.DetailView{
 		Title:               doc.DocumentNumber,
 		Action:              routePath(app, nameDetailSubmit, idStr),
-		AutosaveAction:      routePath(app, nameAutosave, idStr),
+		AutosaveAction:      autosaveAction,
 		PreviewAction:       routePath(app, namePreview),
 		ExpectedUpdatedAt:   formatTimestamp(doc.UpdatedAt),
 		Error:               errMsg,
@@ -379,11 +419,15 @@ func buildDetailView(app *core.App, pool *pgxpool.Pool, ctx context.Context, doc
 		SavedContent:        doc.Content,
 		SavedLuaScript:      doc.LuaScript,
 		SavedTags:           joinTagIDs(savedTags),
-		DeleteHref:          routePath(app, nameDelete, idStr),
+		DeleteHref:          deleteHref,
 		DuplicateAction:     routePath(app, nameDuplicate, idStr),
 		ExportHTMLHref:      exportHTMLHref,
 		ExportHTMLFilename:  sanitizeFilename(doc.DocumentNumber, "html"),
 		PrintHTMLHref:       exportHTMLHref + "?inline=1",
+		ReadOnly:            readOnly,
+		OwnerName:           ownerName(ctx, pool, doc.OwnerID),
+		RoleName:            derefString(doc.Role),
+		AccessSummary:       doc.Permissions.Summary(),
 	}
 }
 
@@ -409,6 +453,13 @@ func detailSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	if !requireAccess(app, w, r, pool, kindDocument, id, RightWrite) {
+		return
+	}
+	if err := templateChangeUsable(r.Context(), pool, requestActor(app, r), id, templateID); err != nil {
+		failAccess(w, err)
+		return
+	}
 
 	renderErr := func(status int, msg string) {
 		doc, getErr := getDocument(r.Context(), pool, id)
@@ -422,7 +473,7 @@ func detailSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		}
 		savedTags, _ := listTagsForDocument(r.Context(), pool, id)
 		currentTags, _ := findDocumentTagsByIDs(r.Context(), pool, tagIDs)
-		view := buildDetailView(app, pool, r.Context(), doc, templateID, currentTags, savedTags, idStr, docNumber, name, revisionNumber, issuedDateRaw, content, luaScript, msg)
+		view := buildDetailView(app, pool, r.Context(), requestActor(app, r), doc, templateID, currentTags, savedTags, idStr, docNumber, name, revisionNumber, issuedDateRaw, content, luaScript, msg)
 		renderComponent(w, r, status, fragments.DetailForm(view))
 	}
 
@@ -457,7 +508,7 @@ func detailSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	savedTags, _ := listTagsForDocument(r.Context(), pool, doc.ID)
-	view := buildDetailView(app, pool, r.Context(), doc, doc.TemplateID, savedTags, savedTags, idStr, doc.DocumentNumber, doc.Name, doc.RevisionNumber, formatDate(doc.IssuedDate), doc.Content, doc.LuaScript, "")
+	view := buildDetailView(app, pool, r.Context(), requestActor(app, r), doc, doc.TemplateID, savedTags, savedTags, idStr, doc.DocumentNumber, doc.Name, doc.RevisionNumber, formatDate(doc.IssuedDate), doc.Content, doc.LuaScript, "")
 	renderComponent(w, r, http.StatusOK, fragments.DetailForm(view))
 }
 
@@ -519,6 +570,17 @@ func autosaveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !requireAccessJSON(app, w, r, pool, kindDocument, id, RightWrite) {
+		return
+	}
+	if err := templateChangeUsable(r.Context(), pool, requestActor(app, r), id, templateID); err != nil {
+		if errors.Is(err, ErrForbidden) {
+			writeJSON(w, http.StatusForbidden, autosaveResponse{Error: err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, autosaveResponse{Error: "internal error"})
+		return
+	}
 	doc, err := updateDocumentFull(r.Context(), pool, id, docNumber, name, revisionNumber, issuedDate, content, luaScript, templateID, true, tagIDs, true, RevisionSourceAutosave, actorIDPtr(app, r), expectedUpdatedAt)
 	if err != nil {
 		status := statusFor(err)
@@ -559,6 +621,9 @@ func historyPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, err := poolFromBus(app)
 	if err != nil {
 		serverError(w, err)
+		return
+	}
+	if !requireAccess(app, w, r, pool, kindDocument, id, RightRead) {
 		return
 	}
 	doc, err := getDocument(r.Context(), pool, id)
@@ -610,10 +675,10 @@ func historyPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   doc.DocumentNumber + " - History",
 		Crumbs:  []fragments.Crumb{{Label: "Documents", Href: routePath(app, nameList)}, {Label: doc.DocumentNumber, Href: routePath(app, nameDetail, idStr)}, {Label: "History"}},
-		Sidebar: detailSidebarTab(app, doc, "history"),
+		Sidebar: detailSidebarTab(app, doc, requestActor(app, r), "history"),
 		Main: fragments.HistoryPage(fragments.HistoryView{
 			Title:       doc.DocumentNumber + " History",
-			PruneAction: routePath(app, nameHistoryPrune, idStr),
+			PruneAction: func() string { if doc.Access.Allows(RightWrite, requestActor(app, r)) { return routePath(app, nameHistoryPrune, idStr) }; return "" }(),
 			Pruned:      r.URL.Query().Get("pruned") == "1",
 			Rows:        rowViews,
 			Page:        pageNum,
@@ -639,6 +704,9 @@ func historyDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, err := poolFromBus(app)
 	if err != nil {
 		serverError(w, err)
+		return
+	}
+	if !requireAccess(app, w, r, pool, kindDocument, id, RightRead) {
 		return
 	}
 	doc, err := getDocument(r.Context(), pool, id)
@@ -670,10 +738,10 @@ func historyDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   fmt.Sprintf("%s - Revision #%s", doc.DocumentNumber, revIDStr),
 		Crumbs:  []fragments.Crumb{{Label: "Documents", Href: routePath(app, nameList)}, {Label: doc.DocumentNumber, Href: routePath(app, nameDetail, idStr)}, {Label: "History", Href: routePath(app, nameHistory, idStr)}, {Label: "#" + revIDStr}},
-		Sidebar: detailSidebarTab(app, doc, "history"),
+		Sidebar: detailSidebarTab(app, doc, requestActor(app, r), "history"),
 		Main: fragments.HistoryDetailPage(fragments.HistoryDetailView{
 			Title:          fmt.Sprintf("Revision #%s", revIDStr),
-			RestoreAction:  routePath(app, nameHistoryRestore, idStr, revIDStr),
+			RestoreAction:  func() string { if doc.Access.Allows(RightWrite, requestActor(app, r)) { return routePath(app, nameHistoryRestore, idStr, revIDStr) }; return "" }(),
 			CreatedAt:      formatTime(rev.CreatedAt, loc),
 			Author:         author,
 			Source:         rev.Source,
@@ -704,6 +772,9 @@ func historyRestoreSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 		serverError(w, err)
 		return
 	}
+	if !requireAccess(app, w, r, pool, kindDocument, id, RightWrite) {
+		return
+	}
 	if _, err := restoreDocumentRevision(r.Context(), pool, id, revID, actorIDPtr(app, r)); err != nil {
 		if errors.As(err, &NotFoundError{}) {
 			http.Redirect(w, r, routePath(app, nameList), http.StatusSeeOther)
@@ -726,6 +797,9 @@ func historyPruneSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	if !requireAccess(app, w, r, pool, kindDocument, id, RightWrite) {
+		return
+	}
 	if _, err := pruneAutosaveRevisions(r.Context(), pool, id); err != nil {
 		serverError(w, err)
 		return
@@ -744,6 +818,9 @@ func deleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	if !requireAccess(app, w, r, pool, kindDocument, id, RightWrite) {
+		return
+	}
 	doc, err := getDocument(r.Context(), pool, id)
 	if err != nil {
 		if errors.As(err, &NotFoundError{}) {
@@ -757,7 +834,7 @@ func deleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   "Delete " + doc.DocumentNumber,
 		Crumbs:  []fragments.Crumb{{Label: "Documents", Href: routePath(app, nameList)}, {Label: doc.DocumentNumber, Href: routePath(app, nameDetail, idStr)}, {Label: "Delete"}},
-		Sidebar: detailSidebar(app, doc),
+		Sidebar: detailSidebar(app, doc, requestActor(app, r)),
 		Main: fragments.DeleteConfirm(fragments.DeleteView{
 			Title:   "Delete document",
 			Action:  routePath(app, nameDeleteSubmit, idStr),
@@ -779,6 +856,9 @@ func deleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	if !requireAccess(app, w, r, pool, kindDocument, id, RightWrite) {
+		return
+	}
 	if err := deleteDocument(r.Context(), pool, id); err != nil {
 		if !errors.As(err, &NotFoundError{}) {
 			serverError(w, err)
@@ -797,6 +877,9 @@ func duplicateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, err := poolFromBus(app)
 	if err != nil {
 		serverError(w, err)
+		return
+	}
+	if !requireAccess(app, w, r, pool, kindDocument, id, RightRead) {
 		return
 	}
 	doc, err := getDocument(r.Context(), pool, id)
@@ -826,6 +909,10 @@ func duplicateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	if err := grantNew(r.Context(), pool, kindDocument, created.ID, requestActor(app, r)); err != nil {
+		serverError(w, err)
+		return
+	}
 	http.Redirect(w, r, routePath(app, nameDetail, itoa64(created.ID)), http.StatusSeeOther)
 }
 
@@ -838,6 +925,9 @@ func exportHTMLHandler(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, err := poolFromBus(app)
 	if err != nil {
 		serverError(w, err)
+		return
+	}
+	if !requireAccess(app, w, r, pool, kindDocument, id, RightRead) {
 		return
 	}
 	doc, err := getDocument(r.Context(), pool, id)
@@ -879,6 +969,10 @@ func previewHTMLHandler(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pool, _ := poolFromBus(app)
+	if err := templateUsable(r.Context(), pool, requestActor(app, r), templateID); err != nil {
+		failAccess(w, err)
+		return
+	}
 	rendered, err := renderDocumentWithTemplate(r.Context(), app, pool, Document{
 		DocumentNumber: docNumber,
 		Name:           name,
@@ -915,6 +1009,10 @@ func renderDocumentWithTemplate(ctx context.Context, app *core.App, pool *pgxpoo
 }
 
 func preferencesForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	if !roleAllowed(requestActor(app, r)) {
+		forbidden(w)
+		return
+	}
 	pool, err := poolFromBus(app)
 	if err != nil {
 		serverError(w, err)
@@ -937,11 +1035,17 @@ func preferencesForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			DefaultTemplateDisplay:    defaultTmplDisplay,
 			DefaultTemplateHref:       routePath(app, nameTemplateSelect),
 			DefaultTemplateCreateHref: routePath(app, nameTemplateCreate),
+			DocumentAccessHref:        routePath(app, nameDefaultsGet) + "?kind=document",
+			TemplateAccessHref:        routePath(app, nameDefaultsGet) + "?kind=template",
 		}),
 	})
 }
 
 func preferencesSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	if !roleAllowed(requestActor(app, r)) {
+		forbidden(w)
+		return
+	}
 	vals := requestValues(r)
 	defaultTmplID := parseOptionalID(vals.Get("default_template_id"))
 	pool, err := poolFromBus(app)
@@ -1011,20 +1115,24 @@ func documentsSidebarTab(app *core.App, active string) templ.Component {
 	})
 }
 
-func detailSidebar(app *core.App, doc Document) templ.Component {
-	return detailSidebarTab(app, doc, "detail")
+func detailSidebar(app *core.App, doc Document, actor usersLib.Actor) templ.Component {
+	return detailSidebarTab(app, doc, actor, "detail")
 }
 
-func detailSidebarTab(app *core.App, doc Document, activeTab string) templ.Component {
+func detailSidebarTab(app *core.App, doc Document, actor usersLib.Actor, activeTab string) templ.Component {
 	idStr := itoa64(doc.ID)
+	docItems := []fragments.SidebarItem{
+		{Title: "Detail", Href: routePath(app, nameDetail, idStr), Active: activeTab == "detail"},
+		{Title: "History", Href: routePath(app, nameHistory, idStr), Active: activeTab == "history"},
+	}
+	if AuthorizeSetAccess(doc.Access, actor) == nil {
+		docItems = append(docItems, fragments.SidebarItem{Title: "Permissions", Href: routePath(app, namePermissions, idStr), Active: activeTab == "permissions"})
+	}
 	return fragments.Sidebar(fragments.SidebarView{
 		Sections: []fragments.SidebarSection{
 			{
 				Title: doc.DocumentNumber,
-				Items: []fragments.SidebarItem{
-					{Title: "Detail", Href: routePath(app, nameDetail, idStr), Active: activeTab == "detail"},
-					{Title: "History", Href: routePath(app, nameHistory, idStr), Active: activeTab == "history"},
-				},
+				Items: docItems,
 			},
 			{
 				Title: "Documents",

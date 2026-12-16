@@ -149,6 +149,27 @@ func TestLoggingPostgresTriggersAndQueries(t *testing.T) {
 	if _, err := pool.Exec(actorCtx, `UPDATE sample.items SET title = 'Second' WHERE id = $1`, itemID); err != nil {
 		t.Fatalf("update sample.items: %v", err)
 	}
+	// No-op update must not create an audit log row.
+	if _, err := pool.Exec(actorCtx, `UPDATE sample.items SET title = 'Second' WHERE id = $1`, itemID); err != nil {
+		t.Fatalf("no-op update sample.items: %v", err)
+	}
+	// Transaction with app.audit_disabled = 'true' must not create an audit log row,
+	// and must not leak to subsequent queries on the pool.
+	tx, err := pool.Begin(actorCtx)
+	if err != nil {
+		t.Fatalf("begin suppressed tx: %v", err)
+	}
+	if _, err := tx.Exec(actorCtx, `SELECT set_config('app.audit_disabled', 'true', true)`); err != nil {
+		_ = tx.Rollback(actorCtx)
+		t.Fatalf("set_config app.audit_disabled: %v", err)
+	}
+	if _, err := tx.Exec(actorCtx, `INSERT INTO sample.items (title) VALUES ('Suppressed')`); err != nil {
+		_ = tx.Rollback(actorCtx)
+		t.Fatalf("insert suppressed sample.items: %v", err)
+	}
+	if err := tx.Commit(actorCtx); err != nil {
+		t.Fatalf("commit suppressed tx: %v", err)
+	}
 
 	// Unauthenticated context clears app.user_id so pooled connections never leak previous actor.
 	if _, err := pool.Exec(ctx, `DELETE FROM sample.items WHERE id = $1`, itemID); err != nil {
@@ -186,7 +207,7 @@ func TestLoggingPostgresTriggersAndQueries(t *testing.T) {
 
 	// Verify JSONPath and ManyToOne relation queries via Lucene.
 	relRes, err := LoadLogs(ctx, app, pool, ListFilter{
-		Query: `user.name:Ada AND description.after.title:Second`,
+		Query: `user.name:Ada AND description.title.to:Second`,
 	})
 	if err != nil {
 		t.Fatalf("LoadLogs relation+jsonpath: %v", err)
@@ -198,6 +219,40 @@ func TestLoggingPostgresTriggersAndQueries(t *testing.T) {
 	if err := json.Unmarshal(relRes.Logs[0].Description, &desc); err != nil {
 		t.Fatalf("unmarshal description: %v", err)
 	}
+	if _, hasID := desc["id"]; hasID {
+		t.Fatalf("expected sparse diff without unchanged id field, got %s", string(relRes.Logs[0].Description))
+	}
+	if _, hasBefore := desc["before"]; hasBefore {
+		t.Fatalf("expected sparse diff without before/after wrapper, got %s", string(relRes.Logs[0].Description))
+	}
+
+	// Verify pruned/BRIN indexes on logging.logs.
+	var createdAtAM string
+	if err := pool.QueryRow(ctx, `
+		SELECT am.amname
+		FROM pg_class c
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		JOIN pg_am am ON am.oid = c.relam
+		WHERE n.nspname = 'logging' AND c.relname = 'idx_logs_created_at'
+	`).Scan(&createdAtAM); err != nil {
+		t.Fatalf("lookup idx_logs_created_at: %v", err)
+	}
+	if createdAtAM != "brin" {
+		t.Fatalf("expected idx_logs_created_at to use brin, got %q", createdAtAM)
+	}
+	var droppedIdxCount int
+	if err := pool.QueryRow(ctx, `
+		SELECT count(*)
+		FROM pg_class c
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE n.nspname = 'logging'
+		  AND c.relname IN ('idx_logs_description_gin', 'idx_logs_schema_name_trgm', 'idx_logs_table_name_trgm')
+	`).Scan(&droppedIdxCount); err != nil {
+		t.Fatalf("check dropped indexes: %v", err)
+	}
+	if droppedIdxCount != 0 {
+		t.Fatalf("expected gin/trgm indexes to be dropped, found %d", droppedIdxCount)
+	}
 
 	got, err := GetLog(ctx, app, pool, res.Logs[1].ID)
 	if err != nil {
@@ -208,5 +263,74 @@ func TestLoggingPostgresTriggersAndQueries(t *testing.T) {
 	}
 	if _, err := GetLog(ctx, app, pool, 999999999); err != ErrNotFound {
 		t.Fatalf("expected ErrNotFound for missing log, got %v", err)
+	}
+}
+
+func TestCompactLogsMigrationRetroactive(t *testing.T) {
+	app := newTestApp(t)
+	ctx := context.Background()
+	pool := testPostgresPool(t, app)
+
+	// Run only v1 (create_logs) first.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin v1: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO logging`); err != nil {
+		_ = tx.Rollback(ctx)
+		t.Fatalf("search_path: %v", err)
+	}
+	if err := createLogsUp(ctx, tx); err != nil {
+		_ = tx.Rollback(ctx)
+		t.Fatalf("createLogsUp: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatalf("commit v1: %v", err)
+	}
+
+	// Seed legacy v1 rows: Create, Update (with unchanged id + changed title), and no-op Update.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO logging.logs (schema_name, table_name, row_id, log_kind, description) VALUES
+		('sample', 'items', 1, 'Create', '{"id":1,"title":"Old"}'::jsonb),
+		('sample', 'items', 1, 'Update', '{"before":{"id":1,"title":"Old"},"after":{"id":1,"title":"New"}}'::jsonb),
+		('sample', 'items', 1, 'Update', '{"before":{"id":1,"title":"New"},"after":{"id":1,"title":"New"}}'::jsonb)
+	`); err != nil {
+		t.Fatalf("seed v1 logs: %v", err)
+	}
+
+	// Run v2 (compact_logs).
+	tx2, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin v2: %v", err)
+	}
+	if _, err := tx2.Exec(ctx, `SET LOCAL search_path TO logging`); err != nil {
+		_ = tx2.Rollback(ctx)
+		t.Fatalf("search_path: %v", err)
+	}
+	if err := compactLogsUp(ctx, tx2); err != nil {
+		_ = tx2.Rollback(ctx)
+		t.Fatalf("compactLogsUp: %v", err)
+	}
+	if err := tx2.Commit(ctx); err != nil {
+		t.Fatalf("commit v2: %v", err)
+	}
+
+	res, err := LoadLogs(ctx, app, pool, ListFilter{Sort: "CreatedAt ASC"})
+	if err != nil {
+		t.Fatalf("LoadLogs: %v", err)
+	}
+	if res.Total != 2 || len(res.Logs) != 2 {
+		t.Fatalf("expected 2 compacted logs (no-op update dropped), got %d", res.Total)
+	}
+	updateEntry, err := GetLog(ctx, app, pool, res.Logs[1].ID)
+	if err != nil {
+		t.Fatalf("GetLog: %v", err)
+	}
+	if string(updateEntry.Description) != `{"title": {"to": "New", "from": "Old"}}` &&
+		string(updateEntry.Description) != `{"title":{"from":"Old","to":"New"}}` {
+		var got map[string]map[string]any
+		if err := json.Unmarshal(updateEntry.Description, &got); err != nil || len(got) != 1 || got["title"]["from"] != "Old" || got["title"]["to"] != "New" {
+			t.Fatalf("unexpected compacted Update description: %s", string(updateEntry.Description))
+		}
 	}
 }

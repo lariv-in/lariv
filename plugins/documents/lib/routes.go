@@ -13,48 +13,54 @@ import (
 const routeOwner = "documents"
 
 const (
-	nameList           = "list"
-	nameListQuery      = "list_query"
-	nameCreate         = "create"
-	nameCreateSubmit   = "create_submit"
-	nameDetail         = "detail"
-	nameDetailSubmit   = "detail_submit"
-	nameAutosave       = "autosave"
-	nameHistory        = "history"
-	nameHistoryDetail  = "history_detail"
-	nameHistoryRestore = "history_restore"
-	nameHistoryPrune   = "history_prune"
-	nameDelete         = "delete"
-	nameDeleteSubmit   = "delete_submit"
-	nameDuplicate      = "duplicate"
-	nameExportHTML     = "export_html"
-	namePreview        = "preview"
-	namePrefsGet       = "preferences_get"
-	namePrefsPost      = "preferences_post"
-	nameTagList        = "tags_list"
-	nameTagListQuery   = "tags_list_query"
-	nameTagCreate      = "tags_create"
-	nameTagCreatePost  = "tags_create_submit"
-	nameTagSelect      = "tags_select"
-	nameTagSelectQuery = "tags_select_query"
-	nameTagDetail      = "tags_detail"
-	nameTagEdit        = "tags_edit"
-	nameTagEditPost    = "tags_edit_submit"
-	nameTagDelete         = "tags_delete"
-	nameTagDeletePost     = "tags_delete_submit"
-	nameTemplateList      = "templates_list"
-	nameTemplateListQuery = "templates_list_query"
-	nameTemplateCreate    = "templates_create"
-	nameTemplateCreatePost = "templates_create_submit"
-	nameTemplateSelect    = "templates_select"
-	nameTemplateSelectQuery = "templates_select_query"
-	nameTemplateDetail    = "templates_detail"
-	nameTemplateEdit      = "templates_edit"
-	nameTemplateEditPost  = "templates_edit_submit"
-	nameTemplateDelete     = "templates_delete"
-	nameTemplateDeletePost = "templates_delete_submit"
-	nameTemplateDuplicate  = "templates_duplicate"
-	nameTemplateDefaults   = "template_defaults"
+	nameList                    = "list"
+	nameListQuery               = "list_query"
+	nameCreate                  = "create"
+	nameCreateSubmit            = "create_submit"
+	nameDetail                  = "detail"
+	nameDetailSubmit            = "detail_submit"
+	nameAutosave                = "autosave"
+	nameHistory                 = "history"
+	nameHistoryDetail           = "history_detail"
+	nameHistoryRestore          = "history_restore"
+	nameHistoryPrune            = "history_prune"
+	nameDelete                  = "delete"
+	nameDeleteSubmit            = "delete_submit"
+	nameDuplicate               = "duplicate"
+	nameExportHTML              = "export_html"
+	namePreview                 = "preview"
+	namePrefsGet                = "preferences_get"
+	namePrefsPost               = "preferences_post"
+	nameTagList                 = "tags_list"
+	nameTagListQuery            = "tags_list_query"
+	nameTagCreate               = "tags_create"
+	nameTagCreatePost           = "tags_create_submit"
+	nameTagSelect               = "tags_select"
+	nameTagSelectQuery          = "tags_select_query"
+	nameTagDetail               = "tags_detail"
+	nameTagEdit                 = "tags_edit"
+	nameTagEditPost             = "tags_edit_submit"
+	nameTagDelete               = "tags_delete"
+	nameTagDeletePost           = "tags_delete_submit"
+	nameTemplateList            = "templates_list"
+	nameTemplateListQuery       = "templates_list_query"
+	nameTemplateCreate          = "templates_create"
+	nameTemplateCreatePost      = "templates_create_submit"
+	nameTemplateSelect          = "templates_select"
+	nameTemplateSelectQuery     = "templates_select_query"
+	nameTemplateDetail          = "templates_detail"
+	nameTemplateEdit            = "templates_edit"
+	nameTemplateEditPost        = "templates_edit_submit"
+	nameTemplateDelete          = "templates_delete"
+	nameTemplateDeletePost      = "templates_delete_submit"
+	nameTemplateDuplicate       = "templates_duplicate"
+	nameTemplateDefaults        = "template_defaults"
+	namePermissions             = "permissions"
+	namePermissionsPost         = "permissions_submit"
+	nameTemplatePermissions     = "templates_permissions"
+	nameTemplatePermissionsPost = "templates_permissions_submit"
+	nameDefaultsGet             = "defaults_get"
+	nameDefaultsPost            = "defaults_post"
 )
 
 type handlerFunc func(app *core.App, w http.ResponseWriter, r *http.Request)
@@ -99,6 +105,12 @@ func routeTable() []routeSpec {
 		{nameTemplateDeletePost, http.MethodPost, "/dashboard/document-templates/{id}/delete", templateDeleteSubmit, false},
 		{nameTemplateDuplicate, http.MethodPost, "/dashboard/document-templates/{id}/duplicate", templateDuplicateSubmit, false},
 		{nameTemplateDefaults, http.MethodGet, "/dashboard/documents/template-defaults", templateDefaultsHandler, false},
+		{nameDefaultsGet, http.MethodGet, "/dashboard/documents/preferences/access", defaultsForm, true},
+		{nameDefaultsPost, http.MethodPost, "/dashboard/documents/preferences/access", defaultsSubmit, false},
+		{namePermissions, http.MethodGet, "/dashboard/documents/{id}/permissions", accessFormHandler(kindDocument), true},
+		{namePermissionsPost, http.MethodPost, "/dashboard/documents/{id}/permissions", accessSubmitHandler(kindDocument), false},
+		{nameTemplatePermissions, http.MethodGet, "/dashboard/document-templates/{id}/permissions", accessFormHandler(kindTemplate), true},
+		{nameTemplatePermissionsPost, http.MethodPost, "/dashboard/document-templates/{id}/permissions", accessSubmitHandler(kindTemplate), false},
 		{namePreview, http.MethodPost, "/dashboard/documents/preview", previewHTMLHandler, false},
 		{nameDetail, http.MethodGet, "/dashboard/documents/{id}", detailPage, true},
 		{nameDetailSubmit, http.MethodPost, "/dashboard/documents/{id}", detailSubmit, false},
@@ -136,6 +148,7 @@ func installRoutes(app *core.App) error {
 	return nil
 }
 
+// roleAllowed reports whether the actor may change global document settings.
 func roleAllowed(actor usersLib.Actor) bool {
 	if actor.Superuser {
 		return true
@@ -164,13 +177,9 @@ func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
 			return nil, fmt.Errorf("users guard \"auth\" not found in the app bus; is lariv.users installed?")
 		}
 		inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			actor, ok := actorFromBus(a, r.Context())
+			_, ok := actorFromBus(a, r.Context())
 			if !ok {
 				http.Error(w, "unauthenticated", http.StatusUnauthorized)
-				return
-			}
-			if !roleAllowed(actor) {
-				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}
 			handle(a, w, r)

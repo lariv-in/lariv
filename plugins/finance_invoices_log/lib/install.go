@@ -115,16 +115,31 @@ func lineTable(kind financeinvoices.DetailKind) string {
 func copyDocumentLogsTx(ctx context.Context, tx pgx.Tx, fromKind financeinvoices.DetailKind, fromID int64, toKind financeinvoices.DetailKind, toID int64) error {
 	srcHdr := headerTable(fromKind)
 	dstHdr := headerTable(toKind)
+	var srcTableID, dstTableID int16
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO logging.log_tables (schema_name, table_name)
+		VALUES ('finance_invoices', $1)
+		ON CONFLICT (schema_name, table_name) DO UPDATE SET schema_name = EXCLUDED.schema_name
+		RETURNING id`, srcHdr).Scan(&srcTableID); err != nil {
+		return err
+	}
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO logging.log_tables (schema_name, table_name)
+		VALUES ('finance_invoices', $1)
+		ON CONFLICT (schema_name, table_name) DO UPDATE SET schema_name = EXCLUDED.schema_name
+		RETURNING id`, dstHdr).Scan(&dstTableID); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO logging.logs (created_at, schema_name, table_name, row_id, log_kind, user_id, company_id, description)
-		SELECT l.created_at, 'finance_invoices', $1, $2, l.log_kind, l.user_id, l.company_id, l.description
+		INSERT INTO logging.logs (created_at, table_id, row_id, log_kind, user_id, company_id, description)
+		SELECT l.created_at, $1, $2, l.log_kind, l.user_id, l.company_id, l.description
 		FROM logging.logs l
-		WHERE l.schema_name = 'finance_invoices' AND l.table_name = $3 AND l.row_id = $4
+		WHERE l.table_id = $3 AND l.row_id = $4
 		  AND NOT EXISTS (
 			SELECT 1 FROM logging.logs ex
-			WHERE ex.schema_name = 'finance_invoices' AND ex.table_name = $1 AND ex.row_id = $2
+			WHERE ex.table_id = $1 AND ex.row_id = $2
 			  AND ex.created_at = l.created_at AND ex.log_kind = l.log_kind
-		  )`, dstHdr, toID, srcHdr, fromID); err != nil {
+		  )`, dstTableID, toID, srcTableID, fromID); err != nil {
 		return err
 	}
 	return nil

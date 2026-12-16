@@ -40,14 +40,53 @@ func Model(app *core.App) (*pgdb.Model, error) {
 	return model, nil
 }
 
-// installModel registers the Log model on app.
+// LogTableModel returns the LogTable column catalog stored at models / logging / log_table.
+func LogTableModel(app *core.App) (*pgdb.Model, error) {
+	model, ok := app.GetItem[*pgdb.Model]("models", "logging", "log_table")
+	if !ok || model == nil {
+		return nil, errors.New("logging log_table model not found")
+	}
+	return model, nil
+}
+
+// installModel registers the LogTable and Log models on app.
 func installModel(app *core.App) {
+	logTableID := &pgdb.Field[int16]{Column: "id", HasDef: true}
+	logTableSchema := &pgdb.Field[string]{Column: "schema_name", Required: true}
+	logTableName := &pgdb.Field[string]{Column: "table_name", Required: true}
+	logTableModel := &pgdb.Model{
+		Schema:             "logging",
+		Table:              "log_tables",
+		DefaultSearchField: "table_name",
+		Fields: []pgdb.ModelField{
+			logTableID,
+			logTableSchema,
+			logTableName,
+		},
+	}
+	app.SetItem(logTableModel, "models", "logging", "log_table")
+
 	id := &pgdb.Field[int64]{Column: "id", HasDef: true}
 	createdAt := &pgdb.Field[time.Time]{Column: "created_at", HasDef: true}
-	schemaName := &pgdb.Field[string]{Column: "schema_name", Required: true}
-	tableName := &pgdb.Field[string]{Column: "table_name", Required: true}
+	tableID := &pgdb.Field[int16]{Column: "table_id", Required: true}
+	tableID.WithConstraints(pgdb.ManyToOne{
+		ConstraintName: "table",
+		Remote:         logTableModel,
+		RemoteField:    logTableID,
+	})
+	schemaName := &pgdb.Field[string]{
+		Column:     "schema_name",
+		Expression: "SELECT t.schema_name FROM logging.log_tables t WHERE t.id = table_id",
+	}
+	tableName := &pgdb.Field[string]{
+		Column:     "table_name",
+		Expression: "SELECT t.table_name FROM logging.log_tables t WHERE t.id = table_id",
+	}
 	rowID := &pgdb.Field[int64]{Column: "row_id", Required: true}
-	logKind := &pgdb.Field[string]{Column: "log_kind", Required: true}
+	logKind := &pgdb.Field[string]{
+		Column:     "log_kind",
+		Expression: "log_kind::text",
+	}
 	userID := &pgdb.Field[*int64]{Column: "user_id"}
 	companyID := &pgdb.Field[*int64]{Column: "company_id"}
 	description := &pgdb.Field[json.RawMessage]{Column: "description", Type: "jsonb", Required: true}
@@ -70,6 +109,7 @@ func installModel(app *core.App) {
 		Fields: []pgdb.ModelField{
 			id,
 			createdAt,
+			tableID,
 			schemaName,
 			tableName,
 			rowID,

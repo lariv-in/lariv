@@ -11,9 +11,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
-func listDocumentTemplates(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, luceneQuery, sort string, page, pageSize int) ([]DocumentTemplate, int64, error) {
+func listDocumentTemplates(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, luceneQuery, sort string, page, pageSize int, actor *usersLib.Actor, rights ...Right) ([]DocumentTemplate, int64, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -49,6 +50,18 @@ func listDocumentTemplates(ctx context.Context, pool *pgxpool.Pool, model *pgdb.
 		}
 	}
 
+	if actor != nil {
+		if len(rights) == 0 {
+			rights = []Right{RightRead}
+		}
+		for _, right := range rights {
+			pred, predArgs := accessPredicate("t", right, *actor, nextArg)
+			whereParts = append(whereParts, pred)
+			args = append(args, predArgs...)
+			nextArg += len(predArgs)
+		}
+	}
+
 	whereClause := ""
 	if len(whereParts) > 0 {
 		whereClause = " WHERE " + strings.Join(whereParts, " AND ")
@@ -61,7 +74,7 @@ func listDocumentTemplates(ctx context.Context, pool *pgxpool.Pool, model *pgdb.
 
 	offset := (page - 1) * pageSize
 	listSQL := fmt.Sprintf(`
-		SELECT t.id, t.created_at, t.updated_at, t.name, COALESCE(t.document_number_format, ''), COALESCE(t.html_template, '')
+		SELECT t.id, t.created_at, t.updated_at, t.name, COALESCE(t.document_number_format, ''), COALESCE(t.html_template, ''), t.owner_id, t.role, t.permissions
 		FROM documents.document_templates t%s
 		ORDER BY %s
 		LIMIT $%d OFFSET $%d`, whereClause, documentTemplateOrder(sort), nextArg, nextArg+1)
@@ -75,7 +88,7 @@ func listDocumentTemplates(ctx context.Context, pool *pgxpool.Pool, model *pgdb.
 	var out []DocumentTemplate
 	for rows.Next() {
 		var tmpl DocumentTemplate
-		if err := rows.Scan(&tmpl.ID, &tmpl.CreatedAt, &tmpl.UpdatedAt, &tmpl.Name, &tmpl.DocumentNumberFormat, &tmpl.HTMLTemplate); err != nil {
+		if err := rows.Scan(&tmpl.ID, &tmpl.CreatedAt, &tmpl.UpdatedAt, &tmpl.Name, &tmpl.DocumentNumberFormat, &tmpl.HTMLTemplate, &tmpl.OwnerID, &tmpl.Role, &tmpl.Permissions); err != nil {
 			return nil, 0, err
 		}
 		out = append(out, tmpl)
@@ -109,10 +122,10 @@ func findDocumentTemplate(ctx context.Context, pool *pgxpool.Pool, id int64) (Do
 	}
 	var tmpl DocumentTemplate
 	err := pool.QueryRow(ctx, `
-		SELECT id, created_at, updated_at, name, COALESCE(document_number_format, ''), COALESCE(html_template, '')
+		SELECT id, created_at, updated_at, name, COALESCE(document_number_format, ''), COALESCE(html_template, ''), owner_id, role, permissions
 		FROM documents.document_templates
 		WHERE id = $1`, id,
-	).Scan(&tmpl.ID, &tmpl.CreatedAt, &tmpl.UpdatedAt, &tmpl.Name, &tmpl.DocumentNumberFormat, &tmpl.HTMLTemplate)
+	).Scan(&tmpl.ID, &tmpl.CreatedAt, &tmpl.UpdatedAt, &tmpl.Name, &tmpl.DocumentNumberFormat, &tmpl.HTMLTemplate, &tmpl.OwnerID, &tmpl.Role, &tmpl.Permissions)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return DocumentTemplate{}, NotFoundError{Message: "document template not found"}
 	}
@@ -165,9 +178,9 @@ func insertDocumentTemplate(ctx context.Context, pool *pgxpool.Pool, name, docNu
 	err = tx.QueryRow(ctx, `
 		INSERT INTO documents.document_templates (created_at, updated_at, name, document_number_format, html_template)
 		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, created_at, updated_at, name, COALESCE(document_number_format, ''), COALESCE(html_template, '')`,
+		RETURNING id, created_at, updated_at, name, COALESCE(document_number_format, ''), COALESCE(html_template, ''), owner_id, role, permissions`,
 		now, now, trimmedName, numFmt, storedHTML,
-	).Scan(&tmpl.ID, &tmpl.CreatedAt, &tmpl.UpdatedAt, &tmpl.Name, &tmpl.DocumentNumberFormat, &tmpl.HTMLTemplate)
+	).Scan(&tmpl.ID, &tmpl.CreatedAt, &tmpl.UpdatedAt, &tmpl.Name, &tmpl.DocumentNumberFormat, &tmpl.HTMLTemplate, &tmpl.OwnerID, &tmpl.Role, &tmpl.Permissions)
 	if isUniqueViolation(err) {
 		return DocumentTemplate{}, ValidationError{Message: "A document template with this name already exists."}
 	}
@@ -201,9 +214,9 @@ func updateDocumentTemplate(ctx context.Context, pool *pgxpool.Pool, id int64, n
 		UPDATE documents.document_templates
 		SET name = $1, document_number_format = $2, html_template = $3, updated_at = $4
 		WHERE id = $5
-		RETURNING id, created_at, updated_at, name, COALESCE(document_number_format, ''), COALESCE(html_template, '')`,
+		RETURNING id, created_at, updated_at, name, COALESCE(document_number_format, ''), COALESCE(html_template, ''), owner_id, role, permissions`,
 		trimmedName, numFmt, storedHTML, now, id,
-	).Scan(&tmpl.ID, &tmpl.CreatedAt, &tmpl.UpdatedAt, &tmpl.Name, &tmpl.DocumentNumberFormat, &tmpl.HTMLTemplate)
+	).Scan(&tmpl.ID, &tmpl.CreatedAt, &tmpl.UpdatedAt, &tmpl.Name, &tmpl.DocumentNumberFormat, &tmpl.HTMLTemplate, &tmpl.OwnerID, &tmpl.Role, &tmpl.Permissions)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return DocumentTemplate{}, NotFoundError{Message: "document template not found"}
 	}

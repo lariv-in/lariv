@@ -68,6 +68,12 @@ func installMigration(app *core.App) error {
 		Up:      addDocumentNameUp,
 		Down:    addDocumentNameDown,
 	})
+	registry.Add("documents", migration.Migration{
+		Name:    "add_permissions",
+		Version: 10,
+		Up:      addPermissionsUp,
+		Down:    addPermissionsDown,
+	})
 	return nil
 }
 
@@ -345,6 +351,53 @@ func addDocumentNameDown(ctx context.Context, tx pgx.Tx) error {
 		`DROP INDEX IF EXISTS documents_name_trgm`,
 		`ALTER TABLE document_revisions DROP COLUMN IF EXISTS name`,
 		`ALTER TABLE documents DROP COLUMN IF EXISTS name`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// addPermissionsUp adds owner, role, and access bits. Existing rows become owner-only. A
+// document's owner is its creator, taken from the create revision. Templates have no creator
+// record, so they have no owner and only a superuser can reach them until one is assigned.
+func addPermissionsUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE documents ADD COLUMN IF NOT EXISTS owner_id bigint REFERENCES users.users(id) ON DELETE SET NULL`,
+		`ALTER TABLE documents ADD COLUMN IF NOT EXISTS role text`,
+		`ALTER TABLE documents ADD COLUMN IF NOT EXISTS permissions integer NOT NULL DEFAULT 7`,
+		`ALTER TABLE document_templates ADD COLUMN IF NOT EXISTS owner_id bigint REFERENCES users.users(id) ON DELETE SET NULL`,
+		`ALTER TABLE document_templates ADD COLUMN IF NOT EXISTS role text`,
+		`ALTER TABLE document_templates ADD COLUMN IF NOT EXISTS permissions integer NOT NULL DEFAULT 7`,
+		`ALTER TABLE document_preferences ADD COLUMN IF NOT EXISTS default_document_permissions integer NOT NULL DEFAULT 15`,
+		`ALTER TABLE document_preferences ADD COLUMN IF NOT EXISTS default_template_permissions integer NOT NULL DEFAULT 15`,
+		`CREATE INDEX IF NOT EXISTS documents_owner_id_idx ON documents (owner_id)`,
+		`CREATE INDEX IF NOT EXISTS document_templates_owner_id_idx ON document_templates (owner_id)`,
+		`UPDATE documents d SET owner_id = r.created_by
+			FROM (SELECT DISTINCT ON (document_id) document_id, created_by
+				FROM document_revisions WHERE source = 'create' AND created_by IS NOT NULL
+				ORDER BY document_id, id) r
+			WHERE r.document_id = d.id
+			AND EXISTS (SELECT 1 FROM users.users u WHERE u.id = r.created_by)`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addPermissionsDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`DROP INDEX IF EXISTS document_templates_owner_id_idx`,
+		`DROP INDEX IF EXISTS documents_owner_id_idx`,
+		`ALTER TABLE document_preferences DROP COLUMN IF EXISTS default_template_permissions`,
+		`ALTER TABLE document_preferences DROP COLUMN IF EXISTS default_document_permissions`,
+		`ALTER TABLE document_templates DROP COLUMN IF EXISTS permissions, DROP COLUMN IF EXISTS role, DROP COLUMN IF EXISTS owner_id`,
+		`ALTER TABLE documents DROP COLUMN IF EXISTS permissions, DROP COLUMN IF EXISTS role, DROP COLUMN IF EXISTS owner_id`,
 	}
 	for _, stmt := range statements {
 		if _, err := tx.Exec(ctx, stmt); err != nil {

@@ -48,17 +48,17 @@ func TestModelLuceneSchemaAndQueries(t *testing.T) {
 		{
 			name:      "default field table_name",
 			query:     "users",
-			wantParts: []string{`"logging"."logs"."table_name"`},
+			wantParts: []string{`SELECT t.table_name FROM logging.log_tables t WHERE t.id = table_id`},
 		},
 		{
 			name:      "schema_name and table_name",
 			query:     "schema_name:users AND table_name:users",
-			wantParts: []string{`"logging"."logs"."schema_name"`, `"logging"."logs"."table_name"`},
+			wantParts: []string{`SELECT t.schema_name FROM logging.log_tables t WHERE t.id = table_id`, `SELECT t.table_name FROM logging.log_tables t WHERE t.id = table_id`},
 		},
 		{
 			name:      "log_kind and row_id",
 			query:     "log_kind:Update AND row_id:42",
-			wantParts: []string{`"logging"."logs"."log_kind"`, `"logging"."logs"."row_id"`},
+			wantParts: []string{`(log_kind::text)`, `"logging"."logs"."row_id"`},
 		},
 		{
 			name:      "description jsonpath",

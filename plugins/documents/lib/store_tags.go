@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 func listDocumentTags(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, luceneQuery, sort string, page, pageSize int) ([]DocumentTag, int64, error) {
@@ -283,7 +284,7 @@ func syncDocumentTagsTx(ctx context.Context, tx pgx.Tx, docID int64, tagIDs []in
 	return nil
 }
 
-func listDocumentsByTag(ctx context.Context, pool *pgxpool.Pool, tagID int64, model *pgdb.Model, luceneQuery, sort string, page, pageSize int, enabled map[string]bool) ([]Document, int64, error) {
+func listDocumentsByTag(ctx context.Context, pool *pgxpool.Pool, tagID int64, model *pgdb.Model, luceneQuery, sort string, page, pageSize int, enabled map[string]bool, actor *usersLib.Actor) ([]Document, int64, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -315,6 +316,13 @@ func listDocumentsByTag(ctx context.Context, pool *pgxpool.Pool, tagID int64, mo
 		nextArg += len(subArgs)
 	}
 
+	if actor != nil {
+		pred, predArgs := accessPredicate("d", RightRead, *actor, nextArg)
+		whereParts = append(whereParts, pred)
+		args = append(args, predArgs...)
+		nextArg += len(predArgs)
+	}
+
 	whereClause := " WHERE " + strings.Join(whereParts, " AND ")
 	var total int64
 	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM documents.documents d`+whereClause, args...).Scan(&total); err != nil {
@@ -322,7 +330,7 @@ func listDocumentsByTag(ctx context.Context, pool *pgxpool.Pool, tagID int64, mo
 	}
 
 	offset := (page - 1) * pageSize
-	cols := []string{"d.id"}
+	cols := []string{"d.id", "d.owner_id", "d.role", "d.permissions"}
 	type colScan struct {
 		key  string
 		sql  string
@@ -360,7 +368,7 @@ func listDocumentsByTag(ctx context.Context, pool *pgxpool.Pool, tagID int64, mo
 	var out []Document
 	for rows.Next() {
 		var row Document
-		dests := []any{&row.ID}
+		dests := []any{&row.ID, &row.OwnerID, &row.Role, &row.Permissions}
 		for _, col := range active {
 			dests = append(dests, col.dest(&row))
 		}

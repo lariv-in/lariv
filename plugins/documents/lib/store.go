@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // ValidationError reports invalid user input and maps to HTTP 422.
@@ -81,9 +82,9 @@ func createDocumentFull(ctx context.Context, pool *pgxpool.Pool, docNumber, name
 	err = tx.QueryRow(ctx, `
 		INSERT INTO documents.documents (created_at, updated_at, document_number, name, revision_number, issued_date, content, lua_script, template_id)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-		RETURNING id, created_at, updated_at, document_number, name, revision_number, issued_date, content, lua_script, template_id`,
+		RETURNING id, created_at, updated_at, document_number, name, revision_number, issued_date, content, lua_script, template_id, owner_id, role, permissions`,
 		now, now, docNumber, name, revisionNumber, issuedDate, content, luaScript, templateID,
-	).Scan(&doc.ID, &doc.CreatedAt, &doc.UpdatedAt, &doc.DocumentNumber, &doc.Name, &doc.RevisionNumber, &doc.IssuedDate, &doc.Content, &doc.LuaScript, &doc.TemplateID)
+	).Scan(&doc.ID, &doc.CreatedAt, &doc.UpdatedAt, &doc.DocumentNumber, &doc.Name, &doc.RevisionNumber, &doc.IssuedDate, &doc.Content, &doc.LuaScript, &doc.TemplateID, &doc.OwnerID, &doc.Role, &doc.Permissions)
 	if isUniqueViolation(err) {
 		return Document{}, ValidationError{Message: "A document with this document number already exists."}
 	}
@@ -105,10 +106,10 @@ func createDocumentFull(ctx context.Context, pool *pgxpool.Pool, docNumber, name
 func getDocument(ctx context.Context, pool *pgxpool.Pool, id int64) (Document, error) {
 	var doc Document
 	err := pool.QueryRow(ctx, `
-		SELECT id, created_at, updated_at, document_number, name, revision_number, issued_date, content, lua_script, template_id
+		SELECT id, created_at, updated_at, document_number, name, revision_number, issued_date, content, lua_script, template_id, owner_id, role, permissions
 		FROM documents.documents
 		WHERE id = $1`, id,
-	).Scan(&doc.ID, &doc.CreatedAt, &doc.UpdatedAt, &doc.DocumentNumber, &doc.Name, &doc.RevisionNumber, &doc.IssuedDate, &doc.Content, &doc.LuaScript, &doc.TemplateID)
+	).Scan(&doc.ID, &doc.CreatedAt, &doc.UpdatedAt, &doc.DocumentNumber, &doc.Name, &doc.RevisionNumber, &doc.IssuedDate, &doc.Content, &doc.LuaScript, &doc.TemplateID, &doc.OwnerID, &doc.Role, &doc.Permissions)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Document{}, NotFoundError{Message: "document not found"}
 	}
@@ -180,11 +181,11 @@ func updateDocumentFull(
 
 	var current Document
 	err = tx.QueryRow(ctx, `
-		SELECT id, created_at, updated_at, document_number, name, revision_number, issued_date, content, lua_script, template_id
+		SELECT id, created_at, updated_at, document_number, name, revision_number, issued_date, content, lua_script, template_id, owner_id, role, permissions
 		FROM documents.documents
 		WHERE id = $1
 		FOR UPDATE`, id,
-	).Scan(&current.ID, &current.CreatedAt, &current.UpdatedAt, &current.DocumentNumber, &current.Name, &current.RevisionNumber, &current.IssuedDate, &current.Content, &current.LuaScript, &current.TemplateID)
+	).Scan(&current.ID, &current.CreatedAt, &current.UpdatedAt, &current.DocumentNumber, &current.Name, &current.RevisionNumber, &current.IssuedDate, &current.Content, &current.LuaScript, &current.TemplateID, &current.OwnerID, &current.Role, &current.Permissions)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Document{}, NotFoundError{Message: "document not found"}
 	}
@@ -225,9 +226,9 @@ func updateDocumentFull(
 		UPDATE documents.documents
 		SET document_number = $1, name = $2, revision_number = $3, issued_date = $4, content = $5, lua_script = $6, template_id = $7, updated_at = $8
 		WHERE id = $9
-		RETURNING id, created_at, updated_at, document_number, name, revision_number, issued_date, content, lua_script, template_id`,
+		RETURNING id, created_at, updated_at, document_number, name, revision_number, issued_date, content, lua_script, template_id, owner_id, role, permissions`,
 		docNumber, name, revisionNumber, issuedDate, content, luaScript, nextTemplateID, now, id,
-	).Scan(&updated.ID, &updated.CreatedAt, &updated.UpdatedAt, &updated.DocumentNumber, &updated.Name, &updated.RevisionNumber, &updated.IssuedDate, &updated.Content, &updated.LuaScript, &updated.TemplateID)
+	).Scan(&updated.ID, &updated.CreatedAt, &updated.UpdatedAt, &updated.DocumentNumber, &updated.Name, &updated.RevisionNumber, &updated.IssuedDate, &updated.Content, &updated.LuaScript, &updated.TemplateID, &updated.OwnerID, &updated.Role, &updated.Permissions)
 	if isUniqueViolation(err) {
 		return Document{}, ValidationError{Message: "A document with this document number already exists."}
 	}
@@ -361,9 +362,9 @@ func restoreDocumentRevision(ctx context.Context, pool *pgxpool.Pool, documentID
 		UPDATE documents.documents
 		SET document_number = $1, name = $2, revision_number = $3, issued_date = $4, content = $5, lua_script = $6, updated_at = $7
 		WHERE id = $8
-		RETURNING id, created_at, updated_at, document_number, name, revision_number, issued_date, content, lua_script, template_id`,
+		RETURNING id, created_at, updated_at, document_number, name, revision_number, issued_date, content, lua_script, template_id, owner_id, role, permissions`,
 		rev.DocumentNumber, rev.Name, rev.RevisionNumber, rev.IssuedDate, rev.Content, rev.LuaScript, now, documentID,
-	).Scan(&updated.ID, &updated.CreatedAt, &updated.UpdatedAt, &updated.DocumentNumber, &updated.Name, &updated.RevisionNumber, &updated.IssuedDate, &updated.Content, &updated.LuaScript, &updated.TemplateID)
+	).Scan(&updated.ID, &updated.CreatedAt, &updated.UpdatedAt, &updated.DocumentNumber, &updated.Name, &updated.RevisionNumber, &updated.IssuedDate, &updated.Content, &updated.LuaScript, &updated.TemplateID, &updated.OwnerID, &updated.Role, &updated.Permissions)
 	if isUniqueViolation(err) {
 		return Document{}, ValidationError{Message: "A document with this document number already exists."}
 	}
@@ -421,7 +422,7 @@ func deleteDocument(ctx context.Context, pool *pgxpool.Pool, id int64) error {
 	return nil
 }
 
-func listDocuments(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, luceneQuery, sort string, page, pageSize int, enabled map[string]bool) ([]Document, int64, error) {
+func listDocuments(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, luceneQuery, sort string, page, pageSize int, enabled map[string]bool, actor *usersLib.Actor) ([]Document, int64, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -451,6 +452,13 @@ func listDocuments(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, l
 		nextArg += len(subArgs)
 	}
 
+	if actor != nil {
+		pred, predArgs := accessPredicate("d", RightRead, *actor, nextArg)
+		whereParts = append(whereParts, pred)
+		args = append(args, predArgs...)
+		nextArg += len(predArgs)
+	}
+
 	whereClause := ""
 	if len(whereParts) > 0 {
 		whereClause = " WHERE " + strings.Join(whereParts, " AND ")
@@ -461,7 +469,7 @@ func listDocuments(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, l
 	}
 
 	offset := (page - 1) * pageSize
-	cols := []string{"d.id"}
+	cols := []string{"d.id", "d.owner_id", "d.role", "d.permissions"}
 	type colScan struct {
 		key  string
 		sql  string
@@ -501,7 +509,7 @@ func listDocuments(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, l
 	var out []Document
 	for rows.Next() {
 		var row Document
-		dests := []any{&row.ID}
+		dests := []any{&row.ID, &row.OwnerID, &row.Role, &row.Permissions}
 		for _, col := range active {
 			dests = append(dests, col.dest(&row))
 		}

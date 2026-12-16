@@ -232,8 +232,19 @@ func upsertBankChunk(ctx context.Context, pool *pgxpool.Pool, rows []Bank, now t
 	}
 	sql := "INSERT INTO bank_accounts.banks (" + strings.Join(bankUpsertColumns, ", ") + ") VALUES " +
 		values.String() + " ON CONFLICT (ifsc) DO UPDATE SET " + strings.Join(updates, ", ")
-	if _, err := pool.Exec(ctx, sql, args...); err != nil {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin bank upsert tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.audit_disabled', 'true', true)`); err != nil {
+		return fmt.Errorf("disable audit for bank upsert: %w", err)
+	}
+	if _, err := tx.Exec(ctx, sql, args...); err != nil {
 		return fmt.Errorf("upsert banks: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit bank upsert tx: %w", err)
 	}
 	return nil
 }
@@ -251,10 +262,20 @@ func lastSyncSuccess(ctx context.Context, pool *pgxpool.Pool) (*time.Time, error
 }
 
 func markSyncSuccess(ctx context.Context, pool *pgxpool.Pool, at time.Time) error {
-	_, err := pool.Exec(ctx, `
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.audit_disabled', 'true', true)`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
 		INSERT INTO bank_accounts.bank_directory_syncs (id, last_success_at) VALUES (1, $1)
-		ON CONFLICT (id) DO UPDATE SET last_success_at = EXCLUDED.last_success_at`, at)
-	return err
+		ON CONFLICT (id) DO UPDATE SET last_success_at = EXCLUDED.last_success_at`, at); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func httpGetBytes(ctx context.Context, client *http.Client, url string) ([]byte, error) {

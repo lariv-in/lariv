@@ -176,7 +176,8 @@ func tagDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
 	colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(vals.Get("columns"), documentColumnSpecs)
 
-	rows, total, err := listDocumentsByTag(r.Context(), pool, tag.ID, model, q, sort, pageNum, pageSize, colEnabled)
+	actor := requestActor(app, r)
+	rows, total, err := listDocumentsByTag(r.Context(), pool, tag.ID, model, q, sort, pageNum, pageSize, colEnabled, &actor)
 	var searchErr string
 	if err != nil {
 		var valErr ValidationError
@@ -192,7 +193,7 @@ func tagDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 	idStr := itoa64(tag.ID)
 	basePath := routePath(app, nameTagDetail, idStr)
-	docsView := buildListViewForPath(app, pool, usersLib.Location(app, r.Context()), model, basePath, routePath(app, nameCreate)+"?tag_id="+idStr, rows, total, q, sort, pageNum, pageSize, searchErr, colOpts, colEnabled, colEncoded)
+	docsView := buildListViewForPath(app, pool, usersLib.Location(app, r.Context()), actor, model, basePath, routePath(app, nameCreate)+"?tag_id="+idStr, rows, total, q, sort, pageNum, pageSize, searchErr, colOpts, colEnabled, colEncoded)
 
 	view := fragments.TagDetailView{
 		Name:      tag.Name,

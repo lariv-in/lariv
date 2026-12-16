@@ -2,6 +2,7 @@ package fragments
 
 import (
 	"context"
+	"strconv"
 
 	"github.com/a-h/templ"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
@@ -81,6 +82,7 @@ type DocumentRow struct {
 	RevisionNumber string
 	IssuedDate     string
 	Tags           []TagBadge
+	Owner          string
 	Created        string
 	Updated        string
 	Href           string
@@ -147,6 +149,10 @@ type DetailView struct {
 	ExportHTMLHref      string
 	ExportHTMLFilename  string
 	PrintHTMLHref       string
+	ReadOnly            bool
+	OwnerName           string
+	RoleName            string
+	AccessSummary       string
 }
 
 // RevisionRow is one row in the document revision history list.
@@ -235,6 +241,8 @@ type PreferencesView struct {
 	DefaultTemplateDisplay    string
 	DefaultTemplateHref       string
 	DefaultTemplateCreateHref string
+	DocumentAccessHref        string
+	TemplateAccessHref        string
 }
 
 // TagRow is one document tag row in the tag catalog or picker table.
@@ -311,6 +319,7 @@ type TemplateRow struct {
 	Name                 string
 	DocumentNumberFormat string
 	Tags                 []TagBadge
+	Owner                string
 	Href                 string
 	EditHref             string
 	DuplicateAction      string
@@ -364,6 +373,10 @@ type TemplateDetailView struct {
 	EditHref             string
 	DuplicateAction      string
 	DeleteHref           string
+	PermissionsHref      string
+	OwnerName            string
+	RoleName             string
+	AccessSummary        string
 }
 
 // TemplateSelectView drives TemplateSelect.
@@ -381,4 +394,52 @@ type TemplateSelectView struct {
 	PageSize   int
 	PrevHref   string
 	NextHref   string
+}
+
+// FieldValue is a picker value: the chosen ID, its display text, and the picker URL.
+type FieldValue struct {
+	ID      int64
+	Display string
+	Href    string
+}
+
+// Value is the form value of the picker. Zero is the empty string.
+func (f FieldValue) Value() string {
+	if f.ID == 0 {
+		return ""
+	}
+	return strconv.FormatInt(f.ID, 10)
+}
+
+// RoleOption is one choice in the permissions role dropdown.
+type RoleOption struct {
+	Value       string
+	Label       string
+	Description string
+	Selected    bool
+}
+
+// PermissionsView drives the document, template, and default permission forms.
+type PermissionsView struct {
+	Title        string
+	Action       string
+	Error        string
+	Owner        FieldValue
+	Role         string
+	RoleOptions  []RoleOption
+	ShowOwner    bool
+	ShowAll      bool
+	OwnerView    bool
+	OwnerChange  bool
+	OwnerOpen    bool
+	RoleView     bool
+	RoleChange   bool
+	RoleOpen     bool
+	OtherView    bool
+	OtherChange  bool
+	OtherOpen    bool
+	AnyoneView   bool
+	AnyoneChange bool
+	AnyoneOpen   bool
+	Cancel       string
 }

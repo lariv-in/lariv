@@ -213,6 +213,10 @@ func DetectPendingOvertime(ctx context.Context, app *core.App, pool *pgxpool.Poo
 		if err != nil {
 			return upserted, err
 		}
+		if _, err := tx.Exec(ctx, `SELECT set_config('app.audit_disabled', 'true', true)`); err != nil {
+			tx.Rollback(ctx)
+			return upserted, err
+		}
 
 		var validDates []string
 		for dk, ivs := range byDate {

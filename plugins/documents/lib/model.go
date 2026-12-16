@@ -21,6 +21,7 @@ type Document struct {
 	LuaScript      string
 	TemplateID     *int64
 	TagIDs         []int64
+	Access
 }
 
 // DocumentRevision is one row of documents.document_revisions.
@@ -56,6 +57,7 @@ type DocumentTemplate struct {
 	DocumentNumberFormat string
 	HTMLTemplate         string
 	TagIDs               []int64
+	Access
 }
 
 // Preferences is the singleton row (id = 1) of documents.document_preferences.
@@ -142,6 +144,9 @@ func installModels(app *core.App) {
 	docContent := &pgdb.Field[string]{Column: "content", HasDef: true}
 	docLuaScript := &pgdb.Field[string]{Column: "lua_script", HasDef: true}
 	docTemplateID := &pgdb.Field[*int64]{Column: "template_id"}
+	docOwnerID := &pgdb.Field[*int64]{Column: "owner_id"}
+	docRole := &pgdb.Field[*string]{Column: "role"}
+	docPermissions := &pgdb.Field[int32]{Column: "permissions", HasDef: true}
 	app.SetItem(&pgdb.Model{
 		Schema:             "documents",
 		Table:              "documents",
@@ -157,6 +162,9 @@ func installModels(app *core.App) {
 			docContent,
 			docLuaScript,
 			docTemplateID,
+			docOwnerID,
+			docRole,
+			docPermissions,
 		},
 	}, "models", "documents", "document")
 
@@ -188,6 +196,9 @@ func installModels(app *core.App) {
 	tmplName := &pgdb.Field[string]{Column: "name", Required: true}
 	tmplNumFormat := &pgdb.Field[*string]{Column: "document_number_format"}
 	tmplHTML := &pgdb.Field[*string]{Column: "html_template"}
+	tmplOwnerID := &pgdb.Field[*int64]{Column: "owner_id"}
+	tmplRole := &pgdb.Field[*string]{Column: "role"}
+	tmplPermissions := &pgdb.Field[int32]{Column: "permissions", HasDef: true}
 	app.SetItem(&pgdb.Model{
 		Schema:             "documents",
 		Table:              "document_templates",
@@ -199,6 +210,9 @@ func installModels(app *core.App) {
 			tmplName,
 			tmplNumFormat,
 			tmplHTML,
+			tmplOwnerID,
+			tmplRole,
+			tmplPermissions,
 		},
 	}, "models", "documents", "document_template")
 

@@ -192,12 +192,14 @@ func TestGuardsRejectUnauthenticatedAndDisallowedRoles(t *testing.T) {
 		t.Errorf("unauthenticated status = %d, want 401", rec.Code)
 	}
 
-	req = httptest.NewRequest(http.MethodGet, "/dashboard/documents", nil)
+	// Preferences and default access still require admin or superuser.
+	prefsH := routeHandler(t, app, namePrefsGet)
+	req = httptest.NewRequest(http.MethodGet, "/dashboard/documents/preferences", nil)
 	req.Header.Set("X-Test-User", "1:viewer:0")
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
+	prefsH.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
-		t.Errorf("viewer role status = %d, want 403", rec.Code)
+		t.Errorf("viewer role on preferences status = %d, want 403", rec.Code)
 	}
 }
 
@@ -239,7 +241,7 @@ func TestCreateFormPrefillsDocumentNumber(t *testing.T) {
 func TestDetailSidebarHasDocumentAndModuleSections(t *testing.T) {
 	app := newTestApp(t)
 	var buf strings.Builder
-	comp := detailSidebar(app, Document{ID: 42, DocumentNumber: "DOC-042"})
+	comp := detailSidebar(app, Document{ID: 42, DocumentNumber: "DOC-042", Access: Access{OwnerID: ptr64(1)}}, usersLib.Actor{UserID: 1})
 	if err := comp.Render(context.Background(), &buf); err != nil {
 		t.Fatal(err)
 	}
@@ -248,6 +250,7 @@ func TestDetailSidebarHasDocumentAndModuleSections(t *testing.T) {
 		`<lariv-sidebar-menu title="DOC-042">`,
 		`<lariv-sidebar-menu-item href="/dashboard/documents/42" active>Detail</lariv-sidebar-menu-item>`,
 		`<lariv-sidebar-menu-item href="/dashboard/documents/42/history">History</lariv-sidebar-menu-item>`,
+		`<lariv-sidebar-menu-item href="/dashboard/documents/42/permissions">Permissions</lariv-sidebar-menu-item>`,
 		`<lariv-sidebar-menu title="Documents">`,
 		`<lariv-sidebar-menu-item href="/dashboard/documents">All Documents</lariv-sidebar-menu-item>`,
 		`<lariv-sidebar-menu-item href="/dashboard/document-templates">Templates</lariv-sidebar-menu-item>`,
@@ -255,6 +258,24 @@ func TestDetailSidebarHasDocumentAndModuleSections(t *testing.T) {
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %q in detailSidebar:\n%s", want, html)
+		}
+	}
+
+	buf.Reset()
+	permComp := detailSidebarTab(app, Document{ID: 42, DocumentNumber: "DOC-042", Access: Access{OwnerID: ptr64(1)}}, usersLib.Actor{UserID: 1}, "permissions")
+	if err := permComp.Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	permHTML := buf.String()
+	for _, want := range []string{
+		`<lariv-sidebar-menu title="DOC-042">`,
+		`<lariv-sidebar-menu-item href="/dashboard/documents/42">Detail</lariv-sidebar-menu-item>`,
+		`<lariv-sidebar-menu-item href="/dashboard/documents/42/history">History</lariv-sidebar-menu-item>`,
+		`<lariv-sidebar-menu-item href="/dashboard/documents/42/permissions" active>Permissions</lariv-sidebar-menu-item>`,
+		`<lariv-sidebar-menu-item href="/dashboard/documents">All Documents</lariv-sidebar-menu-item>`,
+	} {
+		if !strings.Contains(permHTML, want) {
+			t.Errorf("missing %q in detailSidebarTab permissions:\n%s", want, permHTML)
 		}
 	}
 }
@@ -399,7 +420,7 @@ func TestPreviewHTMLWithLuaScript(t *testing.T) {
 
 func TestDuplicateButtonAndRoute(t *testing.T) {
 	app := newTestApp(t)
-	view := buildDetailView(app, nil, context.Background(), Document{ID: 7, DocumentNumber: "DOC-7", Name: "Test Doc", RevisionNumber: "1"}, nil, nil, nil, "7", "DOC-7", "Test Doc", "1", "2026-12-11", "# Hi", "return {}", "")
+	view := buildDetailView(app, nil, context.Background(), usersLib.Actor{UserID: 1, Superuser: true}, Document{ID: 7, DocumentNumber: "DOC-7", Name: "Test Doc", RevisionNumber: "1"}, nil, nil, nil, "7", "DOC-7", "Test Doc", "1", "2026-12-11", "# Hi", "return {}", "")
 	if view.DuplicateAction != "/dashboard/documents/7/duplicate" {
 		t.Fatalf("DuplicateAction = %q, want /dashboard/documents/7/duplicate", view.DuplicateAction)
 	}
@@ -506,3 +527,5 @@ func TestRouteTableMountsWithoutServeMuxConflict(t *testing.T) {
 		}
 	}
 }
+
+func ptr64(v int64) *int64 { return &v }

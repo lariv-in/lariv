@@ -95,17 +95,17 @@ func sortColumnAndDir(sort string) (string, pgdb.Direction) {
 	}
 }
 
-func logColumns(model *pgdb.Model) ([]pgdb.ModelField, error) {
-	names := []string{"id", "created_at", "schema_name", "table_name", "row_id", "log_kind", "user_id", "company_id", "description"}
-	cols := make([]pgdb.ModelField, len(names))
-	for i, name := range names {
-		f, ok := model.Field(name)
-		if !ok || f == nil {
-			return nil, fmt.Errorf("logging model missing field %q", name)
-		}
-		cols[i] = f
+func tableRelation(model *pgdb.Model) (pgdb.ModelField, pgdb.ManyToOne, error) {
+	tableIDField, ok := model.Field("table_id")
+	if !ok || tableIDField == nil {
+		return nil, pgdb.ManyToOne{}, errors.New("logging model missing table_id field")
 	}
-	return cols, nil
+	for _, c := range tableIDField.Constraints() {
+		if rel, ok := c.(pgdb.ManyToOne); ok && rel.ConstraintName == "table" {
+			return tableIDField, rel, nil
+		}
+	}
+	return nil, pgdb.ManyToOne{}, errors.New("logging model missing table relation on table_id")
 }
 
 func filteredLogQuery(model *pgdb.Model, filter ListFilter, cols []pgdb.ModelField) (*pgdb.Query, error) {
@@ -178,29 +178,67 @@ func LoadLogs(ctx context.Context, app *core.App, pool *pgxpool.Pool, filter Lis
 		{"user", "user_id", func(e *Log, _ *string) any { return &e.UserID }},
 	}
 
-	cols := []pgdb.ModelField{idField}
+	var cols []pgdb.ModelField
+	cols = append(cols, idField)
 	var active []logColBinding
+	var joinedBindings []logColBinding
 	for _, b := range bindings {
-		if len(filter.EnabledColumns) == 0 || filter.EnabledColumns[b.key] {
-			f, ok := model.Field(b.field)
-			if !ok || f == nil {
-				return ListResult{}, fmt.Errorf("logging model missing field %q", b.field)
-			}
-			cols = append(cols, f)
-			active = append(active, b)
+		if len(filter.EnabledColumns) != 0 && !filter.EnabledColumns[b.key] {
+			continue
 		}
+		if b.key == "schema" || b.key == "table" {
+			joinedBindings = append(joinedBindings, b)
+			continue
+		}
+		f, ok := model.Field(b.field)
+		if !ok || f == nil {
+			return ListResult{}, fmt.Errorf("logging model missing field %q", b.field)
+		}
+		cols = append(cols, f)
+		active = append(active, b)
 	}
 
 	selectQuery, err := filteredLogQuery(model, filter, cols)
 	if err != nil {
 		return ListResult{}, err
 	}
+
 	sortColName, sortDir := sortColumnAndDir(sort)
-	sortField, ok := model.Field(sortColName)
-	if !ok || sortField == nil {
-		return ListResult{}, fmt.Errorf("logging model missing sort field %q", sortColName)
+	needJoin := len(joinedBindings) > 0 || sortColName == "schema_name" || sortColName == "table_name"
+	var joined *pgdb.Joined
+	if needJoin {
+		tableIDField, rel, err := tableRelation(model)
+		if err != nil {
+			return ListResult{}, err
+		}
+		joined = selectQuery.Join(tableIDField, rel)
+		for _, b := range joinedBindings {
+			rf, ok := rel.Remote.Field(b.field)
+			if !ok || rf == nil {
+				return ListResult{}, fmt.Errorf("logging log_table model missing field %q", b.field)
+			}
+			joined.Select(rf)
+			active = append(active, b)
+		}
 	}
-	selectQuery = selectQuery.OrderBy(sortField, sortDir)
+
+	if sortColName == "schema_name" || sortColName == "table_name" {
+		_, rel, err := tableRelation(model)
+		if err != nil {
+			return ListResult{}, err
+		}
+		rf, ok := rel.Remote.Field(sortColName)
+		if !ok || rf == nil {
+			return ListResult{}, fmt.Errorf("logging log_table model missing sort field %q", sortColName)
+		}
+		joined.OrderBy(rf, sortDir)
+	} else {
+		sortField, ok := model.Field(sortColName)
+		if !ok || sortField == nil {
+			return ListResult{}, fmt.Errorf("logging model missing sort field %q", sortColName)
+		}
+		selectQuery = selectQuery.OrderBy(sortField, sortDir)
+	}
 	if sortColName != "id" {
 		selectQuery = selectQuery.OrderBy(idField, pgdb.Desc)
 	}
@@ -257,11 +295,31 @@ func GetLog(ctx context.Context, app *core.App, pool *pgxpool.Pool, id int64) (L
 	if !ok || idField == nil {
 		return Log{}, errors.New("logging model missing id field")
 	}
-	cols, err := logColumns(model)
+	tableIDField, rel, err := tableRelation(model)
 	if err != nil {
 		return Log{}, err
 	}
-	sqlText, args, err := model.Select(cols...).Where(pgdb.Eq(idField, id)).Limit(1).SQL()
+	baseNames := []string{"id", "created_at", "row_id", "log_kind", "user_id", "company_id", "description"}
+	cols := make([]pgdb.ModelField, len(baseNames))
+	for i, name := range baseNames {
+		f, ok := model.Field(name)
+		if !ok || f == nil {
+			return Log{}, fmt.Errorf("logging model missing field %q", name)
+		}
+		cols[i] = f
+	}
+	remoteSchema, ok := rel.Remote.Field("schema_name")
+	if !ok || remoteSchema == nil {
+		return Log{}, errors.New("logging log_table model missing schema_name field")
+	}
+	remoteTable, ok := rel.Remote.Field("table_name")
+	if !ok || remoteTable == nil {
+		return Log{}, errors.New("logging log_table model missing table_name field")
+	}
+
+	q := model.Select(cols...).Where(pgdb.Eq(idField, id)).Limit(1)
+	q.Join(tableIDField, rel).Select(remoteSchema, remoteTable)
+	sqlText, args, err := q.SQL()
 	if err != nil {
 		return Log{}, err
 	}
@@ -271,13 +329,13 @@ func GetLog(ctx context.Context, app *core.App, pool *pgxpool.Pool, id int64) (L
 	err = pool.QueryRow(ctx, sqlText, args...).Scan(
 		&entry.ID,
 		&entry.CreatedAt,
-		&entry.SchemaName,
-		&entry.TableName,
 		&entry.RowID,
 		&kind,
 		&entry.UserID,
 		&entry.CompanyID,
 		&entry.Description,
+		&entry.SchemaName,
+		&entry.TableName,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Log{}, ErrNotFound

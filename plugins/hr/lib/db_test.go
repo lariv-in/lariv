@@ -266,7 +266,7 @@ func TestHRPostgresPostGISAndAuditLifecycle(t *testing.T) {
 
 	// 7. Verify logging.logs recorded audit rows for hr mutations.
 	var logCount int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM logging.logs WHERE schema_name = 'hr'`).Scan(&logCount); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM logging.logs l JOIN logging.log_tables t ON t.id = l.table_id WHERE t.schema_name = 'hr'`).Scan(&logCount); err != nil {
 		t.Fatalf("count logging.logs for hr: %v", err)
 	}
 	if logCount == 0 {

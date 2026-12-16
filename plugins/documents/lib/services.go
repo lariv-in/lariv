@@ -69,6 +69,9 @@ func installServices(app *core.App) {
 		if err != nil {
 			return Document{}, err
 		}
+		if err := setAccess(ctx, pool, kindDocument, doc.ID, newAccess(nil, "", 0)); err != nil {
+			return Document{}, err
+		}
 		doc.TagIDs = normalizeTagIDs(input.TagIDs)
 		return doc, nil
 	}), "documents", "services", "create_document")
@@ -123,7 +126,7 @@ func installServices(app *core.App) {
 		if limit <= 0 {
 			limit = 20
 		}
-		rows, _, err := listDocuments(ctx, pool, model, query, "", 1, limit, nil)
+		rows, _, err := listDocuments(ctx, pool, model, query, "", 1, limit, nil, nil)
 		if err != nil || len(rows) == 0 {
 			return rows, err
 		}
@@ -239,7 +242,14 @@ func installServices(app *core.App) {
 		if err != nil {
 			return DocumentTemplate{}, err
 		}
-		return insertDocumentTemplate(ctx, pool, input.Name, input.DocumentNumberFormat, input.HTMLTemplate, input.TagIDs)
+		tmpl, err := insertDocumentTemplate(ctx, pool, input.Name, input.DocumentNumberFormat, input.HTMLTemplate, input.TagIDs)
+		if err != nil {
+			return DocumentTemplate{}, err
+		}
+		if err := setAccess(ctx, pool, kindTemplate, tmpl.ID, newAccess(nil, "", 0)); err != nil {
+			return DocumentTemplate{}, err
+		}
+		return tmpl, nil
 	}), "documents", "services", "create_document_template")
 
 	app.SetItem(UpdateDocumentTemplateFunc(func(ctx context.Context, id int64, input DocumentTemplateWrite) (DocumentTemplate, error) {
@@ -270,7 +280,7 @@ func installServices(app *core.App) {
 		if limit <= 0 {
 			limit = 20
 		}
-		rows, _, err := listDocumentTemplates(ctx, pool, model, query, "", 1, limit)
+		rows, _, err := listDocumentTemplates(ctx, pool, model, query, "", 1, limit, nil)
 		return rows, err
 	}), "documents", "services", "search_document_templates")
 
