@@ -11,6 +11,9 @@ import (
 
 const routeOwner = "todo"
 
+// AllowAccess is the todo allowlist. Baseline is admin. Unassigned is excluded. Superuser always passes.
+const AllowAccess = "todo.access"
+
 const (
 	nameList         = "list"
 	nameListQuery    = "list_query"
@@ -50,6 +53,9 @@ func routeTable() []routeSpec {
 }
 
 func installRoutes(app *core.App) error {
+	if err := usersLib.SetAllowlist(app, AllowAccess, []string{usersLib.RoleAdmin}); err != nil {
+		return err
+	}
 	for _, spec := range routeTable() {
 		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guardedHandler(spec.handle)); err != nil {
 			return err
@@ -71,11 +77,11 @@ func installRoutes(app *core.App) error {
 	return nil
 }
 
-func roleAllowed(actor usersLib.Actor) bool {
+func roleAllowed(app *core.App, actor usersLib.Actor) bool {
 	if actor.Superuser {
 		return true
 	}
-	return actor.Role == usersLib.RoleAdmin
+	return usersLib.Allowed(app, AllowAccess, actor.Role)
 }
 
 func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
@@ -90,7 +96,7 @@ func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
 				http.Error(w, "unauthenticated", http.StatusUnauthorized)
 				return
 			}
-			if !roleAllowed(actor) {
+			if !roleAllowed(a, actor) {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}
