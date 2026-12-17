@@ -23,12 +23,26 @@ type PluginMeta struct {
 	Url string
 }
 
+type PhaseEvent struct {
+	Plugin          string `json:"plugin"`
+	Phase           string `json:"phase"`
+	Stage           string `json:"stage"`
+	Status          string `json:"status"`
+	TotalPhases     int    `json:"total_phases"`
+	PhasesCompleted int    `json:"phases_completed"`
+	PhasesRemaining int    `json:"phases_remaining"`
+}
+
+// PhaseHook is invoked before and after each phase's Begin and End methods.
+type PhaseHook func(app App, event PhaseEvent)
+
 type Plugin struct {
 	PluginMeta
 	Dependencies []PluginMeta
 	Provide      []Phase
 	Register     []Phase
 	Run          []Phase
+	PhaseHooks   []PhaseHook
 }
 
 func Run(plugins ...Plugin) (err error) {
@@ -59,24 +73,142 @@ func Run(plugins ...Plugin) (err error) {
 		return err
 	}
 
-	app := &App{}
+	var phaseHooks []PhaseHook
+	phaseOwner := make(map[PhaseMeta]PluginMeta, len(phases))
+	for _, p := range plugins {
+		phaseHooks = append(phaseHooks, p.PhaseHooks...)
+		for _, ph := range p.Provide {
+			phaseOwner[ph.PhaseMeta] = p.PluginMeta
+		}
+		for _, ph := range p.Register {
+			phaseOwner[ph.PhaseMeta] = p.PluginMeta
+		}
+		for _, ph := range p.Run {
+			phaseOwner[ph.PhaseMeta] = p.PluginMeta
+		}
+	}
 
-	for _, phase := range phases {
+	app := &App{}
+	totalPhases := len(phases)
+	app.SetItem(totalPhases, "core", "total_phases")
+
+	var currentComplete func()
+	app.SetItem(func() {
+		if currentComplete != nil {
+			currentComplete()
+		}
+	}, "core", phaseCompleteKey)
+
+	for i, phase := range phases {
+		owner := phaseOwner[phase.PhaseMeta]
+		completed := i
+		remaining := totalPhases - completed
+		completedAfter := i + 1
+		remainingAfter := totalPhases - completedAfter
+		beginCompleted := false
+
+		completeBegin := func() {
+			if beginCompleted {
+				return
+			}
+			beginCompleted = true
+			emitPhaseEvent(phaseHooks, app, PhaseEvent{
+				Plugin:          owner.Name,
+				Phase:           phase.Name,
+				Stage:           "begin",
+				Status:          "completed",
+				TotalPhases:     totalPhases,
+				PhasesCompleted: completedAfter,
+				PhasesRemaining: remainingAfter,
+			})
+		}
+		currentComplete = completeBegin
+
+		emitPhaseEvent(phaseHooks, app, PhaseEvent{
+			Plugin:          owner.Name,
+			Phase:           phase.Name,
+			Stage:           "begin",
+			Status:          "running",
+			TotalPhases:     totalPhases,
+			PhasesCompleted: completed,
+			PhasesRemaining: remaining,
+		})
+
 		err = phase.Begin(app)
+		currentComplete = nil
 		if err != nil {
+			emitPhaseEvent(phaseHooks, app, PhaseEvent{
+				Plugin:          owner.Name,
+				Phase:           phase.Name,
+				Stage:           "begin",
+				Status:          "failed",
+				TotalPhases:     totalPhases,
+				PhasesCompleted: completed,
+				PhasesRemaining: remaining,
+			})
 			return err
 		}
 
-		defer func(p Phase) {
+		completeBegin()
+
+		defer func(p Phase, pluginMeta PluginMeta, comp, rem int) {
+			emitPhaseEvent(phaseHooks, app, PhaseEvent{
+				Plugin:          pluginMeta.Name,
+				Phase:           p.Name,
+				Stage:           "end",
+				Status:          "running",
+				TotalPhases:     totalPhases,
+				PhasesCompleted: comp,
+				PhasesRemaining: rem,
+			})
 			endErr := p.End(app)
+			status := "completed"
 			if endErr != nil {
+				status = "failed"
 				err = errors.Join(err, endErr)
 			}
-		}(phase)
+			emitPhaseEvent(phaseHooks, app, PhaseEvent{
+				Plugin:          pluginMeta.Name,
+				Phase:           p.Name,
+				Stage:           "end",
+				Status:          status,
+				TotalPhases:     totalPhases,
+				PhasesCompleted: comp,
+				PhasesRemaining: rem,
+			})
+		}(phase, owner, completedAfter, remainingAfter)
 
 	}
 
 	return err
+}
+
+const phaseCompleteKey = "complete_phase"
+
+// CompleteRunningPhase marks the currently executing phase's Begin stage as
+// completed and emits its completion event immediately. This is intended for
+// long-lived blocking phases (such as an HTTP server command) that are ready
+// before Begin returns. Calling it multiple times during the same phase or
+// outside core.Run is a no-op.
+func CompleteRunningPhase(app *App) {
+	if app == nil {
+		return
+	}
+	if fn, ok := app.GetItem[func()]("core", phaseCompleteKey); ok && fn != nil {
+		fn()
+	}
+}
+
+func emitPhaseEvent(hooks []PhaseHook, app *App, event PhaseEvent) {
+	if len(hooks) == 0 {
+		return
+	}
+	snapshot := *app
+	for _, hook := range hooks {
+		if hook != nil {
+			hook(snapshot, event)
+		}
+	}
 }
 
 // ValidatePluginFingerprints checks that every plugin and every dependency declares a

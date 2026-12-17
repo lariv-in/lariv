@@ -61,6 +61,8 @@ func serve(app *core.App) error {
 		return err
 	}
 
+	core.CompleteRunningPhase(app)
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return serveUntilDone(&server, listener, ctx)

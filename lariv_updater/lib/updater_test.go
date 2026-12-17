@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/ecdsa"
@@ -9,6 +10,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"io"
@@ -16,10 +18,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/lariv-in/lariv/core"
 )
 
 func TestParsePublicKey(t *testing.T) {
@@ -88,7 +95,8 @@ func TestValidateConfig(t *testing.T) {
 	pubB64 := base64.StdEncoding.EncodeToString(pub)
 
 	deps, err := validateConfig(&Config{Deployments: map[string]DeploymentConfig{
-		"app1": {BinaryPath: "/opt/app1/bin", RestartCommand: "systemctl restart app1", PublicKey: pubB64},
+		"app1": {BinaryPath: "/opt/app1/bin", PIDFilePath: "/run/app1.pid", PublicKey: pubB64},
+		"app2": {BinaryPath: "/opt/app2/bin", PIDFilePath: "/run/app2.pid", Cwd: "/srv/app2", Args: []string{"serve"}, PublicKey: pubB64},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -96,13 +104,19 @@ func TestValidateConfig(t *testing.T) {
 	if !bytes.Equal(deps["app1"].parsedKey, pub) {
 		t.Fatal("parsedKey mismatch")
 	}
+	if deps["app1"].Cwd != "/opt/app1" {
+		t.Fatalf("default Cwd = %q, want /opt/app1", deps["app1"].Cwd)
+	}
+	if deps["app2"].Cwd != "/srv/app2" || len(deps["app2"].Args) != 1 || deps["app2"].Args[0] != "serve" {
+		t.Fatalf("app2 config = %+v", deps["app2"])
+	}
 
 	bad := map[string]*Config{
-		"nil":                     nil,
-		"empty deployments":       {},
-		"missing binary_path":     {Deployments: map[string]DeploymentConfig{"a": {RestartCommand: "r", PublicKey: pubB64}}},
-		"missing restart_command": {Deployments: map[string]DeploymentConfig{"a": {BinaryPath: "/b", PublicKey: pubB64}}},
-		"invalid public_key":      {Deployments: map[string]DeploymentConfig{"a": {BinaryPath: "/b", RestartCommand: "r", PublicKey: "bad"}}},
+		"nil":                   nil,
+		"empty deployments":     {},
+		"missing binary_path":   {Deployments: map[string]DeploymentConfig{"a": {PIDFilePath: "/run/a.pid", PublicKey: pubB64}}},
+		"missing pid_file_path": {Deployments: map[string]DeploymentConfig{"a": {BinaryPath: "/b", PublicKey: pubB64}}},
+		"invalid public_key":    {Deployments: map[string]DeploymentConfig{"a": {BinaryPath: "/b", PIDFilePath: "/run/a.pid", PublicKey: "bad"}}},
 	}
 	for name, cfg := range bad {
 		if _, err := validateConfig(cfg); err == nil {
@@ -185,8 +199,8 @@ func newTestDeployments(t *testing.T) (deps map[string]DeploymentConfig, priv1 e
 		}
 	}
 	deps, err = validateConfig(&Config{Deployments: map[string]DeploymentConfig{
-		"app1": {BinaryPath: bin1, RestartCommand: "restart-app1", PublicKey: base64.StdEncoding.EncodeToString(pub1)},
-		"app2": {BinaryPath: bin2, RestartCommand: "restart-app2", PublicKey: base64.StdEncoding.EncodeToString(pub2)},
+		"app1": {BinaryPath: bin1, PIDFilePath: filepath.Join(dir, "app1.pid"), PublicKey: base64.StdEncoding.EncodeToString(pub1)},
+		"app2": {BinaryPath: bin2, PIDFilePath: filepath.Join(dir, "app2.pid"), PublicKey: base64.StdEncoding.EncodeToString(pub2)},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -194,11 +208,11 @@ func newTestDeployments(t *testing.T) (deps map[string]DeploymentConfig, priv1 e
 	return deps, priv1, bin1, bin2
 }
 
-func stubRestart(t *testing.T, fn func(command string) ([]byte, error)) {
+func stubDeploy(t *testing.T, fn func(ctx context.Context, w http.ResponseWriter, dep DeploymentConfig) error) {
 	t.Helper()
-	orig := restartFn
-	t.Cleanup(func() { restartFn = orig })
-	restartFn = func(_ context.Context, command string) ([]byte, error) { return fn(command) }
+	orig := deployFn
+	t.Cleanup(func() { deployFn = orig })
+	deployFn = fn
 }
 
 func TestUpdateHandler(t *testing.T) {
@@ -207,27 +221,28 @@ func TestUpdateHandler(t *testing.T) {
 	binary := []byte("new-app1-binary")
 	sig := ed25519.Sign(priv1, binary)
 
-	var ran []string
-	stubRestart(t, func(command string) ([]byte, error) {
-		ran = append(ran, command)
+	var deployed []string
+	stubDeploy(t, func(_ context.Context, w http.ResponseWriter, dep DeploymentConfig) error {
+		deployed = append(deployed, dep.BinaryPath)
 		data, _ := os.ReadFile(bin1)
 		if string(data) != string(binary) {
-			t.Errorf("binary not written before restart: %q", data)
+			t.Errorf("binary not written before deploy: %q", data)
 		}
-		return []byte("restarted\n"), nil
+		w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("{\"status\":\"completed\"}\n"))
+		return nil
 	})
 
-	// success: 200 with command output, binary written
 	rec := postUpdate(t, handler, "app1", binary, sig)
-	if rec.Code != http.StatusOK || rec.Body.String() != "restarted\n" {
+	if rec.Code != http.StatusOK || rec.Body.String() != "{\"status\":\"completed\"}\n" {
 		t.Fatalf("status = %d, body = %q", rec.Code, rec.Body)
 	}
-	if len(ran) != 1 || ran[0] != "restart-app1" {
-		t.Fatalf("ran = %v", ran)
+	if len(deployed) != 1 || deployed[0] != bin1 {
+		t.Fatalf("deployed = %v", deployed)
 	}
 
-	// invalid payload cases: 400, nothing written or run
-	ran = nil
+	deployed = nil
 	for name, rec := range map[string]*httptest.ResponseRecorder{
 		"tampered binary": postUpdate(t, handler, "app1", []byte("tampered"), sig),
 		"wrong key":       postUpdate(t, handler, "app2", binary, sig),
@@ -239,29 +254,27 @@ func TestUpdateHandler(t *testing.T) {
 			t.Errorf("%s: status = %d, body = %q", name, rec.Code, rec.Body)
 		}
 	}
-	if len(ran) != 0 {
-		t.Fatalf("command ran on invalid payload: %v", ran)
+	if len(deployed) != 0 {
+		t.Fatalf("deploy ran on invalid payload: %v", deployed)
 	}
 	if got, _ := os.ReadFile(bin2); string(got) != "old" {
 		t.Fatalf("app2 binary modified: %q", got)
 	}
 
-	// unknown deployment: 404
 	if rec := postUpdate(t, handler, "nope", binary, sig); rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown deployment status = %d", rec.Code)
 	}
 }
 
-func TestUpdateHandlerCommandFailure(t *testing.T) {
+func TestUpdateHandlerDeployFailure(t *testing.T) {
 	deps, priv1, _, _ := newTestDeployments(t)
-	stubRestart(t, func(string) ([]byte, error) {
-		return []byte("boom output\n"), errors.New("exit status 3")
+	stubDeploy(t, func(context.Context, http.ResponseWriter, DeploymentConfig) error {
+		return errors.New("exit status 3")
 	})
 	binary := []byte("bin")
 	rec := postUpdate(t, updateHandler(deps), "app1", binary, ed25519.Sign(priv1, binary))
-	body := rec.Body.String()
-	if rec.Code != http.StatusInternalServerError || !strings.Contains(body, "exit status 3") || !strings.Contains(body, "boom output") {
-		t.Fatalf("status = %d, body = %q", rec.Code, body)
+	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "exit status 3") {
+		t.Fatalf("status = %d, body = %q", rec.Code, rec.Body)
 	}
 }
 
@@ -269,14 +282,14 @@ func TestUpdateHandlerWriteFailure(t *testing.T) {
 	_, priv, _, _ := newTestDeployments(t)
 	pub := priv.Public().(ed25519.PublicKey)
 	deps, err := validateConfig(&Config{Deployments: map[string]DeploymentConfig{
-		"x": {BinaryPath: "/nonexistent-dir/bin", RestartCommand: "true", PublicKey: base64.StdEncoding.EncodeToString(pub)},
+		"x": {BinaryPath: "/nonexistent-dir/bin", PIDFilePath: "/tmp/x.pid", PublicKey: base64.StdEncoding.EncodeToString(pub)},
 	}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	stubRestart(t, func(string) ([]byte, error) {
-		t.Error("command ran after write failure")
-		return nil, nil
+	stubDeploy(t, func(context.Context, http.ResponseWriter, DeploymentConfig) error {
+		t.Error("deploy ran after write failure")
+		return nil
 	})
 	binary := []byte("bin")
 	rec := postUpdate(t, updateHandler(deps), "x", binary, ed25519.Sign(priv, binary))
@@ -285,32 +298,331 @@ func TestUpdateHandlerWriteFailure(t *testing.T) {
 	}
 }
 
-func TestRealCommand(t *testing.T) {
-	deps, priv1, _, _ := newTestDeployments(t)
-	dep := deps["app1"]
-	dep.RestartCommand = "echo out; echo err >&2"
-	deps["app1"] = dep
+func TestKillFromPIDFile(t *testing.T) {
+	dir := t.TempDir()
+
+	// Missing PID file is a no-op.
+	if err := killFromPIDFile(filepath.Join(dir, "missing.pid")); err != nil {
+		t.Fatalf("missing pid file: %v", err)
+	}
+
+	// Stale PID file (dead process) is a no-op.
+	deadCmd := exec.Command("true")
+	if err := deadCmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	stalePID := filepath.Join(dir, "stale.pid")
+	if err := writePIDFile(stalePID, deadCmd.Process.Pid); err != nil {
+		t.Fatal(err)
+	}
+	if err := killFromPIDFile(stalePID); err != nil {
+		t.Fatalf("stale pid file: %v", err)
+	}
+
+	// Live process killed via SIGTERM.
+	cmd := exec.Command("sleep", "60")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	waitDone := make(chan error, 1)
+	go func() { waitDone <- cmd.Wait() }()
+	t.Cleanup(func() {
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+	})
+
+	livePID := filepath.Join(dir, "live.pid")
+	if err := writePIDFile(livePID, cmd.Process.Pid); err != nil {
+		t.Fatal(err)
+	}
+	if err := killFromPIDFile(livePID); err != nil {
+		t.Fatalf("kill live process: %v", err)
+	}
+	select {
+	case <-waitDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("process did not exit after SIGTERM")
+	}
+
+	// Process ignoring SIGTERM falls back to SIGKILL.
+	origGrace := sigtermGracePeriod
+	sigtermGracePeriod = 200 * time.Millisecond
+	t.Cleanup(func() { sigtermGracePeriod = origGrace })
+
+	trapCmd := exec.Command("sh", "-c", "trap '' TERM; while true; do sleep 1; done")
+	if err := trapCmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	trapDone := make(chan error, 1)
+	go func() { trapDone <- trapCmd.Wait() }()
+	t.Cleanup(func() {
+		if trapCmd.Process != nil {
+			_ = trapCmd.Process.Kill()
+		}
+	})
+
+	trapPID := filepath.Join(dir, "trap.pid")
+	if err := writePIDFile(trapPID, trapCmd.Process.Pid); err != nil {
+		t.Fatal(err)
+	}
+	if err := killFromPIDFile(trapPID); err != nil {
+		t.Fatalf("kill SIGTERM-ignoring process: %v", err)
+	}
+	select {
+	case <-trapDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("process did not exit after SIGKILL fallback")
+	}
+}
+
+func TestRealDeployStreamsPhaseEvents(t *testing.T) {
+	helperBytes := buildTestServiceBinary(t)
+
+	dir := t.TempDir()
+	binPath := filepath.Join(dir, "service")
+	pidPath := filepath.Join(dir, "pids", "service.pid")
+	cwdPath := filepath.Join(dir, "workdir")
+	if err := os.MkdirAll(cwdPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(binPath, []byte("placeholder"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	pub, priv, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		if data, err := os.ReadFile(pidPath); err == nil {
+			if pid, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil && pid > 0 {
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+			}
+		}
+	})
+
+	deps, err := validateConfig(&Config{Deployments: map[string]DeploymentConfig{
+		"svc": {
+			BinaryPath:  binPath,
+			PIDFilePath: pidPath,
+			Cwd:         cwdPath,
+			Args:        []string{"ok"},
+			PublicKey:   base64.StdEncoding.EncodeToString(pub),
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	srv := httptest.NewServer(updateHandler(deps))
 	t.Cleanup(srv.Close)
 
-	binary := []byte("real")
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	resp := postUpdateServer(t, ctx, srv.URL, "app1", binary, ed25519.Sign(priv1, binary))
-	defer resp.Body.Close()
+
+	// 1. Initial deployment: streams PhaseEvents and leaves child running.
+	sig := ed25519.Sign(priv, helperBytes)
+	resp := postUpdateServer(t, ctx, srv.URL, "svc", helperBytes, sig)
 	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "out") || !strings.Contains(string(body), "err") {
-		t.Fatalf("status = %d, body = %q", resp.StatusCode, body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("deploy 1 status = %d, body = %q", resp.StatusCode, body)
 	}
 
-	dep.RestartCommand = "echo partial; exit 7"
-	deps["app1"] = dep
-	resp2 := postUpdateServer(t, ctx, srv.URL, "app1", binary, ed25519.Sign(priv1, binary))
-	defer resp2.Body.Close()
-	body, _ = io.ReadAll(resp2.Body)
-	if resp2.StatusCode != http.StatusInternalServerError || !strings.Contains(string(body), "partial") {
-		t.Fatalf("status = %d, body = %q", resp2.StatusCode, body)
+	events := parseNDJSONEvents(t, body)
+	if len(events) != 2 {
+		t.Fatalf("expected 2 events, got %d: %s", len(events), body)
 	}
+	if events[0].Status != "running" || events[1].Status != "completed" || events[1].PhasesRemaining != 0 {
+		t.Fatalf("unexpected events: %+v", events)
+	}
+
+	pid1 := readPIDFile(t, pidPath)
+	if err := syscall.Kill(pid1, 0); err != nil {
+		t.Fatalf("deployed process %d not alive after HTTP 200: %v", pid1, err)
+	}
+	gotCwd, err := os.ReadFile(filepath.Join(cwdPath, "ran_in_cwd.txt"))
+	if err != nil || string(gotCwd) != "ok" {
+		t.Fatalf("cwd/args check failed: got=%q, err=%v", gotCwd, err)
+	}
+
+	// 2. Subsequent deployment kills pid1 and starts a new process.
+	resp2 := postUpdateServer(t, ctx, srv.URL, "svc", helperBytes, sig)
+	body2, _ := io.ReadAll(resp2.Body)
+	resp2.Body.Close()
+	if resp2.StatusCode != http.StatusOK {
+		t.Fatalf("deploy 2 status = %d, body = %q", resp2.StatusCode, body2)
+	}
+
+	pid2 := readPIDFile(t, pidPath)
+	if pid2 == pid1 {
+		t.Fatalf("expected new pid, still %d", pid2)
+	}
+	if !waitForProcessExit(pid1, 2*time.Second) {
+		t.Fatalf("old process %d still alive after replacement", pid1)
+	}
+	if err := syscall.Kill(pid2, 0); err != nil {
+		t.Fatalf("new process %d not alive: %v", pid2, err)
+	}
+
+	// 3. Early crash before emitting .sock returns 500 with stderr.
+	dep := deps["svc"]
+	dep.Args = []string{"crash-early"}
+	deps["svc"] = dep
+	resp3 := postUpdateServer(t, ctx, srv.URL, "svc", helperBytes, sig)
+	body3, _ := io.ReadAll(resp3.Body)
+	resp3.Body.Close()
+	if resp3.StatusCode != http.StatusInternalServerError || !strings.Contains(string(body3), "boom before socket") {
+		t.Fatalf("early crash status = %d, body = %q", resp3.StatusCode, body3)
+	}
+
+	// 4. Mid-stream phase failure emits {"error": ...} JSON line.
+	dep.Args = []string{"fail-phase"}
+	deps["svc"] = dep
+	resp4 := postUpdateServer(t, ctx, srv.URL, "svc", helperBytes, sig)
+	body4, _ := io.ReadAll(resp4.Body)
+	resp4.Body.Close()
+	if resp4.StatusCode != http.StatusOK || !strings.Contains(string(body4), `"error"`) {
+		t.Fatalf("mid-stream failure status = %d, body = %q", resp4.StatusCode, body4)
+	}
+}
+
+func buildTestServiceBinary(t *testing.T) []byte {
+	t.Helper()
+	dir := t.TempDir()
+	src := filepath.Join(dir, "main.go")
+	bin := filepath.Join(dir, "svc")
+
+	code := `package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+)
+
+type phaseEvent struct {
+	Plugin          string ` + "`json:\"plugin\"`" + `
+	Phase           string ` + "`json:\"phase\"`" + `
+	Stage           string ` + "`json:\"stage\"`" + `
+	Status          string ` + "`json:\"status\"`" + `
+	TotalPhases     int    ` + "`json:\"total_phases\"`" + `
+	PhasesCompleted int    ` + "`json:\"phases_completed\"`" + `
+	PhasesRemaining int    ` + "`json:\"phases_remaining\"`" + `
+}
+
+func main() {
+	mode := "ok"
+	if len(os.Args) > 1 {
+		mode = os.Args[1]
+	}
+	if mode == "crash-early" {
+		fmt.Fprintln(os.Stderr, "boom before socket")
+		os.Exit(2)
+	}
+	_ = os.WriteFile("ran_in_cwd.txt", []byte(mode), 0o644)
+
+	tmpDir, err := os.MkdirTemp("", "test-phase-stream-*")
+	if err != nil {
+		os.Exit(1)
+	}
+	defer os.RemoveAll(tmpDir)
+
+	sockPath := filepath.Join(tmpDir, "socket.sock")
+	ln, err := net.Listen("unix", sockPath)
+	if err != nil {
+		os.Exit(1)
+	}
+	defer ln.Close()
+
+	fmt.Println("starting service...")
+	fmt.Println(sockPath)
+
+	conn, err := ln.Accept()
+	if err != nil {
+		os.Exit(1)
+	}
+
+	enc := json.NewEncoder(conn)
+	_ = enc.Encode(phaseEvent{
+		Plugin: "test.plugin", Phase: "test.plugin.run", Stage: "begin",
+		Status: "running", TotalPhases: 1, PhasesCompleted: 0, PhasesRemaining: 1,
+	})
+	if mode == "fail-phase" {
+		_ = enc.Encode(phaseEvent{
+			Plugin: "test.plugin", Phase: "test.plugin.run", Stage: "begin",
+			Status: "failed", TotalPhases: 1, PhasesCompleted: 0, PhasesRemaining: 1,
+		})
+		conn.Close()
+		return
+	}
+	_ = enc.Encode(phaseEvent{
+		Plugin: "test.plugin", Phase: "test.plugin.run", Stage: "begin",
+		Status: "completed", TotalPhases: 1, PhasesCompleted: 1, PhasesRemaining: 0,
+	})
+	conn.Close()
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
+	select {
+	case <-sigCh:
+	case <-time.After(30 * time.Second):
+	}
+}
+`
+	if err := os.WriteFile(src, []byte(code), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command("go", "build", "-o", bin, src).CombinedOutput()
+	if err != nil {
+		t.Fatalf("build test service binary: %v\n%s", err, out)
+	}
+	data, err := os.ReadFile(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func parseNDJSONEvents(t *testing.T, data []byte) []core.PhaseEvent {
+	t.Helper()
+	var events []core.PhaseEvent
+	scanner := bufio.NewScanner(bytes.NewReader(data))
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		var ev core.PhaseEvent
+		if err := json.Unmarshal([]byte(line), &ev); err != nil {
+			t.Fatalf("unmarshal event %q: %v", line, err)
+		}
+		events = append(events, ev)
+	}
+	if err := scanner.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return events
+}
+
+func readPIDFile(t *testing.T, path string) int {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read pid file %s: %v", path, err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil || pid <= 0 {
+		t.Fatalf("invalid pid in %s: %q", path, data)
+	}
+	return pid
 }
 
 func postRaw(handler http.Handler) *httptest.ResponseRecorder {

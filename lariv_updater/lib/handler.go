@@ -1,7 +1,6 @@
 package lib
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -20,17 +19,18 @@ const (
 // instead of silently truncated to SignatureSize.
 const ed25519SignatureLimit = 64 + 1
 
-// restartFn runs a deployment's restart command and returns its output. Tests replace it.
-var restartFn = defaultRestartCommand
+// deployFn replaces the running deployment process and streams its startup
+// phase events to w. Tests replace it.
+var deployFn = defaultDeploy
 
 var errInvalidPayload = errors.New("invalid payload")
 
 // updateHandler responds with:
 //
-//	200  the command exited 0; body is the command output
+//	200  NDJSON stream of core.PhaseEvent lines (and optional trailing {"error": ...} on mid-stream failure)
 //	400  "Invalid payload: ..." for a missing/malformed field or a signature that does not match
 //	404  the deployment does not exist
-//	500  anything else (write failure, non-zero exit); body is a message, then the command output if it ran
+//	500  anything else (write failure or pre-stream startup/socket failure)
 func updateHandler(deployments map[string]DeploymentConfig) http.Handler {
 	locks := make(map[string]*sync.Mutex, len(deployments))
 	for name := range deployments {
@@ -78,17 +78,11 @@ func updateHandler(deployments map[string]DeploymentConfig) http.Handler {
 			return
 		}
 
-		output, err := restartFn(context.WithoutCancel(r.Context()), dep.RestartCommand)
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		if err != nil {
-			log.Printf("lariv_updater: deployment %s: restart command: %v", name, err)
-			w.WriteHeader(http.StatusInternalServerError)
-			fmt.Fprintf(w, "Restart command failed: %v\n", err)
-			w.Write(output)
+		if err := deployFn(r.Context(), w, dep); err != nil {
+			log.Printf("lariv_updater: deployment %s: deploy: %v", name, err)
+			http.Error(w, fmt.Sprintf("Deployment failed: %v", err), http.StatusInternalServerError)
 			return
 		}
-		w.WriteHeader(http.StatusOK)
-		w.Write(output)
 	})
 }
 

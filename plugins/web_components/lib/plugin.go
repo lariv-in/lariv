@@ -28,12 +28,6 @@ var (
 		Fingerprint: uuid.MustParse("a2f39d6e-3e72-4f9b-8c1a-45e6a9c4b112"),
 		Url:         "https://github.com/lariv-in/lariv/plugins/web_components",
 	}
-	ValidateWebComponentsConfigPhaseMeta = core.PhaseMeta{
-		Name:        "lariv.web_components.validate_config",
-		Version:     "v0.0.1",
-		Fingerprint: uuid.MustParse("5c8d1f3a-9e04-4d82-a3b7-61e4b8c7d209"),
-		Url:         "https://github.com/lariv-in/lariv/plugins/web_components",
-	}
 )
 
 func GetPlugin() core.Plugin {
@@ -86,16 +80,6 @@ func GetPlugin() core.Plugin {
 				PhaseInterface: RegisterConfigPhase{},
 				PhaseMeta:      RegisterWebComponentsConfigPhaseMeta,
 				Dependencies:   []core.PhaseMeta{configlib.ProvideConfigPhaseMeta},
-			},
-		},
-		Run: []core.Phase{
-			{
-				PhaseInterface: ValidateConfigPhase{},
-				PhaseMeta:      ValidateWebComponentsConfigPhaseMeta,
-				Dependencies: []core.PhaseMeta{
-					RegisterWebComponentsConfigPhaseMeta,
-					configlib.ParseConfigPhaseMeta,
-				},
 			},
 		},
 	}

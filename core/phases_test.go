@@ -109,3 +109,67 @@ func TestTopoSortPhasesAfterIsOptional(t *testing.T) {
 		t.Fatalf("ValidatePhases: %v", err)
 	}
 }
+
+type readyNotifyPhase struct {
+	onReady func(app *App)
+}
+
+func (p readyNotifyPhase) Begin(app *App) error {
+	CompleteRunningPhase(app)
+	CompleteRunningPhase(app) // idempotent
+	if p.onReady != nil {
+		p.onReady(app)
+	}
+	return nil
+}
+
+func (readyNotifyPhase) End(*App) error { return nil }
+
+func TestCompleteRunningPhase(t *testing.T) {
+	CompleteRunningPhase(nil)
+	CompleteRunningPhase(&App{})
+
+	var events []PhaseEvent
+	var eventsWhileInsideBegin int
+
+	plugin := Plugin{
+		PluginMeta: PluginMeta{
+			Name:        "test.plugin",
+			Version:     "v0.0.1",
+			Fingerprint: uuid.New(),
+		},
+		Run: []Phase{
+			{
+				PhaseInterface: readyNotifyPhase{
+					onReady: func(*App) {
+						eventsWhileInsideBegin = len(events)
+					},
+				},
+				PhaseMeta: PhaseMeta{
+					Name:        "test.plugin.run",
+					Version:     "v0.0.1",
+					Fingerprint: uuid.New(),
+				},
+			},
+		},
+		PhaseHooks: []PhaseHook{
+			func(_ App, ev PhaseEvent) {
+				events = append(events, ev)
+			},
+		},
+	}
+
+	if err := Run(plugin); err != nil {
+		t.Fatalf("Run failed: %v", err)
+	}
+
+	if eventsWhileInsideBegin != 2 {
+		t.Fatalf("expected 2 events before Begin returned (running + completed), got %d: %+v", eventsWhileInsideBegin, events)
+	}
+	if len(events) != 4 {
+		t.Fatalf("expected 4 total events (begin running/completed, end running/completed), got %d: %+v", len(events), events)
+	}
+	if events[1].Stage != "begin" || events[1].Status != "completed" || events[1].PhasesCompleted != 1 || events[1].PhasesRemaining != 0 {
+		t.Fatalf("unexpected begin/completed event: %+v", events[1])
+	}
+}

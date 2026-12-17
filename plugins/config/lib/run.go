@@ -9,6 +9,12 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
+// Validator is optionally implemented by registered config structs to validate
+// their fields immediately after decoding.
+type Validator interface {
+	Validate() error
+}
+
 type ParseConfigPhase struct{}
 
 // TODO: Make this more robust so that undefined keys are caught
@@ -28,6 +34,11 @@ func (ParseConfigPhase) Begin(app *core.App) error {
 		err = meta.PrimitiveDecode(configParsed[configKey], configPtr)
 		if err != nil {
 			return errors.Join(fmt.Errorf("Failure while parsing config for plugin %s", configKey), err)
+		}
+		if v, ok := configPtr.(Validator); ok {
+			if err := v.Validate(); err != nil {
+				return errors.Join(fmt.Errorf("Failure while validating config for plugin %s", configKey), err)
+			}
 		}
 	}
 

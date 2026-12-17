@@ -14,6 +14,22 @@ type Config struct {
 	DefaultCountry string `toml:"defaultCountry"`
 }
 
+// Validate normalizes and validates the [web_components] configuration.
+func (c *Config) Validate() error {
+	if c == nil {
+		return errors.New("web_components config not set")
+	}
+	country := strings.ToUpper(strings.TrimSpace(c.DefaultCountry))
+	if country == "" {
+		return errors.New("[web_components].defaultCountry is required")
+	}
+	if phonenumbers.GetCountryCodeForRegion(country) == 0 {
+		return fmt.Errorf("invalid [web_components].defaultCountry %q: must be a valid ISO 3166-1 alpha-2 country code", country)
+	}
+	c.DefaultCountry = country
+	return nil
+}
+
 type RegisterConfigPhase struct{}
 
 func (RegisterConfigPhase) Begin(app *core.App) error {
@@ -22,27 +38,5 @@ func (RegisterConfigPhase) Begin(app *core.App) error {
 }
 
 func (RegisterConfigPhase) End(app *core.App) error {
-	return nil
-}
-
-type ValidateConfigPhase struct{}
-
-func (ValidateConfigPhase) Begin(app *core.App) error {
-	cfg, ok := app.GetItem[*Config]("config", "web_components")
-	if !ok || cfg == nil {
-		return errors.New("web_components config not set")
-	}
-	country := strings.ToUpper(strings.TrimSpace(cfg.DefaultCountry))
-	if country == "" {
-		return errors.New("[web_components].defaultCountry is required")
-	}
-	if phonenumbers.GetCountryCodeForRegion(country) == 0 {
-		return fmt.Errorf("invalid [web_components].defaultCountry %q: must be a valid ISO 3166-1 alpha-2 country code", country)
-	}
-	cfg.DefaultCountry = country
-	return nil
-}
-
-func (ValidateConfigPhase) End(app *core.App) error {
 	return nil
 }

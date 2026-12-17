@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/pem"
 	"fmt"
+	"path/filepath"
 	"strings"
 )
 
@@ -17,19 +18,23 @@ import (
 //	Address = ":8080"
 //
 //	[lariv_updater.deployments.myapp]
-//	binary_path     = "/opt/myapp/myapp"
-//	restart_command = "systemctl restart myapp"
-//	public_key      = "<base64 Ed25519 key>"
+//	binary_path   = "/opt/myapp/myapp"
+//	pid_file_path = "/run/myapp.pid"
+//	cwd           = "/opt/myapp"
+//	args          = ["serve"]
+//	public_key    = "<base64 Ed25519 key>"
 type Config struct {
 	Deployments map[string]DeploymentConfig `toml:"deployments"`
 }
 
-// DeploymentConfig defines the target binary, restart command, and signing key
-// for a single deployment.
+// DeploymentConfig defines the target binary, PID file, working directory,
+// arguments, and signing key for a single deployment.
 type DeploymentConfig struct {
-	BinaryPath     string `toml:"binary_path"`
-	RestartCommand string `toml:"restart_command"`
-	PublicKey      string `toml:"public_key"`
+	BinaryPath  string   `toml:"binary_path"`
+	PIDFilePath string   `toml:"pid_file_path"`
+	Cwd         string   `toml:"cwd"`
+	Args        []string `toml:"args"`
+	PublicKey   string   `toml:"public_key"`
 
 	parsedKey ed25519.PublicKey
 }
@@ -47,8 +52,11 @@ func validateConfig(cfg *Config) (map[string]DeploymentConfig, error) {
 		if strings.TrimSpace(dep.BinaryPath) == "" {
 			return nil, fmt.Errorf("deployment %q: binary_path is required", name)
 		}
-		if strings.TrimSpace(dep.RestartCommand) == "" {
-			return nil, fmt.Errorf("deployment %q: restart_command is required", name)
+		if strings.TrimSpace(dep.PIDFilePath) == "" {
+			return nil, fmt.Errorf("deployment %q: pid_file_path is required", name)
+		}
+		if strings.TrimSpace(dep.Cwd) == "" {
+			dep.Cwd = filepath.Dir(dep.BinaryPath)
 		}
 		pub, err := parsePublicKey(dep.PublicKey)
 		if err != nil {

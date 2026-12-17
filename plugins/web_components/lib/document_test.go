@@ -87,18 +87,18 @@ func TestWebComponentsDefaultCountryValidation(t *testing.T) {
 	if err := (RegisterConfigPhase{}).Begin(app); err != nil {
 		t.Fatalf("RegisterConfigPhase: %v", err)
 	}
-	if err := (ValidateConfigPhase{}).Begin(app); err == nil || !strings.Contains(err.Error(), "[web_components].defaultCountry is required") {
+	cfg, _ := app.GetItem[*Config]("config", "web_components")
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "[web_components].defaultCountry is required") {
 		t.Fatalf("expected required error, got %v", err)
 	}
 
-	cfg, _ := app.GetItem[*Config]("config", "web_components")
 	cfg.DefaultCountry = "INVALID"
-	if err := (ValidateConfigPhase{}).Begin(app); err == nil || !strings.Contains(err.Error(), "invalid [web_components].defaultCountry") {
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "invalid [web_components].defaultCountry") {
 		t.Fatalf("expected invalid country error, got %v", err)
 	}
 
 	cfg.DefaultCountry = " in "
-	if err := (ValidateConfigPhase{}).Begin(app); err != nil {
+	if err := cfg.Validate(); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if cfg.DefaultCountry != "IN" {
