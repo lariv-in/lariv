@@ -19,6 +19,7 @@ func TaxAmount(base, percentage formula.Decimal, taxType string) formula.Decimal
 
 // GrandTotalSQLExpr returns a SQL expression computing post-tax total
 // (pre_tax_amount + line taxes + header taxes) for a document grouped with line alias "l".
+// All table and column identifier arguments must be trusted SQL identifiers.
 func GrandTotalSQLExpr(docAlias, lineTable, lineFK, lineTaxTable, lineTaxFK, headerTaxTable, headerFK string) string {
 	return fmt.Sprintf(
 		`(COALESCE(SUM(l.pre_tax_amount), 0) + COALESCE((SELECT SUM(l2.pre_tax_amount * (CASE WHEN t.tax_type = 'withholding' THEN -t.percentage ELSE t.percentage END) / 100) FROM %s l2 JOIN %s lt ON lt.%s = l2.id JOIN finance_taxes.taxes t ON t.id = lt.tax_id WHERE l2.%s = %s.id), 0) + COALESCE(SUM(l.pre_tax_amount), 0) * COALESCE((SELECT SUM((CASE WHEN t.tax_type = 'withholding' THEN -t.percentage ELSE t.percentage END) / 100) FROM %s ht JOIN finance_taxes.taxes t ON t.id = ht.tax_id WHERE ht.%s = %s.id), 0))`,

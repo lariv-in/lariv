@@ -1,3 +1,13 @@
+// Package core provides the plugin and phase execution runtime for Lariv.
+//
+// Plugins declare metadata and dependencies at two levels:
+//   - Plugin.Dependencies forms a preliminary plugin-level dependency graph
+//     across all Provide, Register, and Run phases.
+//   - Phase.Dependencies and Phase.After provide granular phase-to-phase
+//     ordering within the flattened execution sequence.
+//
+// Run validates and topologically sorts plugins and phases, then executes each
+// phase's Begin method against a shared *App bus and defers End in LIFO order.
 package core
 
 import (
@@ -9,33 +19,46 @@ import (
 	"github.com/lariv-in/lariv/ds"
 )
 
+// PluginMeta uniquely identifies a plugin and is used as a map key and equality
+// target during dependency resolution.
 type PluginMeta struct {
-	Name            string
-	Version         string
-	CompilerVersion string
+	Name    string
+	Version string
 
-	// Fingerprint is a hardcoded UUID v4 that identifies the plugin, similar to
-	// a Zig package fingerprint. It must be set once and never change. Dependencies
-	// must specify it too, and are matched on it.
+	// Fingerprint is a hardcoded UUID v4 that identifies the plugin. It must be
+	// set once and never change. Dependencies must specify it too, and are
+	// matched on it.
 	Fingerprint uuid.UUID
 
-	// Can't use net/url here becuase pointers break go comparison
+	// Url is stored as a string instead of *url.URL because pointer fields break
+	// Go struct equality and map-key comparisons.
 	Url string
 }
 
+// PhaseEvent describes a lifecycle transition emitted to PhaseHook callbacks
+// during Run.
 type PhaseEvent struct {
 	Plugin          string `json:"plugin"`
 	Phase           string `json:"phase"`
-	Stage           string `json:"stage"`
-	Status          string `json:"status"`
+	Stage           string `json:"stage"`  // "begin" or "end"
+	Status          string `json:"status"` // "running", "completed", or "failed"
 	TotalPhases     int    `json:"total_phases"`
 	PhasesCompleted int    `json:"phases_completed"`
 	PhasesRemaining int    `json:"phases_remaining"`
 }
 
 // PhaseHook is invoked before and after each phase's Begin and End methods.
+//
+// Note that app is passed as a shallow value copy of the root map header; the
+// underlying map storage and nested *map[string]any pointers remain shared.
 type PhaseHook func(app App, event PhaseEvent)
 
+// Plugin groups a plugin's identity, plugin-level dependencies, lifecycle
+// phases, and optional phase hooks.
+//
+// Plugin.Dependencies expresses the preliminary dependency graph across all
+// Provide, Register, and Run phases. For finer-grained ordering between
+// specific phases, use Phase.Dependencies and Phase.After.
 type Plugin struct {
 	PluginMeta
 	Dependencies []PluginMeta
@@ -45,6 +68,22 @@ type Plugin struct {
 	PhaseHooks   []PhaseHook
 }
 
+// Run validates, orders, and executes the provided plugins and their phases.
+//
+// Pipeline:
+//  1. ValidatePluginFingerprints
+//  2. TopoSortPlugins and ValidatePlugins
+//  3. FlattenPhases (Provide, then Register, then Run, then TopoSortPhases)
+//  4. ValidatePhaseFingerprints and ValidatePhases
+//  5. Create a fresh *App bus and execute each phase's Begin in order,
+//     deferring End so teardown runs in LIFO order.
+//
+// Before running phases, Run stores total phase count at ("core", "total_phases")
+// and an internal completion callback at ("core", "complete_phase") for
+// CompleteRunningPhase. Errors returned by End are joined with any existing
+// error via errors.Join. If a phase's Begin returns an error, Run emits a
+// "failed" event, returns immediately, and still runs deferred End calls for
+// previously succeeded phases.
 func Run(plugins ...Plugin) (err error) {
 	err = ValidatePluginFingerprints(plugins...)
 	if err != nil {
@@ -247,6 +286,9 @@ func validatePluginFingerprint(meta PluginMeta) error {
 	return nil
 }
 
+// ValidatePlugins verifies that every plugin's Dependencies appear earlier in
+// plugins. It returns PluginValidationError listing all missing or out-of-order
+// dependencies.
 func ValidatePlugins(plugins ...Plugin) error {
 	var missingDependencies []MissingDependency
 	pluginsMeta := make([]PluginMeta, len(plugins))
@@ -270,6 +312,8 @@ func ValidatePlugins(plugins ...Plugin) error {
 	return PluginValidationError(missingDependencies)
 }
 
+// FindPluginFromMeta returns a pointer to the plugin in plugins whose
+// PluginMeta equals meta, or nil if none is found.
 func FindPluginFromMeta(meta PluginMeta, plugins ...Plugin) *Plugin {
 	for i := range plugins {
 		if meta == plugins[i].PluginMeta {
@@ -279,6 +323,10 @@ func FindPluginFromMeta(meta PluginMeta, plugins ...Plugin) *Plugin {
 	return nil
 }
 
+// TopoSortPlugins orders plugins so every dependency precedes its dependents,
+// using Kahn's algorithm with a min-heap keyed by original slice index so
+// independent plugins keep their input order. It returns an error on duplicate
+// plugins, missing dependencies, or dependency cycles.
 func TopoSortPlugins(plugins ...Plugin) ([]Plugin, error) {
 	inDegree := make(map[PluginMeta]int, len(plugins))
 	dependents := make(map[PluginMeta][]PluginMeta, len(plugins))

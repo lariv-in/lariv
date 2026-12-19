@@ -1069,6 +1069,8 @@ func accountDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 	http.Redirect(w, r, routePath(app, nameAccountsList), http.StatusSeeOther)
 }
 
+// shiftPlaceholders shifts PostgreSQL positional parameters $1..$50 by offset
+// in descending order so $1 never partially matches $10.
 func shiftPlaceholders(where string, offset int) string {
 	if offset == 0 {
 		return where

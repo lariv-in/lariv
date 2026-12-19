@@ -9,6 +9,8 @@ import (
 
 const busNamespace = "finance_transaction_documents"
 
+// TransactionDocument links a finance_accounts custom source document (transaction)
+// to a documents.documents record in a many-to-many join row.
 type TransactionDocument struct {
 	ID                int64
 	CreatedAt         time.Time
@@ -17,6 +19,8 @@ type TransactionDocument struct {
 	DocumentID        int64
 }
 
+// TransactionTemplateDocumentTemplate links a finance_accounts transaction template
+// to at most one documents.document_templates record (UNIQUE on CustomSourceDocTemplateID).
 type TransactionTemplateDocumentTemplate struct {
 	ID                        int64
 	CreatedAt                 time.Time
@@ -25,11 +29,13 @@ type TransactionTemplateDocumentTemplate struct {
 	DocumentTemplateID        int64
 }
 
+// LinkedRecord is a display projection for a linked document, transaction, or template row.
 type LinkedRecord struct {
 	ID    int64
 	Label string
-	Sub   string
-	Href  string
+	// Sub holds optional secondary text (such as a document name or template remarks).
+	Sub  string
+	Href string
 }
 
 func registerModels(app *core.App) {

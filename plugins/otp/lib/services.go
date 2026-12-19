@@ -20,6 +20,8 @@ func installServices(app *core.App) {
 	app.SetItem(appSendEmail(app), "otp", servicesKey, "send_email")
 }
 
+// appSendEmail requires non-empty recipient and configured SMTP host/from, unlike
+// sendEmailOTP which falls back to storing the code without sending.
 func appSendEmail(app *core.App) SendEmailFunc {
 	return func(ctx context.Context, to string, body string) error {
 		to = strings.TrimSpace(to)

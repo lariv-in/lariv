@@ -69,7 +69,7 @@ func roleAllowed(app *core.App, actor usersLib.Actor) bool {
 }
 
 // guardedHandler fetches users.guards.auth from the bus at route resolution time
-// and enforces superuser-only access for transacting party routes.
+// and enforces AllowAccess role checks (superuser-only while the allowlist is empty).
 func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
 	return func(a *core.App) (http.Handler, error) {
 		guard, ok := a.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", "auth")

@@ -1,3 +1,6 @@
+// Package lib implements the lariv.companies plugin: the companies.companies
+// PostgreSQL model and migrations, GST place-of-supply helpers, bus services,
+// after_create hooks, role-gated HTML routes, and templ UI fragments.
 package lib
 
 import (
@@ -20,21 +23,24 @@ import (
 //	dashboard.apps                      the launchpad tile collection.
 //	users.guards.auth                   RequireAuth. Unauthenticated requests are redirected.
 //	users.current_user                  effective user ID, role, and superuser flag.
+//	users.allowlists                    mutated via SetAllowlist for AllowAccess ("companies.access").
 //	users.RoleAdmin, users.RoleSuperuser (constants). Unassigned is not on the allowlist.
+//	filesystem.file_select (route)      optional picker href for logo_vnode_id on forms.
+//	bank_accounts.select (route)        optional picker href for bank_account_id on forms.
 //
 // Published:
 //
-//	routes                              "GET /dashboard/companies" and all routes in routes.go.
-//	html_frags                          "lariv.companies.document", "lariv.companies.body".
-//	dashboard.apps["lariv.companies"]   the app tile.
-//	migrations["companies"]             the schema migration (via the migration registry).
-//	models.lariv.company                *pgdb.Model for companies.companies.
-//	companies.after_create              *map[string]any of AfterCreateFunc, seeded in Provide.
-//	companies.services.create_company   CreateCompanyFunc: create a company + hooks.
-//	companies.services.update_company   UpdateCompanyFunc: update a company by ID.
-//	companies.services.delete_company   DeleteCompanyFunc: delete a company by ID.
-//	companies.services.get_company      GetCompanyFunc: load a company by ID.
-//	companies.services.search_companies SearchCompaniesFunc: search companies.
+//	routes                                      "GET /dashboard/companies" and all routes in routes.go.
+//	html_frags                                  "lariv.companies.document", "lariv.companies.nav", "lariv.companies.body".
+//	dashboard.apps.lariv.companies              the app tile.
+//	migrations["companies"]                     schema migrations v1–v3 (via the migration registry).
+//	models.lariv.company                        *pgdb.Model for companies.companies.
+//	companies.after_create                      *map[string]any of AfterCreateFunc, seeded in Provide.
+//	companies.services.create_company           CreateCompanyFunc: create a company + after_create hooks.
+//	companies.services.update_company           UpdateCompanyFunc: update a company by ID.
+//	companies.services.delete_company           DeleteCompanyFunc: delete a company by ID.
+//	companies.services.get_company              GetCompanyFunc: load a company by ID.
+//	companies.services.search_companies         SearchCompaniesFunc: search companies by name, email, or city.
 //	companies.services.company_display_label    CompanyDisplayLabelFunc: resolve company name by ID.
 //	companies.services.formatted_address_for_typst FormattedAddressForTypstFunc: format Typst address.
 const (
@@ -42,7 +48,8 @@ const (
 	busAfterCreate = "after_create"
 )
 
-// AfterCreateFunc runs after a company is created.
+// AfterCreateFunc runs after a company is created. Hooks registered under
+// companies.after_create execute synchronously in lexicographical key order.
 type AfterCreateFunc = func(ctx context.Context, companyID int64) error
 
 // SeedExtensions initializes the empty extension collections on app during Provide.
@@ -50,6 +57,8 @@ func SeedExtensions(app *core.App) {
 	app.SetItem(&map[string]any{}, busNamespace, busAfterCreate)
 }
 
+// runAfterCreate invokes registered AfterCreateFunc hooks in sorted key order
+// for deterministic execution, ignoring nil or non-matching map entries.
 func runAfterCreate(app *core.App, ctx context.Context, companyID int64) error {
 	raw, ok := app.GetItem[*map[string]any](busNamespace, busAfterCreate)
 	if !ok || raw == nil || len(*raw) == 0 {
@@ -73,6 +82,7 @@ func runAfterCreate(app *core.App, ctx context.Context, companyID int64) error {
 // currentUserFunc is the unnamed type users publishes as users.current_user.
 type currentUserFunc = func(context.Context) (int64, string, bool, bool)
 
+// actorFromBus reads the effective Actor from users.current_user on app.
 func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
 	if !ok || fn == nil {

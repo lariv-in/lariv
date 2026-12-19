@@ -21,7 +21,8 @@ type EvaluatedTemplateLine struct {
 	Amount    formula.Decimal
 }
 
-// ParseTemplateLines parses JSON template lines, skipping blank lines only if all are empty.
+// ParseTemplateLines parses JSON template lines, returning nil when raw is blank or "[]".
+// Every present line must have a positive account_id and a non-empty formula.
 func ParseTemplateLines(raw string) ([]TemplateLineSpec, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" || trimmed == "[]" {

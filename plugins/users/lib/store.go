@@ -114,6 +114,7 @@ func tableIdent(model *pgdb.Model) (string, error) {
 	return pgx.Identifier{model.Schema, model.Table}.Sanitize(), nil
 }
 
+// containsPattern wraps value in SQL ILIKE wildcards after escaping %, _, and \.
 func containsPattern(value string) string {
 	var b strings.Builder
 	b.WriteByte('%')
@@ -128,6 +129,8 @@ func containsPattern(value string) string {
 	return b.String()
 }
 
+// splitSort separates an optional trailing " ASC" or " DESC" suffix from raw.
+// An empty value defaults to DESC (used with id DESC ordering).
 func splitSort(raw string) (label, dir string) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -144,6 +147,8 @@ func splitSort(raw string) (label, dir string) {
 	}
 }
 
+// sortField maps UI column labels to model column names. "last login" is
+// allowed only when showLastLogin is true (superusers).
 func sortField(label string, showLastLogin bool) (string, bool) {
 	switch strings.ToLower(label) {
 	case "name":
@@ -392,6 +397,7 @@ func nullString(value *string) any {
 	return *value
 }
 
+// mapWriteErr converts PostgreSQL unique_violation (23505) errors into conflictError.
 func mapWriteErr(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {

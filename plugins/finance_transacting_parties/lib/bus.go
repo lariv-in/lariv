@@ -1,3 +1,7 @@
+// Package lib implements the lariv.finance_transacting_parties plugin, providing
+// accounting-scoped list, detail, and journal views for transacting parties,
+// peer extension slots (journal sections and sidebar links), the party_chrome
+// service, protected Excel statement exports, guarded HTTP routes, and HTML fragments.
 package lib
 
 import (
@@ -13,6 +17,38 @@ import (
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
+// The finance_transacting_parties plugin reads and publishes these keys on core.App.
+//
+// Consumed:
+//
+//	db.pg                                        *pgxpool.Pool (optional; used for XLSX party header lookup).
+//	routes                                       map of route name to getter.
+//	html_frags                                   fragment registry.
+//	users.guards.auth                            RequireAuth middleware.
+//	users.current_user                           effective principal lookup.
+//	users.allowlists                             allowlist store (seeded empty for AllowAccess).
+//	transacting_party.services.list_transacting_parties_query
+//	                                             preferred paginated/sorted list service.
+//	transacting_party.services.list_transacting_parties
+//	                                             fallback paginated list service.
+//	transacting_party.services.get_transacting_party
+//	                                             single-party lookup.
+//	finance_accounts.sidebar_items               shared Accounting sidebar items.
+//	finance_accounts.services.default_currency_format
+//	                                             optional currency symbol and minor-unit precision.
+//	finance_invoices.services.statement_entries  optional StatementEntriesFunc.
+//	finance_payments.services.statement_entries  optional StatementEntriesFunc.
+//
+// Published:
+//
+//	finance_transacting_parties.journal_sections *map[string]any seeded in Provide (JournalSection values).
+//	finance_transacting_parties.sidebar_items    *map[string]any seeded in Provide (TransactingPartySidebarLink values).
+//	finance_transacting_parties.services.party_chrome
+//	                                             PartyChromeFunc.
+//	finance_accounts.sidebar_items["transacting_parties"]
+//	                                             Accounting sidebar entry (Order 40).
+//	routes                                       finance_transacting_parties routes in routes.go.
+//	html_frags                                   "lariv.finance_transacting_parties.document", "lariv.finance_transacting_parties.nav", "lariv.finance_transacting_parties.body".
 const busNamespace = "finance_transacting_parties"
 
 type currentUserFunc = func(context.Context) (int64, string, bool, bool)
@@ -50,7 +86,9 @@ type TransactingPartySidebarLink struct {
 type StatementKind string
 
 const (
+	// StatementInvoice marks a posted invoice entry (sorted before payments on the same date).
 	StatementInvoice StatementKind = "Invoice"
+	// StatementPayment marks a posted payment entry (subtracted from invoices in net balance).
 	StatementPayment StatementKind = "Payment"
 )
 
@@ -73,6 +111,8 @@ type StatementEntry struct {
 // StatementEntriesFunc is optionally published by finance_invoices and finance_payments.
 type StatementEntriesFunc = func(ctx context.Context, partyID int64) ([]StatementEntry, error)
 
+// SeedExtensions initializes the journal_sections and sidebar_items extension
+// maps on app so peer plugins can register entries before Install runs.
 func SeedExtensions(app *core.App) {
 	if app == nil {
 		return

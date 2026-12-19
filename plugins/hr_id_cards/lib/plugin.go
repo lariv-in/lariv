@@ -1,15 +1,37 @@
+// Package lib implements the lariv.hr_id_cards plugin for generating single and
+// bulk CR80 employee identity cards using Typst templates, PASETO v4.public
+// Ed25519 signatures, and client-side Aztec verification codes.
+//
+// Consumed bus keys:
+//
+//	db.pg                      *pgxpool.Pool, set by lariv.pgdb.
+//	migrations                 *migration.Registry, set by lariv.migration.
+//	routes                     route registry, set by lariv.http_server.
+//	web_components             component registry, set by lariv.web_components.
+//	users.guards.auth          RequireAuth middleware.
+//	filesystem.services.open_node  optional blob reader for missing-photo/signature fallback.
+//	hr.preferences_addons      HR Preferences section registry.
+//	hr.employee_detail_actions employee detail action button registry.
+//	hr.employee_bulk_actions   employee list bulk action registry.
+//	hr.services.get_employee   employee lookup service.
+//
+// Published bus keys:
+//
+//	hr_id_cards.default_card_template  optional Go text/template override string.
+//	hr_id_cards.default_card_assets    *map[string]any of filename to []byte assets.
+//	migrations["hr_id_cards"]          schema migrations v1-v3.
+//	web_components                     "lariv-hr-id-cards-sheet", "lariv-hr-id-card-preview".
+//	routes                             6 route specs (17 handlers including /partials and /nav).
 package lib
 
 import (
-	"runtime"
-
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
 	filesystemlib "github.com/lariv-in/lariv/plugins/filesystem/lib"
 	hrlib "github.com/lariv-in/lariv/plugins/hr/lib"
 	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
-	larivcodemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
 	larivazteclib "github.com/lariv-in/lariv/plugins/lariv_aztec/lib"
+	larivcodemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
 	larivtypstlib "github.com/lariv-in/lariv/plugins/lariv_typst/lib"
 	migrationlib "github.com/lariv-in/lariv/plugins/migration/lib"
 	pgdblib "github.com/lariv-in/lariv/plugins/pgdb/lib"
@@ -18,12 +40,14 @@ import (
 )
 
 var (
+	// ProvidePhaseMeta identifies the Provide phase that seeds hr_id_cards bus keys.
 	ProvidePhaseMeta = core.PhaseMeta{
 		Name:        "lariv.hr_id_cards.provide",
 		Version:     "v0.0.1",
 		Fingerprint: uuid.MustParse("8f3b2a10-5c4d-4e9f-a1b2-3c4d5e6f7a8b"),
 		Url:         "https://github.com/lariv-in/lariv/plugins/hr_id_cards",
 	}
+	// RegisterPhaseMeta identifies the Register phase that installs migrations, web components, routes, and HR extension hooks.
 	RegisterPhaseMeta = core.PhaseMeta{
 		Name:        "lariv.hr_id_cards.register",
 		Version:     "v0.0.1",
@@ -32,13 +56,14 @@ var (
 	}
 )
 
+// GetPlugin returns the plugin descriptor for lariv.hr_id_cards, including its
+// declared dependencies and Provide/Register lifecycle phases.
 func GetPlugin() core.Plugin {
 	return core.Plugin{
-		Name:            "lariv.hr_id_cards",
-		Version:         "v0.0.1",
-		CompilerVersion: runtime.Version(),
-		Fingerprint:     uuid.MustParse("4c9b2e8e-6f4a-4e2c-9a1e-8c7b6d5e4f3a"),
-		Url:             "https://github.com/lariv-in/lariv/plugins/hr_id_cards",
+		Name:        "lariv.hr_id_cards",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("4c9b2e8e-6f4a-4e2c-9a1e-8c7b6d5e4f3a"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/hr_id_cards",
 		Dependencies: []core.PluginMeta{
 			meta("lariv.html_template", "69594f49-91ea-45f2-8a28-a11051d81810", "https://github.com/lariv-in/lariv/plugins/html_template"),
 			meta("lariv.pgdb", "cd31135f-df64-4153-bdba-e6b7046de967", "https://github.com/lariv-in/lariv/plugins/pgdb"),
@@ -89,10 +114,9 @@ func GetPlugin() core.Plugin {
 
 func meta(name, fingerprint, url string) core.PluginMeta {
 	return core.PluginMeta{
-		Name:            name,
-		Version:         "v0.0.1",
-		CompilerVersion: runtime.Version(),
-		Fingerprint:     uuid.MustParse(fingerprint),
-		Url:             url,
+		Name:        name,
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse(fingerprint),
+		Url:         url,
 	}
 }

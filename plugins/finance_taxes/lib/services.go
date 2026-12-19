@@ -11,6 +11,7 @@ import (
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 )
 
+// taxFormulaSchema defines the variables exposed to tax journal template formulas.
 var taxFormulaSchema = formula.VariableSchema{
 	"base":       {Type: formula.TypeDecimal, AcceptedUnit: "None"},
 	"percentage": {Type: formula.TypePercent, AcceptedUnit: "%"},

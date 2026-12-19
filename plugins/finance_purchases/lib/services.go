@@ -62,6 +62,8 @@ func requireTransactingParty(ctx context.Context, app *core.App, id int64) error
 	return err
 }
 
+// generateInternalPurchaseNumber formats the next value of purchase_number_seq using
+// purchase_preferences.purchase_number_format (or defaultPurchaseNumFmt if unset).
 func generateInternalPurchaseNumber(ctx context.Context, tx pgx.Tx, dt time.Time) (string, error) {
 	var fmtStr string
 	_ = tx.QueryRow(ctx, `SELECT COALESCE(NULLIF(purchase_number_format, ''), $1) FROM finance_purchases.purchase_preferences WHERE id = 1`, defaultPurchaseNumFmt).Scan(&fmtStr)
@@ -170,6 +172,8 @@ func updateDraftPurchase(ctx context.Context, app *core.App, pool *pgxpool.Pool,
 	return tx.Commit(ctx)
 }
 
+// insertDraftLinesAndTaxes validates each line, resolves catalog product names and
+// optional price_line overrides, and inserts draft purchase lines and tax join rows.
 func insertDraftLinesAndTaxes(ctx context.Context, tx pgx.Tx, draftID int64, in DraftPurchaseInput, priceFn financeproducts.PriceLineFunc) error {
 	for _, tid := range in.TaxIDs {
 		if _, err := tx.Exec(ctx, `INSERT INTO finance_purchases.draft_purchase_taxes (draft_purchase_id, tax_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, draftID, tid); err != nil {
@@ -345,6 +349,9 @@ func postDraftPurchase(ctx context.Context, app *core.App, pool *pgxpool.Pool, d
 	return postDraftPurchaseWithJE(ctx, app, pool, draftID, nil)
 }
 
+// postDraftPurchaseWithJE locks the draft purchase row, copies its lines and taxes to
+// posted_purchases, creates a finance_accounts source doc and balanced journal entry
+// (using override when supplied), and updates the source doc's ID in one transaction.
 func postDraftPurchaseWithJE(ctx context.Context, app *core.App, pool *pgxpool.Pool, draftID int64, override *postJEOverride) (int64, error) {
 	evalProd, ok := app.GetItem[financeproducts.EvaluateProductTemplateFunc]("finance_products", "services", "evaluate_template_lines")
 	if !ok || evalProd == nil {

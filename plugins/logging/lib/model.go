@@ -13,12 +13,15 @@ import (
 type LogKind string
 
 const (
+	// KindCreate marks an INSERT audit event.
 	KindCreate LogKind = "Create"
+	// KindUpdate marks an UPDATE audit event.
 	KindUpdate LogKind = "Update"
+	// KindDelete marks a DELETE audit event.
 	KindDelete LogKind = "Delete"
 )
 
-// Log is one row of logging.logs.
+// Log is one row of logging.logs joined with its schema and table names from logging.log_tables.
 type Log struct {
 	ID          int64
 	CreatedAt   time.Time

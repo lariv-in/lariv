@@ -1,3 +1,8 @@
+// Package lib implements the lariv.hr core HR Suite plugin: employee,
+// ex-employee, and applicant records, the People hub, dashboard profile gate,
+// preferences, leave calculation, attendance punching, PostgreSQL models and
+// migrations, guarded HTTP routes, HTML fragments, and bus services consumed by
+// sibling HR plugins.
 package lib
 
 import (
@@ -18,40 +23,44 @@ import (
 //	migrations                         *migration.Registry (lariv.migration)
 //	dashboard.apps                     dashboard app-tile map (lariv.dashboard)
 //	users.guards.auth                  func(*core.App, http.Handler) http.Handler
-//	users.guards.optional_auth         func(*core.App, http.Handler) http.Handler
 //	users.current_user                 func(context.Context) (int64, string, bool, bool)
-//	users.current_role                 func(context.Context) (string, bool, bool)
 //	users.allowlists                   users.SetAllowlist/Allowed backing store
-//	users.services.find_by_identifier  users.FindByIdentifierFunc
-//	users.services.set_password        users.SetPasswordFunc
-//	filesystem.services.*              filesystem VNode services
-//	otp.services.send_email            otp.SendEmailFunc
+//	users.services.set_password        func(context.Context, int64, string) (users.User, error)
+//	filesystem.services.*              create_file_at and replace_content VNode services
+//	otp.services.send_email            SendEmailFunc (optional, best-effort)
 //	web_components                     webcomponent registry
 //
 // Published by hr:
 //
-//	hr.sidebar_items          map[string]any of SidebarItem (keyed by Key)
-//	hr.employee_detail_links  map[string]any of EmployeeDetailLink
-//	hr.preferences_addons     map[string]any of PreferencesAddon
-//	hr.services.*             see Services* aliases and InstallServices
-//	models.hr.*               *pgdb.Model per HR table
-//	migrations.hr            migration registered under "hr"
-//	dashboard.apps.lariv.hr   dashboard.AppTile key "p_hr"
-//	routes.hr.* / html_frags.lariv.hr.*
+//	hr.sidebar_items            *map[string]any of SidebarItem (keyed by Key)
+//	hr.employee_detail_links    *map[string]any of EmployeeDetailLink (keyed by Key)
+//	hr.employee_detail_actions  *map[string]any of EmployeeDetailAction (keyed by Key)
+//	hr.employee_bulk_actions    *map[string]any of EmployeeBulkAction (keyed by Key)
+//	hr.preferences_addons       *map[string]any of PreferencesAddon (keyed by ID)
+//	hr.services.*               see service aliases below and installServices
+//	models.hr.*                 *pgdb.Model for 7 HR tables
+//	migrations (key "hr")       migrations v1..v7
+//	dashboard.apps.p_hr         dashboard.AppTile (AppTileKey = "p_hr")
+//	routes (owner "hr")         44 handlers (19 specs + /partials, /nav + 2 dashboard overrides)
+//	html_frags.lariv.hr.*       document, nav, and body fragments (plus patches lariv.users.user_detail)
 
-// Pool key constant.
+// Bus namespace and allowlist keys used with users.SetAllowlist/Allowed.
+// Superuser roles always pass every allowlist.
 const (
+	// Namespace is the top-level bus key for HR extension maps and services.
 	Namespace = "hr"
 
-	// allowlist names used with users.SetAllowlist/Allowed.
-	AllowHrHome           = "hr.home"
-	AllowHrPeopleView     = "hr.people_view"
-	AllowEmployeeMutate   = "hr.employee_mutate"
+	// AllowHrHome gates GET /dashboard/hr.
+	AllowHrHome = "hr.home"
+	// AllowHrPeopleView gates the People hub, employee detail, and ex-employee detail routes.
+	AllowHrPeopleView = "hr.people_view"
+	// AllowEmployeeMutate gates employee create, edit, delete, and terminate routes.
+	AllowEmployeeMutate = "hr.employee_mutate"
+	// AllowExEmployeeMutate gates ex-employee create routes.
 	AllowExEmployeeMutate = "hr.ex_employee_mutate"
-	AllowHrPrefsAdmin     = "hr.prefs_admin"
+	// AllowHrPrefsAdmin gates GET/POST /dashboard/hr/preferences.
+	AllowHrPrefsAdmin = "hr.prefs_admin"
 )
-
-// Roles for addon allowlists reuse users role names; superuser always passes.
 
 // ---- bus service aliases (unnamed func types consumers assert) ----
 
@@ -69,23 +78,58 @@ type DBFunc = func() (*pgxpool.Pool, error)
 
 // ---- hr.services.* signatures ----
 
+// GetEmployeeFunc loads an employee joined with users.users by employee id.
 type GetEmployeeFunc = func(ctx context.Context, id int64) (Employee, bool, error)
+
+// GetExEmployeeFunc loads an ex-employee snapshot by id.
 type GetExEmployeeFunc = func(ctx context.Context, id int64) (ExEmployee, bool, error)
+
+// GetApplicantFunc loads an applicant record by id.
 type GetApplicantFunc = func(ctx context.Context, id int64) (Applicant, bool, error)
+
+// EmployeeForUserFunc loads the first employee record linked to userID.
 type EmployeeForUserFunc = func(ctx context.Context, userID int64) (Employee, bool, error)
+
+// DeleteEmployeeFunc deletes the hr_employees row with id.
 type DeleteEmployeeFunc = func(ctx context.Context, id int64) error
+
+// TerminateEmployeeFunc copies an employee into hr_ex_employees and deletes the employee row in one transaction.
 type TerminateEmployeeFunc = func(ctx context.Context, id int64) error
+
+// GetPreferencesFunc loads the singleton hr_preferences row (creating it if absent).
 type GetPreferencesFunc = func(ctx context.Context) (Preferences, error)
+
+// SavePreferencesFunc validates and persists the singleton hr_preferences row.
 type SavePreferencesFunc = func(ctx context.Context, p Preferences) error
+
+// LoadEmployeeIDFormatFunc returns the configured employee ID template, or DefaultEmployeeIDFormat when unset.
 type LoadEmployeeIDFormatFunc = func(ctx context.Context) (string, error)
+
+// RenderEmployeeCodeFunc renders an employee code from a Go text/template string.
 type RenderEmployeeCodeFunc = func(format string, emp Employee, user UserSnapshot) (string, error)
+
+// PunchInFunc opens a new attendance entry for userID after employment-age, open-entry, and geofence checks.
 type PunchInFunc = func(ctx context.Context, userID int64, at *LocationPoint) (Attendance, error)
+
+// PunchOutFunc closes the latest open attendance entry for userID after geofence checks.
 type PunchOutFunc = func(ctx context.Context, userID int64, at *LocationPoint) (Attendance, error)
+
+// LeaveJournalBalancesFunc returns summed hr_leave_journal amounts grouped by leave_type for userID.
 type LeaveJournalBalancesFunc = func(ctx context.Context, userID int64) (map[string]int64, error)
+
+// EvaluateDueLeavesFunc runs automated leave allocation for all active leave-calculation preferences.
 type EvaluateDueLeavesFunc = func(ctx context.Context) error
+
+// ManagedApplicantIDsFunc returns user IDs whose employee.manager_id equals managerID.
 type ManagedApplicantIDsFunc = func(ctx context.Context, managerID int64) ([]int64, error)
+
+// UserIsLeaveManagerFunc reports whether any employee lists userID as manager_id.
 type UserIsLeaveManagerFunc = func(ctx context.Context, userID int64) (bool, error)
+
+// EmployeeProfileCompleteFunc reports whether all required self-service employee profile fields are populated.
 type EmployeeProfileCompleteFunc = func(Employee) bool
+
+// PgxTx aliases pgx.Tx for sibling plugins sharing the bus contract.
 type PgxTx = pgx.Tx
 
 // LocationPoint is a WGS84 coordinate.

@@ -19,7 +19,7 @@ type TransactingParty struct {
 	IndividualID *int64
 }
 
-// TransactingPartyRecord pairs a TransactingParty with its resolved party display name, kind, and detail URL.
+// TransactingPartyRecord pairs a TransactingParty with its resolved party display name, kind ("Company" or "Contact"), and detail URL (companies.detail or contacts.detail).
 type TransactingPartyRecord struct {
 	TransactingParty
 	Name string

@@ -20,7 +20,8 @@ type Document struct {
 	Content        string
 	LuaScript      string
 	TemplateID     *int64
-	TagIDs         []int64
+	// TagIDs is populated from documents.document_tag_links by service/handler callers, not scanned from documents.documents.
+	TagIDs []int64
 	Access
 }
 
@@ -45,7 +46,8 @@ type DocumentTag struct {
 	CreatedAt *time.Time
 	UpdatedAt *time.Time
 	Name      string
-	Color     int32
+	// Color is a 24-bit RGB value (0x00rrggbb), formatted with FormatTagColor.
+	Color int32
 }
 
 // DocumentTemplate is one row of documents.document_templates.
@@ -58,7 +60,8 @@ type DocumentTemplate struct {
 	HTMLTemplate         string
 	DefaultContent       string
 	DefaultLuaScript     string
-	TagIDs               []int64
+	// TagIDs is populated from documents.document_template_tag_links by findDocumentTemplate and write helpers.
+	TagIDs []int64
 	Access
 }
 
@@ -94,6 +97,10 @@ func documentTemplateModel(app *core.App) (*pgdb.Model, error) {
 	return model, nil
 }
 
+// installModels registers the five pgdb.Model definitions under models.documents.*.
+// Note: document_revision omits the SQL `name` column (migration v9) and preferences
+// omits default_document_permissions / default_template_permissions (migration v10);
+// store queries read/write those columns directly.
 func installModels(app *core.App) {
 	tagID := &pgdb.Field[int64]{Column: "id", Required: true, HasDef: true}
 	tagCreated := &pgdb.Field[*time.Time]{Column: "created_at"}

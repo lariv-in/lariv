@@ -53,6 +53,9 @@ func renderBody(_ *core.App, ctx context.Context) templ.Component {
 	return fragments.Body(fragments.PageFrom(ctx))
 }
 
+// renderPage selects the document, nav, or body fragment and preserves non-200 HTTP
+// statuses by buffering the rendered component before writing headers. Modal wrapping
+// applies only to GET partial requests so failed form POSTs re-render inline.
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status int, page fragments.Page) {
 	isPartial := httplib.IsPartial(r)
 	name := fragments.FragDocument
@@ -615,6 +618,8 @@ func parsePoint(latS, lonS, label string) (*hr.LocationPoint, error) {
 	return &hr.LocationPoint{Latitude: lat, Longitude: lon}, nil
 }
 
+// pointSQL converts nullable lat/lon parameters into an SRID 4326 PostGIS geography
+// point, placing longitude before latitude as required by ST_MakePoint(x, y).
 func pointSQL(latPlaceholder, lonPlaceholder string) string {
 	return fmt.Sprintf(`CASE WHEN %s::double precision IS NULL OR %s::double precision IS NULL THEN NULL ELSE public.ST_SetSRID(public.ST_MakePoint(%s, %s), 4326)::public.geography END`, latPlaceholder, lonPlaceholder, lonPlaceholder, latPlaceholder)
 }

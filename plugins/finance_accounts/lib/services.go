@@ -13,6 +13,8 @@ import (
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 )
 
+// CustomSourceDocType is the source_docs.source_doc_type value used for manual
+// custom transactions stored in finance_accounts.custom_source_docs.
 const CustomSourceDocType = "p_finance_accounts.CustomSourceDoc"
 
 func installServices(app *core.App) {

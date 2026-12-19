@@ -16,7 +16,11 @@ import (
 )
 
 const (
-	AllowView   = "hr_leaves.view"
+	// AllowView is the users.allowlists key gating leave list, create, detail,
+	// edit, delete, and approve routes.
+	AllowView = "hr_leaves.view"
+	// AllowMutate is the users.allowlists key gating reject, revoke-rejection,
+	// and revoke-approval routes.
 	AllowMutate = "hr_leaves.mutate"
 )
 
@@ -48,6 +52,10 @@ var routes = []struct {
 	{"revoke_approval_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/revoke-approval", revokeApprovalSubmit, "hr_leaves.mutate"},
 }
 
+// Install registers lariv.hr_leaves migrations, bus services, HTML fragments,
+// guarded HTTP routes (plus _partial and _nav variants), empty fail-closed
+// allowlists, HR sidebar entries, the dashboard addon tile, and the hourly
+// leave-accrual startup hook on app.
 func Install(app *core.App) error {
 	if err := installMigration(app); err != nil {
 		return err

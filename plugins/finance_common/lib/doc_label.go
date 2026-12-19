@@ -7,7 +7,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// DocLabel is the text a document picker shows for document id of table (schema qualified): its
+// DocLabel is the text a document picker shows for document id of table (a
+// trusted, schema-qualified table name interpolated directly into SQL): its
 // number, or "#id" when it has none. A lookup failure falls back to "#id" too.
 func DocLabel(ctx context.Context, pool interface {
 	QueryRow(context.Context, string, ...any) pgx.Row

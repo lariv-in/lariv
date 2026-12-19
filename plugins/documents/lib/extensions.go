@@ -20,7 +20,7 @@ const (
 // DetailAddonFunc renders an extra templ component for a document or document template detail page.
 type DetailAddonFunc func(ctx context.Context, app *core.App, id int64) (templ.Component, error)
 
-// TemplateDefaultsPatchFunc transforms default Lua script (and/or content) when loading defaults for a template.
+// TemplateDefaultsPatchFunc transforms the default Lua script when loading defaults for a template.
 type TemplateDefaultsPatchFunc func(ctx context.Context, app *core.App, templateID *int64, luaScript string) (string, error)
 
 type detailAddonEntry struct {
@@ -50,6 +50,7 @@ func seedDetailExtensions(app *core.App) {
 }
 
 // RegisterDetailAddon registers an extra component to render on document detail pages.
+// Addons are rendered in ascending order, breaking ties by lexical key order.
 func RegisterDetailAddon(app *core.App, key string, order int, fn DetailAddonFunc) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -63,6 +64,7 @@ func RegisterDetailAddon(app *core.App, key string, order int, fn DetailAddonFun
 }
 
 // RegisterTemplateDetailAddon registers an extra component to render on document template detail pages.
+// Addons are rendered in ascending order, breaking ties by lexical key order.
 func RegisterTemplateDetailAddon(app *core.App, key string, order int, fn DetailAddonFunc) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -76,6 +78,7 @@ func RegisterTemplateDetailAddon(app *core.App, key string, order int, fn Detail
 }
 
 // RegisterTemplateDefaultsPatch registers a patcher for template default Lua scripts.
+// Patchers run in lexical key order.
 func RegisterTemplateDefaultsPatch(app *core.App, key string, fn TemplateDefaultsPatchFunc) error {
 	if app == nil {
 		return errors.New("app is nil")

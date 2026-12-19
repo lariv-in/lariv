@@ -25,6 +25,7 @@ type ValidationError struct {
 	Message string
 }
 
+// Error returns the human-readable validation message.
 func (e ValidationError) Error() string {
 	return e.Message
 }
@@ -33,7 +34,7 @@ func validationf(format string, args ...any) error {
 	return ValidationError{Message: fmt.Sprintf(format, args...)}
 }
 
-// ListFilter controls querying, sorting, and pagination of audit logs.
+// ListFilter controls querying, sorting, column projection, and pagination of audit logs.
 type ListFilter struct {
 	Query          string
 	Sort           string
@@ -43,7 +44,7 @@ type ListFilter struct {
 	EnabledColumns map[string]bool
 }
 
-// ListResult is one page of audit logs plus pagination metadata.
+// ListResult is one page of audit logs plus pagination metadata and the canonical sort applied.
 type ListResult struct {
 	Logs  []Log
 	Total int64
@@ -125,7 +126,9 @@ func filteredLogQuery(model *pgdb.Model, filter ListFilter, cols []pgdb.ModelFie
 	return q, nil
 }
 
-// LoadLogs queries one page of audit log rows.
+// LoadLogs queries one page of audit log rows. PageSize defaults to 50 and is clamped to
+// 200. Results join logging.log_tables only when schema/table columns are selected or
+// sorted on, and break ties by id DESC.
 func LoadLogs(ctx context.Context, app *core.App, pool *pgxpool.Pool, filter ListFilter) (ListResult, error) {
 	model, err := Model(app)
 	if err != nil {
@@ -347,8 +350,8 @@ func GetLog(ctx context.Context, app *core.App, pool *pgxpool.Pool, id int64) (L
 	return entry, nil
 }
 
-// lookupUserNames maps user IDs to display names from users.users.
 // LookupUserNames resolves user IDs to display names from users.users.
+// Nil and non-positive IDs are ignored, and a nil pool returns an empty map.
 func LookupUserNames(ctx context.Context, pool *pgxpool.Pool, userIDs []*int64) (map[int64]string, error) {
 	seen := make(map[int64]struct{})
 	var ids []int64

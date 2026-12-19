@@ -1044,6 +1044,8 @@ func userPath(app *core.App, id int64) string {
 	return p
 }
 
+// requestValues merges URL query parameters with bounded (4 MiB) multipart or
+// urlencoded body fields for non-GET requests, including HTTP QUERY.
 func requestValues(r *http.Request) url.Values {
 	vals := url.Values{}
 	for k, vs := range r.URL.Query() {

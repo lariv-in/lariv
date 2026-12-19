@@ -98,6 +98,8 @@ func (e *fsEnv) resolveHTMLTree(tmpl *template.Template, root parse.Node, visite
 	return nil
 }
 
+// readTemplateVNode resolves positive integer names (without "/") by node ID
+// and all other names as slash paths; ID lookups skip ancestor AuthorizeOpen checks.
 func (e *fsEnv) readTemplateVNode(name string) (string, error) {
 	pool, model, store, err := e.deps()
 	if err != nil {
@@ -154,6 +156,8 @@ func (e *fsEnv) readTemplateVNode(name string) (string, error) {
 	return string(data), nil
 }
 
+// collectTemplateRefs gathers {{template ...}} target names from List, If,
+// Range, and With nodes (it does not descend into DefineNode bodies or BlockNode).
 func collectTemplateRefs(node parse.Node) []string {
 	if node == nil {
 		return nil

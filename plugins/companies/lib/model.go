@@ -19,15 +19,15 @@ type Company struct {
 	AddressLine2  *string
 	City          *string
 	Pincode       *string
-	State         *string
+	State         *string           // Canonical unpadded GST state code (or legacy free-form text).
 	Website       *string
 	GSTIN         *string
 	CIN           *string
 	PAN           *string
-	Phone         *pgdb.PhoneNumber
+	Phone         *pgdb.PhoneNumber // Normalized phone number stored as text.
 	Email         *string
-	LogoVNodeID   *int64
-	BankAccountID *int64
+	LogoVNodeID   *int64            // Optional FK to filesystem.filesystem_nodes(id).
+	BankAccountID *int64            // Optional FK to bank_accounts.bank_accounts(id).
 }
 
 // FormattedAddressForTypst joins non-empty address parts with Typst line breaks (` \ `)

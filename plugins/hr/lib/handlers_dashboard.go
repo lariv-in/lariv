@@ -16,12 +16,15 @@ import (
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
-// MissingHrProfile kinds.
+// MissingHrProfile identifies which HR profile gate form to show on /dashboard.
 type MissingHrProfile int
 
 const (
+	// MissingApplicant prompts the user to complete an applicant profile.
 	MissingApplicant MissingHrProfile = iota
+	// MissingEmployee prompts the user to create or finish an employee profile.
 	MissingEmployee
+	// MissingExEmployee prompts the user to submit an ex-employee record.
 	MissingExEmployee
 )
 

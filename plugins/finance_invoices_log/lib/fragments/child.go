@@ -10,6 +10,8 @@ import (
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
+// Child resolves and renders a named HTML fragment from app's fragment
+// registry, returning a failing component if the fragment is missing or nil.
 func Child(app *core.App, ctx context.Context, name string) templ.Component {
 	reg, err := httplib.FromApp(app)
 	if err != nil {
@@ -26,6 +28,7 @@ func Child(app *core.App, ctx context.Context, name string) templ.Component {
 	return component
 }
 
+// Fail returns a templ.Component that always returns err when rendered.
 func Fail(err error) templ.Component {
 	return templ.ComponentFunc(func(context.Context, io.Writer) error {
 		return err

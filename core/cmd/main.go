@@ -1,3 +1,13 @@
+// Command main is the dynamic plugin host for Lariv.
+//
+// It loads every file in PLUGIN_DIR ("plugins/") via Go's plugin package,
+// looks up the exported GetPlugin symbol with signature func() core.Plugin,
+// and passes the collected plugins to core.Run. Subdirectories inside
+// PLUGIN_DIR cause a panic.
+//
+// Any entry whose filename contains "html_template" is opened first because
+// plugin package init functions run during plugin.Open, before dependency
+// resolution (see htmlTemplateFirst).
 package main
 
 import (

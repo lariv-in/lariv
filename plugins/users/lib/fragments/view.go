@@ -2,7 +2,7 @@ package fragments
 
 // Field is one custom-element input.
 type Field struct {
-	Tag          string
+	Tag          string // Web component tag name (e.g. "lariv-input-text", "lariv-input-email", "lariv-input-phone").
 	Name         string
 	Label        string
 	Value        string
@@ -72,9 +72,10 @@ type Row struct {
 	Multi         bool
 	ShowLastLogin bool
 	Myself        bool
-	Enabled       map[string]bool
+	Enabled       map[string]bool // Optional column visibility map; nil shows all columns.
 }
 
+// colEnabled reports whether key is visible. A nil map defaults to all columns visible.
 func colEnabled(enabled map[string]bool, key string) bool {
 	return enabled == nil || enabled[key]
 }

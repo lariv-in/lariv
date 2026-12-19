@@ -233,7 +233,7 @@ func modelFieldSqlType(field ModelField) (SqlType, error) {
 	return field.SqlType()
 }
 
-// validateOp allows the Postgres operator character set only.
+// validateOp allows only PostgreSQL operator characters to prevent SQL injection via Op.
 func validateOp(op string) error {
 	if op == "" {
 		return fmt.Errorf("%w: empty", ErrInvalidOp)
@@ -249,6 +249,8 @@ func validateOp(op string) error {
 	return nil
 }
 
+// validateFuncName ensures each dot-separated segment is an unquoted SQL identifier
+// to prevent SQL injection via Func.
 func validateFuncName(name string) error {
 	if name == "" {
 		return fmt.Errorf("%w: empty", ErrInvalidFunc)
@@ -432,7 +434,9 @@ func Exists(query *Query) Expr {
 type Direction string
 
 const (
-	Asc  Direction = "ASC"
+	// Asc orders rows in ascending order.
+	Asc Direction = "ASC"
+	// Desc orders rows in descending order.
 	Desc Direction = "DESC"
 )
 

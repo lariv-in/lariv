@@ -135,6 +135,8 @@ func MergeExtras(data, extras map[string]any) {
 	}
 }
 
+// normalizeNumbers converts json.Number values decoded from JSON into int64 when
+// lossless, falling back to float64 or the raw string, so zero IDs evaluate falsy.
 func normalizeNumbers(v any) any {
 	switch t := v.(type) {
 	case map[string]any:

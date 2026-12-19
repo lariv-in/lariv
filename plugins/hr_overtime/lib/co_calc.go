@@ -21,6 +21,7 @@ type TimeInterval struct {
 	End   time.Time
 }
 
+// Duration returns the length of iv, or zero if End is not after Start.
 func (iv TimeInterval) Duration() time.Duration {
 	if !iv.End.After(iv.Start) {
 		return 0
@@ -283,8 +284,10 @@ func fetchOffHours(ctx context.Context, _ *core.App, pool *pgxpool.Pool, userID 
 	return out, rows.Err()
 }
 
-// EvaluateCOLeaves computes newly earned CO leaves after each employee's CO tracker,
-// credits hr.hr_leave_journal, and updates the 1-1 hr_employee_co_trackers row.
+// EvaluateCOLeaves is a legacy direct-credit routine that computes newly earned
+// CO leaves after each employee's CO tracker, credits hr.hr_leave_journal, and
+// updates the 1-1 hr_employee_co_trackers row. The background worker started by
+// installCOWorker runs the approval-gated DetectPendingOvertime instead.
 func EvaluateCOLeaves(ctx context.Context, app *core.App, pool *pgxpool.Pool) error {
 	prefs, err := loadOvertimePreferences(ctx, pool)
 	if err != nil {
@@ -463,6 +466,8 @@ func parseClockTime(s *string) *time.Time {
 
 var coWorkerStarted atomic.Bool
 
+// installCOWorker registers a ServeStartup hook guarded by coWorkerStarted so
+// only one background goroutine polls DetectPendingOvertime every minute.
 func installCOWorker(app *core.App) {
 	httplib.RegisterServeStartup(app, func(a *core.App) error {
 		pool, err := poolOf(a)

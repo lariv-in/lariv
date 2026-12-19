@@ -23,6 +23,8 @@ func installMigration(app *core.App) error {
 	return nil
 }
 
+// createLLMAssistantUp creates the schema objects in the active search_path
+// (configured by lariv.migration) and seeds the singleton preferences row (id = 1).
 func createLLMAssistantUp(ctx context.Context, tx pgx.Tx) error {
 	statements := []string{
 		`CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public`,

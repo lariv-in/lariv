@@ -36,6 +36,9 @@ func renderBody(_ *core.App, ctx context.Context) templ.Component {
 	return fragments.Body(fragments.PageFrom(ctx))
 }
 
+// renderPage delegates HTTP 200 responses to httplib.HTMLFragHandler and renders
+// non-200 responses directly so validation and not-found status codes are preserved.
+// Modal wrapping is enabled only for GET partial requests.
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status int, page fragments.Page) {
 	isPartial := httplib.IsPartial(r)
 	name := fragments.FragDocument

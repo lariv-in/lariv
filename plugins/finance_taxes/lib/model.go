@@ -10,13 +10,17 @@ import (
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
+// TaxKind classifies how a tax affects invoice totals and journal balancing.
 type TaxKind string
 
 const (
-	TaxKindLevied      TaxKind = "levied"
+	// TaxKindLevied represents a tax added to the invoice base whose journal template must balance to zero.
+	TaxKindLevied TaxKind = "levied"
+	// TaxKindWithholding represents a tax withheld from settlement whose journal template is not required to balance standalone.
 	TaxKindWithholding TaxKind = "withholding"
 )
 
+// ParseTaxKind parses raw (case-insensitive, trimmed) into a TaxKind.
 func ParseTaxKind(raw string) (TaxKind, error) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "levied":
@@ -28,6 +32,7 @@ func ParseTaxKind(raw string) (TaxKind, error) {
 	}
 }
 
+// Tax represents a row in finance_taxes.taxes.
 type Tax struct {
 	ID         int64
 	CreatedAt  *time.Time
@@ -37,6 +42,7 @@ type Tax struct {
 	TaxType    TaxKind
 }
 
+// Label formats the tax for pickers and display chips as "<Name> (<Percentage>%)".
 func (t Tax) Label() string {
 	return fmt.Sprintf("%s (%s%%)", t.Name, t.Percentage.String())
 }

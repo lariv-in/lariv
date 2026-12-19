@@ -36,7 +36,8 @@ func DefaultHTMLTemplateForApp(app *core.App) string {
 	return DefaultHTMLTemplate
 }
 
-// DefaultHTMLTemplate is used when no custom HTML template is saved in preferences.
+// DefaultHTMLTemplate is used when neither the document's template nor
+// SetDefaultHTMLTemplate specifies a custom HTML template.
 const DefaultHTMLTemplate = `<!DOCTYPE html>
 <html lang="en">
 <head>

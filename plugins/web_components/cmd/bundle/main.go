@@ -1,3 +1,14 @@
+// Command bundle vendors npm packages, fetches SHA-256-pinned assets, copies
+// vendored files (optionally brotli-compressed), and bundles ES module entries
+// with esbuild for Lariv web-component plugins.
+//
+// Flags:
+//
+//	-root string  plugin directory that contains web/ (required)
+//	-entry value  esbuild entry as web/src/<name>.js=lib/js/<out>.js (repeatable)
+//	-copy value   vendored file as <path under web/vendor/node_modules>=<plugin path> (repeatable)
+//	-shared       externalize shared CodeMirror/Lezer packages to ./lariv-input-code-textarea.js
+//	-brotli       write every -copy output brotli-compressed at maximum quality (LGWin 24)
 package main
 
 import (

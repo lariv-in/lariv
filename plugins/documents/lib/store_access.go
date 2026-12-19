@@ -54,7 +54,9 @@ func setPermissionsAll(ctx context.Context, pool *pgxpool.Pool, kind accessKind,
 
 // DefaultAccess holds the bits new documents and new templates start with.
 type DefaultAccess struct {
+	// Document holds default_document_permissions from document_preferences.
 	Document Permissions
+	// Template holds default_template_permissions from document_preferences.
 	Template Permissions
 }
 

@@ -598,6 +598,8 @@ func detailSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		status := statusFor(err)
+		// Render conflict errors as 422 on the HTML form so HTMX/UI swaps the error message;
+		// autosaveSubmit preserves HTTP 409 JSON for conflict detection.
 		if status == http.StatusConflict {
 			status = http.StatusUnprocessableEntity
 		}

@@ -144,6 +144,10 @@ func routeTable() []routeSpec {
 	}
 }
 
+// installRoutes mounts every routeSpec wrapped with users.guards.auth and the
+// spec's allowlist check, adds /partials for non-raw GET/QUERY and /nav for
+// non-raw GET, and seeds the default tasks.view (admin) and tasks.mutate
+// (empty/superuser-only) allowlists.
 func installRoutes(app *core.App) error {
 	for _, spec := range routeTable() {
 		spec := spec

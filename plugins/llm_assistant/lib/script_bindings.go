@@ -9,6 +9,7 @@ import (
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 )
 
+// installScriptBindings registers VNode/attachment Lua bindings in script_env.
 func installScriptBindings(app *core.App) {
 	regCtx, ok := app.GetItem[scriptenv.RegisterContextualFunc]("script_env", "services", "register_contextual")
 	if !ok || regCtx == nil {
@@ -102,28 +103,6 @@ func installScriptBindings(app *core.App) {
 			return execGetAttachedFiles(c.Context, c.App, sessionIDValue(c.SessionID))
 		})
 	})
-
-	// Bridge any HITL-gated bindings into script_env, pausing via TurnHub.RequestApproval.
-	for _, b := range ListHITLBindings(app) {
-		binding := b
-		regCtx(binding.Name, binding.Doc+" (requires human approval)", func(_ scriptenv.Ctx) scriptenv.Binding {
-			return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
-				if c.SessionID == nil || *c.SessionID <= 0 {
-					return nil, errors.New("HITL bindings require an interactive chat session")
-				}
-				hub := GetTurnHub(c.App)
-				pool, _ := dbPool(c.App)
-				approved, err := hub.RequestApproval(c.Context, pool, *c.SessionID, 0, binding.Name, args)
-				if err != nil {
-					return nil, err
-				}
-				if !approved {
-					return nil, errors.New("action denied by user")
-				}
-				return binding.Run(c.Context, c.App, c.SessionID, args)
-			})
-		})
-	}
 }
 
 func sessionIDValue(p *int64) int64 {

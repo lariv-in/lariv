@@ -39,6 +39,9 @@ func routeSpecs() []routeSpec {
 	}
 }
 
+// installRoutes mounts every route in routeSpecs under /dashboard/filesystem/archive-sync,
+// adding _partial (/partials/...) and _nav (/nav/...) variants for every GET route
+// (including the SSE progress route).
 func installRoutes(app *core.App) error {
 	for _, spec := range routeSpecs() {
 		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guardedHandler(spec)); err != nil {
@@ -56,6 +59,7 @@ func installRoutes(app *core.App) error {
 	return nil
 }
 
+// guardedHandler wraps spec.handle with the users.guards.auth middleware resolved from the bus.
 func guardedHandler(spec routeSpec) func(*core.App) (http.Handler, error) {
 	return func(a *core.App) (http.Handler, error) {
 		guard, ok := a.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", "auth")

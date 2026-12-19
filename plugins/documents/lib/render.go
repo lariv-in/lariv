@@ -36,6 +36,8 @@ func renderBodyFrag(_ *core.App, ctx context.Context) templ.Component {
 	return fragments.Body(fragments.PageFrom(ctx))
 }
 
+// renderPage selects the document, nav, or body fragment based on the request path/method.
+// HTTP 200 delegates to httplib.HTMLFragHandler; non-200 renders directly so the status code is preserved.
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status int, page fragments.Page) {
 	isPartial := httplib.IsPartial(r)
 	name := fragments.FragDocument

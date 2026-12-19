@@ -34,6 +34,10 @@ func renderBody(_ *core.App, ctx context.Context) templ.Component {
 	return fragments.Body(fragments.PageFrom(ctx))
 }
 
+// renderPage selects the full document, nav, or body fragment based on the
+// request path. HTTP 200 responses delegate to httplib.HTMLFragHandler; non-200
+// statuses render directly so validation status codes (e.g. 422) are preserved.
+// Modal framing is enabled only for GET partial requests.
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status int, page fragments.Page) {
 	w.Header().Set("Cache-Control", "no-store")
 	isPartial := httplib.IsPartial(r)

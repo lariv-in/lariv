@@ -8,44 +8,52 @@ import (
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
+// BalanceType indicates an account's normal balance side in the chart of accounts.
 type BalanceType string
 
 const (
-	BalanceDebit  BalanceType = "Debit"
+	// BalanceDebit denotes a debit-normal account.
+	BalanceDebit BalanceType = "Debit"
+	// BalanceCredit denotes a credit-normal account.
 	BalanceCredit BalanceType = "Credit"
 )
 
+// Account mirrors a row in finance_accounts.accounts.
 type Account struct {
 	ID          int64
 	CreatedAt   *time.Time
 	UpdatedAt   *time.Time
 	Name        string
-	Code        int32
-	IsGroup     bool
+	Code        int32 // Unique numeric account code; used to seed parent-child hierarchy.
+	IsGroup     bool  // True for container accounts that cannot receive direct postings.
 	BalanceType BalanceType
 	ParentID    *int64
 }
 
+// Currency mirrors a row in finance_accounts.currencies (seeded with ISO 4217 entries).
 type Currency struct {
 	ID        int64
 	CreatedAt *time.Time
 	UpdatedAt *time.Time
-	Code      int32
+	Code      int32 // Unique ISO 4217 numeric code.
 	Name      string
 	Symbol    string
-	MinorUnit int32
+	MinorUnit int32 // Number of fractional decimal digits (0-6 in forms).
 }
 
+// Journal mirrors a row in finance_accounts.journals.
 type Journal struct {
 	ID         int64
 	CreatedAt  *time.Time
 	UpdatedAt  *time.Time
 	Name       string
 	IsActive   bool
-	IsMutable  bool
+	IsMutable  bool // Controls whether manual entry creation and entry deletion are allowed.
 	CurrencyID int64
 }
 
+// SourceDoc mirrors a row in finance_accounts.source_docs linking a journal entry
+// to the originating document type and primary key.
 type SourceDoc struct {
 	ID            int64
 	CreatedAt     *time.Time
@@ -54,6 +62,7 @@ type SourceDoc struct {
 	SourceDocID   int64
 }
 
+// JournalEntry mirrors a row in finance_accounts.journal_entries.
 type JournalEntry struct {
 	ID          int64
 	CreatedAt   *time.Time
@@ -63,6 +72,8 @@ type JournalEntry struct {
 	JournalID   int64
 }
 
+// JournalEntryItem mirrors a single signed posting line in finance_accounts.journal_entry_items
+// (positive for debit, negative for credit).
 type JournalEntryItem struct {
 	ID             int64
 	CreatedAt      *time.Time
@@ -73,6 +84,7 @@ type JournalEntryItem struct {
 	JournalEntryID int64
 }
 
+// AccountingPreferences mirrors the singleton row (id = 1) in finance_accounts.accounting_preferences.
 type AccountingPreferences struct {
 	ID                int64
 	CreatedAt         *time.Time
@@ -80,6 +92,7 @@ type AccountingPreferences struct {
 	DefaultCurrencyID *int64
 }
 
+// CustomSourceDoc mirrors a manual transaction row in finance_accounts.custom_source_docs.
 type CustomSourceDoc struct {
 	ID              int64
 	CreatedAt       *time.Time
@@ -87,20 +100,22 @@ type CustomSourceDoc struct {
 	Title           string
 	Content         string
 	CreatedByID     int64
-	JournalEntryID  int64
+	JournalEntryID  int64 // Unique FK to the paired journal_entries row.
 	AttachedVNodeID *int64
 }
 
+// CustomSourceDocTemplate mirrors a reusable transaction template in finance_accounts.custom_source_doc_templates.
 type CustomSourceDocTemplate struct {
 	ID              int64
 	CreatedAt       *time.Time
 	UpdatedAt       *time.Time
 	Name            string
 	Remarks         *string
-	Variables       string
+	Variables       string // JSON-encoded formula.VariableSchema object.
 	AttachedVNodeID *int64
 }
 
+// CustomSourceDocJournalItemTemplate mirrors a formula-based posting line belonging to a transaction template.
 type CustomSourceDocJournalItemTemplate struct {
 	ID                        int64
 	CreatedAt                 *time.Time

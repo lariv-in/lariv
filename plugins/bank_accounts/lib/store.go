@@ -19,6 +19,7 @@ type ValidationError struct {
 	Message string
 }
 
+// Error returns the validation failure message.
 func (e ValidationError) Error() string { return e.Message }
 
 // NotFoundError reports a missing resource and maps to HTTP 404.
@@ -26,6 +27,7 @@ type NotFoundError struct {
 	Message string
 }
 
+// Error returns the not-found message.
 func (e NotFoundError) Error() string { return e.Message }
 
 // ForbiddenError reports an unauthorized action and maps to HTTP 403.
@@ -33,10 +35,13 @@ type ForbiddenError struct {
 	Message string
 }
 
+// Error returns the forbidden message.
 func (e ForbiddenError) Error() string { return e.Message }
 
 var placeholderRE = regexp.MustCompile(`\$(\d+)`)
 
+// shiftPlaceholders bumps every $N parameter marker by offset so a Lucene subquery
+// can be embedded inside an outer query without placeholder collisions.
 func shiftPlaceholders(sql string, offset int) string {
 	if offset == 0 {
 		return sql
@@ -233,6 +238,8 @@ func accountOrderByClause(sort string) string {
 	}
 }
 
+// luceneFilterSQL compiles a Lucene search string into an "<alias>.id IN (...)" predicate
+// with placeholders shifted to start at nextArg. Empty queries return ("", nil, nil).
 func luceneFilterSQL(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, alias, luceneQuery string, nextArg int) (string, []any, error) {
 	q := strings.TrimSpace(luceneQuery)
 	if q == "" {
@@ -276,6 +283,8 @@ func listBankAccounts(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model
 		return nil, 0, err
 	}
 
+	// Project only enabled table columns (always selecting ba.id for links and picker values).
+	// BranchName is omitted here and loaded only on single-row detail/edit lookups.
 	selectCols := []string{"ba.id"}
 	type colEntry struct {
 		key  string

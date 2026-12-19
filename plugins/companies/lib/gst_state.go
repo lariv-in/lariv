@@ -13,7 +13,8 @@ type StateChoice struct {
 	Label string
 }
 
-// GSTStateChoices lists all valid GST place-of-supply codes stored on companies.state.
+// GSTStateChoices lists all 38 valid GST place-of-supply codes stored on companies.state.
+// Single-digit codes are stored unpadded ("1"–"9"); retired codes (such as 25 and 28) are omitted.
 var GSTStateChoices = []StateChoice{
 	{"1", "1 — JAMMU AND KASHMIR"},
 	{"2", "2 — HIMACHAL PRADESH"},
@@ -84,6 +85,8 @@ func DropdownValue(raw string) string {
 }
 
 // GSTStateCode returns the two-digit GST code for a stored state or GSTIN.
+// When raw is not a recognized state name or label, it extracts the first two
+// consecutive ASCII digits and returns them (zero-padded only when recognized).
 func GSTStateCode(raw string) (string, bool) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -217,6 +220,8 @@ func padCode(code string) string {
 	return code
 }
 
+// normalizeStateName expands "&" to " AND " and collapses non-ASCII/punctuation
+// to single spaces in uppercase so spelling variants match GSTStateChoices and stateAliases.
 func normalizeStateName(raw string) string {
 	expanded := strings.ReplaceAll(raw, "&", " AND ")
 	var b strings.Builder

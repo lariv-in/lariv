@@ -13,7 +13,7 @@ type SearchError struct{ Message string }
 func (e SearchError) Error() string { return e.Message }
 
 // IsLuceneQuery reports whether query uses field syntax (such as number:INV-1), so a model's Lucene
-// evaluation must run. Plain text stays a simple substring match on the number.
+// evaluation must run. Plain text stays a simple substring match (such as via PlainTextMatch).
 func IsLuceneQuery(query string) bool { return strings.Contains(query, ":") }
 
 // LuceneIDSubquery evaluates query against m and returns SQL selecting the matching ids, with its
@@ -50,7 +50,8 @@ func LuceneSchemaJSON(m *Model) string {
 }
 
 // ShiftPlaceholders adds offset to every $N placeholder in sql, so a subquery built with its own
-// $1-based arguments can follow offset arguments of the statement it joins.
+// $1-based arguments can follow offset arguments of the statement it joins. It scans raw text
+// and does not skip SQL string literals or comments containing $N.
 func ShiftPlaceholders(sql string, offset int) string {
 	if offset == 0 {
 		return sql

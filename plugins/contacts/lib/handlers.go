@@ -673,6 +673,9 @@ func itoa64(n int64) string {
 	return strconv.FormatInt(n, 10)
 }
 
+// requestValues extracts parameters according to HTTP method.
+// For QUERY requests it reads the body first and lets URL query parameters fill
+// only keys absent from the body. For POST/PUT it prefers parsed PostForm.
 func requestValues(r *http.Request) url.Values {
 	if r.Method == httplib.MethodQuery {
 		vals := queryBodyValues(r)
@@ -698,6 +701,8 @@ func requestValues(r *http.Request) url.Values {
 	return r.URL.Query()
 }
 
+// queryBodyValues parses up to 10 MiB of a QUERY request body as multipart/form-data
+// or application/x-www-form-urlencoded.
 func queryBodyValues(r *http.Request) url.Values {
 	if r.Body == nil {
 		return url.Values{}

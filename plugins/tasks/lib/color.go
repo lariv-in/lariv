@@ -19,7 +19,8 @@ const (
 	seedDone       = 0x0022c55e
 )
 
-// statusPalette is the catalog of colors a status form may store.
+// statusPalette is the reference catalog of 12 status colors; forms and store
+// helpers accept any valid 24-bit RGB hex color (0x000000–0xffffff).
 var statusPalette = []uint32{
 	0x00ef4444,
 	0x00f97316,

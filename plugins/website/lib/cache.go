@@ -19,9 +19,13 @@ type CachedRoute struct {
 	Route    DBRoute
 	RefIDs   []int64
 	PageName string
-	RawFile  bool
+	// RawFile is true when Theme is RawFileTheme or the page extension is not in templateExts.
+	RawFile bool
+	// MainName is the root template name (slash path without leading slash, or PageName).
 	MainName string
+	// BaseTmpl holds the pre-parsed template tree bound to stub funcs; cloned per request.
 	BaseTmpl *template.Template
+	// ParseErr records any VNode read or template parse failure so rendering returns HTTP 500.
 	ParseErr error
 }
 
@@ -381,6 +385,11 @@ func (c *RouteCache) unlinkNodeLocked(nodeID, routeID int64) {
 	}
 }
 
+// compileRoute reads the page VNode and linked reference partials, rewrites legacy
+// `{% include %}` directives, and iteratively resolves up to 16 passes of transitive
+// `{{ template "..." . }}` invocations against explicit refs and VFS candidate paths.
+// Discovered VFS includes are appended to entry.RefIDs so future filesystem mutations
+// invalidate this route.
 func (c *RouteCache) compileRoute(ctx context.Context, route DBRoute, refIDs []int64) *CachedRoute {
 	entry := &CachedRoute{
 		Route:  route,
@@ -581,6 +590,9 @@ func collectTemplateInvocations(root *template.Template) []string {
 	return names
 }
 
+// resolveVFSInclude looks up a template include target across the VFS in priority order:
+// root-relative target, page directory, page directory basename, parent directory,
+// parent directory basename, and root basename (skipping the page itself).
 func resolveVFSInclude(ctx context.Context, app *core.App, pageSlashPath, target string) (int64, string, bool) {
 	clean := strings.TrimPrefix(strings.TrimSpace(target), "/")
 	if app == nil || clean == "" {

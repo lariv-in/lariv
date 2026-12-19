@@ -12,6 +12,7 @@ import (
 // layout, so stored values carry over. Unknown bits are kept as they are.
 type Permissions int32
 
+// Access bit masks for owner (user), role, other, and anyone (all).
 const (
 	UserRead    Permissions = 1 << 0
 	UserWrite   Permissions = 1 << 1
@@ -30,6 +31,7 @@ const (
 // Right is one access right checked on a node.
 type Right int
 
+// Access rights checked by Permissions.Allows and node/root authorization helpers.
 const (
 	RightRead Right = iota
 	RightWrite
@@ -212,7 +214,8 @@ func AuthorizeChange(n Node, actor usersLib.Actor) error {
 	return requireNode(n, RightWrite, actor)
 }
 
-// AuthorizeSetAccess: only the owner or a superuser may replace owner, role, and access.
+// AuthorizeSetAccess reports whether actor may replace owner, role, and access on n.
+// Only the owner or a superuser passes; permission HTTP routes additionally require requireAdmin.
 func AuthorizeSetAccess(n Node, actor usersLib.Actor) error {
 	if actor.Superuser || (actor.UserID != 0 && n.OwnerID != nil && *n.OwnerID == actor.UserID) {
 		return nil
@@ -258,7 +261,8 @@ func AuthorizeCreateIn(parent *Node, root Preferences, actor usersLib.Actor) err
 	return requireNode(*parent, RightWrite, actor)
 }
 
-// AuthorizeSetRootAccess: the root owner or a superuser may replace the root's access.
+// AuthorizeSetRootAccess reports whether actor may replace the root's access.
+// Only the root owner or a superuser passes; permission HTTP routes additionally require requireAdmin.
 func AuthorizeSetRootAccess(root Preferences, actor usersLib.Actor) error {
 	if actor.Superuser || (actor.UserID != 0 && root.OwnerID != nil && *root.OwnerID == actor.UserID) {
 		return nil

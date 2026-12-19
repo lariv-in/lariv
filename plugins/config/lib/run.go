@@ -15,8 +15,15 @@ type Validator interface {
 	Validate() error
 }
 
+// ParseConfigPhase decodes config.toml into every config pointer registered
+// under ("config") and validates structs implementing Validator.
 type ParseConfigPhase struct{}
 
+// Begin reads config.toml from the current working directory, decodes each
+// registered section via toml.MetaData.PrimitiveDecode, and calls Validate when
+// the target implements Validator. Errors from decoding or validation are
+// joined with the offending plugin config key.
+//
 // TODO: Make this more robust so that undefined keys are caught
 func (ParseConfigPhase) Begin(app *core.App) error {
 	var configParsed map[string]toml.Primitive
@@ -45,6 +52,7 @@ func (ParseConfigPhase) Begin(app *core.App) error {
 	return nil
 }
 
+// End is a no-op; ProvideConfigPhase.End deletes the ("config") registry.
 func (ParseConfigPhase) End(app *core.App) error {
 	return nil
 }

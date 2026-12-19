@@ -31,7 +31,8 @@ func TypstEscape(s string) string {
 }
 
 // FormatVariableLines turns a line's variable_values JSON into "Name: value" rows.
-// Length and weight objects ({"value","unit"}) keep their unit. Keys stay in order.
+// Length and weight objects ({"value","unit"}) keep their unit. Keys are sorted
+// lexicographically and formatted in title case with underscores replaced by spaces.
 func FormatVariableLines(raw string) []string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || raw == "{}" {

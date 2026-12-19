@@ -1,3 +1,5 @@
+// Package fragments defines the HTML fragment names, form view model, and templ
+// components rendered by lariv.otp.
 package fragments
 
 // Fragment names registered by the otp plugin on the html_frags registry.

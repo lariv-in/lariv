@@ -15,6 +15,7 @@ const (
 	buttonKey  = busNamespace + ".permission"
 )
 
+// installButton registers the fragment before pinning the topbar entry so render lookups succeed.
 func installButton(app *core.App) error {
 	if err := httplib.Register(app, fragButton, httplib.HTMLFragFunc(renderButton)); err != nil {
 		return err
@@ -26,6 +27,7 @@ func installButton(app *core.App) error {
 	})
 }
 
+// renderButton returns nil for unauthenticated viewers so the topbar omits the button entirely.
 func renderButton(app *core.App, ctx context.Context) templ.Component {
 	if !signedIn(app, ctx) {
 		return nil
@@ -33,6 +35,7 @@ func renderButton(app *core.App, ctx context.Context) templ.Component {
 	return fragments.Button()
 }
 
+// signedIn resolves users.current_user without importing lariv.users's runtime helpers.
 func signedIn(app *core.App, ctx context.Context) bool {
 	fn, ok := app.GetItem[func(context.Context) (int64, string, bool, bool)]("users", "current_user")
 	if !ok || fn == nil {

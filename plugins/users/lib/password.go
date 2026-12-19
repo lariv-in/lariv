@@ -7,6 +7,8 @@ import (
 	"golang.org/x/crypto/scrypt"
 )
 
+// scrypt cost parameters (~32 MiB memory) and 256-byte per-user random salt.
+// The salt is also embedded in JWT subjects to revoke sessions on password change.
 const (
 	scryptN      = 32768
 	scryptR      = 8

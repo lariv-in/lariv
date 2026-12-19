@@ -23,6 +23,9 @@ func installMigration(app *core.App) error {
 	return nil
 }
 
+// pathToLtreeSQL defines website.path_to_ltree(text) for the stored generated ltree_path column.
+// It normalizes slashes/hyphens, strips non-label characters, and falls back to 'root' on errors
+// so wildcard or punctuated route paths never fail INSERT/UPDATE.
 const pathToLtreeSQL = `CREATE OR REPLACE FUNCTION path_to_ltree(p text) RETURNS public.ltree AS $$
 DECLARE
     cleaned text;

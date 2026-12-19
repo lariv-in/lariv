@@ -118,8 +118,10 @@ type converter struct {
 }
 
 // FromLua converts the Lua value at idx to the JSON subset. maxBytes bounds the
-// approximate size of the result. Functions, userdata and threads are rejected, as are
-// tables nested deeper than 64 levels (which also catches cycles).
+// approximate size of the result (16 bytes per value plus string lengths).
+// Functions, userdata, and threads are rejected, as are tables nested deeper
+// than 64 levels (which also catches cycles). Dense 1-indexed integer-keyed
+// tables and empty tables become []any; all other tables become map[string]any.
 func FromLua(l *lua.LState, idx int, maxBytes int) (any, error) {
 	c := &converter{l: l, budget: maxBytes}
 	return c.convert(l.Get(idx), "$", 0)

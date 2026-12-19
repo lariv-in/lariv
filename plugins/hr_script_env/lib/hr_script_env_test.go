@@ -9,7 +9,6 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
-	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
@@ -19,9 +18,6 @@ func TestHRScriptEnvAndHITLRegistration(t *testing.T) {
 	if err := scriptenv.Install(app); err != nil {
 		t.Fatalf("scriptenv.Install: %v", err)
 	}
-	app.SetItem(llmassistant.RegisterHITLFunc(func(b llmassistant.HITLBinding) {
-		llmassistant.RegisterHITL(app, b)
-	}), "llm_assistant", "services", "register_hitl")
 
 	schedID := int64(4)
 	baseSalary := "100000"
@@ -107,9 +103,9 @@ func TestHRScriptEnvAndHITLRegistration(t *testing.T) {
 		t.Fatalf("punch_in = (%#v, %v), lat=%v", res, err, punchedLat)
 	}
 
-	hitls := llmassistant.ListHITLBindings(app)
+	hitls := scriptenv.ListHITLBindings(app)
 	for _, want := range []string{"delete_employee", "terminate_employee"} {
-		var found *llmassistant.HITLBinding
+		var found *scriptenv.HITLBinding
 		for i := range hitls {
 			if hitls[i].Name == want {
 				found = &hitls[i]

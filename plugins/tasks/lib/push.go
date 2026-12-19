@@ -68,6 +68,8 @@ func (h *pushHolder) store(s PushSettings) {
 	h.mu.Unlock()
 }
 
+// ensureSettings resolves VAPID keys from in-memory config, then the singleton
+// row in tasks.task_vapid_keys, generating and persisting a new keypair if absent.
 func ensureSettings(ctx context.Context, pool *pgxpool.Pool, h *pushHolder) PushSettings {
 	if h.current().enabled() {
 		return h.current()
@@ -227,6 +229,8 @@ func sendPush(endpoint, p256dh, auth string, settings PushSettings, payload []by
 	return false, fmt.Errorf("status %d", resp.StatusCode)
 }
 
+// notificationPayload marshals the Web Push JSON payload and shrinks the
+// description on UTF-8 boundaries until the encoded payload fits within maxPayload bytes.
 func notificationPayload(title, description string, due, now time.Time, timezone, status, url string) []byte {
 	dueLabel := formatInZone(due, timezone)
 	until := timeUntilDue(due, now)

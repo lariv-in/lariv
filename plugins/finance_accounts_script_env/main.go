@@ -1,3 +1,4 @@
+// Command main exports the lariv.finance_accounts_script_env dynamic plugin (.so) for core/cmd.
 package main
 
 import (
@@ -5,6 +6,7 @@ import (
 	"github.com/lariv-in/lariv/plugins/finance_accounts_script_env/lib"
 )
 
+// GetPlugin returns the lariv.finance_accounts_script_env plugin descriptor looked up by core/cmd.
 func GetPlugin() core.Plugin {
 	return lib.GetPlugin()
 }

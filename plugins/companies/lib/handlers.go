@@ -740,6 +740,9 @@ func itoa64(n int64) string {
 	return strconv.FormatInt(n, 10)
 }
 
+// requestValues extracts form/query parameters for the request. For RFC 10008 QUERY
+// requests it reads the bounded body first and falls back to URL query parameters only
+// for keys absent from the body.
 func requestValues(r *http.Request) url.Values {
 	if r.Method == httplib.MethodQuery {
 		vals := queryBodyValues(r)
@@ -765,6 +768,7 @@ func requestValues(r *http.Request) url.Values {
 	return r.URL.Query()
 }
 
+// queryBodyValues parses up to 10 MiB of multipart/form-data or URL-encoded QUERY request body.
 func queryBodyValues(r *http.Request) url.Values {
 	if r.Body == nil {
 		return url.Values{}
@@ -843,6 +847,8 @@ func pageURL(basePath, q, sort string, page int, columns string, pageSize int) s
 	return basePath + "?" + enc
 }
 
+// parseOptionalPhone parses a non-empty phone string using pgdb.DefaultPhoneCountry(),
+// defaulting to "IN" when unset.
 func parseOptionalPhone(raw string) (*pgdb.PhoneNumber, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {

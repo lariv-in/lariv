@@ -18,6 +18,8 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
+// requestValues reads query parameters for GET/HEAD or a bounded (1 MiB) body for
+// RFC 10008 QUERY requests without merging URL parameters unless body parsing fails.
 func requestValues(r *http.Request) url.Values {
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		return r.URL.Query()

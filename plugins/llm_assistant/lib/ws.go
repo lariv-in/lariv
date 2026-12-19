@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	larivmarkdown "github.com/lariv-in/lariv/plugins/lariv_markdown/lib"
+	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
@@ -37,6 +38,10 @@ func NewSessionChat(app *core.App, pool *pgxpool.Pool, hub *TurnHub, actor users
 	}
 }
 
+// Stream subscribes to TurnHub events for the session and yields normalized
+// webcomponents.ChatMessage values. Thought and text deltas are accumulated and
+// re-rendered through larivmarkdown.RenderSafe at most once every 80ms, and
+// flushed with Partial=false before tool calls, turn completion, or errors.
 func (c *SessionChat) Stream(ctx context.Context) iter.Seq2[webcomponents.ChatMessage, error] {
 	return func(yield func(webcomponents.ChatMessage, error) bool) {
 		if c.hub == nil {
@@ -250,10 +255,16 @@ func (c *SessionChat) Stream(ctx context.Context) iter.Seq2[webcomponents.ChatMe
 	}
 }
 
+// Send resolves a pending HITL approval if input carries a HITLID decision, or
+// starts a background RunTurn goroutine using context.WithoutCancel so closing
+// the WebSocket does not abort an in-flight turn. Returns an error if a turn is
+// already running for the session.
 func (c *SessionChat) Send(ctx context.Context, input webcomponents.ChatInput) error {
 	if input.HITLID != "" && (input.HITLApprove || input.HITLDeny) {
-		if c.hub != nil {
-			c.hub.ResolveApproval(input.HITLID, input.HITLApprove && !input.HITLDeny)
+		if c.app != nil {
+			if resolveFn, ok := c.app.GetItem[scriptenv.ResolveHITLFunc]("script_env", "services", "resolve_hitl"); ok && resolveFn != nil {
+				resolveFn(input.HITLID, input.HITLApprove && !input.HITLDeny)
+			}
 		}
 		return nil
 	}
@@ -300,6 +311,7 @@ func (c *SessionChat) Send(ctx context.Context, input webcomponents.ChatInput) e
 	return nil
 }
 
+// Stop cancels the active turn for this session, if any.
 func (c *SessionChat) Stop(_ context.Context) error {
 	if c.hub != nil {
 		c.hub.Cancel(c.sessionID)

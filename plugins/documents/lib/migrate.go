@@ -9,6 +9,7 @@ import (
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
 )
 
+// installMigration registers the 11 ordered schema migrations under the "documents" namespace.
 func installMigration(app *core.App) error {
 	registry, ok := app.GetItem[*migration.Registry]("migrations")
 	if !ok || registry == nil {

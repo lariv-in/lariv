@@ -22,10 +22,12 @@ type Page struct {
 	Modal   bool
 }
 
+// WithPage stores page in ctx.
 func WithPage(ctx context.Context, page Page) context.Context {
 	return context.WithValue(ctx, pageKey{}, page)
 }
 
+// PageFrom reads Page from ctx.
 func PageFrom(ctx context.Context) Page {
 	p, _ := ctx.Value(pageKey{}).(Page)
 	return p
@@ -42,11 +44,13 @@ type SidebarView struct {
 	Sections []SidebarSection
 }
 
+// SidebarSection is one <lariv-sidebar-menu> group.
 type SidebarSection struct {
 	Title string
 	Items []SidebarItem
 }
 
+// SidebarItem is one link inside a SidebarSection.
 type SidebarItem struct {
 	Title  string
 	Href   string

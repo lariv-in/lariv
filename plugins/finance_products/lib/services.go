@@ -132,6 +132,9 @@ func installServices(app *core.App) {
 	}), busNamespace, "services", "evaluate_template_lines")
 }
 
+// priceProductLine evaluates p.SalesPriceFormula (when non-blank) to compute the
+// unit rate, injecting quantity only if it is not already declared in p.Variables.
+// Otherwise it preserves the caller-supplied rate.
 func priceProductLine(p Product, qty, rate formula.Decimal, varsJSON string) (formula.Decimal, formula.Decimal, error) {
 	unitRate := rate
 	if strings.TrimSpace(p.SalesPriceFormula) != "" {

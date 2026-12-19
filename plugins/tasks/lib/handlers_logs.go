@@ -17,6 +17,8 @@ var logColumnSpecs = []webcomponents.ColumnSpec{
 	{Key: "description", Label: "Description"},
 }
 
+// renderLogTablePage filters q as a case-insensitive substring of Description in
+// memory; the Lucene schema is supplied only for search editor assistance.
 func renderLogTablePage(app *core.App, w http.ResponseWriter, r *http.Request, actor usersLib.Actor, logs []logRow, action, active string, crumbs []fragments.Crumb, menu fragments.SidebarSection) {
 	vals := requestValues(r)
 	q := strings.ToLower(strings.TrimSpace(vals.Get("q")))

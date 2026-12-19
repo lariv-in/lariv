@@ -8,7 +8,6 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	contacts "github.com/lariv-in/lariv/plugins/contacts/lib"
-	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 )
 
@@ -17,9 +16,6 @@ func TestContactsScriptEnvAndHITLRegistration(t *testing.T) {
 	if err := scriptenv.Install(app); err != nil {
 		t.Fatalf("scriptenv.Install: %v", err)
 	}
-	app.SetItem(llmassistant.RegisterHITLFunc(func(b llmassistant.HITLBinding) {
-		llmassistant.RegisterHITL(app, b)
-	}), "llm_assistant", "services", "register_hitl")
 
 	var called bool
 	app.SetItem(contacts.CreateContactFunc(func(_ context.Context, input contacts.ContactWrite) (contacts.Contact, error) {
@@ -61,8 +57,8 @@ func TestContactsScriptEnvAndHITLRegistration(t *testing.T) {
 		t.Fatalf("create_contact = (%#v, %v), called=%v, want 9", res, err, called)
 	}
 
-	hitls := llmassistant.ListHITLBindings(app)
-	var delBinding *llmassistant.HITLBinding
+	hitls := scriptenv.ListHITLBindings(app)
+	var delBinding *scriptenv.HITLBinding
 	for i := range hitls {
 		if hitls[i].Name == "delete_contact" {
 			delBinding = &hitls[i]

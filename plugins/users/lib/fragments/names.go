@@ -1,5 +1,9 @@
+// Package fragments provides the templ UI components, view structs, context
+// overlay helpers, and HTML fragment registry names for the lariv.users plugin.
 package fragments
 
+// Registered HTML fragment names published by lariv.users on http_server's
+// html_frags registry.
 const (
 	FragDocument          = "lariv.users.document"
 	FragNav               = "lariv.users.nav"

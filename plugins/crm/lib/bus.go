@@ -1,3 +1,6 @@
+// Package lib implements the lariv.crm plugin: CRM schema models and migrations
+// (leads, converted/failed leads, tags, updates, timelines), lifecycle bus
+// services, HTML fragments, and role-gated HTTP routes.
 package lib
 
 import (
@@ -19,19 +22,19 @@ import (
 //	routes                                    map of route name to getter, set by lariv.http_server.
 //	html_frags                                fragment registry, set by lariv.http_server.
 //	migrations                                *migration.Registry, set by lariv.migration.
-//	dashboard.apps                            the launchpad tile collection.
+//	dashboard.apps                            the launchpad tile collection (writes lariv.crm).
 //	users.guards.auth                         RequireAuth. Unauthenticated requests are redirected.
 //	users.current_user                        effective user ID, role, and superuser flag.
-//	transacting_party.services.get_transacting_party            customer.GetTransactingPartyFunc: resolve customer + party info.
-//	transacting_party.services.require_existing        customer.RequireExistingTransactingPartyFunc: verify customer ID exists.
-//	transacting_party.services.display_name            customer.TransactingPartyDisplayNameFunc: resolve customer display name.
-//	transacting_party.services.detail_href             customer.TransactingPartyDetailHrefFunc: resolve party detail href.
+//	users.allowlists                          allowlist registry (seeded empty for crm.access).
+//	transacting_party.services.get_transacting_party   customer.GetTransactingPartyFunc: resolve party record + href.
+//	transacting_party.services.require_existing        customer.RequireExistingTransactingPartyFunc: verify party ID exists.
+//	transacting_party.services.display_name            customer.TransactingPartyDisplayNameFunc: resolve party display name.
 //	companies.services.company_display_label  companies.CompanyDisplayLabelFunc: look up company name by ID.
 //
 // Published:
 //
 //	routes                                "GET /dashboard/crm/leads" and all routes in routes.go.
-//	html_frags                            "lariv.crm.document", "lariv.crm.body".
+//	html_frags                            "lariv.crm.document", "lariv.crm.nav", "lariv.crm.body".
 //	dashboard.apps["lariv.crm"]           the app tile.
 //	migrations["crm"]                     the schema migration (via the migration registry).
 //	models.lariv.lead                     *pgdb.Model for crm.leads.

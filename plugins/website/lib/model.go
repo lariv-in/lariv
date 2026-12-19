@@ -12,13 +12,16 @@ const preferencesSingletonID int64 = 1
 
 // DBRoute represents a database-backed URL route mapped to a filesystem HTML/template VNode.
 type DBRoute struct {
-	ID            int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	Path          string
-	PageID        int64
-	IsActive      bool
-	Theme         string
+	ID        int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Path      string
+	PageID    int64
+	IsActive  bool
+	// Theme is "" (none), RawFileTheme ("raw"), CustomThemeID ("p_website.custom"),
+	// or a registered lariv.grapejs theme ID.
+	Theme string
+	// GrapesProject holds the serialized GrapesJS project JSON, when saved via the visual builder.
 	GrapesProject *string
 }
 

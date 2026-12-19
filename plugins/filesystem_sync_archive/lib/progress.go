@@ -39,6 +39,8 @@ type archiveProgress struct {
 	Telemetry      *extract.TelemetryData `json:"telemetry,omitempty"`
 }
 
+// archiveMeter tracks extraction and sync progress, throttling extraction events
+// to at most once per progressInterval unless progress advances by progressStep percent.
 type archiveMeter struct {
 	publish   func(archiveProgress)
 	total     int64
@@ -55,6 +57,8 @@ func newArchiveMeter(archive []byte, publish func(archiveProgress)) *archiveMete
 	return &archiveMeter{publish: publish, total: int64(len(archive))}
 }
 
+// source returns an io.Reader for go-extract: for zip archives it records per-entry
+// compressed sizes because zip readers seek randomly rather than reading sequentially.
 func (m *archiveMeter) source(archive []byte) io.Reader {
 	if sizes, ok := zipEntrySizes(archive); ok {
 		m.zipSizes = sizes
@@ -181,6 +185,9 @@ func (m *meteredInput) Seek(offset int64, whence int) (int64, error) {
 	return m.src.Seek(offset, whence)
 }
 
+// progressHub coordinates in-memory SSE progress streams keyed by UUID and scoped
+// to the initiating user's ID. Finished or drained jobs linger for progressGrace (30s)
+// so late subscribers and producers can still meet.
 type progressHub struct {
 	mu   sync.Mutex
 	jobs map[string]*progressJob
@@ -258,6 +265,8 @@ func (h *progressHub) subscribe(id string, owner int64) (*progressSubscriber, fu
 	return sub, unsubscribe, true
 }
 
+// jobLocked returns or creates the job for id if owner matches; returns nil when
+// a different user attempts to access an existing job ID.
 func (h *progressHub) jobLocked(id string, owner int64) *progressJob {
 	job, ok := h.jobs[id]
 	if !ok {

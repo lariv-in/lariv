@@ -47,12 +47,14 @@ func IsNav(r *http.Request) bool {
 	return r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, NavPrefix+"/")
 }
 
+// Route describes one HTTP ServeMux registration.
 type Route struct {
 	Method  string
 	Path    string
 	Handler http.Handler
 }
 
+// String formats the route as a ServeMux pattern and routes-map key ("METHOD /path").
 func (r *Route) String() string {
 	return fmt.Sprintf("%s %s", r.Method, r.Path)
 }

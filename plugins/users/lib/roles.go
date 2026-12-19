@@ -9,10 +9,14 @@ import (
 	"github.com/lariv-in/lariv/core"
 )
 
+// Built-in role names registered by InstallRoleCatalog.
 const (
-	RoleSuperuser  = "superuser"
+	// RoleSuperuser grants full access to every allowlist and administration tool.
+	RoleSuperuser = "superuser"
+	// RoleUnassigned is the default role assigned to newly created users.
 	RoleUnassigned = "unassigned"
-	RoleAdmin      = "admin"
+	// RoleAdmin is the built-in administrator role for shared operational tools.
+	RoleAdmin = "admin"
 )
 
 // Role is a catalog entry. Postgres stores only Name on the user row.
@@ -20,7 +24,7 @@ type Role struct {
 	Name        string
 	Title       string
 	Description string
-	IsSuperuser bool
+	IsSuperuser bool // When true, the role bypasses all route allowlists and impersonation targets.
 }
 
 type catalog struct {
@@ -138,8 +142,8 @@ func knownRole(app *core.App, name string) error {
 	return fmt.Errorf("unknown role %q", name)
 }
 
-// assignableRole rejects granting or revoking superuser unless actualRole is superuser.
-// Keeping an existing superuser role is allowed, matching the later users plugin.
+// assignableRole rejects granting or revoking any superuser role unless actualRole is a superuser.
+// Keeping an existing superuser role unchanged is allowed so non-superusers can edit other fields.
 func assignableRole(app *core.App, actualRole, requested, current string) error {
 	if IsSuperuser(app, actualRole) {
 		return nil

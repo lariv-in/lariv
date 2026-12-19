@@ -37,6 +37,8 @@ type routeSpec struct {
 	partial bool
 }
 
+// routeTable returns the canonical todo route specifications. Entries with partial=false
+// (POST submits and the WebSocket endpoint) omit _partial and _nav twin routes.
 func routeTable() []routeSpec {
 	return []routeSpec{
 		{nameList, http.MethodGet, "/dashboard/todo", listPage, true},
@@ -84,6 +86,8 @@ func roleAllowed(app *core.App, actor usersLib.Actor) bool {
 	return usersLib.Allowed(app, AllowAccess, actor.Role)
 }
 
+// guardedHandler fetches users.guards.auth from the bus at route resolution time
+// and enforces the todo role allowlist (admin, superuser).
 func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
 	return func(a *core.App) (http.Handler, error) {
 		guard, ok := a.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", "auth")

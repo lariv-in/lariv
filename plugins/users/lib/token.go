@@ -22,11 +22,12 @@ const (
 	jwtIssuer   = "lariv"
 )
 
-// Config is the [users] table. Empty keys become a new random key for this process.
+// Config is the [users] TOML table. Empty SigningKey or JwtIssuer values are
+// replaced with random 64-byte ephemeral keys for the lifetime of the process.
 type Config struct {
-	SigningKey      string `toml:"signingKey"`
-	JwtIssuer       string `toml:"jwtIssuer"`
-	DefaultTimezone string `toml:"defaultTimezone"`
+	SigningKey      string `toml:"signingKey"`      // Base64-encoded 64-byte HS512 signing key.
+	JwtIssuer       string `toml:"jwtIssuer"`       // Base64-encoded 64-byte secret folded into the JWT aud claim.
+	DefaultTimezone string `toml:"defaultTimezone"` // Optional default IANA timezone (fallback: "Asia/Kolkata").
 }
 
 type keyBox struct {
@@ -89,6 +90,8 @@ func audience(issuer []byte) string {
 	return "lariv-" + base64.StdEncoding.EncodeToString(issuer)
 }
 
+// tokenSubject binds the JWT to the user's current password salt so changing
+// a password immediately invalidates all previously issued session cookies.
 func tokenSubject(user *User) string {
 	return strconv.FormatInt(user.ID, 10) + "-" + base64.StdEncoding.EncodeToString(user.PasswordSalt)
 }
@@ -119,6 +122,8 @@ func signToken(app *core.App, user *User, now time.Time) (string, time.Time, err
 	return raw, expires, nil
 }
 
+// parseToken verifies the HS512 signature, fixed issuer, derived audience,
+// expiration (with tokenLeeway), and requires an explicit nbf claim.
 func parseToken(app *core.App, raw string) (int64, string, error) {
 	signing, issuer, err := signingMaterial(app)
 	if err != nil {

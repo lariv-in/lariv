@@ -13,8 +13,14 @@ import (
 	"github.com/nyaruka/phonenumbers"
 )
 
+// InitialiseDatabaseConnection validates PgDBConfig, builds the shared
+// *pgxpool.Pool with any registered PrepareConn hooks, ensures the
+// public.natural_sort ICU collation exists, and publishes the pool at
+// ("db", "pg").
 type InitialiseDatabaseConnection struct{}
 
+// validatePgDBDefaultCountry normalizes config.DefaultCountry in place so both
+// the config struct and SetDefaultPhoneCountry see the canonical uppercase code.
 func validatePgDBDefaultCountry(config *PgDBConfig) (string, error) {
 	if config == nil {
 		return "", errors.New("DB Config not set")
@@ -30,6 +36,9 @@ func validatePgDBDefaultCountry(config *PgDBConfig) (string, error) {
 	return country, nil
 }
 
+// Begin validates ("config", "pgdb"), sets the default phone country, creates
+// the pgxpool.Pool with hooks collected once from PrepareConnHooks, creates
+// public.natural_sort if missing, and stores the pool at ("db", "pg").
 func (InitialiseDatabaseConnection) Begin(app *core.App) error {
 	config, ok := app.GetItem[*PgDBConfig]("config", "pgdb")
 	if !ok {
@@ -74,6 +83,8 @@ func (InitialiseDatabaseConnection) Begin(app *core.App) error {
 	return nil
 }
 
+// End pops the *pgxpool.Pool from ("db", "pg") and closes it. It returns an
+// error if another plugin removed the pool before teardown.
 func (InitialiseDatabaseConnection) End(app *core.App) error {
 	pool, ok := app.PopItem[*pgxpool.Pool]("db", "pg")
 	if !ok {

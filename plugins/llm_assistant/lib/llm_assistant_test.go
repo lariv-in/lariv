@@ -249,20 +249,67 @@ func TestToolRegistryAndScriptEnv(t *testing.T) {
 	}
 }
 
-func TestHITLApproval(t *testing.T) {
+func TestHITLIntegrationViaScriptEnvAndSessionChat(t *testing.T) {
+	app := &core.App{}
+	if err := scriptenv.Install(app); err != nil {
+		t.Fatal(err)
+	}
 	hub := NewTurnHub()
-	ctx := t.Context()
+	app.SetItem(hub, busNamespace, busTurnHub)
+	installHITLHooks(app, hub)
+	installBuiltinTools(app)
+
+	// Register HITL binding AFTER llm_assistant installs its hooks (simulating companion *_script_env plugins).
+	regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl")
+	if !ok || regHITL == nil {
+		t.Fatal("script_env.services.register_hitl missing")
+	}
+	regHITL(scriptenv.HITLBinding{
+		Name: "dangerous_op",
+		Doc:  "dangerous_op(x) -> string  // requires human approval",
+		Run: func(_ context.Context, _ *core.App, _ *int64, args []any) (any, error) {
+			return "ran:" + args[0].(string), nil
+		},
+	})
+
+	listDef, _ := GetTool(app, "list_script_env")
+	listRes, err := listDef.Execute(context.Background(), app, ToolContext{}, nil)
+	if err != nil {
+		t.Fatalf("list_script_env: %v", err)
+	}
+	foundName := false
+	for _, n := range listRes.(map[string]any)["names"].([]string) {
+		if n == "lariv.dangerous_op" {
+			foundName = true
+		}
+	}
+	if !foundName {
+		t.Fatalf("expected lariv.dangerous_op in list_script_env: %v", listRes)
+	}
+
+	getDef, _ := GetTool(app, "get_script_env")
+	getRes, err := getDef.Execute(context.Background(), app, ToolContext{}, json.RawMessage(`{"name":"dangerous_op"}`))
+	if err != nil {
+		t.Fatalf("get_script_env: %v", err)
+	}
+	if doc := getRes.(map[string]any)["doc"].(string); strings.Count(strings.ToLower(doc), "requires human approval") != 1 {
+		t.Fatalf("unexpected doc (duplicate suffix?): %q", doc)
+	}
 
 	ch, unsub := hub.Subscribe(99)
 	defer unsub()
 
-	done := make(chan bool, 1)
+	runDef, _ := GetTool(app, "run_script")
+	done := make(chan any, 1)
+	errCh := make(chan error, 1)
 	go func() {
-		approved, err := hub.RequestApproval(ctx, nil, 99, 1, "dangerous_op", []any{"x"})
-		if err != nil {
-			t.Errorf("RequestApproval: %v", err)
-		}
-		done <- approved
+		res, err := runDef.Execute(context.Background(), app, ToolContext{
+			SessionID: 99,
+			UserID:    42,
+			Role:      "admin",
+		}, json.RawMessage(`{"source":"return lariv.dangerous_op('x')"}`))
+		done <- res
+		errCh <- err
 	}()
 
 	msg := <-ch
@@ -271,11 +318,30 @@ func TestHITLApproval(t *testing.T) {
 	}
 	payload := msg.Payload.(map[string]any)
 	id := payload["id"].(string)
-	if !hub.ResolveApproval(id, true) {
-		t.Fatal("ResolveApproval returned false")
+	if payload["binding_name"] != "dangerous_op" {
+		t.Fatalf("expected binding_name=dangerous_op, got %v", payload["binding_name"])
 	}
-	if !<-done {
-		t.Fatal("expected approved=true")
+
+	chat := NewSessionChat(app, nil, hub, usersLib.Actor{UserID: 42, Role: "admin"}, 99)
+	if err := chat.Send(context.Background(), webcomponents.ChatInput{HITLID: id, HITLApprove: true}); err != nil {
+		t.Fatalf("SessionChat.Send approve: %v", err)
+	}
+
+	resolvedMsg := <-ch
+	if resolvedMsg.Type != "hitl_resolved" {
+		t.Fatalf("expected hitl_resolved, got %s", resolvedMsg.Type)
+	}
+	resPayload := resolvedMsg.Payload.(map[string]any)
+	if resPayload["binding_name"] != "dangerous_op" || resPayload["approved"] != true {
+		t.Fatalf("unexpected hitl_resolved payload: %v", resPayload)
+	}
+
+	if err := <-errCh; err != nil {
+		t.Fatalf("run_script error: %v", err)
+	}
+	out := (<-done).(map[string]any)
+	if out["result"] != "ran:x" {
+		t.Fatalf("unexpected result: %v", out)
 	}
 }
 

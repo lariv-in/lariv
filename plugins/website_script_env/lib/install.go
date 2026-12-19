@@ -7,13 +7,12 @@ import (
 	"strings"
 
 	"github.com/lariv-in/lariv/core"
-	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 	websitelib "github.com/lariv-in/lariv/plugins/website/lib"
 )
 
 // Install registers website route bindings in script_env and the HITL-gated
-// delete_website_route binding in llm_assistant.
+// delete_website_route binding in script_env.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -23,6 +22,8 @@ func Install(app *core.App) error {
 	return nil
 }
 
+// installScriptBindings registers create_website_route, update_website_route,
+// get_website_route, and search_website_routes when script_env.services.register_contextual is present.
 func installScriptBindings(app *core.App) {
 	regCtx, ok := app.GetItem[scriptenv.RegisterContextualFunc]("script_env", "services", "register_contextual")
 	if !ok || regCtx == nil {
@@ -191,12 +192,13 @@ func installScriptBindings(app *core.App) {
 	})
 }
 
+// installHITLBindings registers delete_website_route when script_env.services.register_hitl is present.
 func installHITLBindings(app *core.App) {
-	regHITL, ok := app.GetItem[llmassistant.RegisterHITLFunc]("llm_assistant", "services", "register_hitl")
+	regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl")
 	if !ok || regHITL == nil {
 		return
 	}
-	regHITL(llmassistant.HITLBinding{
+	regHITL(scriptenv.HITLBinding{
 		Name: "delete_website_route",
 		Doc:  "delete_website_route({ id }) -> { deleted, id }  // remove a website route URL mapping without deleting the page VNode",
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
@@ -220,6 +222,7 @@ func installHITLBindings(app *core.App) {
 	})
 }
 
+// requireObjectArg checks that args[0] is a non-nil map[string]any.
 func requireObjectArg(name string, args []any) (map[string]any, error) {
 	if len(args) < 1 || args[0] == nil {
 		return nil, fmt.Errorf("%s requires an object argument", name)
@@ -231,6 +234,7 @@ func requireObjectArg(name string, args []any) (map[string]any, error) {
 	return m, nil
 }
 
+// asInt64 converts int64, int, or float64 (truncating any fractional part) to int64.
 func asInt64(v any) (int64, bool) {
 	switch n := v.(type) {
 	case int64:
@@ -244,6 +248,9 @@ func asInt64(v any) (int64, bool) {
 	}
 }
 
+// parseIDSlice parses an optional slice of positive integers, returning nil for
+// nil. []any elements (from Lua conversion) must be positive integers; []int64
+// (from Go callers) is returned directly without element positivity checks.
 func parseIDSlice(v any) ([]int64, error) {
 	if v == nil {
 		return nil, nil

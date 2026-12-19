@@ -10,7 +10,7 @@ import (
 // routeOwner is the bus namespace under which lariv_grapejs mounts its routes.
 const routeOwner = "lariv_grapejs"
 
-// nameAsset is the bus name of the route that serves the embedded GrapesJS CSS.
+// nameAsset is the bus name of the route that serves the embedded GrapesJS CSS and JS.
 const nameAsset = "asset"
 
 // RegisterRoutes mounts GET /grapejs/{file...} for embedded GrapesJS assets.

@@ -46,6 +46,7 @@ type assetRefs struct {
 	JS  string `json:"js"`
 }
 
+// loadIndex builds and caches the vendored GrapesJS CSS/JS index once per process.
 var loadIndex = sync.OnceValues(buildIndex)
 
 func buildIndex() (assetIndex, error) {

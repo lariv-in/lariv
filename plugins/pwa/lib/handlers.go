@@ -68,6 +68,9 @@ func buildRelatedApplications(app *core.App, cfg PwaConfig) []manifestRelatedApp
 	return apps
 }
 
+// buildWebManifest constructs the JSON manifest document, rewriting scoped /static/pwa URLs
+// and emitting non-nil empty slices for omitted array fields. IconsApple and SplashScreen are
+// included alongside standard W3C fields for downstream consumers.
 func buildWebManifest(app *core.App, cfg PwaConfig) manifestDocument {
 	displayOverride := cfg.AppDisplayOverride
 	if displayOverride == nil {
@@ -223,6 +226,9 @@ func serviceWorkerModuleHandler(app *core.App) http.Handler {
 	})
 }
 
+// offlineHandler resolves OfflineViewName in pwa.offline_views (http.Handler or HandlerFunc),
+// then html_frags, returning 404 when a configured name is missing. Only an empty OfflineViewName
+// renders fragments.DefaultOffline.
 func offlineHandler(app *core.App) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		set := currentConfigSet(app)
@@ -308,6 +314,7 @@ func assetLinksHandler(app *core.App) http.Handler {
 	})
 }
 
+// resolveStaticDir resolves cfg.StaticDir; relative paths are joined to os.Executable()'s directory.
 func resolveStaticDir(cfg PwaConfig) (string, bool) {
 	if cfg.StaticDir == "" {
 		log.Printf("pwa: staticDir not configured; returning 404")
@@ -330,6 +337,7 @@ func resolveStaticDir(cfg PwaConfig) (string, bool) {
 	return dir, true
 }
 
+// noDirListingFS disables http.FileServer directory listings unless the directory contains index.html.
 type noDirListingFS struct {
 	fs http.FileSystem
 }

@@ -1,3 +1,7 @@
+// Package lib implements the lariv.todo plugin: private per-user checklist pages
+// (todo.todo_pages and todo.todos), the lariv-todo-checklist custom element,
+// an in-memory per-page WebSocket fanout Hub, optimistic-concurrency splice sync,
+// role-gated HTML routes, and templ UI fragments.
 package lib
 
 import (
@@ -18,6 +22,7 @@ import (
 //	dashboard.apps         launchpad tile collection.
 //	users.guards.auth      RequireAuth. Guests are redirected to login.
 //	users.current_user     effective user ID, role, and superuser flag.
+//	users.allowlists       mutated via SetAllowlist for AllowAccess ("todo.access").
 //	web_components         custom element registry.
 //
 // Published:
@@ -35,6 +40,7 @@ const busNamespace = "todo"
 // currentUserFunc is the unnamed type users publishes as users.current_user.
 type currentUserFunc = func(context.Context) (int64, string, bool, bool)
 
+// actorFromBus reads the effective Actor from users.current_user on app.
 func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
 	if !ok || fn == nil {

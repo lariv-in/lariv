@@ -156,9 +156,7 @@ func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status in
 		serverError(w, err)
 		return
 	}
-	// Full pages already carry their component scripts. A bare fragment (a 422
-	// form re-render) must emit its own, or elements the page never used before
-	// (e.g. lariv-container-error) would not be registered when it is swapped in.
+	// Non-document renders (e.g. a 422 form re-render) pass through withComponents.
 	if name != fragments.FragDocument && name != fragments.FragNav && name != fragments.FragCard {
 		component = withComponents(app, component)
 	}
@@ -275,6 +273,7 @@ func renderModal(app *core.App, ctx context.Context) templ.Component {
 	return withComponents(app, fragments.Modal(app, ctx, pageFrom(ctx).Inner))
 }
 
+// withComponents is currently a pass-through hook for fragment wrapping.
 func withComponents(_ *core.App, c templ.Component) templ.Component {
 	return c
 }
@@ -354,6 +353,8 @@ func renderRoleSelect(app *core.App, ctx context.Context) templ.Component {
 	return fragments.RoleSelect(app, ctx, form.Role, options, fieldError(form.Errors, "role"))
 }
 
+// renderTimezoneSelect appends the currently selected zone if it is absent from
+// the preset list so existing user rows remain selectable without overwriting them.
 func renderTimezoneSelect(app *core.App, ctx context.Context) templ.Component {
 	selected := pageFrom(ctx).Form.Timezone
 	if selected == "" {
@@ -488,6 +489,7 @@ func renderFilterInput(app *core.App, ctx context.Context) templ.Component {
 	})
 }
 
+// renderSortLink cycles a column's sort state: unsorted -> ASC -> DESC -> unsorted.
 func renderSortLink(_ *core.App, ctx context.Context) templ.Component {
 	view := pageFrom(ctx).List
 	label := fragments.SortFrom(ctx)

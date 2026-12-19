@@ -18,6 +18,7 @@ type ValidationError struct {
 	Message string
 }
 
+// Error returns the validation failure message.
 func (e ValidationError) Error() string { return e.Message }
 
 // NotFoundError reports a missing company and maps to HTTP 404.
@@ -25,6 +26,7 @@ type NotFoundError struct {
 	Message string
 }
 
+// Error returns the not-found message.
 func (e NotFoundError) Error() string { return e.Message }
 
 // ForbiddenError reports an unauthorized action and maps to HTTP 403.
@@ -32,6 +34,7 @@ type ForbiddenError struct {
 	Message string
 }
 
+// Error returns the forbidden error message.
 func (e ForbiddenError) Error() string { return e.Message }
 
 type dbQuerier interface {
@@ -89,6 +92,8 @@ var sortableColumns = map[string]string{
 	"email":          "email",
 }
 
+// orderByClause maps a sort parameter (with optional leading "-") through sortableColumns,
+// using NULLS LAST and id as a deterministic tie-breaker. Unknown keys fall back to id DESC.
 func orderByClause(sort string) string {
 	trimmed := strings.TrimSpace(sort)
 	desc := strings.HasPrefix(trimmed, "-")
@@ -205,6 +210,8 @@ func listCompanies(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, l
 	return out, total, rows.Err()
 }
 
+// shiftPlaceholders increments $n positional parameters in a generated Lucene subquery
+// so it can be embedded safely into an outer SQL statement that already binds offset parameters.
 func shiftPlaceholders(sql string, offset int) string {
 	if offset <= 0 {
 		return sql
@@ -355,6 +362,7 @@ func searchCompanies(ctx context.Context, q dbQuerier, query string, limit int) 
 	return out, rows.Err()
 }
 
+// likePattern lowercases needle and escapes LIKE wildcards (\, %, _) for literal substring matching.
 func likePattern(needle string) string {
 	escaped := strings.ToLower(needle)
 	escaped = strings.ReplaceAll(escaped, `\`, `\\`)

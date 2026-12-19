@@ -34,6 +34,8 @@ func renderFragment(_ *core.App, w http.ResponseWriter, r *http.Request, c templ
 	}
 }
 
+// findScopedEmployee loads an employee via hr.services.get_employee and hides
+// other employees' records from non-superuser actors.
 func findScopedEmployee(ctx context.Context, app *core.App, id int64, actor usersLib.Actor) (hr.Employee, bool, error) {
 	getEmp, ok := app.GetItem[hr.GetEmployeeFunc]("hr", "services", "get_employee")
 	if !ok || getEmp == nil {

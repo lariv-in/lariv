@@ -28,6 +28,9 @@ func installFragments(app *core.App) error {
 	return nil
 }
 
+// patchUserProfileFragment wraps lariv.users.user_detail so requests to the
+// signed-in user's self-profile page also display their read-only employee
+// details with a modal link to /dashboard/hr/profile/edit.
 func patchUserProfileFragment(app *core.App) {
 	reg, err := httplib.FromApp(app)
 	if err != nil {

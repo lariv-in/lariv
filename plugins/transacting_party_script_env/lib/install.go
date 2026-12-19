@@ -6,13 +6,13 @@ import (
 	"fmt"
 
 	"github.com/lariv-in/lariv/core"
-	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 	party "github.com/lariv-in/lariv/plugins/transacting_party/lib"
 )
 
-// Install registers transacting-party bindings in script_env and the HITL-gated
-// delete_transacting_party binding in llm_assistant.
+// Install registers transacting-party CRUD and search bindings in script_env
+// and the HITL-gated delete_transacting_party binding in script_env. Missing
+// registrar services are silently skipped; a nil app returns an error.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -22,6 +22,8 @@ func Install(app *core.App) error {
 	return nil
 }
 
+// installScriptBindings registers create_transacting_party, update_transacting_party,
+// get_transacting_party, and search_transacting_parties when script_env.services.register_contextual is present.
 func installScriptBindings(app *core.App) {
 	regCtx, ok := app.GetItem[scriptenv.RegisterContextualFunc]("script_env", "services", "register_contextual")
 	if !ok || regCtx == nil {
@@ -129,12 +131,13 @@ func installScriptBindings(app *core.App) {
 	})
 }
 
+// installHITLBindings registers delete_transacting_party when script_env.services.register_hitl is present.
 func installHITLBindings(app *core.App) {
-	regHITL, ok := app.GetItem[llmassistant.RegisterHITLFunc]("llm_assistant", "services", "register_hitl")
+	regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl")
 	if !ok || regHITL == nil {
 		return
 	}
-	regHITL(llmassistant.HITLBinding{
+	regHITL(scriptenv.HITLBinding{
 		Name: "delete_transacting_party",
 		Doc:  "delete_transacting_party({ id }) -> { deleted, id }  // requires human approval",
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
@@ -158,6 +161,7 @@ func installHITLBindings(app *core.App) {
 	})
 }
 
+// parsePartyWrite enforces that exactly one of company_id or individual_id is positive.
 func parsePartyWrite(obj map[string]any) (party.TransactingPartyWrite, error) {
 	companyID, _ := asInt64(obj["company_id"])
 	individualID, _ := asInt64(obj["individual_id"])
@@ -172,6 +176,7 @@ func parsePartyWrite(obj map[string]any) (party.TransactingPartyWrite, error) {
 	}, nil
 }
 
+// partyMap converts a TransactingPartyRecord into a JSON-subset map with dereferenced optional IDs.
 func partyMap(c party.TransactingPartyRecord) map[string]any {
 	var companyID any
 	if c.CompanyID != nil {
@@ -190,6 +195,7 @@ func partyMap(c party.TransactingPartyRecord) map[string]any {
 	}
 }
 
+// requireObjectArg asserts that args[0] is a non-nil map[string]any.
 func requireObjectArg(name string, args []any) (map[string]any, error) {
 	if len(args) < 1 || args[0] == nil {
 		return nil, fmt.Errorf("%s requires an object argument", name)
@@ -201,6 +207,7 @@ func requireObjectArg(name string, args []any) (map[string]any, error) {
 	return m, nil
 }
 
+// asInt64 converts int64, int, or float64 (truncating any fractional part) to int64.
 func asInt64(v any) (int64, bool) {
 	switch n := v.(type) {
 	case int64:

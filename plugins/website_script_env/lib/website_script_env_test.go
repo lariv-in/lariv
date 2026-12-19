@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/lariv-in/lariv/core"
-	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 	websitelib "github.com/lariv-in/lariv/plugins/website/lib"
 )
@@ -16,9 +15,6 @@ func TestWebsiteScriptEnvAndHITLRegistration(t *testing.T) {
 	if err := scriptenv.Install(app); err != nil {
 		t.Fatalf("scriptenv.Install: %v", err)
 	}
-	app.SetItem(llmassistant.RegisterHITLFunc(func(b llmassistant.HITLBinding) {
-		llmassistant.RegisterHITL(app, b)
-	}), "llm_assistant", "services", "register_hitl")
 
 	var createdPath string
 	app.SetItem(websitelib.CreateRouteFunc(func(_ context.Context, in websitelib.CreateRouteInput) (int64, error) {
@@ -63,8 +59,8 @@ func TestWebsiteScriptEnvAndHITLRegistration(t *testing.T) {
 		t.Fatalf("unexpected create_website_route result: path=%q res=%#v", createdPath, res)
 	}
 
-	hitls := llmassistant.ListHITLBindings(app)
-	var delBinding *llmassistant.HITLBinding
+	hitls := scriptenv.ListHITLBindings(app)
+	var delBinding *scriptenv.HITLBinding
 	for i := range hitls {
 		if hitls[i].Name == "delete_website_route" {
 			delBinding = &hitls[i]

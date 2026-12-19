@@ -21,6 +21,7 @@ type ValidationError struct {
 	Message string
 }
 
+// Error returns the validation failure message.
 func (e ValidationError) Error() string { return e.Message }
 
 // NotFoundError reports a missing transacting party and maps to HTTP 404.
@@ -28,6 +29,7 @@ type NotFoundError struct {
 	Message string
 }
 
+// Error returns the not-found failure message.
 func (e NotFoundError) Error() string { return e.Message }
 
 // ForbiddenError reports an unauthorized action and maps to HTTP 403.
@@ -35,6 +37,7 @@ type ForbiddenError struct {
 	Message string
 }
 
+// Error returns the forbidden failure message.
 func (e ForbiddenError) Error() string { return e.Message }
 
 const transactingPartyColumns = `id, created_at, updated_at, is_individual, company_id, individual_id`
@@ -378,6 +381,8 @@ func listTransactingParties(app *core.App, ctx context.Context, pool *pgxpool.Po
 	return out, total, nil
 }
 
+// extractNameNeedle treats bare text or a single name:... token as a fast-path
+// case-insensitive LIKE filter; anything else is routed to the Lucene evaluator.
 func extractNameNeedle(q string) (string, bool) {
 	if !strings.Contains(q, ":") {
 		return q, true
@@ -401,6 +406,8 @@ func searchTransactingParties(app *core.App, ctx context.Context, pool *pgxpool.
 	return rows, err
 }
 
+// shiftPlaceholders bumps positional SQL placeholders ($1, $2, ...) by offset so a
+// model-generated subquery can be embedded inside a larger parameterized query.
 func shiftPlaceholders(sql string, offset int) string {
 	if offset == 0 {
 		return sql

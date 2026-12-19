@@ -175,7 +175,7 @@ func guardedHandler(spec routeSpec) func(*core.App) (http.Handler, error) {
 	}
 }
 
-// usersGuard fetches a users guard by key ("auth" or "optional_auth").
+// usersGuard fetches a users guard middleware from the bus under users.guards.<key>.
 func usersGuard(app *core.App, key string) (func(*core.App, http.Handler) http.Handler, error) {
 	guard, ok := app.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", key)
 	if !ok || guard == nil {
@@ -197,7 +197,8 @@ func denyUnassigned(app *core.App, next http.Handler) http.Handler {
 	})
 }
 
-// requireAdmin lets through admins and superusers, the same gate the Rust permission routes use.
+// requireAdmin restricts permission routes to admins and superusers; handlers additionally
+// enforce AuthorizeSetAccess or AuthorizeSetRootAccess (owner or superuser).
 func requireAdmin(app *core.App, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		actor, ok := actorFromBus(app, r.Context())

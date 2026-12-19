@@ -113,6 +113,7 @@ func (s *LocalFilestore) path(key string) (string, error) {
 	return filepath.Join(s.dir, key), nil
 }
 
+// Save writes r to a new randomly named file in s.dir with sanitized extension ext.
 func (s *LocalFilestore) Save(_ context.Context, r io.Reader, ext string) (string, error) {
 	if err := os.MkdirAll(s.dir, 0o755); err != nil {
 		return "", err
@@ -138,6 +139,8 @@ func (s *LocalFilestore) Save(_ context.Context, r io.Reader, ext string) (strin
 	return key, nil
 }
 
+// Open opens the local blob at key and returns its reader and byte size.
+// Unresolvable or missing keys return ErrMissingBlob.
 func (s *LocalFilestore) Open(_ context.Context, key string) (io.ReadCloser, int64, error) {
 	path, err := s.path(key)
 	if err != nil {
@@ -155,6 +158,7 @@ func (s *LocalFilestore) Open(_ context.Context, key string) (io.ReadCloser, int
 	return file, info.Size(), nil
 }
 
+// Size returns the byte size of the local blob at key, or ErrMissingBlob if absent or invalid.
 func (s *LocalFilestore) Size(_ context.Context, key string) (int64, error) {
 	path, err := s.path(key)
 	if err != nil {
@@ -231,6 +235,7 @@ func (s *GCSFilestore) object(key string) (*storage.ObjectHandle, error) {
 	return s.client.Bucket(s.bucket).Object(key), nil
 }
 
+// Save uploads r to a new object under s.prefix with sanitized extension ext.
 func (s *GCSFilestore) Save(ctx context.Context, r io.Reader, ext string) (string, error) {
 	key := s.prefix + uuid.NewString() + safeExt(ext)
 	obj, err := s.object(key)
@@ -248,6 +253,8 @@ func (s *GCSFilestore) Save(ctx context.Context, r io.Reader, ext string) (strin
 	return key, nil
 }
 
+// Open opens the GCS object at key and returns its reader and byte size.
+// Missing objects return ErrMissingBlob.
 func (s *GCSFilestore) Open(ctx context.Context, key string) (io.ReadCloser, int64, error) {
 	obj, err := s.object(key)
 	if err != nil {
@@ -260,6 +267,7 @@ func (s *GCSFilestore) Open(ctx context.Context, key string) (io.ReadCloser, int
 	return reader, reader.Size(), nil
 }
 
+// Size returns the byte size of the GCS object at key, or ErrMissingBlob if absent.
 func (s *GCSFilestore) Size(ctx context.Context, key string) (int64, error) {
 	obj, err := s.object(key)
 	if err != nil {

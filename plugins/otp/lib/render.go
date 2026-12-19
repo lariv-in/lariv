@@ -135,6 +135,7 @@ func verifyHref(app *core.App, identifier string) (string, error) {
 	return href + "?" + query.Encode(), nil
 }
 
+// withComponents is a pass-through hook kept for fragment shell composition.
 func withComponents(_ *core.App, c templ.Component) templ.Component {
 	return c
 }

@@ -9,12 +9,13 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	crm "github.com/lariv-in/lariv/plugins/crm/lib"
-	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
-// Install registers CRM bindings in script_env and HITL-gated delete bindings in llm_assistant.
+// Install registers CRM lead, lead-update, and lead-tag bindings in script_env
+// and HITL-gated delete bindings in script_env. Missing registrar services
+// are silently skipped; a nil app returns an error.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -24,6 +25,8 @@ func Install(app *core.App) error {
 	return nil
 }
 
+// installScriptBindings registers the 18 CRM script_env bindings when
+// script_env.services.register_contextual is present.
 func installScriptBindings(app *core.App) {
 	regCtx, ok := app.GetItem[scriptenv.RegisterContextualFunc]("script_env", "services", "register_contextual")
 	if !ok || regCtx == nil {
@@ -361,13 +364,15 @@ func installScriptBindings(app *core.App) {
 	})
 }
 
+// installHITLBindings registers delete_lead, delete_lead_update, and
+// delete_lead_tag when script_env.services.register_hitl is present.
 func installHITLBindings(app *core.App) {
-	regHITL, ok := app.GetItem[llmassistant.RegisterHITLFunc]("llm_assistant", "services", "register_hitl")
+	regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl")
 	if !ok || regHITL == nil {
 		return
 	}
 
-	regHITL(llmassistant.HITLBinding{
+	regHITL(scriptenv.HITLBinding{
 		Name: "delete_lead",
 		Doc:  "delete_lead({ id }) -> { deleted, id }  // requires human approval. Converted and failed leads cannot be deleted.",
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
@@ -386,7 +391,7 @@ func installHITLBindings(app *core.App) {
 		},
 	})
 
-	regHITL(llmassistant.HITLBinding{
+	regHITL(scriptenv.HITLBinding{
 		Name: "delete_lead_update",
 		Doc:  "delete_lead_update({ id }) -> { deleted, id }  // requires human approval",
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
@@ -405,7 +410,7 @@ func installHITLBindings(app *core.App) {
 		},
 	})
 
-	regHITL(llmassistant.HITLBinding{
+	regHITL(scriptenv.HITLBinding{
 		Name: "delete_lead_tag",
 		Doc:  "delete_lead_tag({ id }) -> { deleted, id }  // requires human approval. Removes the tag from leads.",
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
@@ -425,6 +430,9 @@ func installHITLBindings(app *core.App) {
 	})
 }
 
+// parseLeadWrite validates transacting_party_id, optional source enum, optional
+// YYYY-MM-DD order_expected_date, and tag_ids. On updates, omitting tag_ids (or
+// passing a non-slice value) leaves ReplaceTags false so existing tags are kept.
 func parseLeadWrite(obj map[string]any, isUpdate bool) (crm.LeadWrite, error) {
 	customerID, _ := asInt64(obj["transacting_party_id"])
 	if customerID <= 0 {
@@ -469,6 +477,9 @@ func parseLeadWrite(obj map[string]any, isUpdate bool) (crm.LeadWrite, error) {
 	}, nil
 }
 
+// parseLeadUpdateWrite validates lead_id, description, optional datetime
+// (RFC3339, YYYY-MM-DDTHH:MM:SS, or YYYY-MM-DDTHH:MM; defaults to now UTC), and
+// created_by_id (falling back to the users.current_user bus key).
 func parseLeadUpdateWrite(c scriptenv.Ctx, obj map[string]any) (crm.LeadUpdateWrite, error) {
 	leadID, ok := asInt64(obj["lead_id"])
 	if !ok || leadID <= 0 {
@@ -511,6 +522,8 @@ func parseLeadUpdateWrite(c scriptenv.Ctx, obj map[string]any) (crm.LeadUpdateWr
 	}, nil
 }
 
+// leadRecordMap converts a crm.LeadRecord into a JSON-subset map, formatting
+// order_expected_date as YYYY-MM-DD and updated_at as RFC3339 in loc (default UTC).
 func leadRecordMap(r crm.LeadRecord, loc *time.Location) map[string]any {
 	if loc == nil {
 		loc = time.UTC
@@ -548,6 +561,8 @@ func leadRecordMap(r crm.LeadRecord, loc *time.Location) map[string]any {
 	}
 }
 
+// leadUpdateMap converts a crm.LeadUpdate into a JSON-subset map with RFC3339
+// datetime in loc (default UTC).
 func leadUpdateMap(u crm.LeadUpdate, loc *time.Location) map[string]any {
 	if loc == nil {
 		loc = time.UTC
@@ -561,6 +576,7 @@ func leadUpdateMap(u crm.LeadUpdate, loc *time.Location) map[string]any {
 	}
 }
 
+// requireObjectArg asserts that args[0] is a non-nil map[string]any.
 func requireObjectArg(name string, args []any) (map[string]any, error) {
 	if len(args) < 1 || args[0] == nil {
 		return nil, fmt.Errorf("%s requires an object argument", name)
@@ -572,6 +588,7 @@ func requireObjectArg(name string, args []any) (map[string]any, error) {
 	return m, nil
 }
 
+// parseIDArg extracts a required positive integer "id" field from args[0].
 func parseIDArg(name, noun string, args []any) (int64, error) {
 	obj, err := requireObjectArg(name, args)
 	if err != nil {
@@ -584,6 +601,8 @@ func parseIDArg(name, noun string, args []any) (int64, error) {
 	return id, nil
 }
 
+// parseSearchArgs extracts optional query and limit (default 20, capped at 50),
+// silently ignoring missing or non-object arguments.
 func parseSearchArgs(args []any) (string, int) {
 	var query string
 	limit := 20
@@ -603,6 +622,7 @@ func parseSearchArgs(args []any) (string, int) {
 	return query, limit
 }
 
+// asInt64 converts int, int64, or float64 (truncating any fractional part) to int64.
 func asInt64(v any) (int64, bool) {
 	switch n := v.(type) {
 	case int:
@@ -616,6 +636,8 @@ func asInt64(v any) (int64, bool) {
 	}
 }
 
+// parseInt64Slice extracts positive integers from a []any slice. Non-slice values
+// (including empty maps decoded from Lua {}) return (nil, false).
 func parseInt64Slice(v any) ([]int64, bool) {
 	if v == nil {
 		return nil, false

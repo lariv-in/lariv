@@ -44,6 +44,7 @@ func seedLuaExtensions(app *core.App) {
 }
 
 // RegisterLuaEnvPatch registers a named Lua environment patcher on app.
+// Patchers run in lexical key order inside newDocumentLuaSandbox.
 func RegisterLuaEnvPatch(app *core.App, key string, fn LuaEnvPatchFunc) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -60,6 +61,7 @@ func RegisterLuaEnvPatch(app *core.App, key string, fn LuaEnvPatchFunc) error {
 }
 
 // RegisterLuaTooltipPatch registers a named Lua input tooltip patcher on app.
+// Patchers run in lexical key order in BuildLuaTooltip.
 func RegisterLuaTooltipPatch(app *core.App, key string, fn LuaTooltipPatchFunc) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -292,6 +294,8 @@ func newDocumentLuaSandbox(ctx context.Context, app *core.App, lim luaLimits) (*
 		globals.RawSet(k, lua.LNil)
 	}
 
+	// Strip bytecode dumping, bound string.rep against MaxResultBytes, and wrap pcall/xpcall
+	// so Lua scripts cannot swallow instruction-limit or context cancellation errors.
 	strTbl := l.GetGlobal("string")
 	l.SetField(strTbl, "dump", lua.LNil)
 	l.SetField(strTbl, "rep", l.NewFunction(func(l *lua.LState) int {
@@ -494,6 +498,7 @@ func (c *luaConverter) table(tbl *lua.LTable, path string, depth int, root bool)
 		entry.val = v
 		entries = append(entries, entry)
 	}
+	// Convert dense 1-based integer-keyed tables into []any; keep empty root as map[string]any{}.
 	if len(entries) == 0 && root {
 		return map[string]any{}, nil
 	}

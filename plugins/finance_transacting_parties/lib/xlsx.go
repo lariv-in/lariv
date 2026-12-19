@@ -212,6 +212,8 @@ func amountNumFormat(minorUnit int) string {
 	return "#,##0." + strings.Repeat("0", places)
 }
 
+// sanitizeXLSXString removes characters disallowed in XML 1.0 spreadsheets and
+// truncates the string to Excel's 32,767-character cell limit.
 func sanitizeXLSXString(s string) string {
 	var b strings.Builder
 	n := 0

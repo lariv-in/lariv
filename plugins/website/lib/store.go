@@ -30,16 +30,18 @@ type ValidationError struct {
 	Message string
 }
 
+// Error returns the validation failure message.
 func (e ValidationError) Error() string {
 	return e.Message
 }
 
 // ListRoutesFilter controls querying, sorting, and pagination of DBRoute rows.
 type ListRoutesFilter struct {
-	Query          string
-	Sort           string
-	Page           int
-	PageSize       int
+	Query    string
+	Sort     string
+	Page     int
+	PageSize int
+	// EnabledColumns limits selected columns to keys set true; an empty map selects all columns.
 	EnabledColumns map[string]bool
 }
 
@@ -281,7 +283,7 @@ func listActiveRoutes(ctx context.Context, app *core.App) ([]DBRoute, error) {
 	return out, rows.Err()
 }
 
-// listRoutesSimple returns all DBRoute rows (active and inactive) ordered by path, for navbar pickers etc.
+// listAllRoutes returns all DBRoute rows (active and inactive) ordered by path and ID.
 func listAllRoutes(ctx context.Context, app *core.App) ([]DBRoute, error) {
 	pool, err := dbPool(app)
 	if err != nil {
@@ -367,6 +369,7 @@ func getAllRouteReferences(ctx context.Context, app *core.App) (map[int64][]int6
 	return out, rows.Err()
 }
 
+// dedupPositiveIDs filters out non-positive IDs and returns the unique remainder sorted ascending.
 func dedupPositiveIDs(ids []int64) []int64 {
 	if len(ids) == 0 {
 		return nil
@@ -387,6 +390,7 @@ func dedupPositiveIDs(ids []int64) []int64 {
 	return out
 }
 
+// mapUniquePathErr translates PostgreSQL unique_violation (23505) into ErrDuplicatePath.
 func mapUniquePathErr(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {

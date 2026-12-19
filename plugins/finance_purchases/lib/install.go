@@ -24,6 +24,9 @@ func routeKey(app *core.App, name string) string {
 	return k
 }
 
+// Install registers purchase models, pdf_extensions, migrations, bus services,
+// HTML fragments, guarded HTTP routes, finance_accounts sidebar/preferences/source-doc
+// integrations, and the dashboard addon tile.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -215,6 +218,8 @@ func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error
 	return err
 }
 
+// collectAccountingSidebar gathers finance_accounts sidebar items, placing internal
+// items before external ones and sorting each group by Order, Label, and Key.
 func collectAccountingSidebar(app *core.App) []financeaccounts.SidebarItem {
 	m, ok := app.GetItem[*map[string]any]("finance_accounts", "sidebar_items")
 	if !ok || m == nil {

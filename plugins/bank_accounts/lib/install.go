@@ -9,7 +9,9 @@ import (
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
-// Install registers the bank_accounts model, migrations, bus services, fragments, routes, and dashboard tile.
+// Install registers the bank account and IFSC directory models, migrations, bus services,
+// fragments, role-gated routes (seeding AllowAccess with users.RoleAdmin), the serve-startup
+// IFSC directory sync hook, and the dashboard tile.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")

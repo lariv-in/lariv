@@ -40,6 +40,10 @@ func sourceDocDetailHref(app *core.App, docType string, id int64) string {
 	return ""
 }
 
+// Install registers invoice search models, schema migrations, bus services,
+// HTML fragments, guarded HTTP routes, and sibling accounting integrations
+// (finance_accounts sidebar/preferences/source-doc handler, credit-note and
+// payment delete/preview hooks when present, and transacting-party links/journal section).
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")

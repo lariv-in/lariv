@@ -1,3 +1,8 @@
+// Package lib implements the lariv.finance_accounts double-entry accounting plugin,
+// providing chart-of-accounts management, ISO 4217 currencies, journals, journal
+// entries, source documents, manual transactions, formula-based transaction
+// templates, PostgreSQL migrations/seeds, guarded HTTP routes, HTML fragments,
+// and bus services/extension points consumed by sibling Finance Suite plugins.
 package lib
 
 import (
@@ -30,24 +35,29 @@ import (
 // Published:
 //
 //	routes                                   all finance_accounts routes in routes.go.
-//	html_frags                               "lariv.finance_accounts.document", "lariv.finance_accounts.body".
+//	html_frags                               "lariv.finance_accounts.document", "lariv.finance_accounts.nav", "lariv.finance_accounts.body".
 //	dashboard.apps["lariv.finance_accounts"] Accounting launchpad tile.
-//	migrations["finance_accounts"]           schema migration.
-//	models.finance_accounts.*                *pgdb.Model entries for all finance_accounts tables.
+//	migrations["finance_accounts"]           schema migration v1 (create_finance_accounts).
+//	models.finance_accounts.*                7 *pgdb.Model entries (account, currency, journal, journal_entry, source_doc, custom_source_doc, custom_source_doc_template).
 //	finance_accounts.sidebar_items           *map[string]any of SidebarItem.
 //	finance_accounts.preferences_addons      *map[string]any of PreferencesAddon.
 //	finance_accounts.source_docs             *map[string]any of SourceDocHandler.
-//	finance_accounts.services.create_source_doc             CreateSourceDocFunc
-//	finance_accounts.services.insert_journal_entry          InsertJournalEntryFunc
-//	finance_accounts.services.update_source_doc_id          UpdateSourceDocIDFunc
+//	finance_accounts.custom_doc_detail_addons       *map[string]any of DetailAddon.
+//	finance_accounts.template_detail_addons         *map[string]any of DetailAddon.
+//	finance_accounts.custom_doc_form_addons         *map[string]any of FormAddon.
+//	finance_accounts.template_form_addons           *map[string]any of FormAddon.
+//	finance_accounts.custom_doc_from_template_hooks *map[string]any of CustomDocFromTemplateHook.
+//	finance_accounts.services.create_source_doc              CreateSourceDocFunc
+//	finance_accounts.services.insert_journal_entry           InsertJournalEntryFunc
+//	finance_accounts.services.update_source_doc_id           UpdateSourceDocIDFunc
 //	finance_accounts.services.create_reversing_journal_entry CreateReversingJournalEntryFunc
-//	finance_accounts.services.delete_mutable_journal_entry  DeleteMutableJournalEntryFunc
-//	finance_accounts.services.default_currency_format       DefaultCurrencyFormatFunc
-//	finance_accounts.services.ensure_leaf_accounts          EnsureLeafAccountsFunc
-//	finance_accounts.services.account_labels                AccountLabelsFunc
-//	finance_accounts.services.journal_labels                JournalLabelsFunc
-//	finance_accounts.services.default_journal_id            DefaultJournalIDFunc
-//	finance_accounts.services.account_balance               AccountBalanceFunc
+//	finance_accounts.services.delete_mutable_journal_entry   DeleteMutableJournalEntryFunc
+//	finance_accounts.services.default_currency_format        DefaultCurrencyFormatFunc
+//	finance_accounts.services.ensure_leaf_accounts           EnsureLeafAccountsFunc
+//	finance_accounts.services.account_labels                 AccountLabelsFunc
+//	finance_accounts.services.journal_labels                 JournalLabelsFunc
+//	finance_accounts.services.default_journal_id             DefaultJournalIDFunc
+//	finance_accounts.services.account_balance                AccountBalanceFunc
 const busNamespace = "finance_accounts"
 
 type currentUserFunc = func(context.Context) (int64, string, bool, bool)
@@ -200,17 +210,42 @@ type CurrencyFormat struct {
 	MinorUnit  int
 }
 
-// Service function types published on the bus under finance_accounts.services.*
+// CreateSourceDocFunc inserts a row in finance_accounts.source_docs and returns its ID.
 type CreateSourceDocFunc = func(ctx context.Context, tx pgx.Tx, docType string, docID int64) (int64, error)
+
+// InsertJournalEntryFunc validates lines (non-empty, balanced to zero, leaf accounts only)
+// and inserts a journal_entries header plus batched journal_entry_items rows. dt must be time.Time.
 type InsertJournalEntryFunc = func(ctx context.Context, tx pgx.Tx, dt any, sourceDocID, journalID int64, lines []JournalLineSpec) (int64, []int64, error)
+
+// UpdateSourceDocIDFunc updates source_docs.source_doc_id for an existing source document row.
 type UpdateSourceDocIDFunc = func(ctx context.Context, tx pgx.Tx, sourceDocID, docID int64) error
+
+// CreateReversingJournalEntryFunc posts a reversing entry in the original entry's journal,
+// negating originalEntryID's items when overrideLines is empty. dt must be time.Time.
 type CreateReversingJournalEntryFunc = func(ctx context.Context, tx pgx.Tx, dt any, sourceDocID, originalEntryID int64, overrideLines []JournalLineSpec) (int64, error)
+
+// DeleteMutableJournalEntryFunc deletes a journal entry, its items, its source_doc, and
+// (when registered) its backing document if the owning journal has is_mutable = true.
 type DeleteMutableJournalEntryFunc = func(ctx context.Context, entryID int64) error
+
+// DefaultCurrencyFormatFunc returns the configured default currency, falling back to
+// ISO 4217 code 356 (INR) and then an empty symbol with minor unit 2.
 type DefaultCurrencyFormatFunc = func(ctx context.Context) (CurrencyFormat, error)
+
+// EnsureLeafAccountsFunc verifies every account ID exists and is not a group account.
 type EnsureLeafAccountsFunc = func(ctx context.Context, accountIDs []int64) error
+
+// AccountLabelsFunc returns "<code> — <name>" display labels keyed by account ID.
 type AccountLabelsFunc = func(ctx context.Context, accountIDs []int64) (map[int64]string, error)
+
+// JournalLabelsFunc returns journal names keyed by journal ID.
 type JournalLabelsFunc = func(ctx context.Context, journalIDs []int64) (map[int64]string, error)
+
+// DefaultJournalIDFunc returns the lowest ID among active journals.
 type DefaultJournalIDFunc = func(ctx context.Context) (int64, error)
+
+// AccountBalanceFunc computes the net signed sum of journal_entry_items across accountID
+// and all of its descendant accounts.
 type AccountBalanceFunc = func(ctx context.Context, accountID int64) (formula.Decimal, error)
 
 // SeedExtensions initializes the bus extension maps in Provide.

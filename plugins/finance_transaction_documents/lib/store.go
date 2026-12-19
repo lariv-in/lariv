@@ -38,6 +38,8 @@ func parsePositiveInt64(raw string) int64 {
 	return v
 }
 
+// parsePositiveIDList splits a comma-separated list into unique positive IDs while
+// preserving first-seen order and discarding blanks, zero, negative, or non-numeric entries.
 func parsePositiveIDList(raw string) []int64 {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -94,6 +96,8 @@ func listDocumentsForTransaction(ctx context.Context, pool *pgxpool.Pool, txID i
 	return out, rows.Err()
 }
 
+// replaceTransactionDocumentsTx reconciles a transaction's linked documents inside tx
+// by replacing all existing join rows for txID with the deduplicated docIDs.
 func replaceTransactionDocumentsTx(ctx context.Context, tx pgx.Tx, txID int64, docIDs []int64) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM finance_transaction_documents.transaction_documents WHERE custom_source_doc_id = $1`, txID); err != nil {
 		return err
@@ -166,6 +170,8 @@ func getDocumentTemplateForTxTemplate(ctx context.Context, pool *pgxpool.Pool, t
 	}, nil
 }
 
+// setTransactionTemplateDocumentTemplateTx upserts the single document template link for
+// txTplID, or deletes the link when docTplID <= 0.
 func setTransactionTemplateDocumentTemplateTx(ctx context.Context, tx pgx.Tx, txTplID, docTplID int64) error {
 	if docTplID <= 0 {
 		_, err := tx.Exec(ctx, `
@@ -273,6 +279,8 @@ func defaultLuaValue(t formula.VariableType) string {
 	}
 }
 
+// prependLuaVarsForDocumentTemplate collects default variable stubs from every
+// transaction template linked to docTemplateID and prepends them to luaScript.
 func prependLuaVarsForDocumentTemplate(ctx context.Context, pool *pgxpool.Pool, docTemplateID *int64, luaScript string) (string, error) {
 	if pool == nil || docTemplateID == nil || *docTemplateID <= 0 {
 		return luaScript, nil
@@ -340,6 +348,8 @@ func buildLuaVarPrefixFromValues(schema formula.VariableSchema, vals formula.Var
 	return b.String()
 }
 
+// prependLuaPrefix joins prefix ahead of luaScript without leaving a trailing blank
+// line when luaScript is empty.
 func prependLuaPrefix(prefix, luaScript string) string {
 	if prefix == "" {
 		return luaScript
@@ -361,6 +371,8 @@ func linkTransactionDocument(ctx context.Context, pool *pgxpool.Pool, txID, docI
 	return err
 }
 
+// encodeManyToManyItems serializes LinkedRecord values using the capitalized Key/Value
+// shape expected by the lariv-input-many-to-many web component.
 func encodeManyToManyItems(records []LinkedRecord) string {
 	type item struct {
 		Key   string `json:"Key"`

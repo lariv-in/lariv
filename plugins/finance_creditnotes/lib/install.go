@@ -24,6 +24,9 @@ func routeKey(app *core.App, name string) string {
 	return k
 }
 
+// Install wires the credit notes pgdb model, schema migration, bus services,
+// HTML fragments, guarded HTTP routes, Accounting sidebar/preferences add-ons,
+// deletion hook maps, source-doc handler, and dashboard add-on tile onto app.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -108,6 +111,8 @@ func Install(app *core.App) error {
 	return nil
 }
 
+// renderPreferencesAddon renders the credit note number format input for Accounting Preferences,
+// falling back to defaultCreditNoteNumFmt when the singleton preference row is missing or blank.
 func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) {
 	pool, err := poolFromBus(app)
 	if err != nil {
@@ -127,6 +132,7 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 	), nil
 }
 
+// savePreferencesAddon validates and upserts the singleton credit_note_preferences row (id = 1).
 func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error {
 	_ = financecommon.ParseRequestForm(r)
 	fmtStr := strings.TrimSpace(r.FormValue("credit_note_number_format"))
@@ -143,6 +149,8 @@ func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error
 	return err
 }
 
+// collectAccountingSidebar returns Accounting sidebar entries sorted with built-in items
+// before external add-on items, then by Order, Label, and Key.
 func collectAccountingSidebar(app *core.App) []financeaccounts.SidebarItem {
 	m, ok := app.GetItem[*map[string]any]("finance_accounts", "sidebar_items")
 	if !ok || m == nil {

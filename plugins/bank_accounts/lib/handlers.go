@@ -536,6 +536,9 @@ func ifscPickerHref(app *core.App) string {
 	return webcomponents.AppendQuery(routePath(app, nameBankSelect), "for", "bank_account_ifsc")
 }
 
+// requestValues extracts parameters according to HTTP method.
+// For QUERY requests it seeds values from URL query parameters and lets up to 1 MiB
+// of the request body override matching keys.
 func requestValues(r *http.Request) url.Values {
 	if r.Method == httplib.MethodQuery && r.Body != nil {
 		vals := url.Values{}

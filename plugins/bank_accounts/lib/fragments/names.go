@@ -1,3 +1,5 @@
+// Package fragments defines the HTML fragment names, view models, and templ
+// components rendered by lariv.bank_accounts.
 package fragments
 
 // Fragment names registered on html_frags.

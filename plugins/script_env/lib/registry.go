@@ -12,7 +12,9 @@ import (
 type Kind string
 
 const (
-	KindStatic   Kind = "static"
+	// KindStatic identifies a binding registered with RegisterStatic.
+	KindStatic Kind = "static"
+	// KindFunction identifies a binding registered with RegisterContextual.
 	KindFunction Kind = "function"
 )
 
@@ -81,8 +83,10 @@ type Registry struct {
 	items []entry
 }
 
+// NewRegistry returns an empty, concurrency-safe Registry.
 func NewRegistry() *Registry { return &Registry{} }
 
+// upsert replaces an existing entry in place so registration order stays stable.
 func (r *Registry) upsert(e entry) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -110,6 +114,7 @@ func (r *Registry) RegisterStatic(name, doc string, v any) error {
 }
 
 // RegisterContextual registers a factory evaluated at Resolve time.
+// An empty name or nil factory is silently ignored.
 func (r *Registry) RegisterContextual(name, doc string, f Factory) {
 	if name == "" || f == nil {
 		return
@@ -117,6 +122,7 @@ func (r *Registry) RegisterContextual(name, doc string, f Factory) {
 	r.upsert(entry{name: name, doc: doc, factory: f})
 }
 
+// snapshot copies entries under RLock so callers never invoke factories while holding the mutex.
 func (r *Registry) snapshot() []entry {
 	r.mu.RLock()
 	defer r.mu.RUnlock()

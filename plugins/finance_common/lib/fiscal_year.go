@@ -6,17 +6,18 @@ import (
 )
 
 const (
-	// MinFiscalStartYear and MaxFiscalStartYear bound fiscal year inputs to
+	// MinFiscalStartYear bounds the minimum accepted fiscal year start year to
 	// prevent out-of-range time calculations from untrusted cookies or queries.
 	MinFiscalStartYear = 1900
+	// MaxFiscalStartYear bounds the maximum accepted fiscal year start year.
 	MaxFiscalStartYear = 2200
 )
 
 // FiscalYear represents an April 1 - March 31 accounting fiscal year.
 type FiscalYear struct {
-	StartYear int
-	Code      string
-	Label     string
+	StartYear int    // Calendar year of April 1 (e.g. 2025 for FY 2025-26).
+	Code      string // Short code formatted as "YY-YY" (e.g. "25-26").
+	Label     string // Display label formatted as "FY YYYY-YY" (e.g. "FY 2025-26").
 }
 
 // ValidStartYear reports whether year is within the supported fiscal year bounds.

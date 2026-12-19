@@ -11,12 +11,11 @@ import (
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	hrleaves "github.com/lariv-in/lariv/plugins/hr_leaves/lib"
-	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
-// Install registers HR bindings in script_env and HITL-gated destructive bindings in llm_assistant.
+// Install registers HR bindings in script_env and HITL-gated destructive bindings in script_env.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -392,12 +391,12 @@ func installScriptBindings(app *core.App) {
 }
 
 func installHITLBindings(app *core.App) {
-	regHITL, ok := app.GetItem[llmassistant.RegisterHITLFunc]("llm_assistant", "services", "register_hitl")
+	regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl")
 	if !ok || regHITL == nil {
 		return
 	}
 
-	regHITL(llmassistant.HITLBinding{
+	regHITL(scriptenv.HITLBinding{
 		Name: "delete_employee",
 		Doc:  "delete_employee({ id }) -> { deleted, id }  // requires human approval. Permanently deletes an employee record.",
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
@@ -416,7 +415,7 @@ func installHITLBindings(app *core.App) {
 		},
 	})
 
-	regHITL(llmassistant.HITLBinding{
+	regHITL(scriptenv.HITLBinding{
 		Name: "terminate_employee",
 		Doc:  "terminate_employee({ id }) -> { terminated, id }  // requires human approval. Moves an employee to ex-employees.",
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
@@ -549,6 +548,7 @@ func parseIDArg(name, noun string, args []any) (int64, error) {
 	return id, nil
 }
 
+// asInt64 converts Lua/Go numeric values to int64, truncating float64 values.
 func asInt64(v any) (int64, bool) {
 	switch n := v.(type) {
 	case int:

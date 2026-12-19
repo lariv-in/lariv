@@ -14,11 +14,16 @@ import (
 	"github.com/lariv-in/lariv/core"
 )
 
-// Preferences holds the singleton ID card template, signing key, and signature preferences.
+// Preferences holds the singleton ID card template, signing key, and signature preferences
+// stored in row id=1 of hr_id_cards.hr_id_card_preferences.
 type Preferences struct {
-	CardTemplate     string
-	LayoutTemplate   string
-	SigningKey       string
+	// CardTemplate is an optional Go text/template producing Typst source for one card.
+	CardTemplate string
+	// LayoutTemplate is an optional Typst sheet layout template reading /args.json.
+	LayoutTemplate string
+	// SigningKey is a base64-encoded Ed25519 private key used to sign PASETO v4.public tokens.
+	SigningKey string
+	// SignatureVNodeID points to an optional authorized-signatory image in filesystem_nodes.
 	SignatureVNodeID *int64
 }
 

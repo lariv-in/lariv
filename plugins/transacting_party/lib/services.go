@@ -43,7 +43,7 @@ type ListTransactingPartiesQueryFunc = func(ctx context.Context, params ListTran
 // RequireExistingTransactingPartyFunc verifies that customerID exists in transacting_party.transacting_parties.
 type RequireExistingTransactingPartyFunc = func(ctx context.Context, customerID int64) (int64, error)
 
-// TransactingPartyDisplayNameFunc resolves the display name for transacting partyID (empty string if not found).
+// TransactingPartyDisplayNameFunc resolves the display name for customerID (empty string if not found).
 type TransactingPartyDisplayNameFunc = func(ctx context.Context, customerID int64) string
 
 // TransactingPartyDetailHrefFunc resolves the party detail URL for a transacting party.

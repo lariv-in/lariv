@@ -50,6 +50,7 @@ func requestValues(r *http.Request) (url.Values, error) {
 	return r.PostForm, nil
 }
 
+// queryBody parses urlencoded or multipart QUERY bodies up to maxFormBytes (10 MiB).
 func queryBody(r *http.Request) (url.Values, error) {
 	contentType := r.Header.Get("Content-Type")
 	if contentType == "" {

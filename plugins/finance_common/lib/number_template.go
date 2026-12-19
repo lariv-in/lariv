@@ -58,6 +58,8 @@ var numberTemplateFuncs = template.FuncMap{
 	},
 }
 
+// parseNumberTemplate rewrites legacy {{POSTED_SEQ}}-style tokens into Go
+// text/template actions and enforces missingkey=error so typos fail validation.
 func parseNumberTemplate(tmplStr string) (*template.Template, error) {
 	normalized := legacyNumberPlaceholderReplacer.Replace(tmplStr)
 	return template.New("doc_number").Option("missingkey=error").Funcs(numberTemplateFuncs).Parse(normalized)

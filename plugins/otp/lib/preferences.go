@@ -10,20 +10,26 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Preferences is the singleton row of otp.otp_preferences: SMS and SMTP settings.
+// Preferences is the singleton row of otp.otp_preferences: SMS (MSG91) and SMTP settings.
 type Preferences struct {
-	ID                     int64
-	SMSOTPTemplateID       string
-	OTPTemplateID          string
-	MSG91AuthKey           string
-	SMSOTPFieldName        string
-	SMSOTPExtraFields      string
+	ID int64
+	// SMSOTPTemplateID overrides OTPTemplateID when non-empty.
+	SMSOTPTemplateID string
+	// OTPTemplateID is the fallback MSG91 template ID when SMSOTPTemplateID is empty.
+	OTPTemplateID   string
+	MSG91AuthKey    string
+	// SMSOTPFieldName is the MSG91 recipient key carrying the OTP code (defaults to "otp").
+	SMSOTPFieldName string
+	// SMSOTPExtraFields is an optional JSON object merged into each MSG91 recipient map.
+	SMSOTPExtraFields string
+	// EmailOTPTemplateString replaces "$otp" with the generated 6-digit code.
 	EmailOTPTemplateString string
 	SMTPHost               string
-	SMTPPort               string
-	SMTPUsername           string
-	SMTPPassword           string
-	SMTPFrom               string
+	// SMTPPort defaults to 25 when empty or non-positive.
+	SMTPPort     string
+	SMTPUsername string
+	SMTPPassword string
+	SMTPFrom     string
 }
 
 const (

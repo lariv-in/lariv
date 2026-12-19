@@ -9,7 +9,7 @@ import (
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
 )
 
-// installMigration registers one final-schema v1 migration for schema "hr".
+// installMigration registers schema migrations v1..v7 under "hr".
 func installMigration(app *core.App) error {
 	registry, ok := app.GetItem[*migration.Registry]("migrations")
 	if !ok || registry == nil {

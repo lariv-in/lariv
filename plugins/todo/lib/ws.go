@@ -10,6 +10,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 )
 
+// wsUpgrader permits any Origin because route access is already gated by users.guards.auth and AllowAccess.
 var wsUpgrader = websocket.Upgrader{
 	ReadBufferSize:  4096,
 	WriteBufferSize: 4096,
@@ -63,6 +64,8 @@ type wsMsg struct {
 	err  error
 }
 
+// serveSocket subscribes before the sync handshake so live events arriving during
+// the initial batch/snapshot cannot be missed, and resnapshots whenever sub lags.
 func serveSocket(conn *websocket.Conn, pool *pgxpool.Pool, hub *Hub, userID, pageID int64) {
 	sub := hub.Subscribe(pageID)
 	defer sub.Close()
@@ -129,6 +132,8 @@ func handleText(conn *websocket.Conn, pool *pgxpool.Pool, hub *Hub, sub *Subscri
 	return false, handleOps(conn, pool, hub, userID, pageID, incoming.Ops)
 }
 
+// handshake applies any queued sync ops and loads the snapshot atomically under the
+// page write lock, broadcasts committed events, and drains sub before replying with snapshot.
 func handshake(conn *websocket.Conn, pool *pgxpool.Pool, hub *Hub, sub *Subscription, userID, pageID int64, ops []ClientOp) error {
 	todos, err := func() ([]TodoJSON, error) {
 		unlock := hub.LockPage(pageID)

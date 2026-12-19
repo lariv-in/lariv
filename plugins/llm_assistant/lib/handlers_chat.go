@@ -100,6 +100,9 @@ func buildChatView(ctx context.Context, app *core.App, pool *pgxpool.Pool, actor
 	}, true, nil
 }
 
+// toChatMessageViews converts stored messages into transcript view structs,
+// folding consecutive tool-only messages into the preceding model turn so work
+// items render together.
 func toChatMessageViews(ctx context.Context, app *core.App, raw []MessageWithParts) []fragments.ChatMessageView {
 	out := make([]fragments.ChatMessageView, 0, len(raw))
 	for _, m := range raw {

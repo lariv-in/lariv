@@ -14,6 +14,7 @@ import (
 
 type pageContextKey struct{}
 
+// Page holds the layout metadata and content components for a credit notes response.
 type Page struct {
 	Title   string
 	Crumbs  []Crumb
@@ -21,20 +22,24 @@ type Page struct {
 	Main    templ.Component
 }
 
+// WithPage returns a copy of ctx carrying page for fragment rendering.
 func WithPage(ctx context.Context, page Page) context.Context {
 	return context.WithValue(ctx, pageContextKey{}, page)
 }
 
+// PageFrom extracts the Page previously attached with WithPage, or returns a zero Page.
 func PageFrom(ctx context.Context) Page {
 	page, _ := ctx.Value(pageContextKey{}).(Page)
 	return page
 }
 
+// Crumb represents a single breadcrumb entry; an empty Href renders non-link text.
 type Crumb struct {
 	Label string
 	Href  string
 }
 
+// SidebarItem describes a link or collapsible group inside a SidebarSection.
 type SidebarItem struct {
 	Title    string
 	Href     string
@@ -43,15 +48,18 @@ type SidebarItem struct {
 	Children []SidebarItem
 }
 
+// SidebarSection groups related SidebarItem entries under a titled menu.
 type SidebarSection struct {
 	Title string
 	Items []SidebarItem
 }
 
+// SidebarView holds all sections rendered by Sidebar.
 type SidebarView struct {
 	Sections []SidebarSection
 }
 
+// CreditNoteRow is a single table row on the credit notes list page.
 type CreditNoteRow struct {
 	Href               string
 	Number             string
@@ -59,10 +67,13 @@ type CreditNoteRow struct {
 	OriginalNoteNumber string
 	OriginalNoteDate   string
 	Reason             string
-	OriginalEntry      string
-	ReversalEntry      string
+	// OriginalEntry labels the journal entry being reversed (reversed_journal_entry_id).
+	OriginalEntry string
+	// ReversalEntry labels the reversing journal entry created for this credit note (journal_entry_id).
+	ReversalEntry string
 }
 
+// ListView carries search, column, pagination, and sort state for ListPage.
 type ListView struct {
 	Title                  string
 	StorageKey             string
@@ -88,6 +99,7 @@ type ListView struct {
 	SortReason             financecommon.SortHeader
 }
 
+// DetailView carries the read-only fields rendered by DetailPage.
 type DetailView struct {
 	Title              string
 	Number             string
@@ -95,8 +107,10 @@ type DetailView struct {
 	Reason             string
 	OriginalNoteNumber string
 	OriginalNoteDate   string
-	JournalEntryHref   string
-	JournalEntryLabel  string
+	// JournalEntryHref and JournalEntryLabel link to the credit note's reversing journal entry.
+	JournalEntryHref  string
+	JournalEntryLabel string
+	// ReversedEntryHref and ReversedEntryLabel link to the original entry that was reversed.
 	ReversedEntryHref  string
 	ReversedEntryLabel string
 }

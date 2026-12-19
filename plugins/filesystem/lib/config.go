@@ -12,6 +12,7 @@ type FilesystemConfig struct {
 	GCSPrefix          string `toml:"gcsPrefix"`
 }
 
+// Supported values for FilesystemConfig.StorageBackend.
 const (
 	StorageLocal = "local"
 	StorageGCS   = "gcs"

@@ -21,6 +21,8 @@ func emailText(email *string) string {
 	return *email
 }
 
+// formatWhen formats value in the IANA timezone tz, returning "Never" for nil
+// timestamps and falling back to UTC if tz is empty or invalid.
 func formatWhen(value *time.Time, tz string) string {
 	if value == nil {
 		return "Never"

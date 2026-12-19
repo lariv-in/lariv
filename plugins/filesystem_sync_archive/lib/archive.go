@@ -31,6 +31,8 @@ var permissionBits = []struct {
 	{0o004, fsLib.OtherRead}, {0o002, fsLib.OtherWrite}, {0o001, fsLib.OtherExec},
 }
 
+// normalizeMode substitutes defaultFileMode (0644) or defaultDirMode (0755) when an
+// archive entry carries unset or overly permissive placeholder bits (0, 0666, or 0777 for dirs).
 func normalizeMode(mode fs.FileMode, isDir bool) fs.FileMode {
 	perm := mode.Perm()
 	switch {
@@ -42,6 +44,8 @@ func normalizeMode(mode fs.FileMode, isDir bool) fs.FileMode {
 	return perm
 }
 
+// permissionsFromMode converts POSIX rwx mode bits into fsLib.Permissions flags
+// (group bits map to Role*, world bits map to Other*).
 func permissionsFromMode(mode fs.FileMode) fsLib.Permissions {
 	var bits fsLib.Permissions
 	for _, pb := range permissionBits {
@@ -52,6 +56,8 @@ func permissionsFromMode(mode fs.FileMode) fsLib.Permissions {
 	return bits
 }
 
+// archiveKey normalizes an archive entry path to a clean, slash-separated key without a
+// leading slash, returning "" for root placeholders ("." or "/").
 func archiveKey(name string) string {
 	key := path.Clean(filepath.ToSlash(name))
 	if key == "." || key == "/" {
@@ -63,10 +69,14 @@ func archiveKey(name string) string {
 // ExtractResult holds the unpacked entry tree, detected archive format, go-extract telemetry,
 // and a Cleanup function that removes the temporary extraction directory.
 type ExtractResult struct {
-	Entries   []syncLib.Entry
-	Format    string
+	// Entries is the top-level directory/file tree ready for sync_directory.
+	Entries []syncLib.Entry
+	// Format is the archive format reported by go-extract telemetry (e.g. "zip", "tar.gz").
+	Format string
+	// Telemetry captures go-extract counters such as sizes, duration, and skipped unsupported entries.
 	Telemetry extract.TelemetryData
-	Cleanup   func()
+	// Cleanup removes the temporary directory backing each file entry's Open callback.
+	Cleanup func()
 }
 
 type stagedArchiveEntry struct {
@@ -77,6 +87,8 @@ type stagedArchiveEntry struct {
 	size    int64
 }
 
+// archiveTreeTarget implements extract.Target by staging extracted files into flat
+// entry-N files inside tmpDir while tracking the logical directory hierarchy in memory.
 type archiveTreeTarget struct {
 	tmpDir  string
 	nextID  int
@@ -192,6 +204,10 @@ func (t *archiveTreeTarget) CreateDir(name string, mode fs.FileMode) error {
 	return nil
 }
 
+// CreateSymlink always fails with a validation error because archives may not create symlinks.
+// Note that extractArchive sets both WithDenySymlinkExtraction(true) and
+// WithContinueOnUnsupportedFiles(true), so go-extract skips symlinks as unsupported entries
+// before invoking this method.
 func (t *archiveTreeTarget) CreateSymlink(_ string, _ string, _ bool) error {
 	return t.fail(validationf("symlinks are not supported in archives"))
 }
@@ -243,6 +259,8 @@ func (t *archiveTreeTarget) Chown(string, int, int) error                { retur
 
 var _ extract.Target = (*archiveTreeTarget)(nil)
 
+// buildEntries converts staged entries into nested syncLib.Entry slices. Single bare
+// compressed streams use go-extract's placeholder name and are renamed from uploadName.
 func (t *archiveTreeTarget) buildEntries(uploadName string) []syncLib.Entry {
 	if len(t.order) == 1 && !t.order[0].isDir && t.order[0].key == bareStreamPlaceholder {
 		t.order[0].key = bareStreamName(uploadName)
@@ -289,6 +307,8 @@ func (t *archiveTreeTarget) buildEntries(uploadName string) []syncLib.Entry {
 	return build("")
 }
 
+// extractArchive unpacks archive bytes into a temporary directory using go-extract
+// and returns the staged syncLib.Entry tree along with a Cleanup callback.
 func extractArchive(ctx context.Context, uploadName string, archive []byte, meter *archiveMeter) (ExtractResult, error) {
 	tmpDir, err := os.MkdirTemp("", "lariv-archive-sync-*")
 	if err != nil {
@@ -331,6 +351,8 @@ var compressionExts = map[string]bool{
 	".lz4": true, ".sz": true, ".br": true, ".zz": true,
 }
 
+// bareStreamName derives a filename for a single decompressed stream by stripping one
+// recognized compression extension from the uploaded basename (defaulting to "decompressed").
 func bareStreamName(upload string) string {
 	name := path.Base(strings.ReplaceAll(upload, `\`, "/"))
 	if ext := path.Ext(name); compressionExts[strings.ToLower(ext)] {

@@ -12,6 +12,7 @@ func installModels(app *core.App) {
 	app.SetItem(paymentSearchModel(app), "models", busNamespace, "payment")
 }
 
+// remoteModel looks up a shared lariv.* pgdb model and its id field for optional FK search constraints.
 func remoteModel(app *core.App, key string) (*pgdb.Model, pgdb.ModelField) {
 	if app == nil {
 		return nil, nil
@@ -27,6 +28,7 @@ func remoteModel(app *core.App, key string) (*pgdb.Model, pgdb.ModelField) {
 	return remote, id
 }
 
+// paymentSearchModel builds the payments pgdb.Model linked to models.lariv.transacting_party when available.
 func paymentSearchModel(app *core.App) *pgdb.Model {
 	return buildPaymentModel(app)
 }

@@ -12,6 +12,10 @@ import (
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 )
 
+// installServices publishes finance_creditnotes.services.create_credit_note on the app bus.
+// Creation uses a two-step source doc link (placeholder id=0 before inserting the credit note,
+// then update_source_doc_id with the new credit note ID) so the journal entry and credit note
+// cross-reference each other inside the caller's transaction.
 func installServices(app *core.App) {
 	app.SetItem(CreateCreditNoteFunc(func(ctx context.Context, tx pgx.Tx, in CreateCreditNoteInput) (int64, string, error) {
 		createSD, ok := app.GetItem[financeaccounts.CreateSourceDocFunc]("finance_accounts", "services", "create_source_doc")
@@ -79,6 +83,7 @@ func installServices(app *core.App) {
 	}), busNamespace, "services", "create_credit_note")
 }
 
+// poolFromBus retrieves the shared PostgreSQL pool stored at db.pg.
 func poolFromBus(app *core.App) (*pgxpool.Pool, error) {
 	pool, ok := app.GetItem[*pgxpool.Pool]("db", "pg")
 	if !ok || pool == nil {

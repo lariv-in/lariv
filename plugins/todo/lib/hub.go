@@ -22,7 +22,7 @@ type pageSlot struct {
 
 // Subscription is one socket's view of a page.
 type Subscription struct {
-	C      <-chan ServerEvent
+	C      <-chan ServerEvent // Receive-only channel buffered to fanoutCapacity (256).
 	ch     chan ServerEvent
 	lagged atomic.Bool
 	id     uint64

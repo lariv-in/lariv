@@ -1,8 +1,6 @@
 package lib
 
 import (
-	"runtime"
-
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
 	dashboardlib "github.com/lariv-in/lariv/plugins/dashboard/lib"
@@ -17,12 +15,14 @@ import (
 )
 
 var (
+	// ProvidePhaseMeta identifies the Provide phase that seeds HR extension maps on core.App.
 	ProvidePhaseMeta = core.PhaseMeta{
 		Name:        "lariv.hr.provide",
 		Version:     "v0.0.1",
 		Fingerprint: uuid.MustParse("0553a2cc-f070-45f1-a79b-84965c727da5"),
 		Url:         "https://github.com/lariv-in/lariv/plugins/hr",
 	}
+	// RegisterPhaseMeta identifies the Register phase that installs HR models, migrations, services, fragments, routes, extensions, and the dashboard tile.
 	RegisterPhaseMeta = core.PhaseMeta{
 		Name:        "lariv.hr.register",
 		Version:     "v0.0.1",
@@ -31,13 +31,13 @@ var (
 	}
 )
 
+// GetPlugin returns the lariv.hr plugin descriptor with its dependencies and lifecycle phases.
 func GetPlugin() core.Plugin {
 	return core.Plugin{
-		Name:            "lariv.hr",
-		Version:         "v0.0.1",
-		CompilerVersion: runtime.Version(),
-		Fingerprint:     uuid.MustParse("d8021f80-2c78-4979-b5a1-716ab84d74f1"),
-		Url:             "https://github.com/lariv-in/lariv/plugins/hr",
+		Name:        "lariv.hr",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("d8021f80-2c78-4979-b5a1-716ab84d74f1"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/hr",
 		Dependencies: []core.PluginMeta{
 			meta("lariv.html_template", "69594f49-91ea-45f2-8a28-a11051d81810", "https://github.com/lariv-in/lariv/plugins/html_template"),
 			meta("lariv.pgdb", "cd31135f-df64-4153-bdba-e6b7046de967", "https://github.com/lariv-in/lariv/plugins/pgdb"),
@@ -86,10 +86,9 @@ func GetPlugin() core.Plugin {
 
 func meta(name, fingerprint, url string) core.PluginMeta {
 	return core.PluginMeta{
-		Name:            name,
-		Version:         "v0.0.1",
-		CompilerVersion: runtime.Version(),
-		Fingerprint:     uuid.MustParse(fingerprint),
-		Url:             url,
+		Name:        name,
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse(fingerprint),
+		Url:         url,
 	}
 }

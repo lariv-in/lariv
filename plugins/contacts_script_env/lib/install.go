@@ -8,13 +8,13 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	contacts "github.com/lariv-in/lariv/plugins/contacts/lib"
-	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 )
 
-// Install registers contact bindings in script_env and the HITL-gated
-// delete_contact binding in llm_assistant.
+// Install registers contact CRUD and search bindings in script_env and the
+// HITL-gated delete_contact binding in script_env. Missing registrar
+// services are silently skipped; a nil app returns an error.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -24,6 +24,8 @@ func Install(app *core.App) error {
 	return nil
 }
 
+// installScriptBindings registers create_contact, update_contact, get_contact,
+// and search_contacts when script_env.services.register_contextual is present.
 func installScriptBindings(app *core.App) {
 	regCtx, ok := app.GetItem[scriptenv.RegisterContextualFunc]("script_env", "services", "register_contextual")
 	if !ok || regCtx == nil {
@@ -136,12 +138,13 @@ func installScriptBindings(app *core.App) {
 	})
 }
 
+// installHITLBindings registers delete_contact when script_env.services.register_hitl is present.
 func installHITLBindings(app *core.App) {
-	regHITL, ok := app.GetItem[llmassistant.RegisterHITLFunc]("llm_assistant", "services", "register_hitl")
+	regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl")
 	if !ok || regHITL == nil {
 		return
 	}
-	regHITL(llmassistant.HITLBinding{
+	regHITL(scriptenv.HITLBinding{
 		Name: "delete_contact",
 		Doc:  "delete_contact({ id }) -> { deleted, id }  // requires human approval",
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
@@ -165,6 +168,8 @@ func installHITLBindings(app *core.App) {
 	})
 }
 
+// parseContactWrite validates required name and optional phone number, and
+// coerces positive company_id values (ignoring non-positive or non-numeric ones).
 func parseContactWrite(obj map[string]any) (contacts.ContactWrite, error) {
 	name, _ := obj["name"].(string)
 	name = strings.TrimSpace(name)
@@ -191,6 +196,7 @@ func parseContactWrite(obj map[string]any) (contacts.ContactWrite, error) {
 	}, nil
 }
 
+// contactMap converts a contacts.Contact into a JSON-subset map with dereferenced optional fields.
 func contactMap(c contacts.Contact) map[string]any {
 	var companyID any
 	if c.CompanyID != nil {
@@ -206,6 +212,7 @@ func contactMap(c contacts.Contact) map[string]any {
 	}
 }
 
+// optStr returns a trimmed non-empty string pointer, or nil for non-string or blank values.
 func optStr(v any) *string {
 	s, ok := v.(string)
 	if !ok {
@@ -218,6 +225,7 @@ func optStr(v any) *string {
 	return &trimmed
 }
 
+// derefStr unwraps a string pointer for map output, returning nil when unset.
 func derefStr(s *string) any {
 	if s == nil {
 		return nil
@@ -225,6 +233,7 @@ func derefStr(s *string) any {
 	return *s
 }
 
+// optPhone parses an optional phone string using pgdb.DefaultPhoneCountry (defaulting to "IN").
 func optPhone(v any) (*pgdb.PhoneNumber, error) {
 	s := optStr(v)
 	if s == nil {
@@ -241,6 +250,7 @@ func optPhone(v any) (*pgdb.PhoneNumber, error) {
 	return &p, nil
 }
 
+// derefPhone unwraps a PhoneNumber pointer to its string value, or nil when unset.
 func derefPhone(p *pgdb.PhoneNumber) any {
 	if p == nil {
 		return nil
@@ -248,6 +258,7 @@ func derefPhone(p *pgdb.PhoneNumber) any {
 	return string(*p)
 }
 
+// requireObjectArg asserts that args[0] is a non-nil map[string]any.
 func requireObjectArg(name string, args []any) (map[string]any, error) {
 	if len(args) < 1 || args[0] == nil {
 		return nil, fmt.Errorf("%s requires an object argument", name)
@@ -259,6 +270,7 @@ func requireObjectArg(name string, args []any) (map[string]any, error) {
 	return m, nil
 }
 
+// asInt64 converts int64, int, or float64 (truncating any fractional part) to int64.
 func asInt64(v any) (int64, bool) {
 	switch n := v.(type) {
 	case int64:

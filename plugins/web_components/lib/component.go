@@ -13,9 +13,11 @@ import (
 
 // Component is a registered custom-element script.
 type Component struct {
-	Tag     string // custom element name, e.g. "user-card"
-	Source  string // JavaScript module body
-	Version string // hex SHA-256 of Source; set by Register
+	Tag    string // custom element name, e.g. "user-card"
+	Source string // JavaScript module body
+	// Version is the hex SHA-256 of Source, initialized by Register and updated
+	// by RegisterEmbedded or RepinVersions to cover rewritten relative imports.
+	Version string
 }
 
 // Registry maps custom-element tag names to their components.
@@ -40,7 +42,8 @@ var reservedCustomElementNames = map[string]struct{}{
 
 // Register stores c on the app bus under its Tag.
 // It rejects an empty source, a duplicate tag, and an invalid custom-element name.
-// Version is set to the hex SHA-256 of Source.
+// Version is initialized to the hex SHA-256 of Source; call RepinVersions after
+// registering components with relative imports outside RegisterEmbedded.
 func Register(app *core.App, c Component) error {
 	if c.Source == "" {
 		return errEmptySource
@@ -81,6 +84,8 @@ func ScriptPath(app *core.App, c Component) (string, error) {
 	return fmt.Sprintf("%s?v=%s", src, c.Version), nil
 }
 
+// validateCustomElementName enforces a strict ASCII subset of the HTML
+// autonomous custom-element naming rules.
 func validateCustomElementName(tag string) error {
 	if tag == "" {
 		return errors.New("web component tag must not be empty")

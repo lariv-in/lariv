@@ -8,16 +8,19 @@ import (
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
+// defaultTimezone is the fallback IANA timezone used when neither the user row
+// nor [users].defaultTimezone provides a valid zone.
 const defaultTimezone = "Asia/Kolkata"
 
-// User is one row of "users"."users". Password fields are omitted from list and detail scans.
+// User is one row of "users"."users". Password and PasswordSalt are omitted
+// from public list and detail scans and populated only by auth queries.
 type User struct {
 	ID            int64
 	CreatedAt     *time.Time
 	UpdatedAt     *time.Time
 	Name          string
 	Email         *string
-	Phone         pgdb.PhoneNumber
+	Phone         pgdb.PhoneNumber // Normalized E.164 phone number; empty string when unset.
 	Role          string
 	Password      []byte
 	PasswordSalt  []byte
@@ -25,7 +28,7 @@ type User struct {
 	LastLoginTime *time.Time
 }
 
-// Model returns the column catalog stored at models / lariv / user.
+// Model returns the *pgdb.Model catalog stored at ("models", "lariv", "user").
 func Model(app *core.App) (*pgdb.Model, error) {
 	model, ok := app.GetItem[*pgdb.Model]("models", "lariv", "user")
 	if !ok || model == nil {

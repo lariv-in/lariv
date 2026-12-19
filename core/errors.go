@@ -5,12 +5,17 @@ import (
 	"strings"
 )
 
+// MissingDependency describes a plugin dependency that was not present before
+// RequiredBy when ValidatePlugins checked the ordered plugin slice.
 type MissingDependency struct {
 	PluginMeta
 	PositionInstalledAt int
 	RequiredBy          PluginMeta
 }
 
+// PluginValidationError is returned by ValidatePlugins when one or more plugin
+// dependencies are missing or appear after their dependent. (TopoSortPlugins
+// returns plain errors instead.)
 type PluginValidationError []MissingDependency
 
 func (err PluginValidationError) Error() string {
@@ -33,12 +38,17 @@ func (err PluginValidationError) Error() string {
 	return fmt.Sprintf("Plugin Validation Errors:\nMissing Dependencies:\n%s", strings.Join(dependencyErrors, "\n"))
 }
 
+// MissingPhaseDependency describes a phase dependency that was not present
+// before RequiredBy when ValidatePhases checked the ordered phase slice.
 type MissingPhaseDependency struct {
 	PhaseMeta
 	PositionInstalledAt int
 	RequiredBy          PhaseMeta
 }
 
+// PhaseValidationError is returned by ValidatePhases when one or more required
+// phase dependencies are missing or appear after their dependent.
+// (TopoSortPhases returns plain errors instead.)
 type PhaseValidationError []MissingPhaseDependency
 
 func (err PhaseValidationError) Error() string {

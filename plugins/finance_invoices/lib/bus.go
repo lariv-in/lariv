@@ -1,3 +1,7 @@
+// Package lib implements the lariv.finance_invoices plugin: quotations, draft
+// invoices, posted invoices, cancelled invoices, payment-term materialization,
+// journal-entry posting and settlement integration, Typst PDF rendering, XLSX
+// export, Lucene search models, and extension hooks on core.App.
 package lib
 
 import (
@@ -32,7 +36,9 @@ import (
 //	    (amounts, status, settlement) for draft or posted invoice refs.
 
 const (
-	busNamespace               = "finance_invoices"
+	busNamespace = "finance_invoices"
+	// PostedInvoiceSourceDocType is the source document type key registered with
+	// finance_accounts.source_docs for posted invoices.
 	PostedInvoiceSourceDocType = "p_finance_invoices.PostedInvoice"
 	defaultInvoiceNumFmt       = "INV/{{FISCAL_CODE}}/{{POSTED_SEQ}}"
 	defaultQuotationNumFmt     = "QT/{{FISCAL_CODE}}/{{POSTED_SEQ}}"
@@ -40,6 +46,8 @@ const (
 
 type currentUserFunc = func(context.Context) (int64, string, bool, bool)
 
+// actorFromBus resolves the effective user from users.current_user on the app
+// bus without importing users session internals.
 func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
 	if !ok || fn == nil {
@@ -55,10 +63,15 @@ func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 // DetailKind identifies an invoice lifecycle document kind for detail menu / log integrations.
 type DetailKind string
 
+// Invoice lifecycle document kinds used by DetailKind.
 const (
+	// KindQuotation identifies a quotation document (quotation_invoices).
 	KindQuotation DetailKind = "quotation"
-	KindDraft     DetailKind = "draft"
-	KindPosted    DetailKind = "posted"
+	// KindDraft identifies an editable draft invoice (draft_invoices).
+	KindDraft DetailKind = "draft"
+	// KindPosted identifies an issued posted invoice (posted_invoices).
+	KindPosted DetailKind = "posted"
+	// KindCancelled identifies a cancelled invoice linked to a credit note (cancelled_invoices).
 	KindCancelled DetailKind = "cancelled"
 )
 
@@ -76,6 +89,9 @@ type TransitionHook struct {
 	OnTransition func(ctx context.Context, tx pgx.Tx, fromKind DetailKind, fromID int64, toKind DetailKind, toID int64) error
 }
 
+// SeedExtensions initializes the five *map[string]any extension registries
+// under the "finance_invoices" bus namespace: detail_menu_items,
+// transition_hooks, pdf_extensions, hub_addons, and form_addons.
 func SeedExtensions(app *core.App) {
 	if app == nil {
 		return
@@ -231,6 +247,7 @@ type InvoiceRow struct {
 // finance_invoices.services.load_invoice_rows. pool is the database pool (db.pg).
 type LoadInvoiceRowsFunc = func(ctx context.Context, pool *pgxpool.Pool, refs []InvoiceRef) ([]InvoiceRow, error)
 
+// collectDetailMenuItems returns registered DetailMenuItem entries sorted by (Order, Key).
 func collectDetailMenuItems(app *core.App) []DetailMenuItem {
 	m, ok := app.GetItem[*map[string]any](busNamespace, "detail_menu_items")
 	if !ok || m == nil {
@@ -248,6 +265,8 @@ func collectDetailMenuItems(app *core.App) []DetailMenuItem {
 	return out
 }
 
+// runTransitionHooks invokes every registered TransitionHook inside tx,
+// aborting on the first error so lifecycle transitions remain atomic.
 func runTransitionHooks(ctx context.Context, app *core.App, tx pgx.Tx, fromKind DetailKind, fromID int64, toKind DetailKind, toID int64) error {
 	m, ok := app.GetItem[*map[string]any](busNamespace, "transition_hooks")
 	if !ok || m == nil {
@@ -263,6 +282,8 @@ func runTransitionHooks(ctx context.Context, app *core.App, tx pgx.Tx, fromKind 
 	return nil
 }
 
+// LineInput represents a single editable quotation or draft invoice line item
+// accepted by service calls and serialized for the line-items web component.
 type LineInput struct {
 	ProductID int64 `json:"product_id"`
 	// ProductDisplay is the product's name. It only fills the line editor's product picker, so
@@ -298,6 +319,9 @@ type LineTaxRate struct {
 	TaxType    string `json:"tax_type"`
 }
 
+// PaymentTermLineInput represents one installment rule on a quotation or draft
+// invoice payment term. DateKind is "relative" or "absolute"; AmountKind is
+// "percentage" or "absolute".
 type PaymentTermLineInput struct {
 	DateKind         string `json:"date_kind"`
 	DueDate          string `json:"due_date,omitempty"`
@@ -307,6 +331,8 @@ type PaymentTermLineInput struct {
 	AmountPercentage string `json:"amount_percentage,omitempty"`
 }
 
+// InvoiceInput holds header fields, taxes, line items, and payment terms for
+// creating or updating a quotation or draft invoice.
 type InvoiceInput struct {
 	TransactingPartyID int64
 	Datetime           time.Time
@@ -322,6 +348,7 @@ type InvoiceInput struct {
 	PaymentTerm        []PaymentTermLineInput
 }
 
+// InvoiceSummary is a compact list-view projection returned by invoice search helpers.
 type InvoiceSummary struct {
 	ID                 int64
 	Kind               string
@@ -339,6 +366,8 @@ type InvoiceSummary struct {
 	Total              formula.Decimal
 }
 
+// InvoiceTaxDetail describes a single tax applied to an invoice header or line,
+// including its computed tax amount.
 type InvoiceTaxDetail struct {
 	ID         int64
 	Name       string
@@ -347,6 +376,7 @@ type InvoiceTaxDetail struct {
 	Amount     formula.Decimal
 }
 
+// InvoiceLineDetail is a fully populated invoice line item returned by GetInvoiceFunc.
 type InvoiceLineDetail struct {
 	ID                 int64
 	ProductID          *int64
@@ -369,6 +399,8 @@ type InvoiceLineDetail struct {
 	Taxes              []InvoiceTaxDetail
 }
 
+// InvoicePaymentDetail summarizes one payment linked to a posted invoice via
+// partially_paid_invoices or paid_invoices.
 type InvoicePaymentDetail struct {
 	ID        int64
 	PaymentID int64
@@ -378,6 +410,8 @@ type InvoicePaymentDetail struct {
 	IsFinal   bool
 }
 
+// InvoiceDetail is the full document record, computed totals, taxes, lines,
+// and payment history returned by GetInvoiceFunc.
 type InvoiceDetail struct {
 	ID                 int64
 	Kind               DetailKind
@@ -412,15 +446,47 @@ type InvoiceDetail struct {
 	Payments           []InvoicePaymentDetail
 }
 
+// CreateDraftInvoiceFunc creates a draft invoice and returns its ID.
+// Published as finance_invoices.services.create_draft.
 type CreateDraftInvoiceFunc = func(ctx context.Context, in InvoiceInput) (int64, error)
+
+// UpdateDraftInvoiceFunc replaces a draft invoice's header, taxes, lines, and payment term.
+// Published as finance_invoices.services.update_draft.
 type UpdateDraftInvoiceFunc = func(ctx context.Context, id int64, in InvoiceInput) error
+
+// DeleteDraftInvoiceFunc deletes a draft invoice by ID, returning pgx.ErrNoRows if missing.
+// Published as finance_invoices.services.delete_draft.
 type DeleteDraftInvoiceFunc = func(ctx context.Context, id int64) error
+
+// PostDraftInvoiceFunc posts a draft invoice, generating its journal entry and returning the posted ID.
+// Published as finance_invoices.services.post_draft.
 type PostDraftInvoiceFunc = func(ctx context.Context, id int64) (int64, error)
+
+// ResetPostedInvoiceFunc moves a posted invoice back to draft, deletes the posted row,
+// and best-effort deletes its journal entry if mutable.
+// Published as finance_invoices.services.reset_posted_to_draft.
 type ResetPostedInvoiceFunc = func(ctx context.Context, postedID int64) (int64, error)
+
+// CreateQuotationFunc creates a quotation (auto-numbering when Number is blank) and returns its ID.
+// Published as finance_invoices.services.create_quotation.
 type CreateQuotationFunc = func(ctx context.Context, in InvoiceInput) (int64, error)
+
+// UpdateQuotationFunc replaces a quotation's header, taxes, lines, and payment term.
+// Published as finance_invoices.services.update_quotation.
 type UpdateQuotationFunc = func(ctx context.Context, id int64, in InvoiceInput) error
+
+// DeleteQuotationFunc deletes a quotation by ID, returning pgx.ErrNoRows if missing.
+// Published as finance_invoices.services.delete_quotation.
 type DeleteQuotationFunc = func(ctx context.Context, id int64) error
+
+// SearchInvoicesFunc searches one invoice tab ("quotations", "drafts", "posted", "cancelled")
+// using plain-text matching and returns up to limit summaries (default 20, capped at 100).
+// Published as finance_invoices.services.search_invoices.
 type SearchInvoicesFunc = func(ctx context.Context, tab, query string, limit int) ([]InvoiceSummary, error)
+
+// GetInvoiceFunc loads a full InvoiceDetail record (including computed totals,
+// taxes, lines, and for posted invoices cancellation/settlement state).
+// Published as finance_invoices.services.get_invoice.
 type GetInvoiceFunc = func(ctx context.Context, kind DetailKind, id int64) (InvoiceDetail, error)
 
 // settleLineProduct keeps the product picker and the line's editable product name populated when

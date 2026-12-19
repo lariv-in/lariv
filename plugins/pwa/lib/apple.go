@@ -8,6 +8,7 @@ import (
 )
 
 // AppleHead renders iOS Safari standalone-app meta and link tags from cfg.
+// When AppIconsApple has no non-empty Src entries, it falls back to AppIcons.
 func AppleHead(cfg PwaConfig) string {
 	var b strings.Builder
 

@@ -474,6 +474,9 @@ func formatTime(t *time.Time, loc *time.Location) string {
 	return t.In(loc).Format("2006-01-02 15:04")
 }
 
+// requestValues extracts form/query parameters for the request. For RFC 10008 QUERY
+// requests it reads the bounded body first and falls back to URL query parameters only
+// for keys absent from the body.
 func requestValues(r *http.Request) url.Values {
 	if r.Method == httplib.MethodQuery {
 		vals := queryBodyValues(r)
@@ -499,6 +502,7 @@ func requestValues(r *http.Request) url.Values {
 	return r.URL.Query()
 }
 
+// queryBodyValues parses up to 10 MiB of multipart/form-data or URL-encoded QUERY request body.
 func queryBodyValues(r *http.Request) url.Values {
 	if r.Body == nil {
 		return url.Values{}

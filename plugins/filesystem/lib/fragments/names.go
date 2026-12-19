@@ -1,6 +1,8 @@
+// Package fragments defines the templ views, view-model types, and HTML fragment
+// names rendered by the lariv.filesystem plugin.
 package fragments
 
-// Fragment names. They are registered on the html_frags registry, so other plugins can
+// Fragment names registered on the html_frags registry so other plugins can
 // reference them by name.
 const (
 	FragDocument = "lariv.filesystem.document"

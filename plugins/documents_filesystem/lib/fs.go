@@ -35,6 +35,8 @@ type fsEnv struct {
 	loadingID map[int64]bool
 }
 
+// installLuaFS binds the read-only fs table and a filesystem-backed require
+// function onto l for a single document render.
 func installLuaFS(ctx context.Context, app *core.App, l *lua.LState) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -56,6 +58,7 @@ func installLuaFS(ctx context.Context, app *core.App, l *lua.LState) {
 	l.SetGlobal("require", l.NewFunction(env.luaRequire))
 }
 
+// actorFromBus returns an anonymous zero Actor when users.current_user is missing or unauthenticated.
 func actorFromBus(app *core.App, ctx context.Context) users.Actor {
 	if app == nil {
 		return users.Actor{}
@@ -90,6 +93,8 @@ func (e *fsEnv) deps() (*pgxpool.Pool, *pgdb.Model, filesystem.Filestore, error)
 	return pool, model, store, nil
 }
 
+// resolveTarget accepts either an integer node ID or a slash path; ID lookups skip
+// ancestor AuthorizeOpen checks, unlike resolvePath.
 func (e *fsEnv) resolveTarget(l *lua.LState, argIdx int, allowRoot bool, pool *pgxpool.Pool, model *pgdb.Model) (*filesystem.Node, bool, error) {
 	if argIdx > l.GetTop() || l.Get(argIdx) == lua.LNil {
 		if allowRoot {
@@ -129,6 +134,7 @@ func (e *fsEnv) resolveTarget(l *lua.LState, argIdx int, allowRoot bool, pool *p
 	}
 }
 
+// resolvePath encodes a slash path to ltree and verifies AuthorizeOpen on every ancestor.
 func (e *fsEnv) resolvePath(raw string, allowRoot bool, pool *pgxpool.Pool, model *pgdb.Model) (*filesystem.Node, bool, error) {
 	trimmed := strings.Trim(raw, "/")
 	if trimmed == "" {
@@ -310,6 +316,7 @@ func (e *fsEnv) luaRequire(l *lua.LState) int {
 	return 1
 }
 
+// requireCandidates expands a module specifier into ordered absolute VNode paths, deduplicated.
 func requireCandidates(modname string) []string {
 	var raw []string
 	if strings.HasPrefix(modname, "/") {
@@ -471,6 +478,7 @@ func nodeToLuaTable(l *lua.LState, n filesystem.Node) *lua.LTable {
 	return tbl
 }
 
+// encodeSlashPath sanitizes each segment and encodes it into a dot-separated ltree path.
 func encodeSlashPath(trimmed string) (string, error) {
 	parts := strings.Split(trimmed, "/")
 	labels := make([]string, 0, len(parts))
@@ -488,6 +496,7 @@ func encodeSlashPath(trimmed string) (string, error) {
 	return strings.Join(labels, "."), nil
 }
 
+// decodeSlashPath decodes an ltree path back into a leading-slash display path.
 func decodeSlashPath(ltreePath string) string {
 	if strings.TrimSpace(ltreePath) == "" {
 		return "/"

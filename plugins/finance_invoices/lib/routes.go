@@ -158,6 +158,8 @@ func installRoutes(app *core.App) error {
 	return nil
 }
 
+// guardedHandler wraps handle with users.guards.auth and checks AllowAccess
+// (returning 401 when unauthenticated and 403 for non-superusers without AllowAccess).
 func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
 	return func(a *core.App) (http.Handler, error) {
 		guard, ok := a.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", "auth")

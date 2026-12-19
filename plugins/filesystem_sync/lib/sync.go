@@ -243,6 +243,8 @@ func SyncDirectory(ctx context.Context, app *core.App, entries []Entry, opts Opt
 	return summary, nil
 }
 
+// normalizeTree validates, sanitizes, and flattens entries in pre-order (parents before children),
+// rejecting both duplicate sanitized names and colliding encoded ltree labels.
 func normalizeTree(parentPath, displayPrefix string, entries []Entry, sanitize fsLib.SanitizeNameFunc, encode fsLib.EncodeLabelFunc) ([]desiredNode, map[string]desiredNode, error) {
 	var order []desiredNode
 	byPath := make(map[string]desiredNode)
@@ -292,6 +294,8 @@ func normalizeTree(parentPath, displayPrefix string, entries []Entry, sanitize f
 	return order, byPath, nil
 }
 
+// planDiff computes deletes (including kind flips), kept directories, matched files, and inserts.
+// Descendants of a deleted root are skipped so each subtree is deleted once via ltree containment.
 func planDiff(existing []fsLib.Node, desiredOrder []desiredNode, desiredByPath map[string]desiredNode) syncPlan {
 	plan := syncPlan{
 		keptDirs:    make(map[string]fsLib.Node),
@@ -336,6 +340,7 @@ func planDiff(existing []fsLib.Node, desiredOrder []desiredNode, desiredByPath m
 	return plan
 }
 
+// verifyChangeAuth checks authorizeChange on every updated file and every descendant of each deleted node.
 func verifyChangeAuth(existing []fsLib.Node, deletes []fsLib.Node, updates []fileMatch, authorizeChange fsLib.AuthorizeChangeFunc, actor usersLib.Actor) error {
 	for _, u := range updates {
 		if !authorizeChange(u.existing, actor) {
@@ -355,6 +360,7 @@ func verifyChangeAuth(existing []fsLib.Node, deletes []fsLib.Node, updates []fil
 	return nil
 }
 
+// sameContent short-circuits on empty FilePath or mismatched non-negative sizes before streaming both readers.
 func sameContent(ctx context.Context, store fsLib.Filestore, existing fsLib.Node, desired Entry) bool {
 	if existing.FilePath == "" {
 		return false
@@ -464,6 +470,7 @@ func reportProgress(cb func(ProgressEvent), phase string, processed, total int64
 	}
 }
 
+// deleteBlobLogged performs best-effort blob removal after rollback or post-commit cleanup.
 func deleteBlobLogged(ctx context.Context, store fsLib.Filestore, key string) {
 	if key == "" {
 		return

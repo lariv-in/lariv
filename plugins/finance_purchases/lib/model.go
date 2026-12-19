@@ -16,6 +16,8 @@ func installModels(app *core.App) {
 	}
 }
 
+// remoteModel looks up a models.lariv.<key> target and its id field so purchase search
+// models can attach ManyToOne constraints when sibling plugins are installed.
 func remoteModel(app *core.App, key string) (*pgdb.Model, pgdb.ModelField) {
 	if app == nil {
 		return nil, nil

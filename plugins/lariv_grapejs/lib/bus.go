@@ -5,12 +5,18 @@
 // Bus keys published by this plugin:
 //
 //	grapejs.blocks      *map[string]any of Block, keyed by block ID. Seeded in Provide with
-//	                    built-in layout/basic/media/interactive/counter blocks.
-//	grapejs.components  *map[string]any of Component, keyed by component type ID. Seeded in Provide.
-//	grapejs.traits      *map[string]any of Trait, keyed by trait type ID. Seeded in Provide.
-//	grapejs.themes      *map[string]any of Theme, keyed by theme ID. Seeded in Provide.
-//	routes              "GET /grapejs/{file...}" keyed by "lariv_grapejs.asset".
+//	                    37 built-in layout/basic/media/interactive/counter blocks.
+//	grapejs.components  *map[string]any of Component, keyed by component type ID. Seeded in
+//	                    Provide with 42 built-in component types.
+//	grapejs.traits      *map[string]any of Trait, keyed by trait type ID. Seeded in Provide
+//	                    with 2 custom trait types (p_website.src-url, p_website.nav-links).
+//	grapejs.themes      *map[string]any of Theme, keyed by theme ID. Seeded in Provide with
+//	                    9 themes.
+//	routes              "GET /grapejs/{file...}" (reverse-lookup key at
+//	                    route_keys.lariv_grapejs.asset).
 //	web_components      "lariv-grapejs" registered during Register after the asset route exists.
+//
+// ProvideGrapeJSPhase.End deletes the "grapejs" bus namespace.
 package lib
 
 import (
@@ -23,11 +29,15 @@ import (
 
 const (
 	// BusNamespace is the top-level bus key owned by lariv.grapejs during Provide.
-	BusNamespace  = "grapejs"
-	BlocksKey     = "blocks"
+	BusNamespace = "grapejs"
+	// BlocksKey is the sub-key under BusNamespace holding registered Block definitions.
+	BlocksKey = "blocks"
+	// ComponentsKey is the sub-key under BusNamespace holding registered Component definitions.
 	ComponentsKey = "components"
-	TraitsKey     = "traits"
-	ThemesKey     = "themes"
+	// TraitsKey is the sub-key under BusNamespace holding registered Trait definitions.
+	TraitsKey = "traits"
+	// ThemesKey is the sub-key under BusNamespace holding registered Theme definitions.
+	ThemesKey = "themes"
 )
 
 // Block corresponds to GrapesJS BlockManager.add props.
@@ -41,6 +51,8 @@ type Block struct {
 	Select     bool   `json:"select,omitempty"`
 	Disable    bool   `json:"disable,omitempty"`
 	OnClick    any    `json:"onClick,omitempty"`
+	// Order controls deterministic sorting; 0 preserves an existing entry's order on overwrite
+	// or appends new entries at len(*coll)+1. Ties break by ID.
 	Order      int    `json:"-"`
 }
 
@@ -147,6 +159,7 @@ type Entry[T any] struct {
 	Value T
 }
 
+// collectEntries gathers all entries of type T from app and sorts them by (Order, ID).
 func collectEntries[T any](app *core.App, key string, orderOf func(T) int) []Entry[T] {
 	coll, ok := app.GetItem[*map[string]any](BusNamespace, key)
 	if !ok || coll == nil {
@@ -194,6 +207,8 @@ func ThemeByID(app *core.App, id string) (Theme, bool) {
 	return t, ok
 }
 
+// encodeWithID round-trips each entry through JSON so its struct tags match GrapesJS props
+// and injects the registry key as "id".
 func encodeWithID[T any](entries []Entry[T]) []map[string]any {
 	out := make([]map[string]any, 0, len(entries))
 	for _, entry := range entries {

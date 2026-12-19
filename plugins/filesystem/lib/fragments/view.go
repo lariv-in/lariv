@@ -91,7 +91,7 @@ type SortHeader struct {
 	Href  string
 }
 
-// ListView is a folder listing. ParentID is 0 for the root.
+// ListView is a folder listing.
 type ListView struct {
 	Query string
 	// Error is why the search query was rejected. It shows in the filter form, and the rows are empty.

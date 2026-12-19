@@ -28,11 +28,15 @@ var metadataFilenameRe = regexp.MustCompile(`(?m)^\s*filename:\s*("(?:\\.|[^"\\]
 
 // Config holds the [lariv_typst] section from config.toml.
 type Config struct {
+	// Fonts lists extra font sources: local paths (with or without file://),
+	// HTTP(S) URLs, or googlefontsgit://<license>/<fontname> specifications.
 	Fonts []string `toml:"fonts"`
 }
 
 // LoadConfiguredFonts reads or downloads font files from local paths, HTTP(S) URLs,
-// or googlefontsgit://<license>/<fontname> sources.
+// or googlefontsgit://<license>/<fontname> sources into an asset index keyed under
+// "fonts/<name>". Duplicate filenames are disambiguated with an 8-hex-char SHA-256 prefix.
+// Each source is capped at 50 MiB with a 30s HTTP timeout.
 func LoadConfiguredFonts(ctx context.Context, sources []string) (assetIndex, error) {
 	return loadConfiguredFonts(ctx, sources, googleFontsRawBase)
 }

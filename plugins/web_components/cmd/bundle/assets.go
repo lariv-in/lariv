@@ -40,6 +40,8 @@ func fetchAssets(root string, client *http.Client) error {
 	return nil
 }
 
+// fetchAsset validates HTTPS and SHA-256 format, skips downloading when the
+// destination already matches the pinned digest, and verifies the response before writing.
 func fetchAsset(root string, spec assetSpec, client *http.Client) error {
 	if !strings.HasPrefix(spec.URL, "https://") {
 		return fmt.Errorf("asset %s: url must be https", spec.Path)

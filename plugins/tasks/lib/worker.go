@@ -20,6 +20,8 @@ const (
 
 var workerStarted atomic.Bool
 
+// installWorker schedules the periodic catch-up poller on HTTP server startup.
+// workerStarted ensures at most one background goroutine runs per process.
 func installWorker(app *core.App) {
 	httplib.RegisterServeStartup(app, func(a *core.App) error {
 		pool, err := poolFrom(a)
@@ -62,6 +64,8 @@ func pollPeriodic(ctx context.Context, app *core.App, pool *pgxpool.Pool) error 
 	return nil
 }
 
+// catchUpPeriodic locks the periodic_tasks row FOR UPDATE and materializes all
+// missed intervals up to now (capped at maxPeriodicCatchUp) in a single transaction.
 func catchUpPeriodic(ctx context.Context, app *core.App, pool *pgxpool.Pool, id int64, now time.Time) error {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -139,6 +143,8 @@ func catchUpPeriodic(ctx context.Context, app *core.App, pool *pgxpool.Pool, id 
 	return nil
 }
 
+// materializePeriodic advances a periodic task by a single interval using an
+// optimistic last_added_at guard; pollPeriodic uses catchUpPeriodic instead.
 func materializePeriodic(ctx context.Context, app *core.App, pool *pgxpool.Pool, row periodicRow, now time.Time) error {
 	nextLast, ok := addFrequency(row.LastAdded, row.Frequency)
 	if !ok {

@@ -9,9 +9,13 @@ type Constraint interface {
 type Cardinality int
 
 const (
+	// CardinalityOneToOne denotes a one-to-one foreign-key relation.
 	CardinalityOneToOne Cardinality = iota
+	// CardinalityOneToMany denotes a one-to-many relation whose FK lives on the remote model.
 	CardinalityOneToMany
+	// CardinalityManyToOne denotes a many-to-one relation whose FK lives on the local model.
 	CardinalityManyToOne
+	// CardinalityManyToMany denotes a many-to-many relation joined through an intermediary model.
 	CardinalityManyToMany
 )
 
@@ -37,10 +41,13 @@ type ManyToOne struct {
 	RemoteField    ModelField
 }
 
+// Name returns the constraint name, used as the SQL join alias and Lucene path prefix.
 func (r ManyToOne) Name() string { return r.ConstraintName }
 
+// Cardinality returns CardinalityManyToOne.
 func (r ManyToOne) Cardinality() Cardinality { return CardinalityManyToOne }
 
+// Links returns the single INNER JOIN step from local to Remote.RemoteField.
 func (r ManyToOne) Links(local ModelField) []Link {
 	return []Link{{Left: local, Model: r.Remote, Right: r.RemoteField}}
 }
@@ -52,10 +59,13 @@ type OneToOne struct {
 	RemoteField    ModelField
 }
 
+// Name returns the constraint name, used as the SQL join alias and Lucene path prefix.
 func (r OneToOne) Name() string { return r.ConstraintName }
 
+// Cardinality returns CardinalityOneToOne.
 func (r OneToOne) Cardinality() Cardinality { return CardinalityOneToOne }
 
+// Links returns the single INNER JOIN step from local to Remote.RemoteField.
 func (r OneToOne) Links(local ModelField) []Link {
 	return []Link{{Left: local, Model: r.Remote, Right: r.RemoteField}}
 }
@@ -68,10 +78,13 @@ type OneToMany struct {
 	RemoteField    ModelField
 }
 
+// Name returns the constraint name, used as the SQL join alias and Lucene path prefix.
 func (r OneToMany) Name() string { return r.ConstraintName }
 
+// Cardinality returns CardinalityOneToMany.
 func (r OneToMany) Cardinality() Cardinality { return CardinalityOneToMany }
 
+// Links returns the single INNER JOIN step from local to Remote.RemoteField.
 func (r OneToMany) Links(local ModelField) []Link {
 	return []Link{{Left: local, Model: r.Remote, Right: r.RemoteField}}
 }
@@ -87,10 +100,13 @@ type ManyToMany struct {
 	RemoteField    ModelField
 }
 
+// Name returns the constraint name, used as the SQL join alias and Lucene path prefix.
 func (r ManyToMany) Name() string { return r.ConstraintName }
 
+// Cardinality returns CardinalityManyToMany.
 func (r ManyToMany) Cardinality() Cardinality { return CardinalityManyToMany }
 
+// Links returns the two INNER JOIN steps: local -> Through, then Through -> Remote.
 func (r ManyToMany) Links(local ModelField) []Link {
 	return []Link{
 		{Left: local, Model: r.Through, Right: r.ThroughLocal},

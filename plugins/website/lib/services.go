@@ -21,30 +21,39 @@ type RouteInfo struct {
 
 // CreateRouteInput configures website.services.create_route.
 type CreateRouteInput struct {
-	Path         string
-	PageID       int64
+	Path   string
+	PageID int64
+	// IsActive defaults to true when nil.
 	IsActive     *bool
 	Theme        string
 	ReferenceIDs []int64
 }
 
 // UpdateRouteInput configures website.services.update_route.
+// Nil pointer fields leave the existing route column unchanged.
 type UpdateRouteInput struct {
-	ID           int64
-	Path         *string
-	PageID       *int64
-	IsActive     *bool
-	Theme        *string
+	ID       int64
+	Path     *string
+	PageID   *int64
+	IsActive *bool
+	Theme    *string
+	// ReferenceIDs replaces all linked reference VNodes when non-nil.
 	ReferenceIDs *[]int64
 }
 
 // Bus service signatures published under website.services.*.
 type (
-	CreateRouteFunc  = func(context.Context, CreateRouteInput) (int64, error)
-	UpdateRouteFunc  = func(context.Context, UpdateRouteInput) (int64, error)
-	GetRouteFunc     = func(context.Context, int64) (RouteInfo, error)
+	// CreateRouteFunc creates a DBRoute and its reference links, returning the new ID.
+	CreateRouteFunc = func(context.Context, CreateRouteInput) (int64, error)
+	// UpdateRouteFunc partially updates a DBRoute and optionally replaces its references.
+	UpdateRouteFunc = func(context.Context, UpdateRouteInput) (int64, error)
+	// GetRouteFunc loads a RouteInfo and its sorted ReferenceIDs by route ID.
+	GetRouteFunc = func(context.Context, int64) (RouteInfo, error)
+	// SearchRoutesFunc queries routes via Lucene syntax (limit defaults to 20, capped at 100).
+	// Note: ReferenceIDs is omitted from search results.
 	SearchRoutesFunc = func(context.Context, string, int) ([]RouteInfo, error)
-	DeleteRouteFunc  = func(context.Context, int64) error
+	// DeleteRouteFunc deletes a DBRoute (cascading references) and evicts it from RouteCache.
+	DeleteRouteFunc = func(context.Context, int64) error
 )
 
 func installServices(app *core.App) {

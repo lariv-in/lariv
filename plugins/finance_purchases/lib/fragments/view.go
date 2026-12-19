@@ -14,28 +14,35 @@ import (
 
 type pageContextKey struct{}
 
+// Page carries layout metadata and content components for Shell, Nav, and Body fragments.
 type Page struct {
 	Title   string
 	Crumbs  []Crumb
 	Sidebar templ.Component
 	Main    templ.Component
-	Modal   bool
+	// Modal wraps Main in <lariv-modal> when rendered via Body.
+	Modal bool
 }
 
+// WithPage stores page in ctx for downstream fragment rendering.
 func WithPage(ctx context.Context, page Page) context.Context {
 	return context.WithValue(ctx, pageContextKey{}, page)
 }
 
+// PageFrom retrieves the Page stored in ctx, or a zero Page if absent.
 func PageFrom(ctx context.Context) Page {
 	page, _ := ctx.Value(pageContextKey{}).(Page)
 	return page
 }
 
+// Crumb represents one entry in Breadcrumbs.
 type Crumb struct {
 	Label string
-	Href  string
+	// Href is omitted on the final/current breadcrumb.
+	Href string
 }
 
+// SidebarItem represents a link or expandable dropdown group in Sidebar.
 type SidebarItem struct {
 	Title    string
 	Href     string
@@ -44,18 +51,22 @@ type SidebarItem struct {
 	Children []SidebarItem
 }
 
+// SidebarSection groups related SidebarItem entries under a titled menu.
 type SidebarSection struct {
 	Title string
 	Items []SidebarItem
 }
 
+// SidebarView is the view model for Sidebar.
 type SidebarView struct {
 	Sections []SidebarSection
 }
 
+// HubRow holds formatted cell values and optional row action URLs for HubPage.
 type HubRow struct {
-	IDText           string
-	Href             string
+	IDText string
+	Href   string
+	// EditHref and DeleteHref are set only on editable draft rows to populate the context menu.
 	EditHref         string
 	DeleteHref       string
 	InternalNumber   string
@@ -71,6 +82,7 @@ type HubRow struct {
 	Total            string
 }
 
+// HubView holds search, sorting, column picker, pagination, and row state for HubPage.
 type HubView struct {
 	Title                string
 	StorageKey           string
@@ -104,6 +116,7 @@ type HubView struct {
 	SortTotal            financecommon.SortHeader
 }
 
+// DetailLineRow holds formatted display values for one line item on DetailPage.
 type DetailLineRow struct {
 	Product string
 	HSN     string
@@ -116,6 +129,7 @@ type DetailLineRow struct {
 	PostTax string
 }
 
+// DetailView holds header fields, action URLs, and line rows for DetailPage.
 type DetailView struct {
 	Title            string
 	InternalNumber   string
@@ -140,6 +154,7 @@ type DetailView struct {
 	EntryID          string
 }
 
+// DraftFormView holds field values, picker URLs, and action targets for DraftForm.
 type DraftFormView struct {
 	Title                  string
 	Action                 string
@@ -163,18 +178,21 @@ type DraftFormView struct {
 	LinesJSON              string
 }
 
+// ConfirmFormView configures a confirmation POST form (delete draft or cancel posted purchase).
 type ConfirmFormView struct {
-	Title      string
-	Message    string
-	Action     string
-	Submit     string
-	Cancel     string
-	Variant    string
-	Error      string
+	Title   string
+	Message string
+	Action  string
+	Submit  string
+	Cancel  string
+	Variant string
+	Error   string
+	// WithReason renders an optional reason textarea when true (used for cancellation).
 	WithReason bool
 	Reason     string
 }
 
+// PostFormView holds journal selection, posting timestamp, and journal lines JSON for PostForm.
 type PostFormView struct {
 	Title          string
 	Action         string
@@ -187,6 +205,7 @@ type PostFormView struct {
 	LinesJSON      string
 }
 
+// PDFDoc holds a compiled Typst source document and its embedded assets JSON for rendering.
 type PDFDoc struct {
 	Title    string
 	Filename string

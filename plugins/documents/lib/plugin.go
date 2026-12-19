@@ -1,8 +1,6 @@
 package lib
 
 import (
-	"runtime"
-
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
 	dashboardlib "github.com/lariv-in/lariv/plugins/dashboard/lib"
@@ -16,12 +14,15 @@ import (
 )
 
 var (
+	// ProvidePhaseMeta identifies the Provide phase that seeds empty extension hook maps on the bus.
 	ProvidePhaseMeta = core.PhaseMeta{
 		Name:        "lariv.documents.provide",
 		Version:     "v0.0.1",
 		Fingerprint: uuid.MustParse("8b2a9b42-d24e-4b64-bf40-8c956a9f8f56"),
 		Url:         "https://github.com/lariv-in/lariv/plugins/documents",
 	}
+	// RegisterPhaseMeta identifies the Register phase that runs Install to register models,
+	// services, migrations, web components, HTML fragments, routes, and the dashboard tile.
 	RegisterPhaseMeta = core.PhaseMeta{
 		Name:        "lariv.documents.register",
 		Version:     "v0.0.1",
@@ -30,13 +31,14 @@ var (
 	}
 )
 
+// GetPlugin returns the lariv.documents plugin definition, declaring its ten
+// plugin dependencies, Provide phase, and Register phase.
 func GetPlugin() core.Plugin {
 	return core.Plugin{
-		Name:            "lariv.documents",
-		Version:         "v0.0.1",
-		CompilerVersion: runtime.Version(),
-		Fingerprint:     uuid.MustParse("ab608158-26ad-4680-9dbb-5bccc047e373"),
-		Url:             "https://github.com/lariv-in/lariv/plugins/documents",
+		Name:        "lariv.documents",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("ab608158-26ad-4680-9dbb-5bccc047e373"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/documents",
 		Dependencies: []core.PluginMeta{
 			meta("lariv.html_template", "69594f49-91ea-45f2-8a28-a11051d81810", "https://github.com/lariv-in/lariv/plugins/html_template"),
 			meta("lariv.pgdb", "cd31135f-df64-4153-bdba-e6b7046de967", "https://github.com/lariv-in/lariv/plugins/pgdb"),
@@ -81,12 +83,12 @@ func GetPlugin() core.Plugin {
 	}
 }
 
+// meta constructs a v0.0.1 PluginMeta dependency descriptor.
 func meta(name, fingerprint, url string) core.PluginMeta {
 	return core.PluginMeta{
-		Name:            name,
-		Version:         "v0.0.1",
-		CompilerVersion: runtime.Version(),
-		Fingerprint:     uuid.MustParse(fingerprint),
-		Url:             url,
+		Name:        name,
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse(fingerprint),
+		Url:         url,
 	}
 }

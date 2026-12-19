@@ -254,6 +254,8 @@ func EffectiveLayoutTemplate(tmplSrc string) string {
 	return tmplSrc
 }
 
+// clearMissingVNode blanks out a vnode ID field when the filesystem service reports
+// ErrMissingBlob so Typst templates fall back to placeholders instead of failing.
 func clearMissingVNode(ctx context.Context, open filesystem.OpenNodeFunc, data map[string]any, key string) {
 	id, ok := data[key].(int64)
 	if !ok || id <= 0 {

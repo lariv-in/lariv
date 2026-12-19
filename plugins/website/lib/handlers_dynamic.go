@@ -7,6 +7,9 @@ import (
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
+// handleHome resolves "/" via RouteCache first, then delegates to any prior GET /{$}
+// handler captured during installRoutes, and finally redirects logged-in users to
+// dashboard.launchpad or anonymous users to users.login.
 func handleHome(app *core.App, fallback http.Handler, w http.ResponseWriter, r *http.Request) {
 	if cache := CacheFromApp(app); cache != nil {
 		if cr, ok := cache.Match(r.Context(), "/"); ok {

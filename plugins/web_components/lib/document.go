@@ -10,8 +10,11 @@ import (
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
-// Slot renders registered head nodes, the route template and component version data blocks,
-// and the lariv-runtime module script tag inside <head> when ctx carries *core.App.
+// Slot renders registered head nodes, the route template, component version, and
+// client config JSON data blocks (data-lariv-routes, data-lariv-versions,
+// data-lariv-config), and the lariv-runtime module script tag (with any templ
+// CSP nonce) inside <head> when ctx carries *core.App. Without an app in ctx it
+// renders nothing.
 func Slot() templ.Component {
 	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
 		app, ok := httplib.AppFromContext(ctx)

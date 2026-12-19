@@ -9,13 +9,18 @@ import (
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
+// ProductKind classifies a catalog entry as physical goods or services.
 type ProductKind string
 
 const (
-	ProductKindGoods    ProductKind = "Goods"
+	// ProductKindGoods represents tangible goods.
+	ProductKindGoods ProductKind = "Goods"
+	// ProductKindServices represents intangible services.
 	ProductKindServices ProductKind = "Services"
 )
 
+// ParseProductKind parses raw (case-insensitive, trimmed) into a ProductKind.
+// An empty string defaults to ProductKindGoods.
 func ParseProductKind(raw string) (ProductKind, error) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "", "goods":
@@ -27,6 +32,7 @@ func ParseProductKind(raw string) (ProductKind, error) {
 	}
 }
 
+// Product represents a row in finance_products.products.
 type Product struct {
 	ID                int64
 	CreatedAt         *time.Time
@@ -35,7 +41,9 @@ type Product struct {
 	Remarks           *string
 	Name              string
 	HSNCode           *int64
-	Variables         string
+	// Variables holds the JSON-encoded formula.VariableSchema for SalesPriceFormula and journal templates.
+	Variables string
+	// SalesPriceFormula is an optional lariv.formula expression computing unit rate.
 	SalesPriceFormula string
 }
 

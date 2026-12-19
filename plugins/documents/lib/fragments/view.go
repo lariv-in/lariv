@@ -34,13 +34,16 @@ type Page struct {
 	Crumbs  []Crumb
 	Sidebar templ.Component
 	Main    templ.Component
-	Modal   bool
+	// Modal requests modal rendering; renderPage only enables it for GET partial requests.
+	Modal bool
 }
 
+// WithPage stores page in ctx for fragment rendering.
 func WithPage(ctx context.Context, page Page) context.Context {
 	return context.WithValue(ctx, pageKey{}, page)
 }
 
+// PageFrom retrieves the Page stored in ctx, or the zero value if absent.
 func PageFrom(ctx context.Context) Page {
 	page, _ := ctx.Value(pageKey{}).(Page)
 	return page
@@ -57,11 +60,13 @@ type SidebarView struct {
 	Sections []SidebarSection
 }
 
+// SidebarSection is a titled group of links in the sidebar.
 type SidebarSection struct {
 	Title string
 	Items []SidebarItem
 }
 
+// SidebarItem is one navigation link in a SidebarSection.
 type SidebarItem struct {
 	Title  string
 	Href   string
@@ -149,11 +154,13 @@ type DetailView struct {
 	ExportHTMLHref      string
 	ExportHTMLFilename  string
 	PrintHTMLHref       string
-	ReadOnly            bool
-	OwnerName           string
-	RoleName            string
-	AccessSummary       string
-	Extra               templ.Component
+	// ReadOnly hides mutation actions and disables autosave when the actor lacks write access.
+	ReadOnly      bool
+	OwnerName     string
+	RoleName      string
+	AccessSummary string
+	// Extra renders additional components registered via RegisterDetailAddon.
+	Extra templ.Component
 }
 
 // RevisionRow is one row in the document revision history list.
@@ -382,8 +389,9 @@ type TemplateDetailView struct {
 	PermissionsHref      string
 	OwnerName            string
 	RoleName             string
-	AccessSummary        string
-	Extra                templ.Component
+	AccessSummary string
+	// Extra renders additional components registered via RegisterTemplateDetailAddon.
+	Extra templ.Component
 }
 
 // DocumentSelectView drives DocumentSelect.
@@ -452,8 +460,10 @@ type PermissionsView struct {
 	Owner        FieldValue
 	Role         string
 	RoleOptions  []RoleOption
-	ShowOwner    bool
-	ShowAll      bool
+	// ShowOwner displays the owner and role controls (per-item permissions forms).
+	ShowOwner bool
+	// ShowAll displays the apply-to-all checkbox (default access forms).
+	ShowAll bool
 	OwnerView    bool
 	OwnerChange  bool
 	OwnerOpen    bool

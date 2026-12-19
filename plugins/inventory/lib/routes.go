@@ -107,6 +107,9 @@ func routeTable() []routeSpec {
 	}
 }
 
+// installRoutes mounts every route spec from routeTable, adding _partial
+// (/partials/...) variants for GET/QUERY routes and _nav (/nav/...) variants
+// for GET routes.
 func installRoutes(app *core.App) error {
 	for _, spec := range routeTable() {
 		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guarded(spec.handle, spec.mutate)); err != nil {
@@ -126,6 +129,8 @@ func installRoutes(app *core.App) error {
 	return nil
 }
 
+// guarded wraps a route handler with users.guards.auth and enforces the
+// inventory.view or inventory.mutate allowlist (superusers always bypass).
 func guarded(handle handlerFunc, mutate bool) func(*core.App) (http.Handler, error) {
 	allow := allowView
 	if mutate {

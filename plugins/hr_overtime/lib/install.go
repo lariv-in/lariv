@@ -13,7 +13,11 @@ import (
 )
 
 const (
-	AllowView   = "hr_overtime.view"
+	// AllowView is the users.allowlists key gating overtime list, queue read,
+	// payout, employee overview, and manual application routes.
+	AllowView = "hr_overtime.view"
+	// AllowMutate is the users.allowlists key gating queue scan, approve,
+	// reject, revoke, bulk decision, and direct approved-overtime creation routes.
 	AllowMutate = "hr_overtime.mutate"
 )
 
@@ -64,6 +68,10 @@ var routes = []struct {
 	{"employee_overview", http.MethodGet, "/dashboard/hr/employees/{id}/overview", employeeOverview, "hr_overtime.view"},
 }
 
+// Install registers lariv.hr_overtime migrations, HTML fragments, the HR
+// preferences addon, the pending-overtime startup hook, guarded HTTP routes
+// (plus _partial and _nav variants), empty fail-closed allowlists, HR sidebar
+// entries, the employee overview detail link, and the dashboard addon tile.
 func Install(app *core.App) error {
 	if err := installMigration(app); err != nil {
 		return err

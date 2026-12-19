@@ -177,6 +177,8 @@ func hrLeavesUp(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
+// hrLeavesDropTypesUp collapses the legacy hr_leaves.hr_leave_types table into
+// text leave_type code columns on all four hr_leaves tables and drops the table.
 func hrLeavesDropTypesUp(ctx context.Context, tx pgx.Tx) error {
 	var hasTypes bool
 	if err := tx.QueryRow(ctx, `SELECT to_regclass('hr_leaves.hr_leave_types') IS NOT NULL`).Scan(&hasTypes); err != nil {

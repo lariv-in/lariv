@@ -34,6 +34,8 @@ func ancestorPaths(path string) []string {
 	return out
 }
 
+// includeAncestors expands ltree paths to include every ancestor prefix, sorted
+// numerically by segment so parent rows precede their descendants.
 func includeAncestors(paths []string) []string {
 	seen := map[string]struct{}{}
 	out := make([]string, 0, len(paths))
@@ -95,6 +97,8 @@ func pathDepth(path string) int {
 	return strings.Count(path, ".")
 }
 
+// comparePath compares dot-separated ltree labels numerically when both sides
+// parse as int64 (so "2" sorts before "10"), falling back to lexical order.
 func comparePath(a, b string) int {
 	as := strings.Split(a, ".")
 	bs := strings.Split(b, ".")

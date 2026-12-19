@@ -32,7 +32,9 @@ var infoTooltipSource string
 //go:embed js/lariv-document-content-editor.js
 var contentEditorSource string
 
-// Install registers the documents models, migration, web component, fragments, routes, and dashboard tile.
+// Install seeds default config.documents settings (if absent) and registers the
+// documents models, services, migrations, seven web components, HTML fragments,
+// HTTP routes, and dashboard app tile.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -99,6 +101,7 @@ func Install(app *core.App) error {
 	return installAppTile(app)
 }
 
+// installAppTile exposes Documents in the dashboard launcher for admin users.
 func installAppTile(app *core.App) error {
 	key, err := httplib.Key(app, routeOwner, nameList)
 	if err != nil {

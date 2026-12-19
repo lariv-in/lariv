@@ -11,6 +11,7 @@ import (
 
 const defaultDocumentNumberFormat = "DOC-{{YYYY}}-{{SEQ}}"
 
+// fiscalCode returns an April-to-March fiscal year code (e.g. "26-27" for 2026-04-01).
 func fiscalCode(dt time.Time) string {
 	y := dt.Year()
 	if dt.Month() < time.April {
@@ -19,6 +20,7 @@ func fiscalCode(dt time.Time) string {
 	return fmt.Sprintf("%02d-%02d", y%100, (y+1)%100)
 }
 
+// formatDocumentNumber expands {{FISCAL_CODE}}, {{YYYY}}, {{YY}}, {{MM}}, {{DD}}, and {{SEQ}} in UTC.
 func formatDocumentNumber(format string, dt time.Time, seq int64) string {
 	if strings.TrimSpace(format) == "" {
 		format = defaultDocumentNumberFormat

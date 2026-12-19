@@ -14,6 +14,7 @@ type version struct {
 	raw   string
 }
 
+// parseVersion strips build metadata (+...) and splits any prerelease tag (-...).
 func parseVersion(raw string) (version, error) {
 	s := raw
 	if i := strings.IndexByte(s, '+'); i >= 0 {
@@ -128,6 +129,8 @@ func opOnly(s string) bool {
 	}
 }
 
+// satisfiesComparator evaluates one range comparator (*, x, X, =, >, >=, <, <=, ^, ~).
+// Prerelease versions never satisfy a bound without a prerelease tag.
 func satisfiesComparator(v version, comp string) (bool, error) {
 	comp = strings.TrimSpace(comp)
 	if comp == "*" || comp == "x" || comp == "X" {
@@ -198,6 +201,7 @@ func satisfiesAll(raw string, specs []string) (bool, error) {
 	return true, nil
 }
 
+// highest returns the greatest non-prerelease version satisfying all specs.
 func highest(versions []string, specs []string) (string, error) {
 	best := ""
 	var bestV version

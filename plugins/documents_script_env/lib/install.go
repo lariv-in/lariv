@@ -9,12 +9,12 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	documents "github.com/lariv-in/lariv/plugins/documents/lib"
-	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 )
 
 // Install registers document, tag, and template CRUD bindings in script_env
-// and HITL-gated delete bindings in llm_assistant.
+// and HITL-gated delete bindings in script_env. Missing registrar services
+// are silently skipped; a nil app returns an error.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -24,8 +24,12 @@ func Install(app *core.App) error {
 	return nil
 }
 
+// luaScriptDoc is appended to create_document and update_document binding docs
+// to describe the sandboxed Lua template-logic environment to callers and LLMs.
 const luaScriptDoc = `lua_script runs in a sandboxed Lua environment to handle template logic before rendering content with Go text/template. Base modules/globals: string (without string.dump), table, math, _G, _VERSION, assert, error, ipairs, next, pairs, pcall, select, tonumber, tostring, type, unpack, xpcall (no os, io, or load). When documents_filesystem is enabled, read-only permission-checked fs (fs.read, fs.list, fs.stat, fs.exists), require(module) for filesystem .lua files, and {{ template "/path/or/id" . }} VNode resolution in Markdown/HTML templates are also available. When non-empty, lua_script must return a Lua table (empty -> {}); the returned table is converted to Go maps/slices/primitives and passed as the root data context (.) to the Markdown text/template in content (e.g. return { title = "Hi", items = { "a", "b" } } -> {{.title}}, {{range .items}}{{.}}{{end}}).`
 
+// installScriptBindings registers the 13 document, tag, and template script_env
+// bindings when script_env.services.register_contextual is present.
 func installScriptBindings(app *core.App) {
 	regCtx, ok := app.GetItem[scriptenv.RegisterContextualFunc]("script_env", "services", "register_contextual")
 	if !ok || regCtx == nil {
@@ -327,12 +331,14 @@ func installScriptBindings(app *core.App) {
 	})
 }
 
+// installHITLBindings registers delete_document, delete_document_tag, and
+// delete_document_template when script_env.services.register_hitl is present.
 func installHITLBindings(app *core.App) {
-	regHITL, ok := app.GetItem[llmassistant.RegisterHITLFunc]("llm_assistant", "services", "register_hitl")
+	regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl")
 	if !ok || regHITL == nil {
 		return
 	}
-	regHITL(llmassistant.HITLBinding{
+	regHITL(scriptenv.HITLBinding{
 		Name: "delete_document",
 		Doc:  "delete_document({ id }) -> { deleted, id }  // requires human approval",
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
@@ -351,7 +357,7 @@ func installHITLBindings(app *core.App) {
 		},
 	})
 
-	regHITL(llmassistant.HITLBinding{
+	regHITL(scriptenv.HITLBinding{
 		Name: "delete_document_tag",
 		Doc:  "delete_document_tag({ id }) -> { deleted, id }  // requires human approval. Removes the tag from documents.",
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
@@ -370,7 +376,7 @@ func installHITLBindings(app *core.App) {
 		},
 	})
 
-	regHITL(llmassistant.HITLBinding{
+	regHITL(scriptenv.HITLBinding{
 		Name: "delete_document_template",
 		Doc:  "delete_document_template({ id }) -> { deleted, id }  // requires human approval",
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
@@ -390,6 +396,9 @@ func installHITLBindings(app *core.App) {
 	})
 }
 
+// parseDocumentWrite trims scalar fields, validates optional YYYY-MM-DD issued_date
+// and positive template_id, and tracks whether tag_ids was explicitly supplied so
+// updates preserve existing tags when omitted. A nil obj is allowed for creates.
 func parseDocumentWrite(obj map[string]any, isUpdate bool) (documents.DocumentWrite, error) {
 	if obj == nil {
 		return documents.DocumentWrite{ReplaceTags: !isUpdate}, nil
@@ -437,6 +446,8 @@ func parseDocumentWrite(obj map[string]any, isUpdate bool) (documents.DocumentWr
 	}, nil
 }
 
+// parseDocumentTemplateWrite trims name and document_number_format and tracks
+// whether tag_ids was supplied so updates preserve existing tags when omitted.
 func parseDocumentTemplateWrite(obj map[string]any, isUpdate bool) documents.DocumentTemplateWrite {
 	name, _ := obj["name"].(string)
 	docNumFormat, _ := obj["document_number_format"].(string)
@@ -451,6 +462,8 @@ func parseDocumentTemplateWrite(obj map[string]any, isUpdate bool) documents.Doc
 	}
 }
 
+// documentMap converts a documents.Document into a JSON-subset map, formatting
+// issued_date as YYYY-MM-DD UTC, timestamps as RFC3339Nano UTC, and nil TagIDs as [].
 func documentMap(d documents.Document) map[string]any {
 	var issuedDate any
 	if d.IssuedDate != nil {
@@ -481,6 +494,8 @@ func documentMap(d documents.Document) map[string]any {
 	}
 }
 
+// documentTemplateMap converts a documents.DocumentTemplate into a JSON-subset
+// map with RFC3339Nano UTC timestamps and nil TagIDs normalized to [].
 func documentTemplateMap(t documents.DocumentTemplate) map[string]any {
 	tagIDs := t.TagIDs
 	if tagIDs == nil {
@@ -497,6 +512,7 @@ func documentTemplateMap(t documents.DocumentTemplate) map[string]any {
 	}
 }
 
+// formatOptionalTime formats a non-nil timestamp as RFC3339Nano UTC, returning nil for nil.
 func formatOptionalTime(t *time.Time) any {
 	if t == nil {
 		return nil
@@ -504,6 +520,8 @@ func formatOptionalTime(t *time.Time) any {
 	return t.UTC().Format(time.RFC3339Nano)
 }
 
+// documentTagMap converts a documents.DocumentTag into a JSON-subset map with a
+// hex color string formatted via documents.FormatTagColor.
 func documentTagMap(t documents.DocumentTag) map[string]any {
 	return map[string]any{
 		"id":    t.ID,
@@ -512,6 +530,7 @@ func documentTagMap(t documents.DocumentTag) map[string]any {
 	}
 }
 
+// parseIDArg extracts a required positive integer "id" field from args[0].
 func parseIDArg(name, noun string, args []any) (int64, error) {
 	obj, err := requireObjectArg(name, args)
 	if err != nil {
@@ -524,6 +543,8 @@ func parseIDArg(name, noun string, args []any) (int64, error) {
 	return id, nil
 }
 
+// parseSearchArgs extracts optional query and limit (default 20, capped at 50),
+// silently ignoring missing or non-object arguments.
 func parseSearchArgs(args []any) (string, int) {
 	var query string
 	limit := 20
@@ -543,6 +564,9 @@ func parseSearchArgs(args []any) (string, int) {
 	return query, limit
 }
 
+// parseInt64Slice extracts positive integers from a []any slice. An empty
+// map[string]any{} is also treated as an explicit empty slice ([]int64{}, true)
+// so Lua tag_ids = {} clears tags on update.
 func parseInt64Slice(v any) ([]int64, bool) {
 	if v == nil {
 		return nil, false
@@ -566,6 +590,7 @@ func parseInt64Slice(v any) ([]int64, bool) {
 	}
 }
 
+// requireObjectArg asserts that args[0] is a non-nil map[string]any.
 func requireObjectArg(name string, args []any) (map[string]any, error) {
 	if len(args) < 1 || args[0] == nil {
 		return nil, fmt.Errorf("%s requires an object argument", name)
@@ -577,6 +602,7 @@ func requireObjectArg(name string, args []any) (map[string]any, error) {
 	return m, nil
 }
 
+// asInt64 converts int64, int, or float64 (truncating any fractional part) to int64.
 func asInt64(v any) (int64, bool) {
 	switch n := v.(type) {
 	case int64:

@@ -96,7 +96,7 @@ func TestValidateConfig(t *testing.T) {
 
 	deps, err := validateConfig(&Config{Deployments: map[string]DeploymentConfig{
 		"app1": {BinaryPath: "/opt/app1/bin", StartCommand: "/opt/app1/bin serve", StopCommand: "systemctl stop app1", PublicKey: pubB64},
-		"app2": {BinaryPath: "/opt/app2/bin", StartCommand: "/opt/app2/bin run", StopCommand: "pkill app2", Cwd: "/srv/app2", PublicKey: pubB64},
+		"app2": {BinaryPath: "/opt/app2/bin", StartCommand: "/opt/app2/bin run", StartCwd: "/srv/app2/start", StopCommand: "pkill app2", Cwd: "/srv/app2", PublicKey: pubB64},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +107,10 @@ func TestValidateConfig(t *testing.T) {
 	if deps["app1"].Cwd != "/opt/app1" {
 		t.Fatalf("default Cwd = %q, want /opt/app1", deps["app1"].Cwd)
 	}
-	if deps["app2"].Cwd != "/srv/app2" || deps["app2"].StartCommand != "/opt/app2/bin run" || deps["app2"].StopCommand != "pkill app2" {
+	if deps["app1"].StartCwd != "/opt/app1" {
+		t.Fatalf("default StartCwd = %q, want /opt/app1", deps["app1"].StartCwd)
+	}
+	if deps["app2"].Cwd != "/srv/app2" || deps["app2"].StartCwd != "/srv/app2/start" || deps["app2"].StartCommand != "/opt/app2/bin run" || deps["app2"].StopCommand != "pkill app2" {
 		t.Fatalf("app2 config = %+v", deps["app2"])
 	}
 
@@ -325,6 +328,31 @@ func TestRunStopCommand(t *testing.T) {
 	err = runStopCommand(context.Background(), failDep)
 	if err == nil || !strings.Contains(err.Error(), "stop-boom") {
 		t.Fatalf("expected error containing stop-boom, got %v", err)
+	}
+}
+
+func TestStartAndWatchCommandUsesStartCwd(t *testing.T) {
+	cwdDir := t.TempDir()
+	startDir := t.TempDir()
+	marker := filepath.Join(cwdDir, "started_pwd.txt")
+
+	proc, err := startAndWatchCommand(DeploymentConfig{
+		Cwd:          cwdDir,
+		StartCwd:     startDir,
+		StartCommand: "pwd > " + marker,
+	})
+	if err != nil {
+		t.Fatalf("startAndWatchCommand failed: %v", err)
+	}
+	if err := <-proc.waitCh; err != nil {
+		t.Fatalf("start command exited with error: %v", err)
+	}
+	got, err := os.ReadFile(marker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(got)) != startDir {
+		t.Fatalf("start command cwd = %q, want %q", strings.TrimSpace(string(got)), startDir)
 	}
 }
 

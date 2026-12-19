@@ -20,6 +20,7 @@ import (
 //	[lariv_updater.deployments.myapp]
 //	binary_path   = "/opt/myapp/myapp"
 //	start_command = "/opt/myapp/myapp serve"
+//	start_cwd     = "/opt/myapp/run"
 //	stop_command  = "systemctl stop myapp"
 //	cwd           = "/opt/myapp"
 //	public_key    = "<base64 Ed25519 key>"
@@ -28,10 +29,11 @@ type Config struct {
 }
 
 // DeploymentConfig defines the target binary, start/stop commands, working
-// directory, and signing key for a single deployment.
+// directories, and signing key for a single deployment.
 type DeploymentConfig struct {
 	BinaryPath   string `toml:"binary_path"`
 	StartCommand string `toml:"start_command"`
+	StartCwd     string `toml:"start_cwd"`
 	StopCommand  string `toml:"stop_command"`
 	Cwd          string `toml:"cwd"`
 	PublicKey    string `toml:"public_key"`
@@ -60,6 +62,9 @@ func validateConfig(cfg *Config) (map[string]DeploymentConfig, error) {
 		}
 		if strings.TrimSpace(dep.Cwd) == "" {
 			dep.Cwd = filepath.Dir(dep.BinaryPath)
+		}
+		if strings.TrimSpace(dep.StartCwd) == "" {
+			dep.StartCwd = dep.Cwd
 		}
 		pub, err := parsePublicKey(dep.PublicKey)
 		if err != nil {

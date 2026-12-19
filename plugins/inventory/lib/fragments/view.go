@@ -10,28 +10,34 @@ import (
 
 type pageContextKey struct{}
 
+// Page holds the chrome and main content passed to inventory HTML fragments.
 type Page struct {
 	Title   string
 	Crumbs  []Crumb
 	Sidebar templ.Component
 	Main    templ.Component
-	Modal   bool
+	// Modal wraps Main in <lariv-modal> when rendered via FragBody.
+	Modal bool
 }
 
+// WithPage stores page in ctx for retrieval by registered fragment callbacks.
 func WithPage(ctx context.Context, page Page) context.Context {
 	return context.WithValue(ctx, pageContextKey{}, page)
 }
 
+// PageFrom returns the Page previously stored by WithPage, or a zero Page.
 func PageFrom(ctx context.Context) Page {
 	page, _ := ctx.Value(pageContextKey{}).(Page)
 	return page
 }
 
+// Crumb represents one breadcrumb entry; an empty Href renders non-link text.
 type Crumb struct {
 	Label string
 	Href  string
 }
 
+// SidebarItem represents one sidebar link or collapsible dropdown group.
 type SidebarItem struct {
 	Title    string
 	Href     string
@@ -40,15 +46,18 @@ type SidebarItem struct {
 	Children []SidebarItem
 }
 
+// SidebarSection groups related SidebarItems under a section heading.
 type SidebarSection struct {
 	Title string
 	Items []SidebarItem
 }
 
+// SidebarView holds all sections rendered inside the module sidebar.
 type SidebarView struct {
 	Sections []SidebarSection
 }
 
+// StockRow holds one stock record formatted for StockTable.
 type StockRow struct {
 	IDText     string
 	Href       string
@@ -61,12 +70,14 @@ type StockRow struct {
 	OnHand     string
 }
 
+// SortHeader describes a sortable movement table column header link.
 type SortHeader struct {
 	Label string
 	Href  string
 	Dir   string
 }
 
+// MovementRow holds one in, out, or process movement formatted for MovementTable.
 type MovementRow struct {
 	IDText             string
 	Href               string
@@ -84,6 +95,7 @@ type MovementRow struct {
 	CreatedBy          string
 }
 
+// LineRow holds one movement line displayed in a stock's detail table.
 type LineRow struct {
 	Href     string
 	Kind     string
@@ -95,6 +107,8 @@ type LineRow struct {
 	Effect   string
 }
 
+// TableView carries query state, column configuration, rows, and pagination for
+// StockTable, MovementTable, and LineTable.
 type TableView struct {
 	Title      string
 	StorageKey string
@@ -120,12 +134,14 @@ type TableView struct {
 	Picker     bool
 }
 
+// Field represents one label/value pair on a detail page, optionally linked.
 type Field struct {
 	Label string
 	Value string
 	Href  string
 }
 
+// DetailView configures DetailPage for a stock or movement record.
 type DetailView struct {
 	Title  string
 	Edit   string
@@ -135,6 +151,8 @@ type DetailView struct {
 	Lines  TableView
 }
 
+// FormView carries field values, picker URLs, and validation errors for
+// StockForm, MovementForm, and PreferencesForm.
 type FormView struct {
 	Title                   string
 	Action                  string
@@ -194,6 +212,7 @@ type FormView struct {
 	DefaultReferencesJSON   string
 }
 
+// DeleteView configures the DeleteForm confirmation dialog.
 type DeleteView struct {
 	Title   string
 	Action  string
@@ -202,6 +221,8 @@ type DeleteView struct {
 	Cancel  string
 }
 
+// PDFView carries compiled Typst markup and collected image assets JSON for
+// the lariv-typst viewer component.
 type PDFView struct {
 	Title    string
 	Filename string

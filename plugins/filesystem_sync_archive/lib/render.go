@@ -52,6 +52,8 @@ func renderBody(_ *core.App, ctx context.Context) templ.Component {
 	return fragments.Body(fragments.PageFrom(ctx))
 }
 
+// renderPage selects the document, nav, or body fragment for r. Non-200 responses are
+// rendered directly into a buffer because httplib.HTMLFragHandler always writes HTTP 200.
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status int, page fragments.Page) {
 	isPartial := httplib.IsPartial(r)
 	name := fragments.FragDocument
@@ -98,6 +100,8 @@ func serverError(w http.ResponseWriter, err error) {
 	http.Error(w, "internal error", http.StatusInternalServerError)
 }
 
+// statusFor maps validation, sync, forbidden, and not-found errors to HTTP status codes,
+// defaulting all other errors to 500 Internal Server Error.
 func statusFor(err error) int {
 	var val validationError
 	var se *syncLib.SyncError

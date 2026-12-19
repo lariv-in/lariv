@@ -10,6 +10,8 @@ import (
 
 // DocumentWrite holds the fields for creating or updating a Document.
 type DocumentWrite struct {
+	// DocumentNumber is auto-allocated via nextDocumentNumber when empty on create;
+	// it is required on update.
 	DocumentNumber string
 	Name           string
 	RevisionNumber string
@@ -18,7 +20,8 @@ type DocumentWrite struct {
 	LuaScript      string
 	TemplateID     *int64
 	TagIDs         []int64
-	ReplaceTags    bool
+	// ReplaceTags controls whether UpdateDocumentFunc synchronizes TagIDs.
+	ReplaceTags bool
 }
 
 // DocumentTemplateWrite holds the fields for creating or updating a DocumentTemplate.
@@ -29,29 +32,51 @@ type DocumentTemplateWrite struct {
 	DefaultContent       string
 	DefaultLuaScript     string
 	TagIDs               []int64
-	ReplaceTags          bool
+	// ReplaceTags controls whether UpdateDocumentTemplateFunc synchronizes TagIDs.
+	ReplaceTags bool
 }
 
+// Typed service functions published under documents.services.* by Install.
+// Note: CreateDocumentFunc and CreateDocumentTemplateFunc assign Legacy() open access (no owner/role).
 type (
-	CreateDocumentFunc          func(ctx context.Context, input DocumentWrite) (Document, error)
-	UpdateDocumentFunc          func(ctx context.Context, id int64, input DocumentWrite) (Document, error)
-	GetDocumentFunc             func(ctx context.Context, id int64) (Document, error)
-	SearchDocumentsFunc         func(ctx context.Context, query string, limit int) ([]Document, error)
-	DeleteDocumentFunc          func(ctx context.Context, id int64) error
-	CreateDocumentTagFunc       func(ctx context.Context, name, color string) (DocumentTag, error)
-	UpdateDocumentTagFunc       func(ctx context.Context, id int64, name, color string) (DocumentTag, error)
-	GetDocumentTagFunc          func(ctx context.Context, id int64) (DocumentTag, error)
-	SearchDocumentTagsFunc      func(ctx context.Context, query string, limit int) ([]DocumentTag, error)
-	DeleteDocumentTagFunc       func(ctx context.Context, id int64) error
-	ListDocumentRevisionsFunc   func(ctx context.Context, documentID int64, limit, offset int) ([]DocumentRevision, int64, error)
-	GetDocumentRevisionFunc     func(ctx context.Context, documentID, revisionID int64) (DocumentRevision, error)
+	// CreateDocumentFunc is stored at documents.services.create_document.
+	CreateDocumentFunc func(ctx context.Context, input DocumentWrite) (Document, error)
+	// UpdateDocumentFunc is stored at documents.services.update_document.
+	UpdateDocumentFunc func(ctx context.Context, id int64, input DocumentWrite) (Document, error)
+	// GetDocumentFunc is stored at documents.services.get_document.
+	GetDocumentFunc func(ctx context.Context, id int64) (Document, error)
+	// SearchDocumentsFunc is stored at documents.services.search_documents (defaults limit <= 0 to 20).
+	SearchDocumentsFunc func(ctx context.Context, query string, limit int) ([]Document, error)
+	// DeleteDocumentFunc is stored at documents.services.delete_document.
+	DeleteDocumentFunc func(ctx context.Context, id int64) error
+	// CreateDocumentTagFunc is stored at documents.services.create_document_tag.
+	CreateDocumentTagFunc func(ctx context.Context, name, color string) (DocumentTag, error)
+	// UpdateDocumentTagFunc is stored at documents.services.update_document_tag.
+	UpdateDocumentTagFunc func(ctx context.Context, id int64, name, color string) (DocumentTag, error)
+	// GetDocumentTagFunc is stored at documents.services.get_document_tag.
+	GetDocumentTagFunc func(ctx context.Context, id int64) (DocumentTag, error)
+	// SearchDocumentTagsFunc is stored at documents.services.search_document_tags (defaults limit <= 0 to 20).
+	SearchDocumentTagsFunc func(ctx context.Context, query string, limit int) ([]DocumentTag, error)
+	// DeleteDocumentTagFunc is stored at documents.services.delete_document_tag.
+	DeleteDocumentTagFunc func(ctx context.Context, id int64) error
+	// ListDocumentRevisionsFunc is stored at documents.services.list_document_revisions.
+	ListDocumentRevisionsFunc func(ctx context.Context, documentID int64, limit, offset int) ([]DocumentRevision, int64, error)
+	// GetDocumentRevisionFunc is stored at documents.services.get_document_revision.
+	GetDocumentRevisionFunc func(ctx context.Context, documentID, revisionID int64) (DocumentRevision, error)
+	// RestoreDocumentRevisionFunc is stored at documents.services.restore_document_revision.
 	RestoreDocumentRevisionFunc func(ctx context.Context, documentID, revisionID int64, actorID *int64) (Document, error)
-	PruneAutosaveRevisionsFunc  func(ctx context.Context, documentID int64) (int64, error)
-	CreateDocumentTemplateFunc  func(ctx context.Context, input DocumentTemplateWrite) (DocumentTemplate, error)
-	UpdateDocumentTemplateFunc  func(ctx context.Context, id int64, input DocumentTemplateWrite) (DocumentTemplate, error)
-	GetDocumentTemplateFunc     func(ctx context.Context, id int64) (DocumentTemplate, error)
+	// PruneAutosaveRevisionsFunc is stored at documents.services.prune_autosave_revisions.
+	PruneAutosaveRevisionsFunc func(ctx context.Context, documentID int64) (int64, error)
+	// CreateDocumentTemplateFunc is stored at documents.services.create_document_template.
+	CreateDocumentTemplateFunc func(ctx context.Context, input DocumentTemplateWrite) (DocumentTemplate, error)
+	// UpdateDocumentTemplateFunc is stored at documents.services.update_document_template.
+	UpdateDocumentTemplateFunc func(ctx context.Context, id int64, input DocumentTemplateWrite) (DocumentTemplate, error)
+	// GetDocumentTemplateFunc is stored at documents.services.get_document_template.
+	GetDocumentTemplateFunc func(ctx context.Context, id int64) (DocumentTemplate, error)
+	// SearchDocumentTemplatesFunc is stored at documents.services.search_document_templates (defaults limit <= 0 to 20).
 	SearchDocumentTemplatesFunc func(ctx context.Context, query string, limit int) ([]DocumentTemplate, error)
-	DeleteDocumentTemplateFunc  func(ctx context.Context, id int64) error
+	// DeleteDocumentTemplateFunc is stored at documents.services.delete_document_template.
+	DeleteDocumentTemplateFunc func(ctx context.Context, id int64) error
 )
 
 func installServices(app *core.App) {

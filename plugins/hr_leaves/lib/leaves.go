@@ -17,20 +17,35 @@ import (
 )
 
 const (
-	StatusPending  = "pending"
+	// StatusPending marks a leave application awaiting approval or rejection.
+	StatusPending = "pending"
+	// StatusApproved marks a leave application accepted with a corresponding
+	// debit row in hr_leaves.hr_leave_journal.
 	StatusApproved = "approved"
+	// StatusRejected marks a leave application declined with no journal debit.
 	StatusRejected = "rejected"
 
-	DayPartFull       = "full"
-	DayPartFirstHalf  = "first_half"
+	// DayPartFull consumes every counted working day (or calendar day when
+	// SandwichWeekendsHolidays is true) in [start_date, end_date].
+	DayPartFull = "full"
+	// DayPartFirstHalf requests a single-day 0.5-day leave for the first half.
+	DayPartFirstHalf = "first_half"
+	// DayPartSecondHalf requests a single-day 0.5-day leave for the second half.
 	DayPartSecondHalf = "second_half"
 
-	AccrualNone             = "none"
-	AccrualPeriodic         = "periodic"
+	// AccrualNone disables automatic leave accrual.
+	AccrualNone = "none"
+	// AccrualPeriodic credits leaves on a calendar schedule via hr.DuePeriod.
+	AccrualPeriodic = "periodic"
+	// AccrualAttendanceStreak credits leaves after ConsecutiveRequired closed
+	// working-day attendances without approved leave.
 	AccrualAttendanceStreak = "attendance_streak"
-	AccrualCompOff          = "comp_off"
+	// AccrualCompOff marks compensatory-off leave credited externally (e.g. by
+	// hr_overtime approval).
+	AccrualCompOff = "comp_off"
 )
 
+// LeaveType describes a built-in leave category and its validation and accrual rules.
 type LeaveType struct {
 	Code                     string
 	Name                     string
@@ -122,6 +137,7 @@ func LeaveTypeName(code string) string {
 	return code
 }
 
+// LeaveBalanceSummary holds aggregated journal totals for one active leave type.
 type LeaveBalanceSummary struct {
 	Code    string
 	Name    string
@@ -130,9 +146,16 @@ type LeaveBalanceSummary struct {
 	Balance float64
 }
 
-// Bus service signatures published under "hr_leaves.services.*".
+// CreditJournalFunc is the bus signature published at
+// hr_leaves.services.credit_journal.
 type CreditJournalFunc func(ctx context.Context, userID int64, leaveCode string, amount float64, note string) (int64, error)
+
+// DeleteJournalEntryFunc is the bus signature published at
+// hr_leaves.services.delete_journal_entry.
 type DeleteJournalEntryFunc func(ctx context.Context, journalID int64) error
+
+// LeaveBalancesFunc is the bus signature published at
+// hr_leaves.services.leave_balances.
 type LeaveBalancesFunc func(ctx context.Context, userID int64) ([]LeaveBalanceSummary, error)
 
 func installServices(app *core.App) {
@@ -161,6 +184,9 @@ func installServices(app *core.App) {
 	}))
 }
 
+// CreditJournalByCode appends a journal entry for the given leave type code
+// and returns the inserted row ID. It returns an error if leaveCode is not in
+// LeaveTypes.
 func CreditJournalByCode(ctx context.Context, pool *pgxpool.Pool, userID int64, leaveCode string, amount float64, note string) (int64, error) {
 	lt, ok := GetLeaveType(leaveCode)
 	if !ok {
@@ -174,6 +200,8 @@ func CreditJournalByCode(ctx context.Context, pool *pgxpool.Pool, userID int64, 
 	return id, err
 }
 
+// LoadLeaveBalances aggregates earned, used, and net balances from
+// hr_leaves.hr_leave_journal for every active entry in LeaveTypes.
 func LoadLeaveBalances(ctx context.Context, pool *pgxpool.Pool, userID int64) ([]LeaveBalanceSummary, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT leave_type,
@@ -572,6 +600,8 @@ func evaluateStreakAccrual(ctx context.Context, pool *pgxpool.Pool, resolveRange
 	return nil
 }
 
+// cappedAccrualAmount clamps lt.AccrualAmount so the user's balance does not
+// exceed lt.MaxBalance when a cap is configured.
 func cappedAccrualAmount(ctx context.Context, tx pgx.Tx, userID int64, lt LeaveType) float64 {
 	if lt.MaxBalance == nil {
 		return lt.AccrualAmount

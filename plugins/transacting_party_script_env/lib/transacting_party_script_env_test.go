@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/lariv-in/lariv/core"
-	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 	party "github.com/lariv-in/lariv/plugins/transacting_party/lib"
 )
@@ -17,9 +16,6 @@ func TestTransactingPartyScriptEnvAndHITLRegistration(t *testing.T) {
 	if err := scriptenv.Install(app); err != nil {
 		t.Fatalf("scriptenv.Install: %v", err)
 	}
-	app.SetItem(llmassistant.RegisterHITLFunc(func(b llmassistant.HITLBinding) {
-		llmassistant.RegisterHITL(app, b)
-	}), "llm_assistant", "services", "register_hitl")
 
 	var called bool
 	app.SetItem(party.CreateTransactingPartyFunc(func(_ context.Context, input party.TransactingPartyWrite) (int64, error) {
@@ -73,8 +69,8 @@ func TestTransactingPartyScriptEnvAndHITLRegistration(t *testing.T) {
 		t.Fatalf("create_transacting_party = (%#v, %v), called=%v, want 11", res, err, called)
 	}
 
-	hitls := llmassistant.ListHITLBindings(app)
-	var delBinding *llmassistant.HITLBinding
+	hitls := scriptenv.ListHITLBindings(app)
+	var delBinding *scriptenv.HITLBinding
 	for i := range hitls {
 		if hitls[i].Name == "delete_transacting_party" {
 			delBinding = &hitls[i]

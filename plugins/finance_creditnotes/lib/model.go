@@ -7,6 +7,7 @@ import (
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
+// creditNoteModel returns the pgdb.Model for finance_creditnotes.credit_notes.
 func creditNoteModel() *pgdb.Model {
 	return &pgdb.Model{
 		Schema:             "finance_creditnotes",
@@ -27,10 +28,12 @@ func creditNoteModel() *pgdb.Model {
 	}
 }
 
+// installModels publishes the credit note model at models.finance_creditnotes.credit_note.
 func installModels(app *core.App) {
 	app.SetItem(creditNoteModel(), "models", busNamespace, "credit_note")
 }
 
+// luceneSchema returns the JSON schema used by the list search box, or "{}" if unavailable.
 func luceneSchema(app *core.App) string {
 	m, ok := app.GetItem[*pgdb.Model]("models", busNamespace, "credit_note")
 	if !ok || m == nil {

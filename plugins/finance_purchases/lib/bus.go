@@ -1,3 +1,7 @@
+// Package lib implements the lariv.finance_purchases plugin, providing draft,
+// posted, and cancelled purchase workflows, product-less line items, Lucene
+// search models, journal entry posting and reversal via finance_accounts,
+// preferences addons, Typst PDF rendering, and HTML UI routes and fragments.
 package lib
 
 import (
@@ -10,8 +14,10 @@ import (
 )
 
 const (
-	busNamespace                  = "finance_purchases"
-	PostedPurchaseSourceDocType   = "p_finance_purchases.PostedPurchase"
+	busNamespace = "finance_purchases"
+	// PostedPurchaseSourceDocType is the finance_accounts source document type key for posted purchases.
+	PostedPurchaseSourceDocType = "p_finance_purchases.PostedPurchase"
+	// PurchaseReversalSourceDocType is the finance_accounts source document type key for cancelled purchase reversals.
 	PurchaseReversalSourceDocType = "p_finance_purchases.PurchaseReversal"
 	defaultPurchaseNumFmt         = "PUR/{{FISCAL_CODE}}/{{POSTED_SEQ}}"
 )
@@ -30,6 +36,8 @@ func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 	return usersLib.Actor{UserID: id, Role: role, Superuser: superuser}, true
 }
 
+// SeedExtensions initializes extension registries on app for draft form, hub filter,
+// hub table, and PDF context addons under the finance_purchases namespace.
 func SeedExtensions(app *core.App) {
 	if app == nil {
 		return
@@ -65,7 +73,8 @@ type LineInput struct {
 // LineTaxRate is how a line tax applies to that line's pre-tax amount.
 type LineTaxRate struct {
 	Percentage string `json:"percentage"`
-	TaxType    string `json:"tax_type"`
+	// TaxType is the tax kind (for example "levied" or "withholding").
+	TaxType string `json:"tax_type"`
 }
 
 // DraftPurchaseInput holds fields for creating or updating a draft purchase.
@@ -84,8 +93,10 @@ type DraftPurchaseInput struct {
 	Lines              []LineInput
 }
 
+// PurchaseSummary is a list-view projection of a draft, posted, or cancelled purchase.
 type PurchaseSummary struct {
 	ID                 int64
+	// Kind is "draft", "posted", or "cancelled".
 	Kind               string
 	InternalNumber     string
 	Number             string
@@ -101,10 +112,20 @@ type PurchaseSummary struct {
 	Total              formula.Decimal
 }
 
-// Service function types published under finance_purchases.services.*
+// CreateDraftPurchaseFunc creates a draft purchase and returns its ID.
+// Published at finance_purchases.services.create_draft.
 type CreateDraftPurchaseFunc = func(ctx context.Context, in DraftPurchaseInput) (int64, error)
+
+// UpdateDraftPurchaseFunc replaces an unposted draft purchase's fields, taxes, and lines.
+// Published at finance_purchases.services.update_draft.
 type UpdateDraftPurchaseFunc = func(ctx context.Context, id int64, in DraftPurchaseInput) error
+
+// DeleteDraftPurchaseFunc deletes an unposted draft purchase by ID.
+// Published at finance_purchases.services.delete_draft.
 type DeleteDraftPurchaseFunc = func(ctx context.Context, id int64) error
+
+// SearchPurchasesFunc searches purchases in tab ("drafts", "posted", or "cancelled").
+// Published at finance_purchases.services.search_purchases.
 type SearchPurchasesFunc = func(ctx context.Context, tab, query string, limit int) ([]PurchaseSummary, error)
 
 // settleLineProduct keeps the product picker and the line's editable product name populated when

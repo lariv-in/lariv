@@ -24,8 +24,9 @@ var (
 	iconCache = map[string]cachedIcon{}
 )
 
-// IconSVG renders one Tabler outline icon. name is the icon's kebab-case
-// file name, such as "menu-2". The bool is false for an invalid or unknown name.
+// IconSVG renders one Tabler outline icon and caches the result in memory indefinitely.
+// name is the icon's kebab-case file name, such as "menu-2". The bool is false for an
+// invalid or unknown name.
 func IconSVG(name string) (body, etag string, ok bool) {
 	if !iconName.MatchString(name) {
 		return "", "", false

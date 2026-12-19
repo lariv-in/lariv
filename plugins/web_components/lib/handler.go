@@ -12,9 +12,9 @@ const cacheControlImmutable = "public, max-age=31536000, immutable"
 const cacheControlNoCache = "no-cache"
 
 // Handler serves registered component JavaScript.
-// A matching ?v= version uses immutable cache headers.
-// A missing ?v= serves the current source with Cache-Control: no-cache
-// so relative imports such as ./lariv-runtime.js resolve.
+// A matching ?v= version uses immutable cache headers and honors If-None-Match (304).
+// A mismatched ?v= returns 404. A missing ?v= serves the current source with
+// Cache-Control: no-cache so relative imports such as ./lariv-runtime.js resolve.
 func Handler(reg Registry) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -108,6 +108,8 @@ func pinVersions(reg Registry) {
 	}
 }
 
+// rewriteImportVersions appends ?v=<version> to unversioned relative imports.
+// Specifiers already followed by '?' are left untouched to avoid double query strings.
 func rewriteImportVersions(source string, version func(string) string) string {
 	locs := relativeImport.FindAllStringIndex(source, -1)
 	if len(locs) == 0 {
@@ -136,6 +138,8 @@ func rewriteImportVersions(source string, version func(string) string) string {
 	return b.String()
 }
 
+// etagMatches reports whether an If-None-Match header matches etag, stripping
+// weak-validator ("W/") prefixes and honoring "*".
 func etagMatches(header, etag string) bool {
 	for part := range strings.SplitSeq(header, ",") {
 		part = strings.TrimSpace(part)

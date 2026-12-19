@@ -16,6 +16,9 @@ import (
 )
 
 // OvertimePreferences holds the singleton hr_overtime_preferences row (id=1).
+// COHoursPerDay and AllowHalfCO are read by loadOvertimePreferences, though
+// saveOvertimePreferences and OvertimePreferencesSection currently persist and
+// render only MinimumOvertime and OvertimeDebounce.
 type OvertimePreferences struct {
 	MinimumOvertime  *time.Duration
 	OvertimeDebounce *time.Duration

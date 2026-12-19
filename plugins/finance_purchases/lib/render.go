@@ -38,6 +38,9 @@ func renderBody(_ *core.App, ctx context.Context) templ.Component {
 	return fragments.Body(fragments.PageFrom(ctx))
 }
 
+// renderPage renders the document, nav, or body fragment based on request headers.
+// Modal wrapping is enabled only on GET partial requests so failed form submits
+// re-render inline instead of nesting a second modal.
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, page fragments.Page) {
 	w.Header().Set("Cache-Control", "no-store")
 	isPartial := httplib.IsPartial(r)
@@ -52,6 +55,8 @@ func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, page frag
 	httplib.HTMLFragHandler(name).ServeHTTP(w, r.WithContext(ctx))
 }
 
+// renderFormError writes the rendered body or full document directly with HTTP 422
+// and forces Modal to false so lariv-form replaces itself in place.
 func renderFormError(app *core.App, w http.ResponseWriter, r *http.Request, page fragments.Page) {
 	page.Modal = false
 	ctx := fragments.WithPage(httplib.ContextWithApp(r.Context(), app), page)

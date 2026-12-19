@@ -11,6 +11,8 @@ import (
 
 // Config holds the [web_components] section from config.toml.
 type Config struct {
+	// DefaultCountry is the required ISO 3166-1 alpha-2 region code (for example
+	// "IN" or "US") used by phone input components. Validate uppercases and trims it.
 	DefaultCountry string `toml:"defaultCountry"`
 }
 
@@ -30,13 +32,17 @@ func (c *Config) Validate() error {
 	return nil
 }
 
+// RegisterConfigPhase installs an empty *Config at ("config", "web_components")
+// for lariv.config to decode into.
 type RegisterConfigPhase struct{}
 
+// Begin stores a zero-valued *Config at ("config", "web_components") on app.
 func (RegisterConfigPhase) Begin(app *core.App) error {
 	app.SetItem(&Config{}, "config", "web_components")
 	return nil
 }
 
+// End is a no-op.
 func (RegisterConfigPhase) End(app *core.App) error {
 	return nil
 }

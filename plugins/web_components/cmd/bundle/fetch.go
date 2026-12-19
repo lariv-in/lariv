@@ -100,6 +100,8 @@ func readLock(path string) (*lockFile, error) {
 	return &file, nil
 }
 
+// resolveClosure performs fixed-point BFS over direct and transitive dependencies,
+// applying overrides and reusing lockfile entries whenever they satisfy all specs.
 func resolveClosure(direct, overrides map[string]string, lock *lockFile, client *http.Client) (map[string]lockPkg, error) {
 	chosen := map[string]lockPkg{}
 	for {
@@ -412,6 +414,7 @@ func installedVersion(dir string) (string, bool) {
 	return meta.Version, true
 }
 
+// verifyIntegrity requires at least one sha512- SRI token in integrity to match data.
 func verifyIntegrity(integrity string, data []byte) error {
 	for _, part := range strings.Fields(integrity) {
 		encoded, ok := strings.CutPrefix(part, "sha512-")
@@ -431,6 +434,8 @@ func verifyIntegrity(integrity string, data []byte) error {
 	return fmt.Errorf("missing sha512 integrity")
 }
 
+// untarPackage strips the single top-level directory npm tarballs wrap files in,
+// rejects path-traversal entries, and permits only regular files and directories.
 func untarPackage(data []byte, dest string) error {
 	gz, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {

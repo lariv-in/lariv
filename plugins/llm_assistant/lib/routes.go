@@ -47,6 +47,8 @@ type routeSpec struct {
 	handler func(*core.App) (http.Handler, error)
 }
 
+// authHandler wraps fn with users.guards.auth (if installed) and rejects
+// non-superuser accounts whose role is still RoleUnassigned.
 func authHandler(fn routeHandlerFunc) func(*core.App) (http.Handler, error) {
 	return func(a *core.App) (http.Handler, error) {
 		guard, ok := a.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", "auth")

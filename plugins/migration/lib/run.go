@@ -11,8 +11,13 @@ import (
 	"github.com/lariv-in/lariv/core"
 )
 
+// RunMigrationsPhase applies all pending plugin migrations and then executes
+// registered post-migration AfterHooks in ascending key order.
 type RunMigrationsPhase struct{}
 
+// Begin pops ("migrations") and reads ("db", "pg"), runs each plugin's pending
+// migrations in registration order, pops ("migration", "after"), and invokes
+// each AfterHook in sorted key order.
 func (RunMigrationsPhase) Begin(app *core.App) error {
 	registry, ok := app.PopItem[*Registry]("migrations")
 	if !ok {
@@ -46,6 +51,7 @@ func (RunMigrationsPhase) Begin(app *core.App) error {
 	return nil
 }
 
+// End is a no-op; RunMigrationsPhase.Begin consumes the registry and hook map.
 func (RunMigrationsPhase) End(app *core.App) error {
 	return nil
 }

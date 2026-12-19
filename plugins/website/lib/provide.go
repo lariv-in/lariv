@@ -9,11 +9,13 @@ import (
 // own Register phase.
 type ProvideWebsitePhase struct{}
 
+// Begin seeds website.template_funcs and registers embedded web components on app.
 func (ProvideWebsitePhase) Begin(app *core.App) error {
 	SeedExtensions(app)
 	return RegisterComponents(app)
 }
 
+// End removes the website namespace from app during shutdown teardown.
 func (ProvideWebsitePhase) End(app *core.App) error {
 	delete(*app, "website")
 	return nil

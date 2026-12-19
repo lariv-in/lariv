@@ -24,8 +24,10 @@ func ComponentSource() string {
 	return "const bwipjs = (() => { const m = {}; new Function(\"self\", " + strconv.Quote(bwipjsLibSource) + ")(m); return m.bwipjs; })();\n" + wrapperSource
 }
 
+// RegisterPhase installs the <lariv-aztec> custom element into the web_components registry.
 type RegisterPhase struct{}
 
+// Begin registers the lariv-aztec web component on app.
 func (RegisterPhase) Begin(app *core.App) error {
 	return webcomponents.Register(app, webcomponents.Component{
 		Tag:    Tag,
@@ -33,6 +35,7 @@ func (RegisterPhase) Begin(app *core.App) error {
 	})
 }
 
+// End is a no-op; the registered component lives until web_components tears down its registry.
 func (RegisterPhase) End(app *core.App) error {
 	return nil
 }

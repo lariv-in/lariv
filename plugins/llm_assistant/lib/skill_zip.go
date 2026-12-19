@@ -76,6 +76,8 @@ type skillArchiveFile struct {
 	data []byte
 }
 
+// skillArchiveTarget implements go-extract's in-memory extraction target so skill
+// archives are parsed and size-checked without touching the host filesystem.
 type skillArchiveTarget struct {
 	files   []skillArchiveFile
 	entries map[string]bool

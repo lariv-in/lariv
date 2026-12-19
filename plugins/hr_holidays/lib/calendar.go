@@ -13,22 +13,32 @@ import (
 	"github.com/lariv-in/lariv/core"
 )
 
+// DayType classifies a resolved civil date in a user's work calendar.
 type DayType string
 
 const (
+	// DayWorking marks a regular scheduled working day (including working overrides).
 	DayWorking DayType = "working"
+	// DayWeekend marks a fixed weekly off day defined by WorkSchedule.WeeklyOffDays.
 	DayWeekend DayType = "weekend"
+	// DayHoliday marks a non-working public holiday.
 	DayHoliday DayType = "holiday"
-	DayOff     DayType = "off_day"
+	// DayOff marks an unscheduled day off imposed by an overlapping off block.
+	DayOff DayType = "off_day"
 )
 
 const (
-	HolidayPublic          = "public_holiday"
-	HolidayOptional        = "optional_holiday"
+	// HolidayPublic marks a non-working public holiday eligible for HolidayOTMultiplier.
+	HolidayPublic = "public_holiday"
+	// HolidayOptional records an optional holiday without altering DayType or IsWorkingDay.
+	HolidayOptional = "optional_holiday"
+	// HolidayWorkingOverride turns a weekly off day back into a working day at 1.0x OT multiplier.
 	HolidayWorkingOverride = "working_override"
 
+	// OffBlockUnscheduled marks an overlapping interval as a non-working DayOff.
 	OffBlockUnscheduled = "unscheduled_day_off"
-	OffBlockPaidOff     = "paid_off"
+	// OffBlockPaidOff records an excused interval clipped to the civil day without making it non-working.
+	OffBlockPaidOff = "paid_off"
 )
 
 // TimeInterval represents a half-open [Start, End) time interval.
@@ -37,6 +47,7 @@ type TimeInterval struct {
 	End   time.Time
 }
 
+// Duration returns End.Sub(Start), or 0 when End is not after Start.
 func (iv TimeInterval) Duration() time.Duration {
 	if !iv.End.After(iv.Start) {
 		return 0
@@ -59,6 +70,7 @@ type WorkSchedule struct {
 	HolidayOTMultiplier float64
 }
 
+// Location parses Timezone as an IANA *time.Location, falling back to time.UTC if blank or invalid.
 func (s WorkSchedule) Location() *time.Location {
 	if strings.TrimSpace(s.Timezone) != "" {
 		if loc, err := time.LoadLocation(strings.TrimSpace(s.Timezone)); err == nil {
@@ -68,6 +80,7 @@ func (s WorkSchedule) Location() *time.Location {
 	return time.UTC
 }
 
+// IsWeeklyOff reports whether weekday wd is listed in WeeklyOffDays.
 func (s WorkSchedule) IsWeeklyOff(wd time.Weekday) bool {
 	target := int16(wd)
 	for _, d := range s.WeeklyOffDays {
@@ -105,9 +118,13 @@ type ResolvedDay struct {
 	Timezone         *time.Location
 }
 
-// Service function types published on the app bus under "hr_holidays.services.*".
+// ResolveDayFunc is published at "hr_holidays.services.resolve_day".
 type ResolveDayFunc func(ctx context.Context, userID int64, date time.Time) (ResolvedDay, error)
+
+// ResolveRangeFunc is published at "hr_holidays.services.resolve_range".
 type ResolveRangeFunc func(ctx context.Context, userID int64, from, to time.Time) ([]ResolvedDay, error)
+
+// EffectiveScheduleFunc is published at "hr_holidays.services.effective_schedule".
 type EffectiveScheduleFunc func(ctx context.Context, userID int64) (WorkSchedule, error)
 
 func installServices(app *core.App) {
@@ -136,6 +153,8 @@ func installServices(app *core.App) {
 	}))
 }
 
+// shiftWindowForCivilDate anchors clock-only workStart/workEnd times onto day in loc,
+// rolling workEnd forward 24 hours for overnight shifts where workEnd <= workStart.
 func shiftWindowForCivilDate(day time.Time, workStart, workEnd *time.Time, loc *time.Location) *TimeInterval {
 	if workStart == nil || workEnd == nil {
 		return nil
@@ -152,7 +171,10 @@ func shiftWindowForCivilDate(day time.Time, workStart, workEnd *time.Time, loc *
 	return &TimeInterval{Start: s, End: e}
 }
 
-// ResolveDayFromData computes a ResolvedDay purely from in-memory schedule, holidays, and off-blocks.
+// ResolveDayFromData computes a ResolvedDay purely from in-memory schedule, holidays,
+// and off-blocks using precedence: weekly off < calendar holidays/overrides < off blocks.
+// Optional holidays do not alter DayType, and paid_off blocks clip to [dayStart, dayEnd)
+// as ExcusedIntervals without changing IsWorkingDay.
 func ResolveDayFromData(
 	date time.Time,
 	sched WorkSchedule,

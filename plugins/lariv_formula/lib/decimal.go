@@ -198,6 +198,7 @@ func Sum(ds ...Decimal) Decimal {
 	return Decimal{scaled: total}
 }
 
+// divRoundHalfAway divides num by den using half-away-from-zero rounding.
 func divRoundHalfAway(num, den *big.Int) *big.Int {
 	q, r := new(big.Int).QuoRem(num, den, new(big.Int))
 	if r.Sign() == 0 {

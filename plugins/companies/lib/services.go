@@ -8,7 +8,8 @@ import (
 	"github.com/lariv-in/lariv/core"
 )
 
-// CreateCompanyFunc creates a company and runs after_create hooks.
+// CreateCompanyFunc creates a company and runs registered after_create hooks.
+// Unlike the HTTP create handler, it returns any error from after_create hooks.
 type CreateCompanyFunc = func(ctx context.Context, input CompanyWrite) (Company, error)
 
 // UpdateCompanyFunc updates an existing company by ID.
@@ -20,10 +21,12 @@ type DeleteCompanyFunc = func(ctx context.Context, companyID int64) error
 // GetCompanyFunc loads a company by ID.
 type GetCompanyFunc = func(ctx context.Context, companyID int64) (Company, error)
 
-// SearchCompaniesFunc searches companies by ID.
+// SearchCompaniesFunc searches companies by case-insensitive substring match against
+// name, email, or city, ordered by id DESC. Non-positive limit defaults to 20 and caps at 50.
 type SearchCompaniesFunc = func(ctx context.Context, query string, limit int) ([]Company, error)
 
-// CompanyDisplayLabelFunc returns the company's display name for id.
+// CompanyDisplayLabelFunc returns the company's display name for id, or ("", nil)
+// when id is non-positive or no matching row exists.
 type CompanyDisplayLabelFunc = func(ctx context.Context, id int64) (string, error)
 
 // FormattedAddressForTypstFunc formats a Company's address for Typst invoice templates.

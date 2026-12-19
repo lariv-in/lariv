@@ -35,6 +35,8 @@ const (
 
 type currentUserFunc = func(context.Context) (int64, string, bool, bool)
 
+// actorFromBus reads the effective authenticated user from users.current_user
+// on the app bus without importing users session internals.
 func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 	fn, ok := app.GetItem[currentUserFunc]("users", "current_user")
 	if !ok || fn == nil {
@@ -47,6 +49,9 @@ func actorFromBus(app *core.App, ctx context.Context) (usersLib.Actor, bool) {
 	return usersLib.Actor{UserID: id, Role: role, Superuser: superuser}, true
 }
 
+// Install registers the plugin's HTML fragments, audit-log routes, the "Logs"
+// sidebar item on finance_invoices.detail_menu_items, and the transition hook
+// on finance_invoices.transition_hooks.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -110,8 +115,11 @@ func lineTable(kind financeinvoices.DetailKind) string {
 	}
 }
 
-// copyDocumentLogsTx copies audit logs in a single set-based SQL statement per level
-// (fixing the Rust 400-query N+1+M loop).
+// copyDocumentLogsTx copies header-table audit log rows from the source
+// invoice document to the destination document in a single set-based INSERT
+// per transition (replacing the Rust per-row loop). It upserts both table
+// registrations in logging.log_tables and deduplicates by (created_at, log_kind).
+// Line-table logs are not copied.
 func copyDocumentLogsTx(ctx context.Context, tx pgx.Tx, fromKind financeinvoices.DetailKind, fromID int64, toKind financeinvoices.DetailKind, toID int64) error {
 	srcHdr := headerTable(fromKind)
 	dstHdr := headerTable(toKind)
@@ -204,6 +212,9 @@ func installRoutes(app *core.App) error {
 	return nil
 }
 
+// guardedHandler wraps handle with users.guards.auth and enforces that an
+// authenticated superuser is active on the request context (returning 401 when
+// unauthenticated and 403 for non-superusers).
 func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
 	return func(a *core.App) (http.Handler, error) {
 		guard, ok := a.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", "auth")
@@ -327,6 +338,9 @@ func logsPage(app *core.App, w http.ResponseWriter, r *http.Request, kind financ
 	schemaField, _ := model.Field("schema_name")
 	tableField, _ := model.Field("table_name")
 	rowField, _ := model.Field("row_id")
+	// Scope matches header logs for the requested invoice id plus logs belonging
+	// to the kind's line table (note: the line-table branch is not currently
+	// filtered by row_id or invoice id).
 	scope := pgdb.And(
 		pgdb.Eq(schemaField, "finance_invoices"),
 		pgdb.Or(

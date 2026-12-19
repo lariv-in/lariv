@@ -54,6 +54,7 @@ type assetRefs struct {
 	Fonts    []string `json:"fonts"`
 }
 
+// loadIndex builds and caches the embedded WASM and font asset index once per process.
 var loadIndex = sync.OnceValues(buildIndex)
 
 func buildIndex() (assetIndex, error) {
@@ -105,6 +106,8 @@ type appAssets struct {
 	idx assetIndex
 }
 
+// ensureAppAssets returns the per-app mutable asset store cloned from the embedded index.
+// When app is nil it returns an unattached clone (used by AssetHandler).
 func ensureAppAssets(app *core.App) (*appAssets, error) {
 	if app != nil {
 		if store, ok := app.GetItem[*appAssets](routeOwner, "assets"); ok && store != nil {
@@ -122,6 +125,7 @@ func ensureAppAssets(app *core.App) (*appAssets, error) {
 	return store, nil
 }
 
+// mergeFonts adds extra fonts to the store, prefixing colliding filenames with 8 SHA-256 hex chars.
 func (s *appAssets) mergeFonts(extra assetIndex) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

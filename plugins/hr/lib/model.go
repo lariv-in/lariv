@@ -9,6 +9,7 @@ import (
 
 // Domain models for HR rows. Nullable columns map to pointers.
 
+// Applicant represents a row in hr.hr_applicants.
 type Applicant struct {
 	ID            int64
 	CreatedAt     *time.Time
@@ -26,6 +27,7 @@ type Applicant struct {
 	AnswersJSON   string
 }
 
+// JobForm represents a row in hr.hr_job_forms describing an open position and custom questions.
 type JobForm struct {
 	ID                 int64
 	CreatedAt          *time.Time
@@ -37,6 +39,7 @@ type JobForm struct {
 	QuestionsJSON      string
 }
 
+// Employee represents a row in hr.hr_employees joined with its owning users.users row.
 type Employee struct {
 	ID                       int64
 	CreatedAt                *time.Time
@@ -82,10 +85,12 @@ type Employee struct {
 	HourlyWage               *string
 }
 
+// DisplayName returns the linked user's display name.
 func (e Employee) DisplayName() string {
 	return e.User.Name
 }
 
+// ExEmployee represents a row in hr.hr_ex_employees holding a snapshot captured on termination.
 type ExEmployee struct {
 	ID           int64
 	CreatedAt    *time.Time
@@ -96,6 +101,7 @@ type ExEmployee struct {
 	TerminatedAt time.Time
 }
 
+// Holiday represents a company holiday row in hr.hr_holidays.
 type Holiday struct {
 	ID          int64
 	CreatedAt   *time.Time
@@ -105,6 +111,7 @@ type Holiday struct {
 	Date        time.Time
 }
 
+// Attendance represents a punch-in/punch-out session row in hr.hr_attendances.
 type Attendance struct {
 	ID              int64
 	CreatedAt       *time.Time
@@ -116,6 +123,7 @@ type Attendance struct {
 	EndedPosition   *LocationPoint
 }
 
+// LeaveApplication represents a leave request row in hr.hr_leave_applications.
 type LeaveApplication struct {
 	ID          int64
 	CreatedAt   *time.Time
@@ -126,6 +134,7 @@ type LeaveApplication struct {
 	LeaveType   string // casual | sick | privilege
 }
 
+// ApprovedLeave represents an approval decision row in hr.hr_approved_leaves.
 type ApprovedLeave struct {
 	ID                 int64
 	CreatedAt          *time.Time
@@ -134,6 +143,7 @@ type ApprovedLeave struct {
 	ApprovedAt         time.Time
 }
 
+// RejectedLeave represents a rejection decision row in hr.hr_rejected_leaves.
 type RejectedLeave struct {
 	ID                 int64
 	CreatedAt          *time.Time
@@ -143,6 +153,7 @@ type RejectedLeave struct {
 	Reason             *string
 }
 
+// LeaveJournalEntry represents a leave balance delta row in hr.hr_leave_journal.
 type LeaveJournalEntry struct {
 	ID        int64
 	CreatedAt *time.Time
@@ -152,6 +163,7 @@ type LeaveJournalEntry struct {
 	Amount    int64
 }
 
+// OvertimeApplication represents an overtime request row in hr.hr_overtime_applications.
 type OvertimeApplication struct {
 	ID        int64
 	CreatedAt *time.Time
@@ -162,6 +174,7 @@ type OvertimeApplication struct {
 	Reason    *string
 }
 
+// ApprovedOvertime represents an approved overtime row in hr.hr_approved_overtimes.
 type ApprovedOvertime struct {
 	ID                    int64
 	CreatedAt             *time.Time
@@ -173,6 +186,7 @@ type ApprovedOvertime struct {
 	OvertimeApplicationID *int64
 }
 
+// RejectedOvertime represents a rejection decision row in hr.hr_rejected_overtimes.
 type RejectedOvertime struct {
 	ID                    int64
 	CreatedAt             *time.Time
@@ -198,6 +212,7 @@ type Preferences struct {
 	// leave-calculation preferences are stored in hr_leave_calc_preferences, not here.
 }
 
+// AttendanceZone returns the configured geofence center (nil if either coordinate is unset) and range in meters.
 func (p Preferences) AttendanceZone() (*LocationPoint, *float64) {
 	if p.AttendanceLatitude == nil || p.AttendanceLongitude == nil {
 		return nil, p.AttendanceRangeMeters
@@ -238,44 +253,56 @@ type LeaveEvaluationRun struct {
 	PeriodKey string
 }
 
-// leave types.
+// Leave type identifiers stored in hr_leave_applications, hr_leave_journal, and hr_leave_calc_preferences.
 const (
-	LeaveCasual    = "casual"
-	LeaveSick      = "sick"
+	// LeaveCasual identifies casual leave.
+	LeaveCasual = "casual"
+	// LeaveSick identifies sick leave.
+	LeaveSick = "sick"
+	// LeavePrivilege identifies privilege (earned) leave.
 	LeavePrivilege = "privilege"
 )
 
-// schedule kinds.
+// Leave evaluation schedule kinds and special day specification.
 const (
+	// ScheduleMonthly evaluates leave on DaySpec within each month.
 	ScheduleMonthly = "monthly"
-	ScheduleYearly  = "yearly"
-	DayLast         = "last"
+	// ScheduleYearly evaluates leave once per year on Month and DaySpec.
+	ScheduleYearly = "yearly"
+	// DayLast selects the last day of the month (or 31 December for yearly schedules).
+	DayLast = "last"
 )
 
-// journal deltas.
+// Leave journal amount deltas applied when approving or revoking a leave.
 const (
+	// JournalOnApprove debits one leave day on approval.
 	JournalOnApprove = -1
+	// JournalOnRelease credits one leave day when an approval is revoked.
 	JournalOnRelease = 1
 )
 
-// Gender values.
+// Gender choice values used by employee and applicant forms.
 const (
-	GenderMale           = "male"
-	GenderFemale         = "female"
-	GenderOther          = "other"
+	// GenderMale selects male.
+	GenderMale = "male"
+	// GenderFemale selects female.
+	GenderFemale = "female"
+	// GenderOther selects other.
+	GenderOther = "other"
+	// GenderPreferNotToSay omits gender disclosure.
 	GenderPreferNotToSay = "prefer_not_to_say"
 )
 
-// BloodGroupValues are the hr_blood_group enum labels.
+// BloodGroupValues lists the hr.hr_blood_group enum labels.
 var BloodGroupValues = []string{"A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"}
 
-// MaritalStatuses match the Rust form choices.
+// MaritalStatuses lists the supported marital status form choices.
 var MaritalStatuses = []string{"single", "married", "divorced", "widowed", "other"}
 
-// AccountTypes match the Rust form choices.
+// AccountTypes lists the supported bank account type form choices.
 var AccountTypes = []string{"savings", "current", "salary"}
 
-// DisabilityTypes (RPwD Act 2016) are seeded as choices.
+// DisabilityTypes lists the RPwD Act 2016 disability category choices.
 var DisabilityTypes = []string{
 	"locomotor", "visual", "hearing", "speech_language", "intellectual",
 	"mental_illness", "cerebral_palsy", "multiple_disabilities", "blindness",
@@ -285,9 +312,12 @@ var DisabilityTypes = []string{
 	"parkinsonism", "other",
 }
 
-// MIN/MAX attendance range meters.
+// Attendance geofence bounds and minimum employment tenure before punching in.
 const (
-	MinAttendanceRangeMeters      = 1.0
-	MaxAttendanceRangeMeters      = 100000.0
+	// MinAttendanceRangeMeters is the smallest accepted geofence radius (1 m).
+	MinAttendanceRangeMeters = 1.0
+	// MaxAttendanceRangeMeters is the largest accepted geofence radius (100 km).
+	MaxAttendanceRangeMeters = 100000.0
+	// MinEmploymentBeforeAttendance is the waiting period after employee creation before punch-in is allowed.
 	MinEmploymentBeforeAttendance = 24 * time.Hour
 )

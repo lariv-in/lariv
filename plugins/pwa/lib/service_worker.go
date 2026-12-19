@@ -77,6 +77,7 @@ func RegisteredServiceWorkers(app *core.App) []ServiceWorkerModule {
 	return out
 }
 
+// swModuleImportPath prepends any relocation prefix found before "/sw/" on the sw_module route template.
 func swModuleImportPath(app *core.App, modPath string) string {
 	if app == nil {
 		return modPath
@@ -104,6 +105,7 @@ func EntryScript(app *core.App) string {
 }
 
 // LookupServiceWorker finds the JS source for a registered /sw/*.js module path.
+// For defaultSWPath ("/sw/pwa.js"), it rewrites OFFLINE_BASE if the offline route was relocated.
 func LookupServiceWorker(app *core.App, reqPath string) (string, bool) {
 	if app == nil {
 		return "", false

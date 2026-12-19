@@ -1,3 +1,7 @@
+// Package lib implements the lariv.llm_assistant plugin: Gemini Interactions API
+// streaming chat, WebSocket turn hub, human-in-the-loop (HITL) approvals,
+// extensible function tools, Lua script_env bindings, reusable skills with zip
+// import/export, session compaction, token usage tracking, and HTML fragments.
 package lib
 
 import (
@@ -11,38 +15,41 @@ import (
 // Bus contract for lariv.llm_assistant.
 //
 // Consumed:
-//   - config.llm_assistant                *Config
-//   - db.pg                               *pgxpool.Pool
-//   - migrations                          *migration.Registry
-//   - routes                              *map[string]core.AppGetter[httplib.Route]
-//   - html_frags                          *map[string]httplib.HTMLFrag
-//   - web_components                      *map[string]webcomponents.Component
-//   - dashboard.apps                      *map[string]any
-//   - users.guards.auth                   func(*core.App, http.Handler) http.Handler
-//   - users.current_user                  func(context.Context) (int64, string, bool, bool)
-//   - users.allowlists                    *allowlists (via users.SetAllowlist / users.Allowed)
-//   - filesystem.services.get_node        filesystem.GetNodeFunc
-//   - filesystem.services.get_by_path     filesystem.GetNodeByPathFunc
-//   - filesystem.services.open_node       filesystem.OpenNodeFunc
-//   - filesystem.services.replace_content filesystem.ReplaceContentFunc
-//   - filesystem.services.create_file_at  filesystem.CreateFileAtFunc
-//   - filesystem.services.get_store       filesystem.GetStoreFunc
-//   - filesystem.services.authorize_change filesystem.AuthorizeChangeFunc
+//   - config.llm_assistant                  *Config
+//   - db.pg                                 *pgxpool.Pool
+//   - migrations                            *migration.Registry
+//   - routes                                *map[string]core.AppGetter[httplib.Route] (via httplib)
+//   - html_frags                            *map[string]httplib.HTMLFrag (via httplib)
+//   - web_components                        *map[string]webcomponents.Component (via webcomponents)
+//   - dashboard.apps                        *map[string]any
+//   - users.guards.auth                     func(*core.App, http.Handler) http.Handler
+//   - users.current_user                    func(context.Context) (int64, string, bool, bool)
+//   - filesystem.services.get_node          filesystem.GetNodeFunc
+//   - filesystem.services.get_by_path       filesystem.GetNodeByPathFunc
+//   - filesystem.services.open_node         filesystem.OpenNodeFunc
+//   - filesystem.services.replace_content   filesystem.ReplaceContentFunc
+//   - filesystem.services.create_file_at    filesystem.CreateFileAtFunc
+//   - script_env.hitl                       *script_env.HITLHub
 //   - script_env.services.register_contextual script_env.RegisterContextualFunc
-//   - script_env.services.run             script_env.RunFunc
-//   - script_env.services.binding_docs    func() []string
-//   - script_env.services.names           func() []string
+//   - script_env.services.set_hitl_hooks    script_env.SetHITLHooksFunc
+//   - script_env.services.resolve_hitl      script_env.ResolveHITLFunc
+//   - script_env.services.run               script_env.RunFunc
+//   - script_env.services.binding_docs      func() []string
+//   - script_env.services.names             func() []string
 //
 // Published:
-//   - llm_assistant.tools                 *map[string]any (ToolDefinition values)
-//   - llm_assistant.hitl                  *map[string]any (HITLBinding values)
-//   - llm_assistant.services.register_tool RegisterToolFunc
-//   - llm_assistant.services.register_hitl RegisterHITLFunc
-//   - llm_assistant.turn_hub              *TurnHub
+//   - config.llm_assistant                  *Config
+//   - llm_assistant.tools                   *map[string]any (ToolDefinition values)
+//   - llm_assistant.services.register_tool  RegisterToolFunc
+//   - llm_assistant.turn_hub                *TurnHub
+//   - models.llm_assistant.session          *pgdb.Model
+//   - models.llm_assistant.skill            *pgdb.Model
+//   - models.llm_assistant.token_usage      *pgdb.Model
+//   - models.llm_assistant.preferences      *pgdb.Model
+//   - dashboard.apps.lariv.llm_assistant    dashboard.AppTile
 const (
 	busNamespace = "llm_assistant"
 	busTools     = "tools"
-	busHITL      = "hitl"
 	busTurnHub   = "turn_hub"
 )
 
@@ -69,21 +76,10 @@ type ToolContext struct {
 	Superuser bool
 }
 
-// HITLBinding describes a script_env function that pauses for human approval in chat.
-type HITLBinding struct {
-	Name string
-	Doc  string
-	Run  func(ctx context.Context, app *core.App, sessionID *int64, args []any) (any, error)
-}
-
 // RegisterToolFunc registers or replaces an LLM tool on the bus.
 type RegisterToolFunc = func(def ToolDefinition)
 
-// RegisterHITLFunc registers or replaces a HITL-gated script binding on the bus.
-type RegisterHITLFunc = func(b HITLBinding)
-
-// SeedExtensions seeds the empty extension maps on the bus during Provide.
+// SeedExtensions seeds the empty extension map on the bus during Provide.
 func SeedExtensions(app *core.App) {
 	app.SetItem(&map[string]any{}, busNamespace, busTools)
-	app.SetItem(&map[string]any{}, busNamespace, busHITL)
 }

@@ -7,6 +7,8 @@ import (
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
+// normalizeEmail trims whitespace and extracts the bare address via mail.ParseAddress.
+// Empty input returns (nil, nil) so optional email columns store SQL NULL.
 func normalizeEmail(raw string) (*string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -20,6 +22,8 @@ func normalizeEmail(raw string) (*string, error) {
 	return &address, nil
 }
 
+// normalizePhone parses raw into E.164 format using pgdb.DefaultPhoneCountry(),
+// falling back to "IN" when no global country has been configured yet.
 func normalizePhone(raw string) (pgdb.PhoneNumber, error) {
 	country := pgdb.DefaultPhoneCountry()
 	if country == "" {

@@ -25,10 +25,10 @@ type Item struct {
 	UserID     int64
 	Checked    bool
 	Title      string
-	TitleRev   int64
-	ClientID   *string
+	TitleRev   int64   // Monotonic revision checked by splice_title for optimistic concurrency.
+	ClientID   *string // Unique client-assigned idempotency key; backfilled with a UUID on snapshot load.
 	TodoPageID int64
-	Order      int64
+	Order      int64 // Persisted in the sort_order column.
 }
 
 func pageModel(app *core.App) (*pgdb.Model, error) {

@@ -61,6 +61,8 @@ func renderBody(_ *core.App, ctx context.Context) templ.Component {
 	return fragments.Body(fragments.PageFrom(ctx))
 }
 
+// renderPage selects the document, nav, or body fragment and buffers non-200 responses
+// so HTTP error status codes (such as 422 validation failures) are preserved.
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status int, page fragments.Page) {
 	isPartial := httplib.IsPartial(r)
 	name := fragments.FragDocument
@@ -519,6 +521,7 @@ func parseICSHolidays(r io.Reader, year int) ([]indiaHoliday, error) {
 	return out, nil
 }
 
+// unfoldICSLines joins RFC 5545 folded continuation lines beginning with space or tab.
 func unfoldICSLines(r io.Reader) ([]string, error) {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
@@ -571,6 +574,7 @@ func unescapeICSText(s string) string {
 	return b.String()
 }
 
+// cleanICSDescription strips blank lines and Google Calendar's "To hide observances," footer.
 func cleanICSDescription(raw string) string {
 	var kept []string
 	for _, line := range strings.Split(raw, "\n") {

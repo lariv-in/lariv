@@ -22,10 +22,12 @@ type Page struct {
 	Modal   bool
 }
 
+// WithPage returns a copy of ctx carrying page for fragment rendering.
 func WithPage(ctx context.Context, page Page) context.Context {
 	return context.WithValue(ctx, pageKey{}, page)
 }
 
+// PageFrom returns the Page attached to ctx, or a zero Page if absent.
 func PageFrom(ctx context.Context) Page {
 	p, _ := ctx.Value(pageKey{}).(Page)
 	return p
@@ -42,11 +44,13 @@ type SidebarView struct {
 	Sections []SidebarSection
 }
 
+// SidebarSection is one titled group of navigation links in the sidebar.
 type SidebarSection struct {
 	Title string
 	Items []SidebarItem
 }
 
+// SidebarItem is one link inside a SidebarSection.
 type SidebarItem struct {
 	Title  string
 	Href   string

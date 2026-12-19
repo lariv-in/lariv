@@ -18,7 +18,7 @@ const (
 )
 
 // installTopbarButton registers the Apps button's fragment handler and adds it to the topbar
-// collection, so every page's topbar shows it.
+// collection, so every page's topbar shows it. Note: Install does not currently invoke this helper.
 func installTopbarButton(app *core.App) error {
 	if err := httplib.Register(app, fragLaunchpadButton, httplib.HTMLFragFunc(renderLaunchpadButton)); err != nil {
 		return err

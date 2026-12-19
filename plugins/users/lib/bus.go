@@ -1,3 +1,29 @@
+// Package lib implements the lariv.users plugin: user accounts, scrypt
+// password hashing, HS512 JWT sessions, superuser effective-user impersonation,
+// role catalog and route allowlists, the "users"."users" pgdb model and
+// migration, HTML UI routes/fragments, and CLI management commands.
+//
+// Bus keys published or populated by this plugin during Register:
+//
+//	config.users                       *Config: [users] TOML settings (signingKey,
+//	                                   jwtIssuer, defaultTimezone).
+//	users.auth_keys                    *keyBox: lazily decoded 64-byte signing and
+//	                                   issuer keys (random ephemeral keys if unset).
+//	users.guards.auth                  RequireAuth middleware.
+//	users.guards.optional_auth         OptionalAuth middleware.
+//	users.current_role                 func(context.Context) (role string, superuser, ok bool).
+//	users.current_user                 func(context.Context) (id int64, role string, superuser, ok bool).
+//	users.services.find_by_identifier  FindByIdentifierFunc.
+//	users.services.set_password        SetPasswordFunc.
+//	users.services.issue_session       IssueSessionFunc.
+//	users.login_links                  *map[string]any of fragment names rendered
+//	                                   inside the login form, sorted by key.
+//	users.allowlists                   *allowlists: route name -> allowed role names.
+//	users.detail_links                 *detailLinks: extra sidebar entries on user detail.
+//	users.home                         string: route key opened after login (defaults to GET /users).
+//	models.lariv.user                  *pgdb.Model for "users"."users".
+//	roles.lariv.catalog                *catalog: registered Role entries.
+//	dashboard.apps.lariv.users         dashboard.AppTile for the Users launchpad tile.
 package lib
 
 import (
@@ -7,7 +33,7 @@ import (
 	"github.com/lariv-in/lariv/core"
 )
 
-// Actor identifies the effective signed-in user for a request.
+// Actor identifies the effective signed-in user for a request or background task.
 type Actor struct {
 	UserID    int64
 	Role      string

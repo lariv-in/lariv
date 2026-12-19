@@ -157,6 +157,10 @@ func buildPWAHead(c templateChrome) string {
 	return b.String()
 }
 
+// requestTemplateFuncs builds the per-request html/template.FuncMap bound onto a cloned
+// BaseTmpl. Keys must mirror templateStubFuncs so Go's template engine overrides stubs cleanly.
+// Notably, query_where replaces '?' placeholders left-to-right with $1..$N while skipping nil
+// bind values, m2o falls back to created_by_id, and csrf_token currently returns "".
 func requestTemplateFuncs(
 	ctx context.Context,
 	app *core.App,

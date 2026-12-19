@@ -24,6 +24,8 @@ type DayOvertimeResult struct {
 	ProposedCO        float64
 }
 
+// quantizeOvertimeSegments floors each contiguous outside-shift segment to a
+// multiple of minOvertime independently, dropping segments shorter than minOvertime.
 func quantizeOvertimeSegments(segments []TimeInterval, minOvertime time.Duration) time.Duration {
 	var ot time.Duration
 	for _, iv := range segments {
@@ -281,6 +283,10 @@ func DetectPendingOvertime(ctx context.Context, app *core.App, pool *pgxpool.Poo
 	return upserted, nil
 }
 
+// ApproveOvertimeEntry locks the pending ledger row, validates any non-negative
+// coOverride, credits hr.LeaveCO via hr_leaves.services.credit_journal (falling
+// back to hrleaves.CreditJournalByCode) when approvedCO > 0, and records the
+// decision and journal_entry_id on hr_overtime.hr_overtime_entries.
 func ApproveOvertimeEntry(ctx context.Context, app *core.App, pool *pgxpool.Pool, entryID, approverID int64, coOverride *float64, note string) error {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -339,6 +345,8 @@ func ApproveOvertimeEntry(ctx context.Context, app *core.App, pool *pgxpool.Pool
 	return tx.Commit(ctx)
 }
 
+// RejectOvertimeEntry transitions a pending ledger row to rejected with
+// approved_co reset to 0, returning *hr.ValidationError if it is not pending.
 func RejectOvertimeEntry(ctx context.Context, pool *pgxpool.Pool, entryID, rejectorID int64, note string) error {
 	tag, err := pool.Exec(ctx, `
 		UPDATE hr_overtime.hr_overtime_entries
@@ -354,6 +362,8 @@ func RejectOvertimeEntry(ctx context.Context, pool *pgxpool.Pool, entryID, rejec
 	return nil
 }
 
+// RevokeOvertimeEntry deletes any linked hr_leaves journal entry and resets
+// the ledger row to pending with approved_co restored to proposed_co.
 func RevokeOvertimeEntry(ctx context.Context, app *core.App, pool *pgxpool.Pool, entryID int64) error {
 	tx, err := pool.Begin(ctx)
 	if err != nil {

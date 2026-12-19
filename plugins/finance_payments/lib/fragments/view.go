@@ -14,28 +14,34 @@ import (
 
 type pageContextKey struct{}
 
+// Page holds the layout metadata and content components for a payments response.
 type Page struct {
 	Title   string
 	Crumbs  []Crumb
 	Sidebar templ.Component
 	Main    templ.Component
-	Modal   bool
+	// Modal wraps Main in <lariv-modal> when rendered as FragBody for a GET partial request.
+	Modal bool
 }
 
+// WithPage returns a copy of ctx carrying page for fragment rendering.
 func WithPage(ctx context.Context, page Page) context.Context {
 	return context.WithValue(ctx, pageContextKey{}, page)
 }
 
+// PageFrom extracts the Page previously attached with WithPage, or returns a zero Page.
 func PageFrom(ctx context.Context) Page {
 	page, _ := ctx.Value(pageContextKey{}).(Page)
 	return page
 }
 
+// Crumb represents a single breadcrumb entry; an empty Href renders non-link text.
 type Crumb struct {
 	Label string
 	Href  string
 }
 
+// SidebarItem describes a link or collapsible group inside a SidebarSection.
 type SidebarItem struct {
 	Title    string
 	Href     string
@@ -44,15 +50,18 @@ type SidebarItem struct {
 	Children []SidebarItem
 }
 
+// SidebarSection groups related SidebarItem entries under a titled menu.
 type SidebarSection struct {
 	Title string
 	Items []SidebarItem
 }
 
+// SidebarView holds all sections rendered by Sidebar.
 type SidebarView struct {
 	Sections []SidebarSection
 }
 
+// PaymentRow is a single table row on the payments list page.
 type PaymentRow struct {
 	Href     string
 	Number   string
@@ -61,6 +70,7 @@ type PaymentRow struct {
 	Date     string
 }
 
+// ListView carries search, column, pagination, and sort state for ListPage.
 type ListView struct {
 	Title                string
 	StorageKey           string
@@ -84,6 +94,7 @@ type ListView struct {
 	SortDate             financecommon.SortHeader
 }
 
+// DetailView carries the read-only fields rendered by DetailPage.
 type DetailView struct {
 	Title                string
 	Number               string
@@ -91,11 +102,13 @@ type DetailView struct {
 	TransactingPartyHref string
 	Amount               string
 	Date                 string
-	Taxes                string
-	JournalEntryHref     string
-	JournalEntryID       string
+	// Taxes is a comma-separated list of formatted withholding tax labels.
+	Taxes            string
+	JournalEntryHref string
+	JournalEntryID   string
 }
 
+// FormView carries field values, picker URLs, and validation errors for PaymentForm.
 type FormView struct {
 	Title                   string
 	Action                  string
@@ -114,7 +127,8 @@ type FormView struct {
 	JournalID               string
 	JournalDisplay          string
 	JournalPicker           string
-	LinesJSON               string
+	// LinesJSON is the JSON array passed to <lariv-input-journal-lines>.
+	LinesJSON string
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }

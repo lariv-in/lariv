@@ -49,6 +49,9 @@ func archiveForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderUploadForm(app, w, r, parentID, actor, "")
 }
 
+// archiveSubmit parses the multipart upload (32 MiB in-memory threshold), reads the archive
+// fully into memory, extracts it to a temp directory, runs filesystem_sync, and streams
+// progress events to the optional progressHub entry matching progress_id.
 func archiveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	actor, ok := actorFromBus(app, ctx)

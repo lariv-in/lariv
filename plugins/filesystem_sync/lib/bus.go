@@ -1,3 +1,21 @@
+// Package lib implements the lariv.filesystem_sync plugin, which publishes a
+// transactional directory-merge service for lariv.filesystem VNode trees.
+//
+// Bus keys consumed (resolved per SyncDirectory call via loadBusDeps):
+//
+//	db.pg                                  *pgxpool.Pool                (from lariv.pgdb)
+//	models.filesystem.node                 *pgdb.Model                  (from lariv.filesystem)
+//	filesystem.services.get_store          fsLib.GetStoreFunc           (from lariv.filesystem)
+//	filesystem.services.notify_change      fsLib.NotifyChangeFunc       (from lariv.filesystem)
+//	filesystem.services.encode_label       fsLib.EncodeLabelFunc        (from lariv.filesystem)
+//	filesystem.services.decode_label       fsLib.DecodeLabelFunc        (from lariv.filesystem)
+//	filesystem.services.sanitize_name      fsLib.SanitizeNameFunc       (from lariv.filesystem)
+//	filesystem.services.authorize_create_in fsLib.AuthorizeCreateInFunc (from lariv.filesystem)
+//	filesystem.services.authorize_change   fsLib.AuthorizeChangeFunc    (from lariv.filesystem)
+//
+// Bus keys published:
+//
+//	filesystem_sync.services.sync_directory  SyncDirectoryFunc          (Register)
 package lib
 
 import (
@@ -9,23 +27,6 @@ import (
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
-// The filesystem_sync plugin reads and publishes these keys on core.App.
-//
-// Consumed:
-//
-//	db.pg                                 *pgxpool.Pool, set by lariv.pgdb.
-//	models.filesystem.node                *pgdb.Model, set by lariv.filesystem.
-//	filesystem.services.get_store         fsLib.GetStoreFunc
-//	filesystem.services.notify_change     fsLib.NotifyChangeFunc
-//	filesystem.services.encode_label      fsLib.EncodeLabelFunc
-//	filesystem.services.decode_label      fsLib.DecodeLabelFunc
-//	filesystem.services.sanitize_name     fsLib.SanitizeNameFunc
-//	filesystem.services.authorize_create_in fsLib.AuthorizeCreateInFunc
-//	filesystem.services.authorize_change  fsLib.AuthorizeChangeFunc
-//
-// Published:
-//
-//	filesystem_sync.services.sync_directory SyncDirectoryFunc
 const (
 	busNamespace = "filesystem_sync"
 	busServices  = "services"
@@ -44,6 +45,7 @@ type busDeps struct {
 	authorizeChange   fsLib.AuthorizeChangeFunc
 }
 
+// loadBusDeps fetches all required pgdb and filesystem services from app on demand.
 func loadBusDeps(app *core.App) (busDeps, error) {
 	pool, ok := app.GetItem[*pgxpool.Pool]("db", "pg")
 	if !ok || pool == nil {

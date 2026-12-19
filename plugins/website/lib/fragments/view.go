@@ -137,7 +137,7 @@ type ThemeOption struct {
 	Selected bool
 }
 
-// RouteFormView holds state for RouteCreateForm and RouteEditForm.
+// RouteFormView holds state for RouteForm (both create and edit modes).
 type RouteFormView struct {
 	IsEdit      bool
 	Title       string

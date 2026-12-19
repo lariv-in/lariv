@@ -1669,6 +1669,8 @@ func movementTable(kind string) string {
 	}
 }
 
+// luceneWhere compiles a Lucene filter string into an "id IN (...)" subquery so
+// list endpoints keep explicit SELECT column lists and joins.
 func luceneWhere(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, q string) (string, []any, string) {
 	if strings.TrimSpace(q) == "" {
 		return "TRUE", nil, ""

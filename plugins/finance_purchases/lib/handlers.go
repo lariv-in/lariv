@@ -1099,6 +1099,8 @@ func cancelledPDFModal(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPurchasePDFModal(app, w, r, "purchases-cancelled", "cancelled", "Cancelled Purchase PDF")
 }
 
+// pdfFilename replaces characters outside [A-Za-z0-9_-] with hyphens, falling back
+// to "document" when the trimmed input is empty.
 func pdfFilename(number string) string {
 	var b strings.Builder
 	for _, ch := range strings.TrimSpace(number) {

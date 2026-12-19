@@ -30,7 +30,8 @@ type cacheEntry struct {
 	expiresAt time.Time
 }
 
-// MemoryCache holds pending OTP codes. It is safe for concurrent use.
+// MemoryCache holds pending OTP codes in process memory with lazy TTL eviction.
+// It is safe for concurrent use.
 type MemoryCache struct {
 	mu    sync.Mutex
 	store map[string]cacheEntry

@@ -56,6 +56,8 @@ func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, page frag
 	httplib.HTMLFragHandler(name).ServeHTTP(w, r.WithContext(ctx))
 }
 
+// renderFormError renders a validation failure with HTTP 422 and Modal disabled so
+// <lariv-form> replaces itself inline instead of nesting a second modal.
 func renderFormError(app *core.App, w http.ResponseWriter, r *http.Request, page fragments.Page) {
 	page.Modal = false
 	ctx := fragments.WithPage(httplib.ContextWithApp(r.Context(), app), page)
@@ -138,6 +140,8 @@ func productsAccountingSection(app *core.App) fragments.SidebarSection {
 	return sec
 }
 
+// requestValues extracts parameters for GET/HEAD, RFC 10008 QUERY (bounded to 1 MiB
+// per part/body, backfilled with missing URL query params), and POST form requests.
 func requestValues(r *http.Request) url.Values {
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		return r.URL.Query()

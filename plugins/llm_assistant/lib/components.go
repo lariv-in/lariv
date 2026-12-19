@@ -14,7 +14,8 @@ import (
 //go:embed js/*
 var jsFS embed.FS
 
-// RegisterComponents registers plugin-owned custom elements (lariv-llm-chat).
+// RegisterComponents registers plugin-owned custom elements from embedded js/*.js files
+// (currently lariv-llm-chat-toggle), deriving each tag name from the filename stem.
 func RegisterComponents(app *core.App) error {
 	return fs.WalkDir(jsFS, "js", func(filePath string, d fs.DirEntry, err error) error {
 		if err != nil {

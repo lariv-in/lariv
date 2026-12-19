@@ -10,25 +10,51 @@ import (
 )
 
 var (
-	ErrUnknownField     = errors.New("pgdb: unknown field")
-	ErrAmbiguousField   = errors.New("pgdb: ambiguous field")
-	ErrDuplicateField   = errors.New("pgdb: duplicate field name on model")
-	ErrUnknownRelation  = errors.New("pgdb: unknown relation")
-	ErrRepeatedAlias    = errors.New("pgdb: repeated join alias")
-	ErrJoinOnWrite      = errors.New("pgdb: join is not allowed on insert, update, or delete")
-	ErrMissingRequired  = errors.New("pgdb: missing required insert column")
-	ErrEmptyUpdate      = errors.New("pgdb: update has no assignments")
-	ErrMissingWhere     = errors.New("pgdb: update or delete requires Where or AllowAll")
-	ErrEmptyIn          = errors.New("pgdb: IN requires at least one value")
+	// ErrUnknownField means a field is nil, missing from the query's models, or not
+	// declared on the model referenced by a Lucene query or relation path.
+	ErrUnknownField = errors.New("pgdb: unknown field")
+	// ErrAmbiguousField means an unaliased column or relation name matches more than
+	// one model in the current query scope.
+	ErrAmbiguousField = errors.New("pgdb: ambiguous field")
+	// ErrDuplicateField means a model lists two fields with the same column name.
+	ErrDuplicateField = errors.New("pgdb: duplicate field name on model")
+	// ErrUnknownRelation means a relation is nil, not attached to the local field,
+	// or has incomplete/empty join Links.
+	ErrUnknownRelation = errors.New("pgdb: unknown relation")
+	// ErrRepeatedAlias means a join alias (relation name or name + "__through") is
+	// already in use in the query.
+	ErrRepeatedAlias = errors.New("pgdb: repeated join alias")
+	// ErrJoinOnWrite means Join was called on an INSERT, UPDATE, or DELETE query.
+	ErrJoinOnWrite = errors.New("pgdb: join is not allowed on insert, update, or delete")
+	// ErrMissingRequired means an INSERT omitted a required field with no default,
+	// or a required PhoneNumber field received an empty/nil value on write.
+	ErrMissingRequired = errors.New("pgdb: missing required insert column")
+	// ErrEmptyUpdate means UPDATE was rendered with no field assignments.
+	ErrEmptyUpdate = errors.New("pgdb: update has no assignments")
+	// ErrMissingWhere means UPDATE or DELETE had no Where clause and AllowAll was not called.
+	ErrMissingWhere = errors.New("pgdb: update or delete requires Where or AllowAll")
+	// ErrEmptyIn means an IN expression was rendered with zero values.
+	ErrEmptyIn = errors.New("pgdb: IN requires at least one value")
+	// ErrFieldNotOnJoined means a field passed to Joined.Col/Eq/OrderBy does not
+	// belong to the joined model.
 	ErrFieldNotOnJoined = errors.New("pgdb: field does not belong to joined model")
-	ErrNilModel         = errors.New("pgdb: nil model")
-	ErrUnknownSqlType   = errors.New("pgdb: unknown sql type")
-	ErrInvalidOp        = errors.New("pgdb: invalid operator")
-	ErrInvalidFunc      = errors.New("pgdb: invalid function name")
-	ErrNotSelect        = errors.New("pgdb: EXISTS requires a SELECT")
-	ErrComputedField    = errors.New("pgdb: computed field has no column")
-	ErrExpressionField  = errors.New("pgdb: expression field is read-only")
-	ErrExpressionJoin   = errors.New("pgdb: expression field cannot be used through a join")
+	// ErrNilModel means a query or helper received a nil *Model or nil *Query.
+	ErrNilModel = errors.New("pgdb: nil model")
+	// ErrUnknownSqlType means a field has no explicit SqlType and its Go type is unmapped,
+	// or Cast was given an empty SqlType or nil expression.
+	ErrUnknownSqlType = errors.New("pgdb: unknown sql type")
+	// ErrInvalidOp means Op received an empty operator, disallowed characters, or a nil operand.
+	ErrInvalidOp = errors.New("pgdb: invalid operator")
+	// ErrInvalidFunc means Func received an empty/invalid identifier or a nil argument.
+	ErrInvalidFunc = errors.New("pgdb: invalid function name")
+	// ErrNotSelect means Exists received a non-SELECT query.
+	ErrNotSelect = errors.New("pgdb: EXISTS requires a SELECT")
+	// ErrComputedField means a computed field (no column) was referenced in SQL.
+	ErrComputedField = errors.New("pgdb: computed field has no column")
+	// ErrExpressionField means a read-only expression field was passed to INSERT or UPDATE.
+	ErrExpressionField = errors.New("pgdb: expression field is read-only")
+	// ErrExpressionJoin means an expression field was referenced through a join alias.
+	ErrExpressionJoin = errors.New("pgdb: expression field cannot be used through a join")
 )
 
 type queryKind int
@@ -385,7 +411,8 @@ func (j *Joined) SQL() (string, []any, error) {
 	return j.query.SQL()
 }
 
-// SQL renders the statement and its arguments.
+// SQL renders the statement and its arguments. Any deferred error recorded on
+// the query (such as from a nil model, Join, or Joined.Col) is returned here.
 func (q *Query) SQL() (string, []any, error) {
 	if q == nil {
 		return "", nil, ErrNilModel

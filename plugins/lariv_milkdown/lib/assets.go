@@ -63,10 +63,12 @@ type assetRefs struct {
 	CSS []string `json:"css"`
 }
 
+// loadIndex builds and caches the embedded CSS asset index once per process.
 var loadIndex = sync.OnceValues(buildIndex)
 
 func buildIndex() (assetIndex, error) {
 	idx := assetIndex{}
+	// Only css/ is served over HTTP; js/ bundles are embedded for ComponentSource injection.
 	err := fs.WalkDir(assetFS, "css", func(filePath string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err

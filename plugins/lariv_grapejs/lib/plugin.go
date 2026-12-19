@@ -1,8 +1,6 @@
 package lib
 
 import (
-	"runtime"
-
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
 	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
@@ -10,18 +8,22 @@ import (
 )
 
 var (
+	// ProvideGrapeJSPhaseMeta identifies the phase that seeds the grapejs.* bus registries
+	// with the built-in blocks, components, traits, and themes.
 	ProvideGrapeJSPhaseMeta = core.PhaseMeta{
 		Name:        "lariv.grapejs.provide",
 		Version:     "v0.0.1",
 		Fingerprint: uuid.MustParse("00344d41-7a52-464b-ad15-9d4f211ab5e3"),
 		Url:         "https://github.com/lariv-in/lariv/plugins/lariv_grapejs",
 	}
+	// RegisterGrapeJSRoutePhaseMeta identifies the phase that mounts GET /grapejs/{file...}.
 	RegisterGrapeJSRoutePhaseMeta = core.PhaseMeta{
 		Name:        "lariv.grapejs.register_route",
 		Version:     "v0.0.1",
 		Fingerprint: uuid.MustParse("9e4f7ae3-2e4d-400e-ae7c-aa42a1de1104"),
 		Url:         "https://github.com/lariv-in/lariv/plugins/lariv_grapejs",
 	}
+	// RegisterGrapeJSComponentPhaseMeta identifies the phase that registers <lariv-grapejs>.
 	RegisterGrapeJSComponentPhaseMeta = core.PhaseMeta{
 		Name:        "lariv.grapejs.register_component",
 		Version:     "v0.0.1",
@@ -30,27 +32,25 @@ var (
 	}
 )
 
+// GetPlugin returns the lariv.grapejs plugin definition and its Provide/Register phases.
 func GetPlugin() core.Plugin {
 	return core.Plugin{
-		Name:            "lariv.grapejs",
-		Version:         "v0.0.1",
-		CompilerVersion: runtime.Version(),
-		Fingerprint:     uuid.MustParse("c845cd35-9e6c-4dcd-8569-1cf1f0730495"),
-		Url:             "https://github.com/lariv-in/lariv/plugins/lariv_grapejs",
+		Name:        "lariv.grapejs",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("c845cd35-9e6c-4dcd-8569-1cf1f0730495"),
+		Url:         "https://github.com/lariv-in/lariv/plugins/lariv_grapejs",
 		Dependencies: []core.PluginMeta{
 			{
-				Name:            "lariv.web_components",
-				Version:         "v0.0.1",
-				CompilerVersion: runtime.Version(),
-				Fingerprint:     uuid.MustParse("d9e07f18-cbd7-4018-88a7-45b66b7ff49c"),
-				Url:             "https://github.com/lariv-in/lariv/plugins/web_components",
+				Name:        "lariv.web_components",
+				Version:     "v0.0.1",
+				Fingerprint: uuid.MustParse("d9e07f18-cbd7-4018-88a7-45b66b7ff49c"),
+				Url:         "https://github.com/lariv-in/lariv/plugins/web_components",
 			},
 			{
-				Name:            "lariv.http_server",
-				Version:         "v0.0.1",
-				CompilerVersion: runtime.Version(),
-				Fingerprint:     uuid.MustParse("13d02b15-5b90-45f4-9530-8531cd408486"),
-				Url:             "https://github.com/lariv-in/lariv/plugins/http_server",
+				Name:        "lariv.http_server",
+				Version:     "v0.0.1",
+				Fingerprint: uuid.MustParse("13d02b15-5b90-45f4-9530-8531cd408486"),
+				Url:         "https://github.com/lariv-in/lariv/plugins/http_server",
 			},
 		},
 		Provide: []core.Phase{

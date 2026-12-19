@@ -1,3 +1,7 @@
+// Package lib implements the lariv.filesystem plugin, providing a virtual filesystem
+// backed by PostgreSQL ltree paths, pluggable blob storage (local disk or GCS),
+// Unix-style permissions, Lucene search, zip archiving, web UI fragments, and
+// core.App bus services.
 package lib
 
 import (
@@ -14,33 +18,35 @@ import (
 // Consumed:
 //
 //	db.pg                             *pgxpool.Pool, set by lariv.pgdb.
-//	routes                            map of route name to getter, set by lariv.http_server.
+//	routes                            map of "METHOD /path" route keys to getters, set by lariv.http_server.
 //	html_frags                        fragment registry, set by lariv.http_server.
 //	migrations                        *migration.Registry, set by lariv.migration. Migrations
 //	                                  are added with Registry.Add("filesystem", ...).
-//	config.filesystem                 *FilesystemConfig, read in the Run phase.
+//	config.filesystem                 *FilesystemConfig, read lazily on first use of filesystem.store.
 //	dashboard.apps                    the launchpad tile collection.
 //	users.guards.auth                 RequireAuth. Unauthenticated requests are redirected.
 //	users.current_user                effective user ID, role, and superuser flag.
-//	users.login_links, users.home     not used by this plugin.
-//	users.RoleAdmin, users.RoleSuperuser (constants, read through the package import).
 //	roles.lariv.catalog               role catalog read via users.Roles and users.TitleOf.
+//	users.RoleAdmin, users.RoleUnassigned (constants, read through the package import).
 //
 // Published:
 //
 //	routes                            "GET /dashboard/filesystem" and every other route in
-//	                                  routes.go, keyed by route name.
-//	html_frags                        "lariv.filesystem.<frag>" fragment names.
+//	                                  routes.go (plus _partial and _nav variants), keyed by
+//	                                  "METHOD /path"; reverse lookups live at route_keys.filesystem.<name>.
+//	html_frags                        "lariv.filesystem.<frag>" fragment names (document, nav, body).
 //	dashboard.apps["lariv.filesystem"] the app tile.
-//	migrations["filesystem"]          the schema migration (via the migration registry).
+//	migrations["filesystem"]          the v1 and v2 schema migrations (via the migration registry).
+//	models.filesystem.node            *pgdb.Model for filesystem.filesystem_nodes.
 //	config.filesystem                 *FilesystemConfig, with defaults before config.toml is read.
-//	filesystem.store                  Filestore for the configured backend, set in Run.
-//	filesystem.sidebar_items          map[string]any of SidebarItem, keyed by Key. Seeded empty
+//	filesystem.store                  *storeHolder set in Register that builds the Filestore on
+//	                                  first use (or a Filestore placed directly on the bus in tests).
+//	filesystem.sidebar_items          *map[string]any of SidebarItem, keyed by Key. Seeded empty
 //	                                  in Provide. Other plugins add entries in Register.
-//	filesystem.detail_actions         map[string]any of DetailAction, keyed by Key. Seeded empty
+//	filesystem.detail_actions         *map[string]any of DetailAction, keyed by Key. Seeded empty
 //	                                  in Provide. Other plugins add entries in Register.
-//	filesystem.on_change              map[string]any of OnNodeChangeFunc, keyed by plugin key.
-//	                                  Seeded empty in Provide. Invoked after VNode mutations.
+//	filesystem.on_change              *map[string]any of OnNodeChangeFunc, keyed by plugin key.
+//	                                  Seeded empty in Provide. Invoked in sorted key order after VNode mutations.
 //	filesystem.services.get_node           GetNodeFunc: load one NodeInfo by ID.
 //	filesystem.services.get_by_path        GetNodeByPathFunc: load one NodeInfo by slash path.
 //	filesystem.services.open_node          OpenNodeFunc: open blob reader + NodeInfo by ID.

@@ -88,6 +88,8 @@ func handleBuilderPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	httplib.HTMLFragHandler(fragments.FragBuilderDocument).ServeHTTP(w, r.WithContext(reqCtx))
 }
 
+// buildRefPayload separates header/footer partials from page content when a route links
+// reference files; standalone pages pass through unchanged.
 func buildRefPayload(parts RouteRefParts, pageSrc string) (contentHTML, headerHTML, footerHTML, headerHeadHTML string) {
 	hasRefs := parts.HeaderPath != "" || parts.FooterPath != ""
 	if !hasRefs {

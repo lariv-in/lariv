@@ -7,6 +7,10 @@ import (
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
+// installModels publishes pgdb column catalogs for stock, movement_in,
+// movement_out, and movement_process under models.inventory.*.
+// Note: movementFields currently declares "references" twice (for both in/out
+// models); kept intact here for documentation-only compatibility.
 func installModels(app *core.App) {
 	setModel(app, "stock", "inventory_stocks", "name", []pgdb.ModelField{
 		&pgdb.Field[int64]{Column: "id", Required: true, HasDef: true},

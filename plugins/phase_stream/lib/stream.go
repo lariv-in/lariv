@@ -28,6 +28,10 @@ var stdout io.Writer = os.Stdout
 // and tears it down when the application exits.
 type ProvideStreamPhase struct{}
 
+// Begin creates a temp directory with socket.sock, seeds the hub's initial
+// event if ("core", "total_phases") is set, stores the hub at
+// ("phase_stream", "hub"), starts accepting clients and watching OS signals,
+// and prints the socket path to stdout.
 func (ProvideStreamPhase) Begin(app *core.App) error {
 	tmpDir, err := os.MkdirTemp("", "lariv-phase-stream-*")
 	if err != nil {
@@ -42,6 +46,8 @@ func (ProvideStreamPhase) Begin(app *core.App) error {
 	}
 
 	hub := newStreamHub(tmpDir, socketPath, ln)
+	// core.Run emitted ProvideStreamPhase's begin/running event before the hub
+	// existed on the bus, so seed lastPayload manually for early subscribers.
 	if total, ok := app.GetItem[int]("core", "total_phases"); ok {
 		hub.broadcast(core.PhaseEvent{
 			Plugin:          pluginName,
@@ -62,6 +68,8 @@ func (ProvideStreamPhase) Begin(app *core.App) error {
 	return nil
 }
 
+// End closes the stream hub listener, disconnects clients, stops signal
+// watching, and removes the temporary socket directory.
 func (ProvideStreamPhase) End(app *core.App) error {
 	hub, ok := app.GetItem[*streamHub](hubBusNamespace, hubBusKey)
 	if !ok || hub == nil {

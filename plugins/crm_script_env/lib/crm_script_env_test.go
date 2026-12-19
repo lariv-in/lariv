@@ -8,7 +8,6 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	crm "github.com/lariv-in/lariv/plugins/crm/lib"
-	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 )
 
@@ -17,9 +16,6 @@ func TestCRMScriptEnvAndHITLRegistration(t *testing.T) {
 	if err := scriptenv.Install(app); err != nil {
 		t.Fatalf("scriptenv.Install: %v", err)
 	}
-	app.SetItem(llmassistant.RegisterHITLFunc(func(b llmassistant.HITLBinding) {
-		llmassistant.RegisterHITL(app, b)
-	}), "llm_assistant", "services", "register_hitl")
 
 	var createdTransactingPartyID int64
 	app.SetItem(crm.CreateLeadFunc(func(_ context.Context, input crm.LeadWrite) (int64, error) {
@@ -58,9 +54,9 @@ func TestCRMScriptEnvAndHITLRegistration(t *testing.T) {
 		t.Fatalf("create_lead = (%#v, %v), customer=%d, want 42", res, err, createdTransactingPartyID)
 	}
 
-	hitls := llmassistant.ListHITLBindings(app)
+	hitls := scriptenv.ListHITLBindings(app)
 	for _, want := range []string{"delete_lead", "delete_lead_update", "delete_lead_tag"} {
-		var found *llmassistant.HITLBinding
+		var found *scriptenv.HITLBinding
 		for i := range hitls {
 			if hitls[i].Name == want {
 				found = &hitls[i]

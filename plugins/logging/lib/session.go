@@ -15,6 +15,8 @@ func installSessionHook(app *core.App) error {
 	return pgdb.RegisterPrepareConn(app, busNamespace, prepareConn(app))
 }
 
+// prepareConn writes app.user_id at session scope (is_local=false), clearing it to ""
+// when ctx has no authenticated actor so pooled connections cannot leak a prior user ID.
 func prepareConn(app *core.App) pgdb.PrepareConnHook {
 	return func(ctx context.Context, conn *pgx.Conn) (bool, error) {
 		val := ""

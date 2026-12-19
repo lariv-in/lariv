@@ -11,8 +11,11 @@ import (
 )
 
 const (
-	AllowView   = "hr_holidays.view"
+	// AllowView gates read/list/detail routes for holidays, off blocks, and work schedules.
+	AllowView = "hr_holidays.view"
+	// AllowMutate gates create, edit, and delete routes for holidays, off blocks, and work schedules.
 	AllowMutate = "hr_holidays.mutate"
+	// AllowImport gates the two-step Indian holiday ICS import routes.
 	AllowImport = "hr_holidays.import"
 )
 
@@ -53,6 +56,9 @@ var routes = []struct {
 	{"sched_delete_submit", http.MethodPost, "/dashboard/hr/schedules/{id}/delete", schedDeleteSubmit, "hr_holidays.mutate"},
 }
 
+// Install registers migration v1, schedule resolution bus services, HTML fragments,
+// 29 route specs (64 mounted handlers), fail-closed allowlists, HR sidebar items,
+// and the dashboard addon tile.
 func Install(app *core.App) error {
 	if err := installMigration(app); err != nil {
 		return err

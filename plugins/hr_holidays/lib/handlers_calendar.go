@@ -167,6 +167,8 @@ func offCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// parseMultipartOrForm handles both multipart FormData submissions from lariv-form
+// and standard urlencoded POST bodies.
 func parseMultipartOrForm(r *http.Request) error {
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
 		return r.ParseMultipartForm(32 << 20)

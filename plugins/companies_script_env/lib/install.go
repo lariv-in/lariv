@@ -8,13 +8,13 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	companies "github.com/lariv-in/lariv/plugins/companies/lib"
-	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 )
 
-// Install registers company bindings in script_env and the HITL-gated
-// delete_company binding in llm_assistant.
+// Install registers company CRUD and search bindings in script_env and the
+// HITL-gated delete_company binding in script_env. Missing registrar
+// services are silently skipped; a nil app returns an error.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -24,6 +24,8 @@ func Install(app *core.App) error {
 	return nil
 }
 
+// installScriptBindings registers create_company, update_company, get_company,
+// and search_companies when script_env.services.register_contextual is present.
 func installScriptBindings(app *core.App) {
 	regCtx, ok := app.GetItem[scriptenv.RegisterContextualFunc]("script_env", "services", "register_contextual")
 	if !ok || regCtx == nil {
@@ -142,12 +144,13 @@ func installScriptBindings(app *core.App) {
 	})
 }
 
+// installHITLBindings registers delete_company when script_env.services.register_hitl is present.
 func installHITLBindings(app *core.App) {
-	regHITL, ok := app.GetItem[llmassistant.RegisterHITLFunc]("llm_assistant", "services", "register_hitl")
+	regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl")
 	if !ok || regHITL == nil {
 		return
 	}
-	regHITL(llmassistant.HITLBinding{
+	regHITL(scriptenv.HITLBinding{
 		Name: "delete_company",
 		Doc:  "delete_company({ id }) -> { deleted, id }  // requires human approval",
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
@@ -171,6 +174,8 @@ func installHITLBindings(app *core.App) {
 	})
 }
 
+// parseCompanyWrite validates required name, GST state code/name, and phone
+// number before building a companies.CompanyWrite payload.
 func parseCompanyWrite(obj map[string]any) (companies.CompanyWrite, error) {
 	name, _ := obj["name"].(string)
 	name = strings.TrimSpace(name)
@@ -202,7 +207,10 @@ func parseCompanyWrite(obj map[string]any) (companies.CompanyWrite, error) {
 	}, nil
 }
 
-// parseStateCode validates state against companies.GSTStateChoices (types/constants only).
+// parseStateCode validates state against companies.GSTStateChoices (types/constants only),
+// accepting full labels, numeric codes with optional leading zeros, state names after
+// " — ", and legacy spellings (Odisha, Pondicherry, Andaman and Nicobar Islands).
+// Blank input returns nil to clear the field.
 func parseStateCode(raw string) (*string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -235,6 +243,7 @@ func parseStateCode(raw string) (*string, error) {
 	return nil, errors.New("select a state from the list")
 }
 
+// companyMap converts a companies.Company into a JSON-subset map with dereferenced optional fields.
 func companyMap(c companies.Company) map[string]any {
 	return map[string]any{
 		"id":             c.ID,
@@ -253,6 +262,7 @@ func companyMap(c companies.Company) map[string]any {
 	}
 }
 
+// optStr returns a trimmed non-empty string pointer, or nil for non-string or blank values.
 func optStr(v any) *string {
 	s, ok := v.(string)
 	if !ok {
@@ -265,6 +275,7 @@ func optStr(v any) *string {
 	return &trimmed
 }
 
+// derefStr unwraps a string pointer for map output, returning nil when unset.
 func derefStr(s *string) any {
 	if s == nil {
 		return nil
@@ -272,6 +283,7 @@ func derefStr(s *string) any {
 	return *s
 }
 
+// optPhone parses an optional phone string using pgdb.DefaultPhoneCountry (defaulting to "IN").
 func optPhone(v any) (*pgdb.PhoneNumber, error) {
 	s := optStr(v)
 	if s == nil {
@@ -288,6 +300,7 @@ func optPhone(v any) (*pgdb.PhoneNumber, error) {
 	return &p, nil
 }
 
+// derefPhone unwraps a PhoneNumber pointer to its string value, or nil when unset.
 func derefPhone(p *pgdb.PhoneNumber) any {
 	if p == nil {
 		return nil
@@ -295,6 +308,7 @@ func derefPhone(p *pgdb.PhoneNumber) any {
 	return string(*p)
 }
 
+// requireObjectArg asserts that args[0] is a non-nil map[string]any.
 func requireObjectArg(name string, args []any) (map[string]any, error) {
 	if len(args) < 1 || args[0] == nil {
 		return nil, fmt.Errorf("%s requires an object argument", name)
@@ -306,6 +320,7 @@ func requireObjectArg(name string, args []any) (map[string]any, error) {
 	return m, nil
 }
 
+// asInt64 converts int64, int, or float64 (truncating any fractional part) to int64.
 func asInt64(v any) (int64, bool) {
 	switch n := v.(type) {
 	case int64:

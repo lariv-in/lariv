@@ -237,6 +237,7 @@ func upsertBankChunk(ctx context.Context, pool *pgxpool.Pool, rows []Bank, now t
 		return fmt.Errorf("begin bank upsert tx: %w", err)
 	}
 	defer tx.Rollback(ctx)
+	// Disable transaction-local audit triggers so bulk IFSC directory syncs do not flood logging.logs.
 	if _, err := tx.Exec(ctx, `SELECT set_config('app.audit_disabled', 'true', true)`); err != nil {
 		return fmt.Errorf("disable audit for bank upsert: %w", err)
 	}

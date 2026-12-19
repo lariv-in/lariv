@@ -87,6 +87,7 @@ type TaskUpdate struct {
 type TaskUpdateWrite struct {
 	TaskID      int64
 	CreatedByID int64
+	// Datetime defaults to time.Now().UTC() when zero.
 	Datetime    time.Time
 	Description string
 }
@@ -680,6 +681,8 @@ func setTaskAttachments(ctx context.Context, q querier, taskID int64, vnodeIDs [
 	return nil
 }
 
+// deleteTask promotes every direct child subtree by stripping the deleted node's
+// ltree prefix before removing the row.
 func deleteTask(ctx context.Context, pool *pgxpool.Pool, actor usersLib.Actor, id int64) error {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -1351,6 +1354,8 @@ func deletePeriodicInstance(ctx context.Context, pool *pgxpool.Pool, actor users
 	return tx.Commit(ctx)
 }
 
+// shiftPlaceholders increments every PostgreSQL $N parameter reference by offset
+// so a Lucene subquery can be embedded inside an outer WHERE clause.
 func shiftPlaceholders(sql string, offset int) string {
 	if offset == 0 {
 		return sql

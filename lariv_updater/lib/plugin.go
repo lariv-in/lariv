@@ -2,7 +2,6 @@ package lib
 
 import (
 	"net/http"
-	"runtime"
 
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
@@ -25,25 +24,22 @@ var RegisterPhaseMeta = core.PhaseMeta{
 
 func GetPlugin() core.Plugin {
 	return core.Plugin{
-		Name:            "lariv.lariv_updater",
-		Version:         "v0.0.1",
-		CompilerVersion: runtime.Version(),
-		Fingerprint:     uuid.MustParse("e7a94d20-3b58-4c6f-8e1d-90f2a6b4c3d7"),
-		Url:             "https://github.com/lariv-in/lariv/lariv_updater",
+		Name:        "lariv.lariv_updater",
+		Version:     "v0.0.1",
+		Fingerprint: uuid.MustParse("e7a94d20-3b58-4c6f-8e1d-90f2a6b4c3d7"),
+		Url:         "https://github.com/lariv-in/lariv/lariv_updater",
 		Dependencies: []core.PluginMeta{
 			{
-				Name:            "lariv.config",
-				Version:         "v0.0.1",
-				CompilerVersion: runtime.Version(),
-				Fingerprint:     uuid.MustParse("8f8349e5-1d0e-4265-86b9-1ae4db49919d"),
-				Url:             "https://github.com/lariv-in/lariv/plugins/config",
+				Name:        "lariv.config",
+				Version:     "v0.0.1",
+				Fingerprint: uuid.MustParse("8f8349e5-1d0e-4265-86b9-1ae4db49919d"),
+				Url:         "https://github.com/lariv-in/lariv/plugins/config",
 			},
 			{
-				Name:            "lariv.http_server",
-				Version:         "v0.0.1",
-				CompilerVersion: runtime.Version(),
-				Fingerprint:     uuid.MustParse("13d02b15-5b90-45f4-9530-8531cd408486"),
-				Url:             "https://github.com/lariv-in/lariv/plugins/http_server",
+				Name:        "lariv.http_server",
+				Version:     "v0.0.1",
+				Fingerprint: uuid.MustParse("13d02b15-5b90-45f4-9530-8531cd408486"),
+				Url:         "https://github.com/lariv-in/lariv/plugins/http_server",
 			},
 		},
 		Register: []core.Phase{

@@ -12,6 +12,7 @@ import (
 
 // generatePaymentJournalEntryItems recomputes the journal entry of a payment from its
 // amount and withholding taxes using the configured payment journal template.
+// It queries the template via poolFromBus (not tx) while reading payment and tax rows from tx.
 func generatePaymentJournalEntryItems(ctx context.Context, app *core.App, tx pgx.Tx, paymentID int64) (financeaccounts.GeneratedJournalEntry, error) {
 	var amount formula.Decimal
 	var dt time.Time

@@ -10,7 +10,6 @@ import (
 	"github.com/lariv-in/lariv/core"
 	financeinvoices "github.com/lariv-in/lariv/plugins/finance_invoices/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
-	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 )
 
@@ -19,9 +18,6 @@ func TestFinanceInvoicesScriptEnvAndHITLRegistration(t *testing.T) {
 	if err := scriptenv.Install(app); err != nil {
 		t.Fatalf("scriptenv.Install: %v", err)
 	}
-	app.SetItem(llmassistant.RegisterHITLFunc(func(b llmassistant.HITLBinding) {
-		llmassistant.RegisterHITL(app, b)
-	}), "llm_assistant", "services", "register_hitl")
 
 	dt := time.Date(2026, 12, 1, 10, 30, 0, 0, time.UTC)
 	deliv := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
@@ -193,7 +189,7 @@ func TestFinanceInvoicesScriptEnvAndHITLRegistration(t *testing.T) {
 		t.Fatalf("got kind=%q id=%d, want quotation 9", gotKind, gotID)
 	}
 
-	hitls := llmassistant.ListHITLBindings(app)
+	hitls := scriptenv.ListHITLBindings(app)
 	for _, want := range []string{"delete_draft_invoice", "post_draft_invoice", "confirm_reset_posted_invoice_to_draft"} {
 		found := false
 		for _, h := range hitls {

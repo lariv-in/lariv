@@ -93,9 +93,9 @@ type PDFPartyFields struct {
 	Website      string `json:"Website"`
 }
 
-// SanitizePartyEmail makes Email safe for Typst markup and returns the raw
-// address for EmailHref (a quoted mailto: target). Call once on the built
-// context map, as the Rust renderer did.
+// SanitizePartyEmail escapes party["Email"] in place for Typst markup and stores
+// the string-escaped address in party["EmailHref"] for quoted mailto: targets.
+// Call once on the built context map, as the Rust renderer did.
 func SanitizePartyEmail(data map[string]any, key string) {
 	party, ok := data[key].(map[string]any)
 	if !ok {

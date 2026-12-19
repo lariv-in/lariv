@@ -562,10 +562,14 @@ func createDraftFromIssued(ctx context.Context, app *core.App, pool *pgxpool.Poo
 	return draftID, tx.Commit(ctx)
 }
 
+// Document workflow status values stored in the finance_invoices.invoice_status enum.
 const (
+	// StatusNotSent is the default status for newly created quotations and drafts.
 	StatusNotSent = "Not Sent"
-	StatusSent    = "Sent"
-	StatusPaid    = "Paid"
+	// StatusSent indicates the document has been sent to the transacting party.
+	StatusSent = "Sent"
+	// StatusPaid indicates the document is manually marked paid (and suppresses overdue badges).
+	StatusPaid = "Paid"
 )
 
 type invoiceStatusDef struct {

@@ -127,6 +127,8 @@ func parseDuration(raw string) (int64, error) {
 	return total, nil
 }
 
+// matchDurationUnit requires a non-letter boundary after the matched unit name
+// (treating 'µ' as a letter) so short aliases like "m" do not match "months".
 func matchDurationUnit(s string) (int64, int, error) {
 	lower := strings.ToLower(s)
 	for _, unit := range durationUnits {

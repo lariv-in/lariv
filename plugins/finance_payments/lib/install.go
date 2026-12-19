@@ -29,6 +29,9 @@ func routeKey(app *core.App, name string) string {
 	return k
 }
 
+// Install wires the payments schema migration, pgdb model, bus services, HTML fragments,
+// guarded HTTP routes, Accounting sidebar/preferences add-ons, deletion hook maps,
+// source-doc handler, transacting-party sidebar/journal extensions, and dashboard add-on tile.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -150,6 +153,8 @@ type preferenceTemplateItem struct {
 	Formula        string `json:"formula"`
 }
 
+// renderPreferencesAddon renders the payment number format, default journal picker,
+// and default journal template editor for Accounting Preferences.
 func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) {
 	pool, err := poolFromBus(app)
 	if err != nil {
@@ -233,6 +238,9 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 	), nil
 }
 
+// savePreferencesAddon validates and saves payment_number_format and replaces the
+// singleton payment_journal_entry_item_templates rows inside tx. Clearing both journal
+// and lines deletes the template rows.
 func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error {
 	_ = financecommon.ParseRequestForm(r)
 	fmtStr := strings.TrimSpace(r.FormValue("payment_number_format"))
@@ -279,6 +287,8 @@ func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error
 	return nil
 }
 
+// collectAccountingSidebar returns Accounting sidebar entries sorted with built-in items
+// before external add-on items, then by Order, Label, and Key.
 func collectAccountingSidebar(app *core.App) []financeaccounts.SidebarItem {
 	m, ok := app.GetItem[*map[string]any]("finance_accounts", "sidebar_items")
 	if !ok || m == nil {

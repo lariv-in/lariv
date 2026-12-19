@@ -9,7 +9,8 @@ import (
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
-// Install registers the contacts model, migrations, bus services, fragments, routes, and dashboard tile.
+// Install registers the contacts model, migrations, bus services, fragments,
+// role-gated routes (seeding AllowAccess with users.RoleAdmin), and dashboard tile.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")

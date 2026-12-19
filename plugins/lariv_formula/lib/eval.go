@@ -28,7 +28,9 @@ func ValidateFormula(formula string, schema VariableSchema) error {
 	return nil
 }
 
-// EvalFormula evaluates formula using schema and values, returning an exact 6-decimal Decimal.
+// EvalFormula converts schema variables into their AcceptedUnit, evaluates formula
+// via expr using float64 arithmetic, and returns the result rounded to 6 decimal places.
+// Extra values not listed in schema are passed through as raw float64s without conversion.
 func EvalFormula(formula string, schema VariableSchema, values VariableValues) (Decimal, error) {
 	f := strings.TrimSpace(formula)
 	if f == "" {
@@ -69,6 +71,8 @@ func EvalFormula(formula string, schema VariableSchema, values VariableValues) (
 	return DecimalFromFloat(v)
 }
 
+// addBuiltinHelpers exposes float64 math helpers (min, max, round, floor, ceil, abs)
+// to compiled formula expressions.
 func addBuiltinHelpers(env map[string]any) {
 	env["min"] = func(a, b float64) float64 { return math.Min(a, b) }
 	env["max"] = func(a, b float64) float64 { return math.Max(a, b) }

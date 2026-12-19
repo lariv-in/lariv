@@ -36,6 +36,8 @@ func routeSpecs() []routeSpec {
 	}
 }
 
+// installRoutes mounts each route spec along with /partials/... (for GET and QUERY)
+// and /nav/... (for GET) variants under routeOwner ("logging").
 func installRoutes(app *core.App) error {
 	for _, spec := range routeSpecs() {
 		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guardedHandler(spec)); err != nil {

@@ -24,7 +24,8 @@ func routeKey(app *core.App, name string) string {
 	return k
 }
 
-// Install registers finance_taxes model, migration, services, sidebar, preferences addon, fragments, and routes.
+// Install registers the finance_taxes model, migration, services, Accounting
+// sidebar entry, preferences addon, dashboard addon tile, HTML fragments, and routes.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -74,6 +75,8 @@ type preferenceTemplateItem struct {
 	Formula        string `json:"formula"`
 }
 
+// renderPreferencesAddon emits the default tax journal and template line controls
+// embedded inside the Accounting preferences form (singleton row id = 1).
 func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) {
 	pool, err := poolFromBus(app)
 	if err != nil {
@@ -148,6 +151,8 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 	), nil
 }
 
+// savePreferencesAddon replaces the default tax template lines inside the caller's
+// transaction. Clearing both the journal and lines deletes all defaults.
 func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error {
 	vals := requestValues(r)
 	jid := parsePositiveInt64(vals.Get("tax_pref_journal_id"))

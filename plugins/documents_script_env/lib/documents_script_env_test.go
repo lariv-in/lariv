@@ -9,7 +9,6 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	documents "github.com/lariv-in/lariv/plugins/documents/lib"
-	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 )
 
@@ -18,9 +17,6 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 	if err := scriptenv.Install(app); err != nil {
 		t.Fatalf("scriptenv.Install: %v", err)
 	}
-	app.SetItem(llmassistant.RegisterHITLFunc(func(b llmassistant.HITLBinding) {
-		llmassistant.RegisterHITL(app, b)
-	}), "llm_assistant", "services", "register_hitl")
 
 	var created documents.DocumentWrite
 	app.SetItem(documents.CreateDocumentFunc(func(_ context.Context, input documents.DocumentWrite) (documents.Document, error) {
@@ -403,8 +399,8 @@ func TestDocumentsScriptEnvAndHITLRegistration(t *testing.T) {
 		t.Fatalf("search_document_templates = (%#v, %v), want 1:Invoice Template:INV-{seq}:1", tmplSearchRes, err)
 	}
 
-	hitls := llmassistant.ListHITLBindings(app)
-	var delDocBinding, delTagBinding, delTmplBinding *llmassistant.HITLBinding
+	hitls := scriptenv.ListHITLBindings(app)
+	var delDocBinding, delTagBinding, delTmplBinding *scriptenv.HITLBinding
 	for i := range hitls {
 		switch hitls[i].Name {
 		case "delete_document":

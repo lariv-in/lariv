@@ -14,6 +14,8 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
+// requestValues extracts form or query values across GET, HEAD, POST, and RFC 10008
+// QUERY requests, capping QUERY body/part reads at 1 MiB and falling back to URL query keys.
 func requestValues(r *http.Request) url.Values {
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		return r.URL.Query()

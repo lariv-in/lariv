@@ -65,6 +65,8 @@ func GrantAllowlist(app *core.App, name, role string) error {
 	return nil
 }
 
+// ensureAllowlists returns the app's allowlist store, lazily creating it so
+// callers can configure allowlists before Install runs.
 func ensureAllowlists(app *core.App) *allowlists {
 	if lists, err := allowlistsFrom(app); err == nil {
 		return lists
@@ -92,10 +94,10 @@ func Allowed(app *core.App, name, role string) bool {
 // DetailLink is an extra sidebar entry on a user detail page. URL resolves the link's href for a
 // user id, usually from a route name with userHref.
 type DetailLink struct {
-	Key   string
+	Key   string // Unique deduplication key; duplicate keys are ignored by AppendDetailLink.
 	Title string
 	URL   func(app *core.App, id int64) (string, error)
-	Order uint16
+	Order uint16 // Ascending sort order; ties break alphabetically by Title.
 }
 
 type detailLinks struct {

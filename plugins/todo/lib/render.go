@@ -36,6 +36,9 @@ func renderBody(_ *core.App, ctx context.Context) templ.Component {
 	return fragments.Body(fragments.PageFrom(ctx))
 }
 
+// renderPage writes a page response. HTTP 200 responses go through HTMLFragHandler;
+// non-200 responses (e.g. 422 form errors) render directly so the status code reaches
+// the client. Modal wrapping is applied only on partial GET fetches to avoid double <lariv-modal>.
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status int, page fragments.Page) {
 	isPartial := httplib.IsPartial(r)
 	name := fragments.FragDocument

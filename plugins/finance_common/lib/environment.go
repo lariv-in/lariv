@@ -35,7 +35,9 @@ func EnvironmentFromRequest(r *http.Request) Environment {
 	return Environment{Values: m}
 }
 
-// String returns the string value for key, or ("", false) if missing/non-string.
+// String returns the string value for key, or ("", false) if missing or of an
+// unsupported type. JSON numbers (float64) are formatted as truncated int64
+// strings because encoding/json decodes all numbers into float64.
 func (e Environment) String(key string) (string, bool) {
 	if e.Values == nil {
 		return "", false

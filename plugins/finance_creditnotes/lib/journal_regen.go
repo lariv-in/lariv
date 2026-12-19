@@ -10,6 +10,8 @@ import (
 
 // generateCreditNoteJournalEntryItems recomputes the reversing entry of a credit note: the
 // current items of the entry it reverses, negated. The credit note keeps its own datetime.
+// Because OverrideLines are not persisted on credit_notes, regeneration always reverses the
+// live lines of reversed_journal_entry_id.
 func generateCreditNoteJournalEntryItems(ctx context.Context, tx pgx.Tx, creditNoteID int64) (financeaccounts.GeneratedJournalEntry, error) {
 	var reversedEntryID int64
 	var dt time.Time

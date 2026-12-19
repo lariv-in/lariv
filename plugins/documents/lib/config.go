@@ -13,11 +13,18 @@ const (
 )
 
 // Config holds configuration for the documents plugin under [documents] in config.toml.
+// It is read from the bus key "config.documents"; Install seeds defaults when absent.
 type Config struct {
-	LuaCacheTTL        string `toml:"luaCacheTTL" json:"luaCacheTTL"`
-	LuaCacheMaxEntries int    `toml:"luaCacheMaxEntries" json:"luaCacheMaxEntries"`
+	// LuaCacheTTL is a Go time.ParseDuration string controlling compiled Lua cache TTL.
+	// Missing, invalid, or non-positive values fall back to 10m.
+	LuaCacheTTL string `toml:"luaCacheTTL" json:"luaCacheTTL"`
+	// LuaCacheMaxEntries bounds the compiled Lua cache size using LRU eviction.
+	// Non-positive values fall back to 128.
+	LuaCacheMaxEntries int `toml:"luaCacheMaxEntries" json:"luaCacheMaxEntries"`
 }
 
+// documentsLuaCacheSettings reads cache settings from config.documents and silently
+// falls back to defaultLuaCacheTTL/defaultLuaCacheMaxEntries on missing or invalid values.
 func documentsLuaCacheSettings(app *core.App) (ttl time.Duration, maxEntries int) {
 	ttl = defaultLuaCacheTTL
 	maxEntries = defaultLuaCacheMaxEntries

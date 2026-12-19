@@ -14,11 +14,14 @@ import (
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 )
 
+// paymentFormulaSchema defines the variables exposed to payment journal entry templates.
 var paymentFormulaSchema = formula.VariableSchema{
 	"amount":      {Type: formula.TypeDecimal, AcceptedUnit: "None"},
 	"withholding": {Type: formula.TypeDecimal, AcceptedUnit: "None"},
 }
 
+// installServices publishes suggest_payment_lines, create_payment, get_payment,
+// list_customer_payments, and statement_entries under finance_payments.services.
 func installServices(app *core.App) {
 	app.SetItem(SuggestPaymentLinesFunc(func(ctx context.Context, amount formula.Decimal, taxIDs []int64) (int64, []financeaccounts.JournalLineSpec, error) {
 		pool, err := poolFromBus(app)
@@ -97,6 +100,8 @@ func installServices(app *core.App) {
 	}), busNamespace, "services", "statement_entries")
 }
 
+// suggestPaymentLines evaluates optional withholding taxes and the singleton payment journal
+// template using amount and withholdingTotal, appending raw withholding lines after template lines.
 func suggestPaymentLines(ctx context.Context, app *core.App, pool *pgxpool.Pool, amount formula.Decimal, taxIDs []int64) (int64, []financeaccounts.JournalLineSpec, error) {
 	var withholdingLines []financeaccounts.JournalLineSpec
 	withholdingTotal := formula.Zero
@@ -161,6 +166,9 @@ func suggestPaymentLines(ctx context.Context, app *core.App, pool *pgxpool.Pool,
 	return jid, out, nil
 }
 
+// createPaymentTx validates input, resolves the journal and lines, and performs a two-step
+// source doc link (placeholder id=0 before inserting the payment, then update_source_doc_id)
+// so the journal entry and payment cross-reference each other inside tx.
 func createPaymentTx(ctx context.Context, app *core.App, tx pgx.Tx, in CreatePaymentInput) (int64, string, error) {
 	if in.TransactingPartyID <= 0 {
 		return 0, "", errors.New("transacting party is required")
@@ -251,6 +259,7 @@ func createPaymentTx(ctx context.Context, app *core.App, tx pgx.Tx, in CreatePay
 	return payID, num, nil
 }
 
+// poolFromBus retrieves the shared PostgreSQL pool stored at db.pg.
 func poolFromBus(app *core.App) (*pgxpool.Pool, error) {
 	pool, ok := app.GetItem[*pgxpool.Pool]("db", "pg")
 	if !ok || pool == nil {

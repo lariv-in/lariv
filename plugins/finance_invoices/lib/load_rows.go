@@ -13,10 +13,15 @@ import (
 
 // Status strings of InvoiceRow, matching the Rust site invoice table.
 const (
-	InvoiceStatusDraft     = "Draft"
-	InvoiceStatusPosted    = "Posted"
-	InvoiceStatusPartial   = "Partial"
-	InvoiceStatusPaid      = "Paid"
+	// InvoiceStatusDraft indicates an unposted draft invoice.
+	InvoiceStatusDraft = "Draft"
+	// InvoiceStatusPosted indicates a posted invoice with no payments and no cancellation.
+	InvoiceStatusPosted = "Posted"
+	// InvoiceStatusPartial indicates a posted invoice with one or more partial payments.
+	InvoiceStatusPartial = "Partial"
+	// InvoiceStatusPaid indicates a posted invoice settled via paid_invoices.
+	InvoiceStatusPaid = "Paid"
+	// InvoiceStatusCancelled indicates a posted invoice with a matching cancelled_invoices row.
 	InvoiceStatusCancelled = "Cancelled"
 )
 

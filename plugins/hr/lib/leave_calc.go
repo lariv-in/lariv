@@ -13,13 +13,16 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// DefaultLeaveTimezone is the fallback IANA timezone for newly seeded hr_leave_calc_preferences rows.
 const DefaultLeaveTimezone = "Asia/Kolkata"
 
-// ScheduleKind is monthly or yearly.
+// ScheduleKind selects monthly or yearly leave evaluation cadence.
 type ScheduleKind int
 
 const (
+	// ScheduleKindMonthly evaluates once per calendar month.
 	ScheduleKindMonthly ScheduleKind = iota
+	// ScheduleKindYearly evaluates once per calendar year.
 	ScheduleKindYearly
 )
 
@@ -45,6 +48,7 @@ type LeaveTypeCalc struct {
 	Timezone            string
 }
 
+// IsActive reports whether both ConsecutiveRequired and LeaveAllocated are positive.
 func (c LeaveTypeCalc) IsActive() bool {
 	return c.ConsecutiveRequired > 0 && c.LeaveAllocated > 0
 }
@@ -56,6 +60,7 @@ type CivilDate struct {
 	Day   int
 }
 
+// NewCivilDate constructs a validated CivilDate, returning false for impossible calendar dates.
 func NewCivilDate(year int, month time.Month, day int) (CivilDate, bool) {
 	if month < 1 || month > 12 || day < 1 || day > 31 {
 		return CivilDate{}, false
@@ -71,18 +76,22 @@ func civilDateFromTime(t time.Time) CivilDate {
 	return CivilDate{Year: t.Year(), Month: t.Month(), Day: t.Day()}
 }
 
+// TimeUTC returns midnight UTC on d.
 func (d CivilDate) TimeUTC() time.Time {
 	return time.Date(d.Year, d.Month, d.Day, 0, 0, 0, 0, time.UTC)
 }
 
+// AddDays returns the calendar date n days after d (or before if n is negative).
 func (d CivilDate) AddDays(n int) CivilDate {
 	return civilDateFromTime(d.TimeUTC().AddDate(0, 0, n))
 }
 
+// Weekday returns the day of the week for d.
 func (d CivilDate) Weekday() time.Weekday {
 	return d.TimeUTC().Weekday()
 }
 
+// Before reports whether d precedes other chronologically.
 func (d CivilDate) Before(other CivilDate) bool {
 	if d.Year != other.Year {
 		return d.Year < other.Year
@@ -93,10 +102,12 @@ func (d CivilDate) Before(other CivilDate) bool {
 	return d.Day < other.Day
 }
 
+// After reports whether d follows other chronologically.
 func (d CivilDate) After(other CivilDate) bool {
 	return other.Before(d)
 }
 
+// String formats d as YYYY-MM-DD.
 func (d CivilDate) String() string {
 	return fmt.Sprintf("%04d-%02d-%02d", d.Year, int(d.Month), d.Day)
 }
@@ -158,6 +169,7 @@ func loadLocation(tz string) (*time.Location, error) {
 	return time.LoadLocation(tz)
 }
 
+// ParseScheduleKind parses "monthly" or "yearly" into a ScheduleKind.
 func ParseScheduleKind(raw string) (ScheduleKind, error) {
 	switch strings.TrimSpace(raw) {
 	case ScheduleMonthly:
@@ -169,6 +181,7 @@ func ParseScheduleKind(raw string) (ScheduleKind, error) {
 	}
 }
 
+// ParseDaySpec parses "last" (case-insensitive) or a day number in 1..31.
 func ParseDaySpec(raw string) (DaySpec, error) {
 	s := strings.TrimSpace(raw)
 	if strings.EqualFold(s, DayLast) {
@@ -181,6 +194,7 @@ func ParseDaySpec(raw string) (DaySpec, error) {
 	return DaySpec{Day: uint8(day)}, nil
 }
 
+// ParseMonth parses a month number in 1..12.
 func ParseMonth(raw string) (uint8, error) {
 	month, err := strconv.ParseUint(strings.TrimSpace(raw), 10, 8)
 	if err != nil || month < 1 || month > 12 {
@@ -369,6 +383,7 @@ func DurationUntilNextHour(now time.Time) time.Duration {
 	return d
 }
 
+// ScheduleFromRow parses and validates a LeaveSchedule from stored database columns.
 func ScheduleFromRow(kindRaw string, month *int, daySpec string) (LeaveSchedule, error) {
 	kind, err := ParseScheduleKind(kindRaw)
 	if err != nil {
@@ -392,6 +407,7 @@ func ScheduleFromRow(kindRaw string, month *int, daySpec string) (LeaveSchedule,
 	return schedule, nil
 }
 
+// ParseLeaveCalcPreferencesInput validates raw form inputs and returns [casual, sick, privilege] configs.
 func ParseLeaveCalcPreferencesInput(form LeaveCalcPreferencesInput) ([3]LeaveTypeCalc, error) {
 	var out [3]LeaveTypeCalc
 	tz := strings.TrimSpace(form.Timezone)

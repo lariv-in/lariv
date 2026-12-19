@@ -11,6 +11,9 @@ import (
 
 const appTileKey = "p_inventory"
 
+// Install registers inventory pgdb models, schema migrations, HTML fragments,
+// guarded HTTP routes, default admin-only allowlists (AllowView, AllowMutate),
+// and the dashboard launcher tile at dashboard.apps.p_inventory.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")

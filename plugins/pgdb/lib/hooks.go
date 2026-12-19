@@ -17,10 +17,15 @@ const (
 	PrepareConnKey = "prepare_conn"
 )
 
-// PrepareConnHook runs before a pooled connection is acquired for a query.
+// PrepareConnHook runs before a pooled connection is acquired or reused for a
+// query, matching pgxpool.Config.PrepareConn. Returning false or a non-nil
+// error stops subsequent hooks and signals pgxpool to discard the connection.
 type PrepareConnHook = func(context.Context, *pgx.Conn) (bool, error)
 
-// RegisterPrepareConn registers a PrepareConn hook under key on app.
+// RegisterPrepareConn registers a PrepareConn hook under key on app,
+// replacing any previous hook with the same key. Hooks must be registered
+// before InitialiseDatabaseConnectionMeta runs; hooks are read once at pool
+// creation time.
 func RegisterPrepareConn(app *core.App, key string, fn PrepareConnHook) error {
 	if key == "" {
 		return errors.New("pgdb prepare_conn hook key must not be empty")

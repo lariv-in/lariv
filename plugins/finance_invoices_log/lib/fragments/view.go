@@ -47,6 +47,7 @@ func colEnabled(enabled map[string]bool, key string) bool {
 
 type pageContextKey struct{}
 
+// Page holds the top-level shell data rendered by Shell, Nav, and Body.
 type Page struct {
 	Title   string
 	Crumbs  []Crumb
@@ -54,26 +55,31 @@ type Page struct {
 	Main    templ.Component
 }
 
+// WithPage returns a derived context carrying page for fragment rendering.
 func WithPage(ctx context.Context, page Page) context.Context {
 	return context.WithValue(ctx, pageContextKey{}, page)
 }
 
+// PageFrom returns the Page attached to ctx via WithPage, or a zero Page.
 func PageFrom(ctx context.Context) Page {
 	page, _ := ctx.Value(pageContextKey{}).(Page)
 	return page
 }
 
+// Crumb represents one entry in the page breadcrumb trail.
 type Crumb struct {
 	Label string
 	Href  string
 }
 
+// SortHeader describes a sortable column header link in the audit-log table.
 type SortHeader struct {
 	Label string
 	Dir   string
 	Href  string
 }
 
+// LogRow holds the formatted display values for a single audit-log table row.
 type LogRow struct {
 	ID    string
 	Href  string
@@ -83,6 +89,7 @@ type LogRow struct {
 	User  string
 }
 
+// LogListView holds the state and data rendered by LogListPage.
 type LogListView struct {
 	Title        string
 	StorageKey   string

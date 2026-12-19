@@ -123,6 +123,8 @@ func createStock(ctx context.Context, pool *pgxpool.Pool, name, qtyType, qtyUnit
 	return id, err
 }
 
+// updateStock updates a stock row, rejecting quantity-type changes whenever any
+// in, out, or process movement line references the stock.
 func updateStock(ctx context.Context, pool *pgxpool.Pool, id int64, name, qtyType, qtyUnit string) error {
 	existing, ok, err := findStock(ctx, pool, id)
 	if err != nil {
@@ -256,6 +258,8 @@ func prepareLines(ctx context.Context, pool *pgxpool.Pool, lines []LineInput) ([
 	return out, nil
 }
 
+// nextMovementNumber keeps an explicit requested number or formats the next
+// sequence number across all three movement tables (global and Indian fiscal year).
 func nextMovementNumber(ctx context.Context, q pgx.Tx, datetime time.Time, kind, requested string) (string, error) {
 	if trimmed := strings.TrimSpace(requested); trimmed != "" {
 		return trimmed, nil
@@ -662,6 +666,9 @@ func replaceOutSources(ctx context.Context, tx pgx.Tx, outID int64, sources outS
 	return nil
 }
 
+// ensureOutWithinSources verifies that every out-movement line is present on
+// the selected in/process sources and does not exceed their combined quantity
+// (converted into each stock's display unit).
 func ensureOutWithinSources(ctx context.Context, pool *pgxpool.Pool, inIDs, processIDs []int64, lines []preparedLine) error {
 	if len(inIDs) == 0 && len(processIDs) == 0 {
 		return fmt.Errorf("select an in or process movement")
@@ -819,6 +826,8 @@ func deref(s *string) string {
 	return *s
 }
 
+// onHandFor computes formatted on-hand balances for stocks by summing in lines
+// and process outputs (+) against out lines and process inputs (-).
 func onHandFor(ctx context.Context, pool *pgxpool.Pool, stocks []stockRow) (map[int64]string, error) {
 	if len(stocks) == 0 {
 		return map[int64]string{}, nil

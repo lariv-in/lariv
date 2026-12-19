@@ -81,8 +81,13 @@ type PwaScreenshotConfig struct {
 
 // PwaConfig configures /app.webmanifest, /offline, /favicon.ico, and /static/pwa for one app scope.
 type PwaConfig struct {
-	OfflineViewName           string                  `toml:"offlineViewName" json:"offlineViewName,omitempty"`
-	StaticDir                 string                  `toml:"staticDir" json:"staticDir,omitempty"`
+	// OfflineViewName selects a custom handler in pwa.offline_views or fallback fragment in html_frags.
+	// When empty, /offline renders fragments.DefaultOffline.
+	OfflineViewName string `toml:"offlineViewName" json:"offlineViewName,omitempty"`
+	// StaticDir is the filesystem directory served under /static/pwa. Relative paths resolve against
+	// the executable directory (os.Executable), not the current working directory.
+	StaticDir string `toml:"staticDir" json:"staticDir,omitempty"`
+	// FaviconPath is the filesystem path served at /favicon.ico.
 	FaviconPath               string                  `toml:"faviconPath" json:"faviconPath,omitempty"`
 	AppName                   string                  `toml:"PWA_APP_NAME" json:"PWA_APP_NAME"`
 	AppShortName              string                  `toml:"PWA_APP_SHORT_NAME" json:"PWA_APP_SHORT_NAME"`
@@ -119,6 +124,7 @@ func (c PwaConfig) Scope() string {
 	return NormalizeScope(c.AppScope)
 }
 
+// sanitized clones icon/screenshot slices and defaults empty Purpose fields to DefaultImagePurpose.
 func (c PwaConfig) sanitized() PwaConfig {
 	if len(c.AppIcons) > 0 {
 		icons := make([]PwaIconConfig, len(c.AppIcons))
@@ -247,6 +253,8 @@ func (h *configHolder) get() PwaConfigSet {
 	return h.set
 }
 
+// currentConfigSet returns the lazily sanitized *PwaConfigSet from configHolder, falling back
+// to raw config.pwa or an empty sanitized config set when no holder is registered.
 func currentConfigSet(app *core.App) PwaConfigSet {
 	if app == nil {
 		return (PwaConfigSet{}).Sanitize()

@@ -21,7 +21,8 @@ const (
 		"• Templates: {{ template \"/path/or/id\" . }} loads VNode files in Markdown/HTML templates"
 )
 
-// Install registers the read-only fs Lua environment patch and tooltip patch on documents.
+// Install registers the read-only fs Lua environment patch, text and HTML
+// template patches, and Lua tooltip patch on lariv.documents.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")

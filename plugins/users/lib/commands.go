@@ -158,6 +158,8 @@ func runChangePassword(cmd *cobra.Command, app *core.App) error {
 	return err
 }
 
+// runRevalidate normalizes every user's email and phone in place, logging a
+// warning and skipping individual rows that fail to parse or update.
 func runRevalidate(cmd *cobra.Command, app *core.App) error {
 	pool, err := database(app)
 	if err != nil {

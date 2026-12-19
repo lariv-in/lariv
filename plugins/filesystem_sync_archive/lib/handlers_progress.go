@@ -10,6 +10,7 @@ import (
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
+// progressIDFrom returns the form's progress_id only if it parses as a valid UUID.
 func progressIDFrom(r *http.Request) string {
 	id := strings.TrimSpace(r.FormValue("progress_id"))
 	if !validProgressID(id) {
@@ -22,6 +23,7 @@ func progressURL(app *core.App, id string) (string, error) {
 	return httplib.Path(app, routeOwner, nameProgress, id)
 }
 
+// progressStream streams Server-Sent Events for the UUID progress_id belonging to the caller.
 func progressStream(app *core.App, w http.ResponseWriter, r *http.Request) {
 	actor, ok := actorFromBus(app, r.Context())
 	if !ok {

@@ -6,8 +6,9 @@ import "encoding/json"
 // right JSON strings needed by <lariv-json-diff>.
 //
 // Create diffs null -> row. Delete diffs row -> null.
-// Update rows stored as {"before","after"} use those full documents.
-// Legacy update rows stored as {"field":{"from","to"}} reconstruct left and right maps.
+// Update rows in compact v2 format ({"field":{"from","to"}}) reconstruct left and
+// right maps. Legacy v1 update rows stored as {"before","after"} use those full
+// documents directly. json.Marshal escapes HTML characters (such as </script>).
 func LogDescriptionSides(kind string, raw json.RawMessage) (string, string) {
 	var parsed any
 	if len(raw) == 0 || json.Unmarshal(raw, &parsed) != nil {
@@ -54,6 +55,8 @@ func updateSides(parsed any) (string, string) {
 	return marshalJSON(left), marshalJSON(right)
 }
 
+// isBeforeAfter requires at least one value that is not a {"from","to"} object so a
+// table with columns literally named "before" or "after" is still decoded as a field diff.
 func isBeforeAfter(fields map[string]any) bool {
 	if len(fields) == 0 {
 		return false

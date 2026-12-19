@@ -131,7 +131,11 @@ type startedProcess struct {
 
 func startAndWatchCommand(dep DeploymentConfig) (*startedProcess, error) {
 	cmd := exec.Command("sh", "-c", dep.StartCommand)
-	cmd.Dir = dep.Cwd
+	startDir := dep.StartCwd
+	if strings.TrimSpace(startDir) == "" {
+		startDir = dep.Cwd
+	}
+	cmd.Dir = startDir
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 
 	stdout, err := cmd.StdoutPipe()

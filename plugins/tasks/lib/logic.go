@@ -31,6 +31,8 @@ type changeLabels struct {
 	ParentAfter    string
 }
 
+// summarizeTaskChanges formats human-readable diff lines for an activity log.
+// It omits the due-date line when the formatted local labels are unchanged.
 func summarizeTaskChanges(before, after taskSnapshot, labels changeLabels) string {
 	lines := make([]string, 0, 6)
 	if before.Title != after.Title {
@@ -61,6 +63,7 @@ func quote(value string) string {
 	return `"` + value + `"`
 }
 
+// previewText truncates value on a UTF-8 rune boundary at descriptionPreview runes.
 func previewText(value string) string {
 	if utf8.RuneCountInString(value) <= descriptionPreview {
 		return value

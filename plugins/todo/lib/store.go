@@ -18,6 +18,7 @@ type ValidationError struct {
 	Message string
 }
 
+// Error returns the validation failure message.
 func (e ValidationError) Error() string { return e.Message }
 
 // NotFoundError reports a missing page.
@@ -25,6 +26,7 @@ type NotFoundError struct {
 	Message string
 }
 
+// Error returns the not-found message.
 func (e NotFoundError) Error() string { return e.Message }
 
 func poolFromBus(app *core.App) (*pgxpool.Pool, error) {
@@ -88,6 +90,7 @@ func deletePage(ctx context.Context, db DB, userID, pageID int64) error {
 	return tx.Commit(ctx)
 }
 
+// beginTx starts a transaction when db is a *pgxpool.Pool (used by deletePage and ws sync).
 func beginTx(ctx context.Context, db DB) (pgx.Tx, error) {
 	if pool, ok := db.(*pgxpool.Pool); ok {
 		return pool.Begin(ctx)
@@ -179,6 +182,8 @@ func listPages(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, userI
 	return out, total, rows.Err()
 }
 
+// pageOrder maps case-insensitive sort keys (Title, Created, Updated, ID) with optional
+// leading "-" to SQL ORDER BY clauses, falling back to p.id ASC.
 func pageOrder(sort string) string {
 	trimmed := strings.TrimSpace(sort)
 	desc := strings.HasPrefix(trimmed, "-")
@@ -209,6 +214,8 @@ func pageOrder(sort string) string {
 	}
 }
 
+// shiftPlaceholders increments $n positional parameters in a Lucene subquery so it
+// composes cleanly after the outer p.created_by_id = $1 filter.
 func shiftPlaceholders(sql string, offset int) string {
 	if offset <= 0 {
 		return sql

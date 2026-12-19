@@ -29,6 +29,8 @@ type maplibreAsset struct {
 
 var maplibreBundle = loadMaplibre()
 
+// loadMaplibre reads and hashes all embedded MapLibre files once at package init,
+// panicking if any expected asset is missing from vendor/maplibre/.
 func loadMaplibre() map[string]maplibreAsset {
 	out := make(map[string]maplibreAsset, len(maplibreAssets))
 	for name, contentType := range maplibreAssets {

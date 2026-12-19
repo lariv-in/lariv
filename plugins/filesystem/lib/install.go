@@ -7,8 +7,9 @@ import (
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
-// Install registers config defaults, the schema migration, the launchpad tile, routes, and
-// html fragments. The Run phase builds the blob store separately, after config is parsed.
+// Install registers config defaults, the lazy blob store holder, the VNode model, bus services,
+// schema migrations, routes, the launchpad tile, and HTML fragments. The blob store is built
+// lazily on first use from config.filesystem, after config.toml has been decoded.
 func Install(app *core.App) error {
 	cfg := defaultFilesystemConfig()
 	app.SetItem(cfg, "config", "filesystem")

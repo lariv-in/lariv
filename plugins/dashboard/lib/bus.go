@@ -1,3 +1,17 @@
+// Package lib implements the lariv.dashboard plugin, which provides the
+// post-login launchpad page, role-filtered app tile grid, root redirect, and
+// relocates lariv.users routes under /dashboard.
+//
+// Bus keys published or modified:
+//
+//	dashboard.apps  *map[string]any  (seeded in Provide, deleted on End; values are AppTile)
+//	users.home      string           (overwritten in Register with the dashboard.launchpad route key)
+//
+// Bus keys read from lariv.users (no Go import dependency):
+//
+//	users.guards.auth           func(*core.App, http.Handler) http.Handler
+//	users.guards.optional_auth  func(*core.App, http.Handler) http.Handler
+//	users.current_role          func(context.Context) (role string, superuser bool, loggedIn bool)
 package lib
 
 import (

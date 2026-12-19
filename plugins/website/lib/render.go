@@ -62,6 +62,9 @@ func renderBuilderDocument(_ *core.App, ctx context.Context) templ.Component {
 	return fragments.BuilderDocument(builderViewFromCtx(ctx))
 }
 
+// renderPage delegates HTTP 200 responses to httplib.HTMLFragHandler, and renders
+// non-200 responses directly so status codes (e.g. 422) are preserved.
+// page.Modal is honored only for GET partial requests.
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status int, page fragments.Page) {
 	isPartial := httplib.IsPartial(r)
 	name := fragments.FragDocument

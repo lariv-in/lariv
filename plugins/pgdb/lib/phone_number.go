@@ -87,6 +87,9 @@ func (p *PhoneNumber) Scan(src any) error {
 	}
 }
 
+// valueValidator supplements driver.Valuer at Insert/Update time so pgdb can
+// enforce Field.Required, apply Field.DefaultCountry overrides, and normalize
+// *PhoneNumber or plain string inputs before SQL argument binding.
 type valueValidator interface {
 	validateAndNormalize(v any) (any, error)
 }

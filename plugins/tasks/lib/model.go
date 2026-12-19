@@ -22,11 +22,13 @@ const (
 // ValidationError is a form error rendered with HTTP 422.
 type ValidationError struct{ Message string }
 
+// Error returns the validation failure message.
 func (e ValidationError) Error() string { return e.Message }
 
 // NotFoundError is a missing row.
 type NotFoundError struct{ Message string }
 
+// Error returns the missing-row message.
 func (e NotFoundError) Error() string { return e.Message }
 
 func modelFromBus(app *core.App, key string) (*pgdb.Model, error) {
@@ -37,6 +39,9 @@ func modelFromBus(app *core.App, key string) (*pgdb.Model, error) {
 	return model, nil
 }
 
+// installModels registers the seven pgdb.Model catalogs under models.lariv.*.
+// Note that periodic_task and periodic_task_instance declare created_by_id,
+// which is not yet present in SQL migrations v1–v4.
 func installModels(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")

@@ -39,7 +39,10 @@ const Extensions = parser.Tables |
 
 var alignedHTMLBlockRe = regexp.MustCompile(`(?is)^\s*<(p|h[1-6])\s+style=["']text-align:\s*(left|center|right|justify)\s*;?["']\s*>([\s\S]*)</(p|h[1-6])>\s*$`)
 
-// RenderSafe converts Markdown to safe HTML, allowing safe HTML elements while stripping scripts and unsafe attributes.
+// RenderSafe converts Markdown to sanitized HTML. It enables Extensions, preserves
+// footnote references across gomarkdown's Safelink check, renders inline Markdown
+// inside text-aligned <p>/<h1>-<h6> blocks, strips dangerous subtrees and event
+// handlers, restricts href/src schemes, and filters inline style to text-align.
 func RenderSafe(raw string) string {
 	if raw == "" {
 		return ""
@@ -72,6 +75,8 @@ func RenderSafe(raw string) string {
 	return sanitizeHTML(string(markdown.Render(doc, renderer)))
 }
 
+// renderInlineMarkdown renders inner Markdown and unwraps a single outer <p>
+// so aligned headings and paragraphs keep valid phrasing content.
 func renderInlineMarkdown(raw string) string {
 	rendered := strings.TrimSpace(RenderSafe(raw))
 	if strings.HasPrefix(rendered, "<p>") && strings.HasSuffix(rendered, "</p>") && strings.Count(rendered, "<p>") == 1 {
@@ -124,6 +129,8 @@ func sanitizeHTML(raw string) string {
 	return out.String()
 }
 
+// sanitizeNode drops dangerous element subtrees and comments, unwraps unknown
+// tags while keeping their sanitized children, and filters attributes in place.
 func sanitizeNode(n *html.Node) {
 	for c := n.FirstChild; c != nil; {
 		next := c.NextSibling
@@ -187,6 +194,8 @@ func filterAttrs(tag string, attrs []html.Attribute) []html.Attribute {
 	return out
 }
 
+// isSafeURL permits relative references (#, /, ./, ../, or empty scheme) and
+// http, https, or mailto URLs.
 func isSafeURL(raw string) bool {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {

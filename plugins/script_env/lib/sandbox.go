@@ -15,7 +15,7 @@ import (
 // Limits bound a single script run.
 type Limits struct {
 	MaxSourceBytes  int // text source size
-	MaxInstructions int // VM instruction budget (checked every hookStep)
+	MaxInstructions int // VM instruction budget (decremented on each context Done poll)
 	MaxResultBytes  int // approximate size of the converted result and of any single native argument
 }
 
@@ -33,6 +33,8 @@ func StdlibNames() []string {
 	return append([]string(nil), allowedGlobals...)
 }
 
+// instructionLimitContext wraps a parent context so gopher-lua aborts execution
+// once remaining Done polls reach zero or the parent context is cancelled.
 type instructionLimitContext struct {
 	context.Context
 	remaining atomic.Int64

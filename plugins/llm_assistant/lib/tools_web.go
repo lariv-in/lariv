@@ -171,6 +171,7 @@ func readWebpageTool() ToolDefinition {
 	}
 }
 
+// stripHTMLToText removes script/style blocks and tags and collapses excess whitespace.
 func stripHTMLToText(raw string) string {
 	s := reScriptStyle.ReplaceAllString(raw, " ")
 	s = reHTMLTag.ReplaceAllString(s, "\n")

@@ -140,6 +140,9 @@ func readUserForm(r *http.Request) (userForm, error) {
 	}, nil
 }
 
+// requestValues extracts form values according to the HTTP method:
+// QUERY reads only the request body via queryBody, GET/HEAD read URL query
+// parameters, and mutating methods parse multipart or urlencoded form data.
 func requestValues(r *http.Request) (url.Values, error) {
 	if r.Method == httplib.MethodQuery {
 		return queryBody(r)
@@ -166,6 +169,8 @@ func requestValues(r *http.Request) (url.Values, error) {
 	return r.PostForm, nil
 }
 
+// queryBody parses a bounded (maxFormBytes) urlencoded or multipart QUERY body,
+// returning empty values when Content-Type is absent or unrecognized.
 func queryBody(r *http.Request) (url.Values, error) {
 	contentType := r.Header.Get("Content-Type")
 	if contentType == "" {
@@ -201,6 +206,8 @@ func queryBody(r *http.Request) (url.Values, error) {
 	}
 }
 
+// validateUserForm normalizes and validates form fields in place, returning the
+// normalized optional email pointer. When self is true, role validation is skipped.
 func validateUserForm(app *core.App, form *userForm, self bool, actualRole, currentRole string) *string {
 	form.Self = self
 	if form.Errors == nil {

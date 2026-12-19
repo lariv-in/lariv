@@ -9,7 +9,9 @@ import (
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
-// Install registers tasks models, migrations, routes, chrome, and the periodic worker.
+// Install seeds default TasksConfig when absent and registers tasks models,
+// migrations, HTML fragments, HTTP routes, allowlists, the dashboard app tile,
+// Web Push head/service-worker hooks, and the serve-startup periodic worker.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")

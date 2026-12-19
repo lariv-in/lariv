@@ -2,7 +2,9 @@ package lib
 
 import "github.com/lariv-in/lariv/core"
 
-// Install registers the user model, role catalog, routes, migration, and commands.
+// Install registers the users config and auth keys, bus guards/services, user
+// model, role catalog, allowlists, detail links, migration, HTTP routes, home
+// route key, dashboard app tile, HTML fragments, and CLI commands on app.
 func Install(app *core.App) error {
 	installKeys(app)
 	installBus(app)

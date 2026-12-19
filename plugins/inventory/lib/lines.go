@@ -13,11 +13,15 @@ const (
 	sideOutput = "output"
 )
 
-// LineInput is one movement line submitted by the form.
+// LineInput is one movement line submitted by a movement form.
 type LineInput struct {
+	// StockID identifies the target row in inventory_stocks.
 	StockID int64
-	Qty     formula.Decimal
+	// Qty is the non-negative line quantity parsed as a formula.Decimal.
+	Qty formula.Decimal
+	// QtyUnit is the unit string submitted for the line; blank defaults to the stock's unit.
 	QtyUnit string
+	// QtyType is the formula variable type name; blank defaults to the stock's type.
 	QtyType string
 }
 

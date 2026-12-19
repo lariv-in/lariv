@@ -10,6 +10,7 @@ import (
 // are resolved from it. web_components is a dependency, so its registry already exists.
 type RegisterTypstComponentPhase struct{}
 
+// Begin fills WASM and font asset URLs into the lariv-typst bundle and registers it with lariv.web_components.
 func (RegisterTypstComponentPhase) Begin(app *core.App) error {
 	source, err := ComponentSource(app)
 	if err != nil {
@@ -21,6 +22,7 @@ func (RegisterTypstComponentPhase) Begin(app *core.App) error {
 	})
 }
 
+// End is a no-op because the registered component persists in lariv.web_components.
 func (RegisterTypstComponentPhase) End(app *core.App) error {
 	return nil
 }

@@ -10,6 +10,7 @@ import (
 
 type pageContextKey struct{}
 
+// Page holds the chrome and main content rendered by Shell, Nav, and Body.
 type Page struct {
 	Title   string
 	Crumbs  []Crumb
@@ -18,20 +19,24 @@ type Page struct {
 	Modal   bool
 }
 
+// WithPage stores page on ctx for retrieval by registered HTML fragment renderers.
 func WithPage(ctx context.Context, page Page) context.Context {
 	return context.WithValue(ctx, pageContextKey{}, page)
 }
 
+// PageFrom returns the Page attached to ctx, or a zero Page if none is present.
 func PageFrom(ctx context.Context) Page {
 	page, _ := ctx.Value(pageContextKey{}).(Page)
 	return page
 }
 
+// Crumb represents a single breadcrumb entry.
 type Crumb struct {
 	Label string
 	Href  string
 }
 
+// SidebarItem represents a link or collapsible group inside a SidebarSection.
 type SidebarItem struct {
 	Title    string
 	Href     string
@@ -40,15 +45,18 @@ type SidebarItem struct {
 	Children []SidebarItem
 }
 
+// SidebarSection represents a titled menu block in the sidebar.
 type SidebarSection struct {
 	Title string
 	Items []SidebarItem
 }
 
+// SidebarView supplies stacked sections for the Sidebar template.
 type SidebarView struct {
 	Sections []SidebarSection
 }
 
+// TaxRow holds display fields and optional row actions for one tax table or picker row.
 type TaxRow struct {
 	IDText     string
 	Href       string
@@ -61,6 +69,7 @@ type TaxRow struct {
 	Kind string
 }
 
+// ListView configures the taxes index table rendered by ListPage.
 type ListView struct {
 	Title      string
 	StorageKey string
@@ -80,6 +89,7 @@ type ListView struct {
 	NextHref   string
 }
 
+// PickerView configures the modal single/multi tax picker rendered by PickerPage.
 type PickerView struct {
 	Title      string
 	StorageKey string
@@ -100,6 +110,7 @@ type PickerView struct {
 	NextHref   string
 }
 
+// DetailView supplies read-only fields and actions for DetailPage.
 type DetailView struct {
 	Title        string
 	Warning      string
@@ -112,6 +123,7 @@ type DetailView struct {
 	DeleteHref   string
 }
 
+// FormView supplies field values, picker targets, and errors for TaxForm.
 type FormView struct {
 	Title          string
 	Action         string
@@ -128,6 +140,7 @@ type FormView struct {
 	LinesJSON      string
 }
 
+// DeleteView configures the delete confirmation form rendered by DeleteForm.
 type DeleteView struct {
 	Title   string
 	Message string

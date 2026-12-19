@@ -149,6 +149,7 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 
 	prevID := LastInteractionID(turnCtx, pool, req.SessionID)
 	sysPrompt := assistantSystemPrompt
+	// Inject the latest compaction summary only when there is no prior interaction ID to chain from.
 	if comp, ok, _ := LatestCompaction(turnCtx, pool, req.SessionID); ok && comp.Summary != "" && prevID == "" {
 		sysPrompt += "\n\nConversation summary so far:\n" + comp.Summary
 	}

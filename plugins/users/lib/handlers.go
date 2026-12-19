@@ -475,6 +475,8 @@ func effectivePage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// setEffective sets or clears the effective-user impersonation cookie. Only an
+// actual superuser may call it, and superuser accounts cannot be targeted.
 func setEffective(app *core.App, w http.ResponseWriter, r *http.Request) {
 	session, ok := sessionFrom(r.Context())
 	if !ok || !IsSuperuser(app, session.Actual.Role) {
@@ -618,6 +620,8 @@ func formFromUser(user User) userForm {
 	}
 }
 
+// writeConflict maps a database unique-constraint error to a 422 form response
+// attached to the offending field ("phone" or "email"). Returns true if handled.
 func writeConflict(app *core.App, w http.ResponseWriter, r *http.Request, form *userForm, err error, state pageState) bool {
 	var conflict *conflictError
 	if !errors.As(err, &conflict) {

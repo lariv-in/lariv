@@ -15,6 +15,7 @@ import (
 
 const attendanceTimeoutPollInterval = 1 * time.Minute
 
+// timeoutWorkerStarted ensures only one background poll goroutine runs per process even if Install or startup hooks fire twice.
 var timeoutWorkerStarted atomic.Bool
 
 func installTimeoutWorker(app *core.App) {
@@ -39,6 +40,8 @@ func installTimeoutWorker(app *core.App) {
 	})
 }
 
+// loadShiftDuration resolves the global shift duration via hr.services.get_preferences,
+// falling back to a direct hr.hr_preferences query only when the service is absent.
 func loadShiftDuration(ctx context.Context, app *core.App, pool *pgxpool.Pool) time.Duration {
 	if app != nil {
 		if getPrefs, ok := app.GetItem[hr.GetPreferencesFunc]("hr", "services", "get_preferences"); ok && getPrefs != nil {

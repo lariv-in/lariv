@@ -31,8 +31,8 @@ const fuzzyThreshold = 0.25
 //   - title:hello~N for N >= 2: fuzzy with the threshold scaled by N.
 //
 // Bare terms use DefaultSearchField. A relation path becomes EXISTS, and a JSON
-// path becomes column @? jsonpath. The Postgres driver is not used: it renders
-// JSON with ->> and its own placeholders.
+// path becomes column @? jsonpath. go-lucene's Postgres driver is not used: it
+// renders JSON with ->> and its own placeholders.
 //
 // A query on a computed field needs the database, so EvaluateLucene rejects it with
 // ErrComputedQuery. Use EvaluateLuceneQuery for those.

@@ -10,11 +10,13 @@ import (
 	"github.com/lariv-in/lariv/core"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	financeinvoices "github.com/lariv-in/lariv/plugins/finance_invoices/lib"
-	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
+// Install registers the six read-only invoice Lua bindings in script_env and
+// the three HITL-gated invoice mutation bindings in script_env. Missing
+// registrar services are silently skipped; a nil app returns an error.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -24,6 +26,8 @@ func Install(app *core.App) error {
 	return nil
 }
 
+// installScriptBindings registers search_invoices, get_invoice, and the four
+// kind-specific detail aliases when script_env.services.register_contextual is present.
 func installScriptBindings(app *core.App) {
 	regCtx, ok := app.GetItem[scriptenv.RegisterContextualFunc]("script_env", "services", "register_contextual")
 	if !ok || regCtx == nil {
@@ -107,12 +111,14 @@ func installScriptBindings(app *core.App) {
 	registerGetInvoice("get_cancelled_invoice", `get_cancelled_invoice({ id }) -> `+detailDocShape, financeinvoices.KindCancelled)
 }
 
+// installHITLBindings registers delete_draft_invoice, post_draft_invoice, and
+// confirm_reset_posted_invoice_to_draft when script_env.services.register_hitl is present.
 func installHITLBindings(app *core.App) {
-	regHITL, ok := app.GetItem[llmassistant.RegisterHITLFunc]("llm_assistant", "services", "register_hitl")
+	regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl")
 	if !ok || regHITL == nil {
 		return
 	}
-	regHITL(llmassistant.HITLBinding{
+	regHITL(scriptenv.HITLBinding{
 		Name: "delete_draft_invoice",
 		Doc:  "delete_draft_invoice({ id }) -> { deleted, id } // requires human approval",
 		Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
@@ -130,7 +136,7 @@ func installHITLBindings(app *core.App) {
 			return map[string]any{"deleted": true, "id": id}, nil
 		},
 	})
-	regHITL(llmassistant.HITLBinding{
+	regHITL(scriptenv.HITLBinding{
 		Name: "post_draft_invoice",
 		Doc:  "post_draft_invoice({ id }) -> { posted_id } // requires human approval",
 		Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
@@ -149,7 +155,7 @@ func installHITLBindings(app *core.App) {
 			return map[string]any{"posted_id": postedID}, nil
 		},
 	})
-	regHITL(llmassistant.HITLBinding{
+	regHITL(scriptenv.HITLBinding{
 		Name: "confirm_reset_posted_invoice_to_draft",
 		Doc:  "confirm_reset_posted_invoice_to_draft({ id }) -> { draft_id } // requires human approval",
 		Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
@@ -170,6 +176,8 @@ func installHITLBindings(app *core.App) {
 	})
 }
 
+// parseInvoiceKind maps singular or plural tab/kind names (case-insensitive,
+// whitespace-trimmed) to financeinvoices.DetailKind.
 func parseInvoiceKind(raw string) (financeinvoices.DetailKind, error) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "quotation", "quotations":
@@ -187,6 +195,9 @@ func parseInvoiceKind(raw string) (financeinvoices.DetailKind, error) {
 	}
 }
 
+// invoiceSummaryMap converts an InvoiceSummary to a JSON-subset map with
+// stringified totals, normalized references, RFC3339 datetime in loc, and
+// YYYY-MM-DD delivery_date.
 func invoiceSummaryMap(r financeinvoices.InvoiceSummary, loc *time.Location) map[string]any {
 	return map[string]any{
 		"id":                   r.ID,
@@ -204,6 +215,9 @@ func invoiceSummaryMap(r financeinvoices.InvoiceSummary, loc *time.Location) map
 	}
 }
 
+// invoiceDetailMap converts an InvoiceDetail (including taxes, lines, and
+// payments) to a JSON-subset map. Nil TaxIDs slices become empty []int64{}
+// so Lua receives an empty table rather than nil.
 func invoiceDetailMap(d financeinvoices.InvoiceDetail, loc *time.Location) map[string]any {
 	taxes := make([]map[string]any, 0, len(d.Taxes))
 	for _, t := range d.Taxes {
@@ -291,6 +305,7 @@ func invoiceDetailMap(d financeinvoices.InvoiceDetail, loc *time.Location) map[s
 	}
 }
 
+// invoiceTaxMap converts an InvoiceTaxDetail to a JSON-subset map with decimal fields stringified.
 func invoiceTaxMap(t financeinvoices.InvoiceTaxDetail) map[string]any {
 	return map[string]any{
 		"id":         t.ID,
@@ -301,6 +316,7 @@ func invoiceTaxMap(t financeinvoices.InvoiceTaxDetail) map[string]any {
 	}
 }
 
+// formatOptDate formats a non-nil date as YYYY-MM-DD without timezone conversion, returning nil for nil.
 func formatOptDate(t *time.Time) any {
 	if t == nil {
 		return nil
@@ -308,6 +324,7 @@ func formatOptDate(t *time.Time) any {
 	return t.Format("2006-01-02")
 }
 
+// formatOptTime formats a non-nil timestamp as RFC3339 in loc, returning nil for nil.
 func formatOptTime(t *time.Time, loc *time.Location) any {
 	if t == nil {
 		return nil
@@ -315,6 +332,7 @@ func formatOptTime(t *time.Time, loc *time.Location) any {
 	return t.In(loc).Format(time.RFC3339)
 }
 
+// requirePositiveID extracts a required positive integer "id" field from args[0].
 func requirePositiveID(name string, args []any) (int64, error) {
 	if len(args) == 0 {
 		return 0, errors.New(name + " requires { id }")
@@ -330,6 +348,7 @@ func requirePositiveID(name string, args []any) (int64, error) {
 	return id, nil
 }
 
+// asInt64 converts int64, int, or float64 (truncating any fractional part) to int64.
 func asInt64(v any) (int64, bool) {
 	switch n := v.(type) {
 	case int64:

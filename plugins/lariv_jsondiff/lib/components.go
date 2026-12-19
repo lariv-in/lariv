@@ -17,8 +17,9 @@ const Tag = "lariv-json-diff"
 //go:embed js/*
 var jsFS embed.FS
 
-// RegisterComponents adds the lariv-json-diff element to the web_components registry.
-// It must run in a Provide phase, after web_components has created the registry.
+// RegisterComponents walks the embedded js/ directory and registers each *.js
+// file in the web_components registry using its filename stem as the element tag.
+// It must run after web_components has created the registry.
 func RegisterComponents(app *core.App) error {
 	return fs.WalkDir(jsFS, "js", func(filePath string, d fs.DirEntry, err error) error {
 		if err != nil {

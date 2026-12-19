@@ -54,6 +54,8 @@ var otpRoutes = []routeSpec{
 	{namePrefsPost, http.MethodPost, "/otp/preferences", preferencesPost, guardAuth},
 }
 
+// installRoutes mounts each otpRoute under routeOwner ("otp") and auto-mounts a
+// /nav/... variant for every GET route.
 func installRoutes(app *core.App) error {
 	if _, ok := app.GetItem[*map[string]core.AppGetter[httplib.Route]]("routes"); !ok {
 		return errors.New("routes not found in the app bus; is lariv.http_server installed?")

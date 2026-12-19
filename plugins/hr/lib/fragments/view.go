@@ -41,10 +41,12 @@ type ctxKey int
 
 const pageKey ctxKey = iota
 
+// WithPage attaches p to ctx for downstream fragment rendering.
 func WithPage(ctx context.Context, p Page) context.Context {
 	return context.WithValue(ctx, pageKey, p)
 }
 
+// PageFrom returns the Page attached to ctx by WithPage, or the zero Page.
 func PageFrom(ctx context.Context) Page {
 	if p, ok := ctx.Value(pageKey).(Page); ok {
 		return p

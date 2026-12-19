@@ -9,27 +9,63 @@ import (
 )
 
 // Lead service function types published on core.App under "crm.services.*".
+
+// CreateLeadFunc creates a lead, syncs its tags, and appends a "Lead created" timeline entry.
 type CreateLeadFunc = func(ctx context.Context, input LeadWrite) (int64, error)
+
+// UpdateLeadFunc updates a lead and optionally replaces its tags when input.ReplaceTags is true.
 type UpdateLeadFunc = func(ctx context.Context, leadID int64, input LeadWrite) (int64, error)
+
+// DeleteLeadFunc deletes an active lead by ID; converted and failed leads return ConflictError.
 type DeleteLeadFunc = func(ctx context.Context, leadID int64) error
+
+// GetLeadFunc loads a lead record along with its lifecycle status, tags, and resolved party/user fields.
 type GetLeadFunc = func(ctx context.Context, leadID int64) (LeadRecord, error)
+
+// SearchLeadsFunc searches leads by Lucene query, lifecycle status (empty for all), and limit.
 type SearchLeadsFunc = func(ctx context.Context, query string, status string, limit int) ([]LeadListRow, error)
+
+// ConvertLeadFunc marks an active lead as converted and returns the new converted_leads ID.
 type ConvertLeadFunc = func(ctx context.Context, leadID int64) (int64, error)
+
+// FailLeadFunc marks an active or converted lead as failed (removing any converted_leads row) and returns the new failed_leads ID.
 type FailLeadFunc = func(ctx context.Context, leadID int64, reason *string) (int64, error)
+
+// ReactivateLeadFunc returns a failed or converted lead to active status.
 type ReactivateLeadFunc = func(ctx context.Context, leadID int64) error
 
 // LeadTag service function types published on core.App under "crm.services.*".
+
+// CreateLeadTagFunc creates a lead tag with a trimmed unique name and normalized 6-digit hex color.
 type CreateLeadTagFunc = func(ctx context.Context, name, color string) (LeadTag, error)
+
+// UpdateLeadTagFunc updates an existing lead tag's name and color.
 type UpdateLeadTagFunc = func(ctx context.Context, tagID int64, name, color string) (LeadTag, error)
+
+// DeleteLeadTagFunc deletes a lead tag by ID.
 type DeleteLeadTagFunc = func(ctx context.Context, tagID int64) error
+
+// GetLeadTagFunc loads a lead tag by ID.
 type GetLeadTagFunc = func(ctx context.Context, tagID int64) (LeadTag, error)
+
+// SearchLeadTagsFunc searches lead tags by Lucene query and limit.
 type SearchLeadTagsFunc = func(ctx context.Context, query string, limit int) ([]LeadTag, error)
 
 // LeadUpdate service function types published on core.App under "crm.services.*".
+
+// CreateLeadUpdateFunc inserts a lead update entry.
 type CreateLeadUpdateFunc = func(ctx context.Context, input LeadUpdateWrite) (LeadUpdate, error)
+
+// UpdateLeadUpdateFunc updates an existing lead update entry.
 type UpdateLeadUpdateFunc = func(ctx context.Context, updateID int64, input LeadUpdateWrite) (LeadUpdate, error)
+
+// DeleteLeadUpdateFunc deletes a lead update entry by ID.
 type DeleteLeadUpdateFunc = func(ctx context.Context, updateID int64) error
+
+// GetLeadUpdateFunc loads a lead update entry by ID.
 type GetLeadUpdateFunc = func(ctx context.Context, updateID int64) (LeadUpdate, error)
+
+// SearchLeadUpdatesFunc lists lead updates for leadID (or all leads when <= 0) matching a substring query.
 type SearchLeadUpdatesFunc = func(ctx context.Context, leadID int64, query string, limit int) ([]LeadUpdate, error)
 
 func installServices(app *core.App) {

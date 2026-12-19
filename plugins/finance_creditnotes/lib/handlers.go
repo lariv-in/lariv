@@ -22,6 +22,7 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
+// installFragments registers the document, nav, and body HTML fragments with lariv.http_server.
 func installFragments(app *core.App) error {
 	if err := httplib.Register(app, fragments.FragDocument, httplib.HTMLFragFunc(renderDocument)); err != nil {
 		return err
@@ -44,6 +45,7 @@ func renderBody(_ *core.App, ctx context.Context) templ.Component {
 	return fragments.Body(fragments.PageFrom(ctx))
 }
 
+// renderPage picks FragDocument, FragNav, or FragBody from the request fetch mode and attaches page to ctx.
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, page fragments.Page) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Add("Vary", "Sec-Fetch-Dest")
@@ -57,6 +59,8 @@ func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, page frag
 	httplib.HTMLFragHandler(name).ServeHTTP(w, r.WithContext(ctx))
 }
 
+// resolveAccountingSidebarItem turns a bus SidebarItem into a fragments.SidebarItem,
+// omitting items whose RouteKey cannot be resolved and opening dropdowns with an active child.
 func resolveAccountingSidebarItem(app *core.App, it financeaccounts.SidebarItem, activeKey string) (fragments.SidebarItem, bool) {
 	if len(it.Children) > 0 {
 		out := fragments.SidebarItem{Title: it.Label}
@@ -118,6 +122,8 @@ func creditNotesAccountingSection(app *core.App) fragments.SidebarSection {
 	return sec
 }
 
+// listPage serves the paginated, sortable, Lucene-filtered credit notes list.
+// Invalid Lucene queries surface filterErr in the UI while keeping whereSQL as TRUE.
 func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, err := poolFromBus(app)
 	if err != nil {
@@ -265,6 +271,7 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// detailPage renders a read-only credit note detail view linking both its reversing and reversed journal entries.
 func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, err := poolFromBus(app)
 	if err != nil {

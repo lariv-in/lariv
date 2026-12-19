@@ -53,6 +53,9 @@ func contentTypeForFilename(name string) string {
 	}
 }
 
+// renderCachedRoute serves a matched route: raw files stream straight from the VFS,
+// while template routes clone BaseTmpl, execute with per-request funcs, and apply
+// GrapesJS theme asset, dotLottie, and navbar logo post-processing.
 func renderCachedRoute(ctx context.Context, app *core.App, cr *CachedRoute, w http.ResponseWriter, r *http.Request) {
 	if cr == nil {
 		http.NotFound(w, r)

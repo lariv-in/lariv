@@ -40,6 +40,8 @@ func resolveVnode(ctx context.Context, app *core.App, id *int64, slashPath strin
 	return fsLib.NodeInfo{}, errors.New("provide either id or path")
 }
 
+// splitDirAndName normalizes slashPath relative to "/" and splits it into parent
+// directory segments and a validated leaf filename for filesystem.services.create_file_at.
 func splitDirAndName(slashPath string) ([]string, string, error) {
 	cleaned := path.Clean("/" + strings.TrimSpace(slashPath))
 	if cleaned == "/" || cleaned == "." {
@@ -106,6 +108,8 @@ func execCreateVnode(ctx context.Context, app *core.App, sessionID, userID int64
 	}, nil
 }
 
+// execEditVnode enforces read-before-edit within a session and replaces only the
+// first occurrence of oldText in the target VNode.
 func execEditVnode(ctx context.Context, app *core.App, sessionID int64, id *int64, slashPath, oldText, newText string) (map[string]any, error) {
 	info, err := resolveVnode(ctx, app, id, slashPath)
 	if err != nil {

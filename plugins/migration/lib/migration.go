@@ -55,8 +55,13 @@ func AfterHooks(app *core.App) ([]AfterHook, error) {
 	return hooks, nil
 }
 
+// TxFunc runs a single migration step within a transaction whose local
+// search_path is set to the owning plugin's schema.
 type TxFunc func(context.Context, pgx.Tx) error
 
+// Migration defines a versioned schema change for a plugin.
+// The runner validates and applies Up in ascending Version order; Down is
+// stored for metadata/future rollback support and is not executed automatically.
 type Migration struct {
 	Name    string
 	Version int

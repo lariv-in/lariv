@@ -21,13 +21,15 @@ type ValidationError struct {
 	Message string
 }
 
+// Error returns the validation error message.
 func (e ValidationError) Error() string { return e.Message }
 
-// NotFoundError reports a missing document and maps to HTTP 404.
+// NotFoundError reports a missing document, revision, tag, or template and maps to HTTP 404.
 type NotFoundError struct {
 	Message string
 }
 
+// Error returns the not-found error message.
 func (e NotFoundError) Error() string { return e.Message }
 
 // ConflictError reports a concurrent modification and maps to HTTP 409.
@@ -35,8 +37,10 @@ type ConflictError struct {
 	Message string
 }
 
+// Error returns the conflict error message.
 func (e ConflictError) Error() string { return e.Message }
 
+// Revision source identifiers stored in documents.document_revisions.source.
 const (
 	RevisionSourceCreate   = "create"
 	RevisionSourceManual   = "manual"
@@ -155,6 +159,9 @@ func updateDocumentWithRevisionAndTags(
 	return updateDocumentFull(ctx, pool, id, docNumber, "", revisionNumber, issuedDate, content, luaScript, nil, false, tagIDs, syncTags, source, actorID, expectedUpdatedAt)
 }
 
+// updateDocumentFull locks the row FOR UPDATE, checks expectedUpdatedAt at microsecond
+// precision, and writes a revision only when document content/metadata fields change
+// (tag-only or template-only changes update updated_at without creating a revision).
 func updateDocumentFull(
 	ctx context.Context,
 	pool *pgxpool.Pool,

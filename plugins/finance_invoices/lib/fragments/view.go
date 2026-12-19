@@ -16,6 +16,7 @@ import (
 
 type pageContextKey struct{}
 
+// Page holds the top-level shell data rendered by Shell, Nav, and Body.
 type Page struct {
 	Title   string
 	Crumbs  []Crumb
@@ -24,20 +25,24 @@ type Page struct {
 	Modal   bool
 }
 
+// WithPage returns a derived context carrying page for fragment rendering.
 func WithPage(ctx context.Context, page Page) context.Context {
 	return context.WithValue(ctx, pageContextKey{}, page)
 }
 
+// PageFrom returns the Page attached to ctx via WithPage, or a zero Page.
 func PageFrom(ctx context.Context) Page {
 	page, _ := ctx.Value(pageContextKey{}).(Page)
 	return page
 }
 
+// Crumb represents one entry in the page breadcrumb trail.
 type Crumb struct {
 	Label string
 	Href  string
 }
 
+// SidebarItem represents one link or collapsible group in the left sidebar.
 type SidebarItem struct {
 	Title    string
 	Href     string
@@ -46,15 +51,18 @@ type SidebarItem struct {
 	Children []SidebarItem
 }
 
+// SidebarSection represents a titled group of SidebarItem entries.
 type SidebarSection struct {
 	Title string
 	Items []SidebarItem
 }
 
+// SidebarView holds the ordered sidebar sections rendered by Sidebar.
 type SidebarView struct {
 	Sections []SidebarSection
 }
 
+// StatusAction describes a quick status-transition button on the detail header.
 type StatusAction struct {
 	Label   string
 	Action  string
@@ -62,6 +70,7 @@ type StatusAction struct {
 	Color   string
 }
 
+// HubRow holds formatted cell values and action links for one invoice hub row.
 type HubRow struct {
 	IDText           string
 	Href             string
@@ -91,6 +100,7 @@ type HubExtraColumn struct {
 	Title string
 }
 
+// HubView holds table state, column metadata, rows, and sort headers for HubPage.
 type HubView struct {
 	Title                string
 	StorageKey           string
@@ -127,11 +137,13 @@ type HubView struct {
 	SortTotal            financecommon.SortHeader
 }
 
+// DetailPaymentTermLine holds one formatted installment row on DetailPage.
 type DetailPaymentTermLine struct {
 	DueDate string
 	Amount  string
 }
 
+// DetailLineRow holds formatted display values for one invoice line item on DetailPage.
 type DetailLineRow struct {
 	Product string
 	HSN     string
@@ -144,6 +156,7 @@ type DetailLineRow struct {
 	PostTax string
 }
 
+// PDFDoc holds rendered Typst source and collected asset metadata for PDFPreview and PDFBulk.
 type PDFDoc struct {
 	Title    string
 	Filename string
@@ -151,6 +164,7 @@ type PDFDoc struct {
 	Assets   string
 }
 
+// DetailView holds header fields, actions, line rows, and payment terms for DetailPage.
 type DetailView struct {
 	Title                string
 	Number               string
@@ -190,12 +204,14 @@ type DetailView struct {
 	CreditID             string
 }
 
+// StatusOption represents one selectable invoice status in InvoiceForm.
 type StatusOption struct {
 	Value    string
 	Label    string
 	Selected bool
 }
 
+// InvoiceFormView holds form field values, error text, and addon sections for InvoiceForm.
 type InvoiceFormView struct {
 	Title                   string
 	Action                  string
@@ -221,6 +237,7 @@ type InvoiceFormView struct {
 	Addons []templ.Component
 }
 
+// ConfirmFormView holds confirmation prompt fields for delete, convert, reset, and cancel modals.
 type ConfirmFormView struct {
 	Title      string
 	Message    string
@@ -233,6 +250,7 @@ type ConfirmFormView struct {
 	Reason     string
 }
 
+// PostFormView holds journal, timestamp, and line preview JSON for PostForm.
 type PostFormView struct {
 	Title          string
 	Action         string
@@ -245,6 +263,7 @@ type PostFormView struct {
 	LinesJSON      string
 }
 
+// PayFormView holds settlement amount, withholding tax, and journal inputs for PayForm.
 type PayFormView struct {
 	Title       string
 	Action      string

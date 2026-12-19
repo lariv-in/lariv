@@ -24,7 +24,7 @@ type LeadSourceChoice struct {
 	Label string
 }
 
-// LeadSourceChoices returns all valid lead sources in display order.
+// LeadSourceChoices lists all valid lead sources in display order.
 var LeadSourceChoices = []LeadSourceChoice{
 	{Value: LeadSourceWebForm, Label: "Web form"},
 	{Value: LeadSourceColdOutreach, Label: "Cold outreach"},
@@ -76,7 +76,7 @@ type Lead struct {
 	OrderExpectedDate  *time.Time
 }
 
-// LeadRecord pairs a Lead with its status, tag IDs/models, and resolved party/user fields.
+// LeadRecord pairs a Lead with its lifecycle status, tag IDs/models, and resolved party/user fields.
 type LeadRecord struct {
 	Lead
 	Status               string
@@ -96,6 +96,7 @@ type LeadRecord struct {
 }
 
 // LeadWrite carries validated fields for creating or updating a lead.
+// On update, TagIDs are synced only when ReplaceTags is true.
 type LeadWrite struct {
 	TransactingPartyID int64
 	Source             *string
@@ -166,6 +167,7 @@ type ValidationError struct {
 	Message string
 }
 
+// Error returns the validation failure message.
 func (e ValidationError) Error() string { return e.Message }
 
 // NotFoundError marks missing records (HTTP 404).
@@ -173,13 +175,15 @@ type NotFoundError struct {
 	Message string
 }
 
+// Error returns the not-found failure message.
 func (e NotFoundError) Error() string { return e.Message }
 
-// ConflictError marks state/uniqueness conflicts (HTTP 409/422).
+// ConflictError marks state/uniqueness conflicts (HTTP 422 in statusFor).
 type ConflictError struct {
 	Message string
 }
 
+// Error returns the conflict failure message.
 func (e ConflictError) Error() string { return e.Message }
 
 func modelFromBus(app *core.App, key string) (*pgdb.Model, error) {

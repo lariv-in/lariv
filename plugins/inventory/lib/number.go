@@ -57,6 +57,8 @@ func parseKind(raw string) (string, bool) {
 	}
 }
 
+// formatMovementNumber expands {{FISCAL_CODE}}, {{YYYY}}, {{YY}}, {{SEQ}},
+// {{FISCAL_SEQ}}, and {{TYPE}} in UTC, falling back to defaultMovementNumberFormat.
 func formatMovementNumber(format string, datetime time.Time, seq, fiscalSeq int64, kind string) string {
 	if strings.TrimSpace(format) == "" {
 		format = defaultMovementNumberFormat

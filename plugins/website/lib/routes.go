@@ -49,6 +49,9 @@ func publicHandler(fn routeHandlerFunc) func(*core.App) (http.Handler, error) {
 	}
 }
 
+// installRoutes replaces GET /{$} (preserving any prior handler as fallback) and mounts
+// 18 public and /dashboard/website* routes, adding _partial variants for every GET/QUERY
+// mount and _nav variants for every GET mount (40 registered handlers total).
 func installRoutes(app *core.App) error {
 	var prevHomeGetter core.AppGetter[httplib.Route]
 	if routes, ok := app.GetItem[*map[string]core.AppGetter[httplib.Route]]("routes"); ok && routes != nil {

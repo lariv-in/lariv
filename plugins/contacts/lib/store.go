@@ -18,6 +18,7 @@ type ValidationError struct {
 	Message string
 }
 
+// Error returns the validation failure message.
 func (e ValidationError) Error() string { return e.Message }
 
 // NotFoundError reports a missing contact and maps to HTTP 404.
@@ -25,6 +26,7 @@ type NotFoundError struct {
 	Message string
 }
 
+// Error returns the not-found message.
 func (e NotFoundError) Error() string { return e.Message }
 
 // ForbiddenError reports an unauthorized action and maps to HTTP 403.
@@ -32,6 +34,7 @@ type ForbiddenError struct {
 	Message string
 }
 
+// Error returns the forbidden message.
 func (e ForbiddenError) Error() string { return e.Message }
 
 type dbQuerier interface {
@@ -132,6 +135,7 @@ func listContacts(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, lu
 		return nil, 0, err
 	}
 
+	// Project only enabled table columns (always selecting c.id for links and picker values).
 	selectCols := []string{"c.id"}
 	type colEntry struct {
 		key  string
@@ -186,6 +190,8 @@ func listContacts(ctx context.Context, pool *pgxpool.Pool, model *pgdb.Model, lu
 	return out, total, rows.Err()
 }
 
+// shiftPlaceholders bumps every $N parameter marker by offset so a Lucene subquery
+// can be embedded inside an outer query without placeholder collisions.
 func shiftPlaceholders(sql string, offset int) string {
 	if offset <= 0 {
 		return sql
@@ -322,6 +328,7 @@ func searchContacts(ctx context.Context, q dbQuerier, query string, limit int) (
 	return out, rows.Err()
 }
 
+// likePattern lower-cases needle and escapes LIKE metacharacters for ESCAPE '\'.
 func likePattern(needle string) string {
 	escaped := strings.ToLower(needle)
 	escaped = strings.ReplaceAll(escaped, `\`, `\\`)

@@ -12,6 +12,8 @@ import (
 // layout, so stored values carry over. Unknown bits are kept as they are.
 type Permissions int32
 
+// Unix-style 12-bit permission flags: owner (bits 0–2), role (bits 3–5),
+// other (bits 6–8), and all (bits 9–11). The All* bits apply to every actor.
 const (
 	UserRead    Permissions = 1 << 0
 	UserWrite   Permissions = 1 << 1
@@ -30,6 +32,7 @@ const (
 // Right is one access right checked on a node.
 type Right int
 
+// Access rights corresponding to the read, write, and execute permission bits.
 const (
 	RightRead Right = iota
 	RightWrite
@@ -46,7 +49,8 @@ func DefaultNew() Permissions {
 	return ForOwner() | RoleRead
 }
 
-// Legacy is the fully open preset, used for items created by services without an actor.
+// Legacy is the fully open preset (0777: User/Role/Other read, write, execute; All bits unset),
+// used for items created by services without an actor.
 func Legacy() Permissions {
 	return UserRead | UserWrite | UserExecute |
 		RoleRead | RoleWrite | RoleExecute |
@@ -165,8 +169,11 @@ var ErrForbidden = errors.New("you do not have access to this item")
 
 // Access is the owner, role, and permission bits of one document or template.
 type Access struct {
-	OwnerID     *int64
-	Role        *string
+	// OwnerID is the owning user's ID, or nil when unowned.
+	OwnerID *int64
+	// Role is the role name matched against actor.Role, or nil when unset.
+	Role *string
+	// Permissions stores the Unix-style access bitmask for the item.
 	Permissions Permissions
 }
 

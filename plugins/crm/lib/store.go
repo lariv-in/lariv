@@ -24,6 +24,7 @@ type dbQuerier interface {
 	QueryRow(ctx context.Context, sql string, arguments ...any) pgx.Row
 }
 
+// DefaultTagColor is the fallback hex color used when a tag color is omitted or random selection fails.
 const DefaultTagColor = "#6366f1"
 
 var tagColorPalette = []string{
@@ -67,6 +68,7 @@ func appendLeadTimelineTx(ctx context.Context, q dbQuerier, leadID int64, conten
 	return err
 }
 
+// syncLeadTagsTx replaces all tag links for leadID, deduplicating and sorting IDs so inserts occur deterministically.
 func syncLeadTagsTx(ctx context.Context, q dbQuerier, leadID int64, tagIDs []int64) error {
 	if _, err := q.Exec(ctx, `DELETE FROM crm.lead_tag_links WHERE lead_id = $1`, leadID); err != nil {
 		return err
@@ -268,6 +270,7 @@ func convertLead(ctx context.Context, pool *pgxpool.Pool, leadID int64) (int64, 
 	return convertedID, nil
 }
 
+// failLead transitions an active or converted lead to failed status. Converting back requires reactivateLead.
 func failLead(ctx context.Context, pool *pgxpool.Pool, leadID int64, reason *string) (int64, error) {
 	if leadID <= 0 {
 		return 0, ValidationError{Message: "invalid lead id"}
@@ -335,6 +338,7 @@ func failLead(ctx context.Context, pool *pgxpool.Pool, leadID int64, reason *str
 	return failedID, nil
 }
 
+// reactivateLead deletes a lead's failed_leads row (checked first) or converted_leads row to return it to active.
 func reactivateLead(ctx context.Context, pool *pgxpool.Pool, leadID int64) error {
 	if leadID <= 0 {
 		return ValidationError{Message: "invalid lead id"}
@@ -573,6 +577,8 @@ func leadOrderByClause(sort string) string {
 	}
 }
 
+// LeadListRow is a summary row returned by listLeads and crm.services.search_leads.
+// ConvertedID or FailedID is populated when the lead is in that terminal state.
 type LeadListRow struct {
 	LeadID             int64
 	ConvertedID        int64
@@ -1113,6 +1119,8 @@ func listLeadTimelines(ctx context.Context, pool *pgxpool.Pool, leadID int64) ([
 	return result, rows.Err()
 }
 
+// shiftPlaceholders bumps positional SQL placeholders ($1, $2, ...) by offset so a
+// model-generated subquery can be embedded inside a larger parameterized query.
 func shiftPlaceholders(sql string, offset int) string {
 	if offset == 0 {
 		return sql

@@ -171,6 +171,8 @@ func pageNavHref(baseHref, query, sort string, page int, columns string, pageSiz
 	return baseHref + "?" + v.Encode()
 }
 
+// routeQueryValues reads form fields from the multipart body (up to 10 MiB) on RFC 10008
+// QUERY requests when present, falling back to URL query parameters.
 func routeQueryValues(r *http.Request) url.Values {
 	if r.Method == httplib.MethodQuery {
 		_ = r.ParseMultipartForm(10 << 20)

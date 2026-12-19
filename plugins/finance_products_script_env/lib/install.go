@@ -8,6 +8,9 @@ import (
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 )
 
+// Install registers the contextual, read-only get_product Lua binding in
+// script_env. If script_env.services.register_contextual is absent or nil,
+// Install returns nil without registering anything; a nil app returns an error.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -46,6 +49,7 @@ func Install(app *core.App) error {
 	return nil
 }
 
+// asInt64 converts int64, int, or float64 (truncating any fractional part) to int64.
 func asInt64(v any) (int64, bool) {
 	switch n := v.(type) {
 	case int64:

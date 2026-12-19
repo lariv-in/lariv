@@ -130,6 +130,8 @@ func routeTable() []routeSpec {
 	}
 }
 
+// installRoutes mounts every route in routeTable behind users.guards.auth and users.current_user.
+// Routes marked partial also mount _partial (GET/QUERY) and _nav (GET) variants.
 func installRoutes(app *core.App) error {
 	for _, spec := range routeTable() {
 		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guardedHandler(spec.handle)); err != nil {

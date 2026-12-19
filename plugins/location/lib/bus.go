@@ -1,22 +1,25 @@
+// Package lib implements the lariv.location plugin, which registers the
+// <lariv-location-button> custom element and pins a geolocation permission
+// button to the topbar for signed-in users.
+//
+// Bus keys consumed:
+//
+//	html_frags          *map[string]httplib.HTMLFrag          (from lariv.http_server)
+//	web_components      *map[string]webcomponents.Component   (from lariv.web_components)
+//	topbar_buttons      *[]webcomponents.TopbarButton         (from lariv.web_components; via AddTopbarButton)
+//	users.current_user  func(context.Context) (int64, string, bool, bool) (from lariv.users)
+//
+// Bus entries published:
+//
+//	web_components["lariv-location-button"]  permission button custom element (Provide)
+//	html_frags["lariv.location.button"]      topbar fragment for signed-in viewers (Register)
+//	topbar_buttons["location.permission"]    topbar pin at Order 50 (Register)
+//
+// When the viewer responds to the geolocation prompt, the button dispatches
+// lariv:location-permission on document with detail { permission, coarse, fine }.
+// Permission is "granted", "denied", or "prompt"; coarse and fine are each
+// "granted", "denied", or "error". Other plugins, including hr attendance,
+// subscribe to this event.
 package lib
 
-// The location plugin reads and publishes these keys on core.App.
-//
-// Consumed:
-//
-//	html_frags          fragment registry, set by lariv.http_server.
-//	web_components      custom element registry, set by lariv.web_components.
-//	topbar_buttons      topbar button collection, set by lariv.web_components.
-//	users.current_user  effective user id, role, and superuser flag.
-//
-// Published:
-//
-//	web_components["lariv-location-button"] permission button custom element.
-//	html_frags["lariv.location.button"]     topbar fragment for signed-in viewers.
-//	topbar_buttons["location.permission"]   pin that asks for coarse and fine location.
-//
-// When the viewer answers, the button dispatches lariv:location-permission on document.
-// detail.permission is "granted", "denied", or "prompt". detail.coarse and detail.fine
-// report each accuracy request as "granted", "denied", or "error". Other plugins,
-// including hr attendance, subscribe in response.
 const busNamespace = "location"

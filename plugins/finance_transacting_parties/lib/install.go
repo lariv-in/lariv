@@ -15,6 +15,8 @@ func routeKey(app *core.App, name string) string {
 	return k
 }
 
+// Install registers HTML fragments, guarded routes, the party_chrome service,
+// and the Accounting sidebar entry for transacting parties.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")

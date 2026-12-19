@@ -25,7 +25,7 @@ func installMigration(app *core.App) error {
 
 func createCRMUp(ctx context.Context, tx pgx.Tx) error {
 	// pgx Exec uses the extended protocol and rejects multiple statements in one call.
-	// search_path during Up is only the crm schema, so customer.* and users.* are qualified.
+	// search_path during Up is only the crm schema, so transacting_party.* and users.* are qualified.
 	statements := []string{
 		`CREATE TABLE leads (
 			id bigserial PRIMARY KEY,

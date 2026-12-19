@@ -12,7 +12,8 @@ import (
 
 const routeOwner = "finance_creditnotes"
 
-// AllowAccess is the credit-note allowlist. Empty until a deployment grants a role.
+// AllowAccess is the credit-note allowlist. Empty until a deployment grants a role,
+// so only superusers can access credit note routes by default.
 const AllowAccess = "finance_creditnotes.access"
 
 const (
@@ -36,6 +37,8 @@ var routeTable = []routeSpec{
 	{nameDetail, http.MethodGet, "/dashboard/finance-credit-notes/c/{id}", detailPage},
 }
 
+// installRoutes initializes the empty AllowAccess allowlist and mounts each routeTable entry
+// along with /partials (GET, QUERY) and /nav (GET) variants behind users.guards.auth.
 func installRoutes(app *core.App) error {
 	if err := usersLib.SetAllowlist(app, AllowAccess, nil); err != nil {
 		return err
@@ -58,6 +61,7 @@ func installRoutes(app *core.App) error {
 	return nil
 }
 
+// guardedHandler wraps handle in users.guards.auth and enforces AllowAccess (superusers bypass).
 func guardedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
 	return func(a *core.App) (http.Handler, error) {
 		guard, ok := a.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", "auth")

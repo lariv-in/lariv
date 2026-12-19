@@ -56,6 +56,7 @@ func runScriptTool() ToolDefinition {
 	}
 }
 
+// prefixLariv ensures script_env binding names match the Lua `lariv.` global table.
 func prefixLariv(s string) string {
 	if strings.HasPrefix(s, "lariv.") {
 		return s

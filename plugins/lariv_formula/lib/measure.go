@@ -10,6 +10,7 @@ import (
 // VariableType identifies the physical/numeric domain of a formula variable.
 type VariableType string
 
+// Supported VariableType domains.
 const (
 	TypeLength   VariableType = "length"
 	TypeWeight   VariableType = "weight"
@@ -93,6 +94,7 @@ var unitScales = map[VariableType]map[string]Decimal{
 	},
 }
 
+// mustDec parses a trusted literal unit factor at init time and panics on error.
 func mustDec(s string) Decimal {
 	d, err := ParseDecimal(s)
 	if err != nil {
@@ -139,8 +141,9 @@ func UnitsForType(t VariableType) []string {
 
 // VariableDef defines one variable in a product or template schema.
 type VariableDef struct {
-	Type         VariableType `json:"type"`
-	AcceptedUnit string       `json:"accepted_unit"`
+	Type VariableType `json:"type"`
+	// AcceptedUnit is the unit that supplied Measures are converted into before evaluation.
+	AcceptedUnit string `json:"accepted_unit"`
 }
 
 // VariableSchema maps variable names to their definitions.

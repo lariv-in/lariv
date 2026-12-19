@@ -16,6 +16,9 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
+// requestValues extracts form values by HTTP method: QUERY reads the bounded
+// request body (1 MiB) and fills missing keys from the URL query string;
+// POST/PUT parse form/multipart data; GET reads the URL query string.
 func requestValues(r *http.Request) url.Values {
 	if r.Method == httplib.MethodQuery {
 		vals := queryBodyValues(r)

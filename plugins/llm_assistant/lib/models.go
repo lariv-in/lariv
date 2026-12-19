@@ -40,6 +40,7 @@ const (
 // PartKind classifies a persisted message part.
 type PartKind string
 
+// Known PartKind values stored in session_message_parts.kind.
 const (
 	PartKindText                PartKind = "text"
 	PartKindInlineData          PartKind = "inline_data"

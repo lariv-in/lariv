@@ -7,7 +7,7 @@ import (
 
 const (
 	tagColorMask    = 0x00ffffff
-	defaultTagColor = 0x006366f1
+	defaultTagColor = 0x006366f1 // indigo (#6366f1), matching migration default 6514417
 )
 
 // FormatTagColor formats a 24-bit RGB tag color as a #rrggbb hex string.
@@ -19,6 +19,7 @@ func u24ToHex(color uint32) string {
 	return fmt.Sprintf("#%06x", color&tagColorMask)
 }
 
+// hexToU24 parses a 6-digit hex color string (with or without leading '#') into a 24-bit RGB value.
 func hexToU24(raw string) (uint32, bool) {
 	s := strings.TrimSpace(raw)
 	if len(s) > 0 && s[0] == '#' {

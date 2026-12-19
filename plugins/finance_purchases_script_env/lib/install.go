@@ -6,10 +6,12 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	financepurchases "github.com/lariv-in/lariv/plugins/finance_purchases/lib"
-	llmassistant "github.com/lariv-in/lariv/plugins/llm_assistant/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
 )
 
+// Install registers the contextual, read-only search_purchases Lua binding in
+// script_env and the HITL-gated delete_draft_purchase binding in script_env.
+// Missing registrar services are silently skipped; a nil app returns an error.
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -50,8 +52,8 @@ func Install(app *core.App) error {
 			})
 		})
 	}
-	if regHITL, ok := app.GetItem[llmassistant.RegisterHITLFunc]("llm_assistant", "services", "register_hitl"); ok && regHITL != nil {
-		regHITL(llmassistant.HITLBinding{
+	if regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl"); ok && regHITL != nil {
+		regHITL(scriptenv.HITLBinding{
 			Name: "delete_draft_purchase",
 			Doc:  "delete_draft_purchase({ id }) -> { deleted, id } // requires human approval",
 			Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
@@ -80,6 +82,7 @@ func Install(app *core.App) error {
 	return nil
 }
 
+// asInt64 converts int64, int, or float64 (truncating any fractional part) to int64.
 func asInt64(v any) (int64, bool) {
 	switch n := v.(type) {
 	case int64:

@@ -89,6 +89,8 @@ func requestValues(r *http.Request) (url.Values, error) {
 	return r.PostForm, nil
 }
 
+// queryBody parses RFC 10008 QUERY request bodies (multipart or urlencoded)
+// capped at maxFormBytes without mutating r.PostForm.
 func queryBody(r *http.Request) (url.Values, error) {
 	contentType := r.Header.Get("Content-Type")
 	if contentType == "" {

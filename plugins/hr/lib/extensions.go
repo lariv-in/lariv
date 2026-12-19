@@ -69,14 +69,20 @@ type EmployeeBulkAction struct {
 	Allowed func(app *core.App, ctx context.Context) bool
 }
 
-// extension key constants.
+// Extension bus key constants under the RouteOwner ("hr") namespace.
 const (
-	SidebarItemsKey          = "sidebar_items"
-	EmployeeDetailLinksKey   = "employee_detail_links"
+	// SidebarItemsKey stores *map[string]any of SidebarItem entries keyed by Key.
+	SidebarItemsKey = "sidebar_items"
+	// EmployeeDetailLinksKey stores *map[string]any of EmployeeDetailLink entries keyed by Key.
+	EmployeeDetailLinksKey = "employee_detail_links"
+	// EmployeeDetailActionsKey stores *map[string]any of EmployeeDetailAction entries keyed by Key.
 	EmployeeDetailActionsKey = "employee_detail_actions"
-	EmployeeBulkActionsKey   = "employee_bulk_actions"
-	PreferencesAddonsKey     = "preferences_addons"
-	RouteOwner               = "hr"
+	// EmployeeBulkActionsKey stores *map[string]any of EmployeeBulkAction entries keyed by Key.
+	EmployeeBulkActionsKey = "employee_bulk_actions"
+	// PreferencesAddonsKey stores *map[string]any of PreferencesAddon entries keyed by ID.
+	PreferencesAddonsKey = "preferences_addons"
+	// RouteOwner is the httplib route owner and bus namespace for the HR plugin.
+	RouteOwner = "hr"
 )
 
 // SeedExtensions creates the seeded bus maps in Provide.

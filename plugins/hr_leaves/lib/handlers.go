@@ -60,6 +60,8 @@ func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, status in
 	} else if isPartial {
 		name = fragments.FragBody
 	}
+	// Preserve modal wrapping only on GET partial requests so 422 validation
+	// responses replace the open <lariv-form> inline without nesting a modal.
 	page.Modal = page.Modal && r.Method == http.MethodGet && isPartial
 	if page.Menu == "" {
 		page.Menu = leaveMenu(r.URL.Path)
@@ -107,6 +109,8 @@ func userID(app *core.App, r *http.Request) int64 {
 	return id
 }
 
+// actorMayApprove reports whether actorID is a superuser or the direct manager
+// recorded in hr.hr_employees for targetUserID.
 func actorMayApprove(ctx context.Context, pool *pgxpool.Pool, actorID int64, isSuper bool, targetUserID int64) bool {
 	if isSuper {
 		return true

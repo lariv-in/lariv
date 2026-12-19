@@ -16,7 +16,9 @@ import (
 var attendancePunchComponentSource string
 
 const (
-	AllowView   = "hr_attendance.view"
+	// AllowView gates listing, viewing, and punching attendance records.
+	AllowView = "hr_attendance.view"
+	// AllowMutate gates manual create, edit, and delete attendance routes.
 	AllowMutate = "hr_attendance.mutate"
 )
 
@@ -45,6 +47,9 @@ func registerComponents(app *core.App) error {
 	})
 }
 
+// Install registers the lariv-attendance-punch web component, HTML fragments,
+// 11 route specs (22 mounted handlers), fail-closed allowlists, HR sidebar item,
+// dashboard addon tile, and the startup hook for the auto-timeout worker.
 func Install(app *core.App) error {
 	if err := registerComponents(app); err != nil {
 		return err

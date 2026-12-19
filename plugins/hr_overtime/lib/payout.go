@@ -79,6 +79,8 @@ func FormatINR(v float64) string {
 	return fmt.Sprintf("%s%s.%02d", prefix, s, frac)
 }
 
+// EmployeePayoutSummary holds aggregated overtime hours and INR payout totals
+// for a single employee.
 type EmployeePayoutSummary struct {
 	UserID         int64
 	EmployeeName   string

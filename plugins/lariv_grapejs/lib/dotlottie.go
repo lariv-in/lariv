@@ -3,8 +3,11 @@ package lib
 import "strings"
 
 const (
+	// DotLottieCDNVersion is the pinned @lottiefiles/dotlottie-wc version.
 	DotLottieCDNVersion = "0.9.17"
-	DotLottieCDNURL     = "https://unpkg.com/@lottiefiles/dotlottie-wc@0.9.17/dist/dotlottie-wc.js"
+	// DotLottieCDNURL is the module URL injected when HTML uses <dotlottie-wc>.
+	DotLottieCDNURL = "https://unpkg.com/@lottiefiles/dotlottie-wc@0.9.17/dist/dotlottie-wc.js"
+	// DotLottieScriptAttr marks the injected script tag so InjectDotLottieScript stays idempotent.
 	DotLottieScriptAttr = "data-lariv-dotlottie"
 )
 

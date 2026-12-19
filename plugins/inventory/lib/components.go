@@ -12,7 +12,8 @@ var movementLinesJS string
 
 const movementLinesTag = "lariv-input-movement-lines"
 
-// RegisterComponents registers the movement line editor.
+// RegisterComponents registers the embedded lariv-input-movement-lines custom
+// element with lariv.web_components.
 func RegisterComponents(app *core.App) error {
 	return webcomponents.Register(app, webcomponents.Component{
 		Tag:    movementLinesTag,

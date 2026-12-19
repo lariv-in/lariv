@@ -155,6 +155,8 @@ BEGIN
 END
 $fn$`
 
+// installMigration registers schema migrations create_logs (v1) and compact_logs (v2)
+// under plugin key "logging" and attaches AfterMigrate as a post-migration hook.
 func installMigration(app *core.App) error {
 	registry, ok := app.GetItem[*migration.Registry]("migrations")
 	if !ok || registry == nil {
@@ -207,6 +209,10 @@ func createLogsUp(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
+// compactLogsUp is a one-way migration (Down is nil) that normalizes table names into
+// logging.log_tables, converts log_kind to an enum, compacts v1 {"before","after"}
+// updates into {"field":{"from","to"}} diffs, drops empty no-op updates, and swaps
+// v1 GIN/trigram indexes for (table_id, row_id) and BRIN(created_at).
 func compactLogsUp(ctx context.Context, tx pgx.Tx) error {
 	statements := []string{
 		`CREATE TABLE IF NOT EXISTS log_tables (

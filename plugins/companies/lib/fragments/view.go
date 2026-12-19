@@ -19,13 +19,15 @@ type Page struct {
 	Crumbs  []Crumb
 	Sidebar templ.Component
 	Main    templ.Component
-	Modal   bool
+	Modal   bool // When true on a partial GET, Shell/Body wraps Main in <lariv-modal>.
 }
 
+// WithPage returns a derived context carrying page for fragment rendering.
 func WithPage(ctx context.Context, page Page) context.Context {
 	return context.WithValue(ctx, pageKey{}, page)
 }
 
+// PageFrom extracts the Page attached by WithPage, or a zero Page if absent.
 func PageFrom(ctx context.Context) Page {
 	p, _ := ctx.Value(pageKey{}).(Page)
 	return p
@@ -42,11 +44,13 @@ type SidebarView struct {
 	Sections []SidebarSection
 }
 
+// SidebarSection is one titled group of navigation links in the sidebar.
 type SidebarSection struct {
 	Title string
 	Items []SidebarItem
 }
 
+// SidebarItem is one navigation link inside a SidebarSection.
 type SidebarItem struct {
 	Title  string
 	Href   string
@@ -102,7 +106,7 @@ type ListView struct {
 type PickerView struct {
 	Action     string
 	CreateHref string
-	ForID      string
+	ForID      string // Target foreign-key input ID notified when a row is selected.
 	Multi      bool
 	Query      string
 	Schema     string

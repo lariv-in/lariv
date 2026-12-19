@@ -9,6 +9,7 @@ import (
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
 )
 
+// installMigration registers schema migration v1 (create_finance_payments) on the app migration registry.
 func installMigration(app *core.App) error {
 	registry, ok := app.GetItem[*migration.Registry]("migrations")
 	if !ok || registry == nil {

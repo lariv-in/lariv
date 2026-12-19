@@ -112,12 +112,19 @@ func ParseChatInput(raw []byte) (ChatInput, error) {
 
 // Chat is implemented by backends to drive a single <lariv-chat> WebSocket connection.
 type Chat interface {
+	// Stream yields outbound messages until ctx is cancelled or the backend ends the stream.
 	Stream(ctx context.Context) iter.Seq2[ChatMessage, error]
+	// Send handles a user message or HITL approval/denial payload from the client.
 	Send(ctx context.Context, input ChatInput) error
+	// Stop cancels any in-flight generation requested by the client.
 	Stop(ctx context.Context) error
 }
 
 // ChatWSHandler returns an http.Handler that upgrades to a WebSocket and drives chat.
+// Outbound writes are serialized through a bounded channel (capacity 64). On read failure
+// it cancels ctx, waits for Stream to exit, closes the write channel, and drains queued writes.
+// Origin validation is intentionally permissive (CheckOrigin returns true); enforce origin
+// checks in host middleware when required.
 func ChatWSHandler(chat Chat) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := chatWSUpgrader.Upgrade(w, r, nil)

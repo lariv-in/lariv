@@ -179,6 +179,8 @@ func applyOne(ctx context.Context, db DB, userID, pageID int64, op *ClientOp) (S
 	}
 }
 
+// applyCreate inserts a new todo item idempotently by client_id. Empty client_id
+// or a page not owned by userID yields a delete event so the client reconciles.
 func applyCreate(ctx context.Context, db DB, userID, pageID int64, op *ClientOp) (ServerEvent, SpliceReject, bool, error) {
 	if op.ClientID == "" {
 		return deleteEvent(op.OpID, nil, ""), SpliceReject{}, true, nil
@@ -350,6 +352,7 @@ func ApplySplice(title string, index, deleteCount uint32, insert string) string 
 	return string(out)
 }
 
+// ensureClientID backfills a UUID client_id for legacy rows missing one during snapshot load.
 func ensureClientID(ctx context.Context, db DB, row Item) (Item, error) {
 	if row.ClientID != nil && *row.ClientID != "" {
 		return row, nil
@@ -449,6 +452,7 @@ func ownedTodos(ctx context.Context, db DB, userID, pageID int64) ([]Item, error
 	return out, rows.Err()
 }
 
+// nextOrder returns one past the highest sort_order on the page, saturating at math.MaxInt64.
 func nextOrder(ctx context.Context, db DB, userID, pageID int64) (int64, error) {
 	var order *int64
 	err := db.QueryRow(ctx, `
@@ -494,6 +498,7 @@ func findByClientID(ctx context.Context, db DB, userID, pageID int64, clientID s
 	return &item, rows.Err()
 }
 
+// findOwned locates a todo item owned by userID on pageID, preferring client_id over id.
 func findOwned(ctx context.Context, db DB, userID, pageID int64, id *int64, clientID string) (*Item, error) {
 	if clientID != "" {
 		row, err := findByClientID(ctx, db, userID, pageID, clientID)
@@ -569,7 +574,7 @@ func isUniqueViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
-// MarshalJSON encodes the event with the Rust serde field names.
+// MarshalJSON encodes the event as a tagged JSON object for the checklist WebSocket protocol.
 func (e ServerEvent) MarshalJSON() ([]byte, error) {
 	switch e.kind {
 	case "upsert":

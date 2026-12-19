@@ -29,6 +29,7 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
+// installFragments registers the document, nav, and body HTML fragments with lariv.http_server.
 func installFragments(app *core.App) error {
 	if err := httplib.Register(app, fragments.FragDocument, httplib.HTMLFragFunc(renderDocument)); err != nil {
 		return err
@@ -51,6 +52,8 @@ func renderBody(_ *core.App, ctx context.Context) templ.Component {
 	return fragments.Body(fragments.PageFrom(ctx))
 }
 
+// renderPage picks FragDocument, FragNav, or FragBody from the request fetch mode.
+// page.Modal is honored only for GET partial requests so form submissions never nest modals.
 func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, page fragments.Page) {
 	w.Header().Set("Cache-Control", "no-store")
 	isPartial := httplib.IsPartial(r)
@@ -65,6 +68,8 @@ func renderPage(app *core.App, w http.ResponseWriter, r *http.Request, page frag
 	httplib.HTMLFragHandler(name).ServeHTTP(w, r.WithContext(ctx))
 }
 
+// renderFormError renders page inline (Modal=false) with HTTP 422, bypassing HTMLFragHandler
+// so the non-200 status code is preserved for lariv-form replacement.
 func renderFormError(app *core.App, w http.ResponseWriter, r *http.Request, page fragments.Page) {
 	page.Modal = false
 	ctx := fragments.WithPage(httplib.ContextWithApp(r.Context(), app), page)
@@ -155,6 +160,7 @@ func parsePositiveInt64(raw string) int64 {
 	return v
 }
 
+// parseIDList splits a comma-separated ID list, dropping non-positive values and duplicates while preserving order.
 func parseIDList(raw string) []int64 {
 	if strings.TrimSpace(raw) == "" {
 		return nil

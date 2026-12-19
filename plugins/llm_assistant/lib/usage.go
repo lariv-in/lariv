@@ -70,7 +70,7 @@ func (c ContextUsageView) ProgressClass() string {
 	}
 }
 
-// FormatTokenCount formats a token count compactly (e.g. 842, 1.2k, 12k, 1.0M).
+// FormatTokenCount formats a token count compactly (e.g. 842, 1.2k, 12k, 1M, 1.5M).
 func FormatTokenCount(n uint32) string {
 	switch {
 	case n >= 1_000_000:

@@ -7,19 +7,27 @@ import (
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 )
 
-// QtySign says whether a movement line adds to or subtracts from on-hand quantity.
+// QtySign specifies whether a movement line adds to or subtracts from on-hand quantity.
 type QtySign int
 
 const (
+	// QtyAdd adds the line's converted quantity to the running total (in movements
+	// and process movement output lines).
 	QtyAdd QtySign = iota
+	// QtySubtract subtracts the line's converted quantity from the running total
+	// (out movements and process movement input lines).
 	QtySubtract
 )
 
 // QtyLine is one movement line contributing to a stock's on-hand quantity.
 type QtyLine struct {
-	Sign    QtySign
-	Qty     formula.Decimal
+	// Sign controls whether Qty is added to or subtracted from the stock balance.
+	Sign QtySign
+	// Qty is the line quantity in QtyUnit.
+	Qty formula.Decimal
+	// QtyUnit is the unit of Qty (length/weight units are converted to the stock's display unit).
 	QtyUnit string
+	// QtyType is the formula variable type name and must match the stock's type.
 	QtyType string
 }
 

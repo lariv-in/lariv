@@ -16,10 +16,17 @@ import (
 // there would otherwise leave the real column searchable.
 var ErrUnknownLuceneExclude = errors.New("pgdb: lucene exclude names no field")
 
+// Model describes a PostgreSQL table, its typed columns, and its Lucene search
+// configuration. Pointer identity of each ModelField in Fields matters when
+// building queries.
 type Model struct {
-	Table  string
+	// Table is the unqualified PostgreSQL table name.
+	Table string
+	// Schema optionally qualifies Table (e.g. "public"); empty omits the schema.
 	Schema string
 
+	// Fields lists the model's columns in order. Pass these exact values into
+	// query builders and predicates so field membership checks succeed.
 	Fields []ModelField
 
 	// DefaultSearchField is the column name used for Lucene terms that have
@@ -239,12 +246,15 @@ func (m *Model) tableIdent() string {
 	return pgx.Identifier{m.Table}.Sanitize()
 }
 
+// DBTX is the common query execution interface satisfied by *pgxpool.Pool,
+// *pgx.Conn, and pgx.Tx.
 type DBTX interface {
 	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
+// FieldValues pairs a ModelField with a value for Insert or Update.
 type FieldValues struct {
 	Field ModelField
 	Value any
@@ -253,7 +263,10 @@ type FieldValues struct {
 // SqlType is a PostgreSQL type name, such as "text" or "timestamptz".
 type SqlType string
 
+// ModelField is the non-generic interface satisfied by *Field[T] for storing
+// heterogeneous columns on a Model.
 type ModelField interface {
+	// Name returns the column name.
 	Name() string
 	// IsComputed reports a field with no table column. It is never written to SQL.
 	IsComputed() bool
@@ -262,8 +275,12 @@ type ModelField interface {
 	// SqlType returns the PostgreSQL type for this field.
 	// An empty type with no error means the caller should not emit a cast.
 	SqlType() (SqlType, error)
+	// IsRequired reports whether Insert requires a value when the field has no default.
 	IsRequired() bool
+	// Constraints returns the rules and relations attached to this field.
 	Constraints() []Constraint
+	// Default returns the configured default value, or nil if none is set.
 	Default() any
+	// HasDefault reports whether a default value was configured on this field.
 	HasDefault() bool
 }

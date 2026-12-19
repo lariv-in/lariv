@@ -14,6 +14,7 @@ import (
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
+// Context keys populated by session middleware and WithActor.
 const (
 	// CtxUser is the effective user (*User).
 	CtxUser = "$user"
@@ -105,6 +106,8 @@ func WithActor(ctx context.Context, actor Actor) context.Context {
 	return withSession(ctx, Session{Actual: u, Effective: u})
 }
 
+// withSessionDefaultTZ strips password secrets from both users before attaching
+// the Session and its string-keyed context values (CtxUser, CtxRole, CtxTZ, CtxActualUser).
 func withSessionDefaultTZ(ctx context.Context, session Session, fallbackTZ string) context.Context {
 	session.Effective.Password = nil
 	session.Effective.PasswordSalt = nil
@@ -182,6 +185,9 @@ func readSession(app *core.App, r *http.Request) (Session, error) {
 	return Session{Effective: effective, Actual: user}, nil
 }
 
+// resolveEffective applies the effective-user cookie only when the logged-in
+// user is a superuser and the target exists and is not itself a superuser.
+// Invalid or disallowed cookies silently fall back to actual.
 func resolveEffective(ctx context.Context, pool *pgxpool.Pool, app *core.App, actual User, r *http.Request) (User, error) {
 	if !IsSuperuser(app, actual.Role) {
 		return actual, nil
@@ -256,6 +262,8 @@ func RequireRole(app *core.App, name string, next http.Handler) http.Handler {
 	}))
 }
 
+// requireActualSuperuser checks session.Actual.Role rather than session.Effective.Role
+// so a superuser who is currently impersonating a non-superuser can still switch back.
 func requireActualSuperuser(app *core.App, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		session, err := readSession(app, r)

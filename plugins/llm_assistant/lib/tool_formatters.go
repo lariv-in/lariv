@@ -276,6 +276,8 @@ func formatRunScriptResponse(_ context.Context, _ *core.App, raw json.RawMessage
 	return fragments.ToolRunScriptResult(buildJSONTableView(val)), nil
 }
 
+// unwrapJSONString parses a string value that contains a single complete JSON object
+// or array so Lua scripts returning encoded JSON render as structured tables.
 func unwrapJSONString(v any) any {
 	s, ok := v.(string)
 	if !ok {
@@ -344,6 +346,8 @@ func buildJSONTableView(v any) fragments.JSONTableView {
 	}
 }
 
+// buildObjectArrayTable converts a homogeneous slice of JSON objects into a tabular
+// view with sorted union column keys; returns false if any element is not an object.
 func buildObjectArrayTable(items []any) (fragments.JSONTableView, bool) {
 	keySet := make(map[string]struct{})
 	objs := make([]map[string]any, 0, len(items))

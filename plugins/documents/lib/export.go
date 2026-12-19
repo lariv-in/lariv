@@ -99,13 +99,16 @@ type TemplateData struct {
 	DocumentNumber string
 	Name           string
 	RevisionNumber string
-	IssuedDate     string
-	Content        template.HTML
+	// IssuedDate is formatted as YYYY-MM-DD in UTC, or empty when unset.
+	IssuedDate string
+	// Content holds sanitized HTML compiled from the Markdown template via larivmarkdown.RenderSafe.
+	Content template.HTML
 }
 
 // RenderDocumentHTML executes doc.LuaScript (if any), feeds the resulting Go
 // value into text/template using doc.Content as the Markdown template, compiles
-// the resulting Markdown to safe HTML, and executes tmplStr (or DefaultHTMLTemplate).
+// the resulting Markdown to safe HTML, and executes tmplStr (or DefaultHTMLTemplateForApp).
+// Registered text_template_patches and html_template_patches are applied in lexical key order.
 func RenderDocumentHTML(ctx context.Context, app *core.App, doc Document, tmplStr string) (string, error) {
 	source := strings.TrimSpace(tmplStr)
 	if source == "" {
@@ -163,6 +166,7 @@ func renderDocumentHTMLWithCache(ctx context.Context, app *core.App, cache *luaC
 	return buf.String(), nil
 }
 
+// sanitizeFilename builds a download filename safe for Content-Disposition, falling back to "document.<ext>".
 func sanitizeFilename(docNumber, ext string) string {
 	var b strings.Builder
 	prevDash := false

@@ -21,6 +21,7 @@ const (
 	installButtonKey  = "pwa.install"
 )
 
+// installChrome registers the full-page <head> node (Order 10) and hidden topbar install button (Order 50).
 func installChrome(app *core.App) error {
 	if err := httplib.Register(app, fragHead, httplib.HTMLFragFunc(renderHeadFrag)); err != nil {
 		return err
@@ -46,6 +47,8 @@ func renderInstallButtonFrag(_ *core.App, _ context.Context) templ.Component {
 	return fragments.InstallButton()
 }
 
+// renderHeadFrag emits viewport, PWA head tags, and the SW/install-prompt boot script.
+// It propagates templ.GetNonce(ctx) when CSP nonces are active.
 func renderHeadFrag(app *core.App, ctx context.Context) templ.Component {
 	reqPath, ok := httplib.RequestPathFromContext(ctx)
 	if !ok {
@@ -75,6 +78,8 @@ func renderHeadFrag(app *core.App, ctx context.Context) templ.Component {
 	})
 }
 
+// buildInstallBootScript emits an idempotent inline ES-module service worker registration
+// and install-prompt listener. opts.scope is omitted for empty or "/" scopes.
 func buildInstallBootScript(swURL, swScope string) string {
 	swURLJSON, _ := json.Marshal(swURL)
 	var scopeLine string

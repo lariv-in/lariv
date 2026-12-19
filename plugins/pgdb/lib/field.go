@@ -76,6 +76,7 @@ func (f *Field[T]) SQLExpression() string {
 	return f.Expression
 }
 
+// Name returns the column name, or "" for a nil receiver.
 func (f *Field[T]) Name() string {
 	if f == nil {
 		return ""
@@ -110,6 +111,8 @@ func (f *Field[T]) computeValues(ctx context.Context, rows []Row) ([]any, error)
 	return f.Compute(ctx, rows)
 }
 
+// SqlType returns Type if set, or derives a PostgreSQL type from T via sqlTypeOf.
+// It returns ErrUnknownSqlType for nil receivers or unmapped Go types.
 func (f *Field[T]) SqlType() (SqlType, error) {
 	if f == nil {
 		return "", ErrUnknownSqlType
@@ -124,6 +127,8 @@ func (f *Field[T]) SqlType() (SqlType, error) {
 	return "", fmt.Errorf("%w for %T", ErrUnknownSqlType, zero)
 }
 
+// sqlTypeOf maps built-in and pgdb domain Go types to default PostgreSQL casts
+// when Field.Type is left empty.
 func sqlTypeOf[T any]() (SqlType, bool) {
 	var zero T
 	switch any(zero).(type) {
@@ -152,10 +157,12 @@ func sqlTypeOf[T any]() (SqlType, bool) {
 	}
 }
 
+// IsRequired reports whether Insert requires a value when no default is set.
 func (f *Field[T]) IsRequired() bool {
 	return f != nil && f.Required
 }
 
+// Constraints returns the field's ConstraintList, or nil for a nil receiver.
 func (f *Field[T]) Constraints() []Constraint {
 	if f == nil {
 		return nil
@@ -163,6 +170,7 @@ func (f *Field[T]) Constraints() []Constraint {
 	return f.ConstraintList
 }
 
+// Default returns DefaultVal when HasDef is true, or nil otherwise.
 func (f *Field[T]) Default() any {
 	if f == nil || !f.HasDef {
 		return nil
@@ -170,6 +178,7 @@ func (f *Field[T]) Default() any {
 	return f.DefaultVal
 }
 
+// HasDefault reports whether a default value was configured on the field.
 func (f *Field[T]) HasDefault() bool {
 	return f != nil && f.HasDef
 }

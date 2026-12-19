@@ -12,7 +12,9 @@ import (
 type EntryKind int
 
 const (
+	// KindFile represents a file VNode entry.
 	KindFile EntryKind = iota
+	// KindDirectory represents a directory VNode entry whose Children are merged recursively.
 	KindDirectory
 )
 
@@ -23,19 +25,19 @@ type Entry struct {
 	Children       []Entry
 	Content        []byte
 	Open           func() (io.ReadCloser, error) // preferred over Content when non-nil; may be called twice (compare + store)
-	Size           int64                         // optional byte size hint when Open != nil (-1 if unknown)
+	Size           int64                         // optional byte size hint when Open != nil (-1 if unknown; 0 is treated as 0 bytes)
 	Permissions    fsLib.Permissions
-	HasPermissions bool
+	HasPermissions bool // when false, defaults to 0644-equivalent for files and 0755-equivalent for directories
 }
 
 // Options configures a SyncDirectory call.
 type Options struct {
-	ParentID    int64
-	Actor       usersLib.Actor
-	EnforceAuth bool
-	OwnerID     *int64
-	Role        *string
-	OnProgress  func(ProgressEvent)
+	ParentID    int64                // target directory VNode ID; 0 targets root, negative returns ErrCodeNotFound
+	Actor       usersLib.Actor       // actor passed to authorize_create_in and authorize_change when EnforceAuth is true
+	EnforceAuth bool                 // enables permission checks for create, update, and deleted-subtree nodes
+	OwnerID     *int64               // owner_id assigned to newly inserted nodes; existing nodes keep theirs
+	Role        *string              // role assigned to newly inserted nodes; existing nodes keep theirs
+	OnProgress  func(ProgressEvent)  // optional callback invoked after each staged update or insert
 }
 
 // ProgressEvent reports progress while staging and committing directory changes.
@@ -60,9 +62,13 @@ type Summary struct {
 type ErrorCode int
 
 const (
+	// ErrCodeValidation indicates an invalid target kind, empty/invalid name, or duplicate entry in the sync tree.
 	ErrCodeValidation ErrorCode = iota + 1
+	// ErrCodeForbidden indicates EnforceAuth rejected create, update, or subtree delete access.
 	ErrCodeForbidden
+	// ErrCodeConflict indicates a Postgres unique constraint violation (SQLSTATE 23505) on insert.
 	ErrCodeConflict
+	// ErrCodeNotFound indicates ParentID is negative or does not reference an existing VNode.
 	ErrCodeNotFound
 )
 
@@ -73,6 +79,7 @@ type SyncError struct {
 	Err     error
 }
 
+// Error returns Message if set, otherwise Err.Error(), or "sync failed".
 func (e *SyncError) Error() string {
 	if e.Message != "" {
 		return e.Message
@@ -83,6 +90,7 @@ func (e *SyncError) Error() string {
 	return "sync failed"
 }
 
+// Unwrap returns the underlying error, if any.
 func (e *SyncError) Unwrap() error {
 	return e.Err
 }

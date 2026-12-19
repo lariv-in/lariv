@@ -23,7 +23,9 @@ func ParseRequestForm(r *http.Request) error {
 	return r.ParseForm()
 }
 
-// RequestValues extracts form/query values from GET, POST, PUT, or QUERY requests.
+// RequestValues extracts form or query values from GET, POST, PUT, or QUERY requests.
+// For QUERY requests, it parses the request body (bounded at 1 MiB) and fills any
+// missing keys from URL query parameters.
 func RequestValues(r *http.Request) url.Values {
 	if r.Method == httplib.MethodQuery {
 		vals := queryBodyValues(r)

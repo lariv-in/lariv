@@ -1,3 +1,6 @@
+// Package lib implements the lariv.transacting_party plugin: a unified
+// transacting-party table wrapping either a company or an individual contact,
+// bus CRUD/lookup services, HTML fragments, and picker/creation HTTP routes.
 package lib
 
 import (
@@ -21,6 +24,7 @@ import (
 //	migrations                                *migration.Registry, set by lariv.migration.
 //	users.guards.auth                         RequireAuth. Unauthenticated requests are redirected.
 //	users.current_user                        effective user ID, role, and superuser flag.
+//	users.allowlists                          allowlist registry (seeded empty for transacting_party.access).
 //	companies.services.company_display_label  companies.CompanyDisplayLabelFunc: look up company name by ID.
 //	companies.services.get_company            companies.GetCompanyFunc: verify company existence.
 //	contacts.services.get_contact             contacts.GetContactFunc: verify contact existence and read name.
@@ -28,7 +32,7 @@ import (
 // Published:
 //
 //	routes                                "GET /dashboard/transacting-parties/pick" and all routes in routes.go.
-//	html_frags                            "lariv.transacting_party.document", "lariv.transacting_party.body".
+//	html_frags                            "lariv.transacting_party.document", "lariv.transacting_party.nav", "lariv.transacting_party.body".
 //	migrations["transacting_party"]                the schema migration (via the migration registry).
 //	models.lariv.transacting_party                 *pgdb.Model for transacting_party.transacting_parties.
 //	transacting_party.services.create_transacting_party     CreateTransactingPartyFunc: find or create a transacting party for a company or contact.

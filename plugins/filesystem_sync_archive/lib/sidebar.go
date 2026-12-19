@@ -11,6 +11,7 @@ import (
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
+// installSidebar adds the "Sync archive" modal trigger to filesystem.sidebar_items at Order 10.
 func installSidebar(app *core.App) {
 	item := fsLib.SidebarItem{
 		Key:   "lariv.filesystem_sync_archive",
@@ -25,6 +26,7 @@ func installSidebar(app *core.App) {
 	app.SetItem(item, "filesystem", "sidebar_items", item.Key)
 }
 
+// sidebarEntryFor returns nil when the caller is unauthenticated or lacks create permission in folderID.
 func sidebarEntryFor(app *core.App, ctx context.Context, folderID int64) templ.Component {
 	actor, ok := actorFromBus(app, ctx)
 	if !ok {

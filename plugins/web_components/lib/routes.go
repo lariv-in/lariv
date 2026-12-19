@@ -18,7 +18,7 @@ const (
 	nameMaplibre  = "maplibre"
 )
 
-// RegisterRoutes mounts the component script route and the icon route. The raw paths appear only
+// RegisterRoutes mounts the component script, icon, and MapLibre routes. The raw paths appear only
 // here. Other code resolves them with httplib.Path or httplib.Template under routeOwner.
 // A component route name ends in .js, so the route serves tag.js.
 func RegisterRoutes(app *core.App) error {

@@ -10,28 +10,33 @@ import (
 
 type pageContextKey struct{}
 
+// Page holds the layout data passed to Shell, Nav, and Body fragments.
 type Page struct {
 	Title   string
 	Crumbs  []Crumb
 	Sidebar templ.Component
 	Main    templ.Component
-	Modal   bool
+	Modal   bool // When true on GET partial renders, Body wraps Main in <lariv-modal>.
 }
 
+// WithPage stores page on ctx for fragment rendering.
 func WithPage(ctx context.Context, page Page) context.Context {
 	return context.WithValue(ctx, pageContextKey{}, page)
 }
 
+// PageFrom retrieves the Page stored on ctx, or returns a zero Page if absent.
 func PageFrom(ctx context.Context) Page {
 	page, _ := ctx.Value(pageContextKey{}).(Page)
 	return page
 }
 
+// Crumb represents a single breadcrumb segment.
 type Crumb struct {
 	Label string
 	Href  string
 }
 
+// SidebarItem represents a link or collapsible dropdown group inside a sidebar menu.
 type SidebarItem struct {
 	Title    string
 	Href     string
@@ -40,60 +45,67 @@ type SidebarItem struct {
 	Children []SidebarItem
 }
 
+// SidebarSection represents a titled group of SidebarItem entries.
 type SidebarSection struct {
 	Title string
 	Items []SidebarItem
 }
 
+// SidebarView configures the Sidebar component.
 type SidebarView struct {
 	Sections []SidebarSection
 }
 
+// Column identifies a display column header in ListView and PickerView tables.
 type Column struct {
 	Key   string
 	Label string
 }
 
+// TableRow represents one row in a list or picker table.
 type TableRow struct {
 	IDText     string
 	Href       string
-	DrillHref  string
+	DrillHref  string // Optional link to drill into group accounts inside a picker.
 	EditHref   string
 	DeleteHref string
 	Cells      []string
 	Title      string
 }
 
+// ListView configures the ListPage table component with Lucene search, column
+// visibility controls, optional secondary create button, and pagination.
 type ListView struct {
-	Title       string
-	StorageKey  string
-	Action      string
-	Query       string
-	Schema      string
-	Sort        string
+	Title                string
+	StorageKey           string
+	Action               string
+	Query                string
+	Schema               string
+	Sort                 string
 	CreateHref           string
 	CreateLabel          string
 	SecondaryCreateHref  string
 	SecondaryCreateLabel string
 	Error                string
-	Columns     []webcomponents.ColumnOption
-	Enabled     map[string]bool
-	ColHeaders  []Column
-	Rows        []TableRow
-	Page        int
-	PageSize    int
-	Pages       int
-	PrevHref    string
-	NextHref    string
-	EmptyText   string
+	Columns              []webcomponents.ColumnOption
+	Enabled              map[string]bool
+	ColHeaders           []Column
+	Rows                 []TableRow
+	Page                 int
+	PageSize             int
+	Pages                int
+	PrevHref             string
+	NextHref             string
+	EmptyText            string
 }
 
+// PickerView configures the PickerPage modal table component used by foreign-key pickers.
 type PickerView struct {
 	Title      string
 	StorageKey string
 	Action     string
-	ForID      string
-	ExcludeID  string
+	ForID      string // Target input identifier passed back when a row is chosen.
+	ExcludeID  string // Account subtree root ID excluded to prevent cycles.
 	OnlyGroup  bool
 	OnlyLeaf   bool
 	Multi      bool
@@ -114,12 +126,14 @@ type PickerView struct {
 	EmptyText  string
 }
 
+// DetailField represents a single label/value (or link) field on DetailPage and DeleteConfirmForm.
 type DetailField struct {
 	Label string
 	Value string
 	Href  string
 }
 
+// DetailAction represents an action button in the DetailPage header.
 type DetailAction struct {
 	Label   string
 	Href    string
@@ -127,6 +141,7 @@ type DetailAction struct {
 	Variant string
 }
 
+// DetailView configures the DetailPage component.
 type DetailView struct {
 	Title   string
 	Fields  []DetailField
@@ -134,18 +149,21 @@ type DetailView struct {
 	Extra   templ.Component
 }
 
+// VariableRow describes one variable entry displayed in TemplateDetailExtras.
 type VariableRow struct {
 	Name string
 	Type string
 	Unit string
 }
 
+// TemplateLineRow describes one account formula line displayed in TemplateDetailExtras.
 type TemplateLineRow struct {
 	Account string
 	Href    string
 	Formula string
 }
 
+// AccountFormView configures the AccountForm create/edit component.
 type AccountFormView struct {
 	Title         string
 	Action        string
@@ -162,6 +180,7 @@ type AccountFormView struct {
 	ParentPicker  string
 }
 
+// CurrencyFormView configures the CurrencyForm create/edit component.
 type CurrencyFormView struct {
 	Title      string
 	Action     string
@@ -175,6 +194,7 @@ type CurrencyFormView struct {
 	MinorUnit  string
 }
 
+// JournalFormView configures the JournalForm create/edit component.
 type JournalFormView struct {
 	Title           string
 	Action          string
@@ -190,6 +210,7 @@ type JournalFormView struct {
 	CurrencyPicker  string
 }
 
+// JournalEntryFormView configures the JournalEntryForm component for creating manual entries.
 type JournalEntryFormView struct {
 	Title         string
 	Action        string
@@ -203,6 +224,7 @@ type JournalEntryFormView struct {
 	AddonsHTML    string
 }
 
+// JournalEntryEditFormView configures the JournalEntryEditForm component for editing entry lines.
 type JournalEntryEditFormView struct {
 	Title      string
 	Subtitle   string
@@ -213,6 +235,7 @@ type JournalEntryEditFormView struct {
 	LinesJSON  string
 }
 
+// CustomDocFormView configures the CustomDocForm create/edit component for manual transactions.
 type CustomDocFormView struct {
 	Title          string
 	Action         string
@@ -231,9 +254,10 @@ type CustomDocFormView struct {
 	VNodePicker    string
 	LinesJSON      string
 	AccountPicker  string
-	AddonsHTML     string
+	AddonsHTML     string // Pre-rendered raw HTML contributed by custom_doc_form_addons.
 }
 
+// TemplateFormView configures the TemplateForm create/edit component.
 type TemplateFormView struct {
 	Title         string
 	Action        string
@@ -249,9 +273,10 @@ type TemplateFormView struct {
 	VNodePicker   string
 	LinesJSON     string
 	AccountPicker string
-	AddonsHTML    string
+	AddonsHTML    string // Pre-rendered raw HTML contributed by template_form_addons.
 }
 
+// TemplatePickView configures the TemplatePickForm component for selecting a template.
 type TemplatePickView struct {
 	Title          string
 	Action         string
@@ -259,6 +284,7 @@ type TemplatePickView struct {
 	Cancel         string
 }
 
+// TemplateVarInput describes one template variable input field on CustomDocFromTemplateForm.
 type TemplateVarInput struct {
 	Name         string
 	Type         string
@@ -268,6 +294,7 @@ type TemplateVarInput struct {
 	UnitOptions  []string
 }
 
+// CustomDocFromTemplateFormView configures the form that instantiates a transaction from a template.
 type CustomDocFromTemplateFormView struct {
 	Title          string
 	Action         string
@@ -315,12 +342,14 @@ func confirmVariant(v DeleteConfirmView) string {
 	return "error"
 }
 
+// PreferencesAddonSection holds raw HTML for one extension section on PreferencesForm.
 type PreferencesAddonSection struct {
 	ID    string
 	Title string
 	HTML  string
 }
 
+// PreferencesView configures the Accounting Preferences form component.
 type PreferencesView struct {
 	Title           string
 	Action          string

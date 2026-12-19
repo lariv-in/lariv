@@ -51,7 +51,7 @@ func GetSession(ctx context.Context, pool *pgxpool.Pool, id, userID int64, super
 	return s, true, nil
 }
 
-// UpdateSessionTitle updates a session's title if empty or explicitly requested.
+// UpdateSessionTitle overwrites a session's title and bumps updated_at.
 func UpdateSessionTitle(ctx context.Context, pool *pgxpool.Pool, id int64, title string) error {
 	if pool == nil {
 		return nil
@@ -122,6 +122,7 @@ type MessageWithParts struct {
 	Parts   []SessionMessagePart
 }
 
+// stripNUL removes raw NUL bytes because PostgreSQL text columns reject 0x00.
 func stripNUL(s string) string {
 	return strings.ReplaceAll(s, "\x00", "")
 }
@@ -149,6 +150,7 @@ func positiveID(p *int64) *int64 {
 	return &v
 }
 
+// sanitizeJSONB strips \u0000 escapes and raw NUL bytes rejected by PostgreSQL jsonb.
 func sanitizeJSONB(raw json.RawMessage) any {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 {
