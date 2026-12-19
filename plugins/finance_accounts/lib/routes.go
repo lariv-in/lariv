@@ -73,8 +73,13 @@ const (
 	nameJournalEntrySelectQuery  = "journal_entry_select_query"
 	nameCustomDocsList           = "custom_docs_list"
 	nameCustomDocsListQuery      = "custom_docs_list_query"
-	nameCustomDocCreate          = "custom_doc_create"
-	nameCustomDocCreateSubmit    = "custom_doc_create_submit"
+	nameCustomDocSelect          = "custom_doc_select"
+	nameCustomDocSelectQuery     = "custom_doc_select_query"
+	nameCustomDocCreate                   = "custom_doc_create"
+	nameCustomDocCreateSubmit             = "custom_doc_create_submit"
+	nameCustomDocFromTemplateSelect       = "custom_doc_from_template_select"
+	nameCustomDocCreateFromTemplate       = "custom_doc_create_from_template"
+	nameCustomDocCreateFromTemplateSubmit = "custom_doc_create_from_template_submit"
 	nameCustomDocDetail          = "custom_doc_detail"
 	nameCustomDocEdit            = "custom_doc_edit"
 	nameCustomDocEditSubmit      = "custom_doc_edit_submit"
@@ -165,8 +170,11 @@ var routeTable = []routeSpec{
 
 	{nameCustomDocsList, http.MethodGet, "/dashboard/finance/custom-source-docs", customDocsListPage},
 	{nameCustomDocsListQuery, httplib.MethodQuery, "/dashboard/finance/custom-source-docs", customDocsListPage},
+	{nameCustomDocSelect, http.MethodGet, "/dashboard/finance/custom-source-docs/select", customDocSelectPage},
+	{nameCustomDocSelectQuery, httplib.MethodQuery, "/dashboard/finance/custom-source-docs/select", customDocSelectPage},
 	{nameCustomDocCreate, http.MethodGet, "/dashboard/finance/custom-source-docs/create", customDocCreateForm},
 	{nameCustomDocCreateSubmit, http.MethodPost, "/dashboard/finance/custom-source-docs/create", customDocCreateSubmit},
+	{nameCustomDocFromTemplateSelect, http.MethodGet, "/dashboard/finance/custom-source-docs/from-template", customDocFromTemplateSelectForm},
 	{nameCustomDocDetail, http.MethodGet, "/dashboard/finance/custom-source-docs/{id}", customDocDetailPage},
 	{nameCustomDocEdit, http.MethodGet, "/dashboard/finance/custom-source-docs/{id}/edit", customDocEditForm},
 	{nameCustomDocEditSubmit, http.MethodPost, "/dashboard/finance/custom-source-docs/{id}/edit", customDocEditSubmit},
@@ -180,6 +188,8 @@ var routeTable = []routeSpec{
 	{nameTemplateSelect, http.MethodGet, "/dashboard/finance/transaction-templates/select", templateSelectPage},
 	{nameTemplateSelectQuery, httplib.MethodQuery, "/dashboard/finance/transaction-templates/select", templateSelectPage},
 	{nameTemplateDetail, http.MethodGet, "/dashboard/finance/transaction-templates/{id}", templateDetailPage},
+	{nameCustomDocCreateFromTemplate, http.MethodGet, "/dashboard/finance/transaction-templates/{id}/create-transaction", customDocCreateFromTemplateForm},
+	{nameCustomDocCreateFromTemplateSubmit, http.MethodPost, "/dashboard/finance/transaction-templates/{id}/create-transaction", customDocCreateFromTemplateSubmit},
 	{nameTemplateEdit, http.MethodGet, "/dashboard/finance/transaction-templates/{id}/edit", templateEditForm},
 	{nameTemplateEditSubmit, http.MethodPost, "/dashboard/finance/transaction-templates/{id}/edit", templateEditSubmit},
 	{nameTemplateDelete, http.MethodGet, "/dashboard/finance/transaction-templates/{id}/delete", templateDeleteForm},

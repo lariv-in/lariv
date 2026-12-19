@@ -233,7 +233,7 @@ func TestCreateFormPrefillsDocumentNumber(t *testing.T) {
 	if defRec.Code != http.StatusOK {
 		t.Fatalf("GET template-defaults status = %d", defRec.Code)
 	}
-	if !strings.Contains(defRec.Body.String(), `"document_number":"DOC-`) || !strings.Contains(defRec.Body.String(), `"tags":[]`) {
+	if !strings.Contains(defRec.Body.String(), `"document_number":"DOC-`) || !strings.Contains(defRec.Body.String(), `"tags":[]`) || !strings.Contains(defRec.Body.String(), `"content":""`) || !strings.Contains(defRec.Body.String(), `"lua_script":""`) {
 		t.Fatalf("unexpected template-defaults JSON: %s", defRec.Body.String())
 	}
 }
@@ -525,6 +525,109 @@ func TestRouteTableMountsWithoutServeMuxConflict(t *testing.T) {
 		if spec.method == http.MethodGet {
 			mux.Handle(spec.method+" "+httplib.NavPath(spec.path), noop)
 		}
+	}
+}
+
+func TestTemplateDefaultContentAndLuaScript(t *testing.T) {
+	pool := setupDocumentsDB(t, true)
+	app := newDBTestApp(t, pool)
+	ctx := context.Background()
+
+	tmplCreateH := routeHandler(t, app, nameTemplateCreatePost)
+	form := url.Values{
+		"name":                   {"Spec Template"},
+		"document_number_format": {"SPEC-{{SEQ}}"},
+		"default_content":        {"# Specification\n\n{{.heading}}"},
+		"default_lua_script":     {"return { heading = 'Overview' }"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/dashboard/document-templates/create", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Test-User", "1:admin:1")
+	rec := httptest.NewRecorder()
+	tmplCreateH.ServeHTTP(rec, req)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("template create status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	tmpl, err := findDocumentTemplate(ctx, pool, 1)
+	if err != nil {
+		t.Fatalf("findDocumentTemplate: %v", err)
+	}
+	if tmpl.DefaultContent != "# Specification\n\n{{.heading}}" {
+		t.Fatalf("DefaultContent = %q", tmpl.DefaultContent)
+	}
+	if tmpl.DefaultLuaScript != "return { heading = 'Overview' }" {
+		t.Fatalf("DefaultLuaScript = %q", tmpl.DefaultLuaScript)
+	}
+
+	defaultsH := routeHandler(t, app, nameTemplateDefaults)
+	defReq := httptest.NewRequest(http.MethodGet, "/dashboard/documents/template-defaults?template_id=1", nil)
+	defReq.Header.Set("X-Test-User", "1:admin:1")
+	defRec := httptest.NewRecorder()
+	defaultsH.ServeHTTP(defRec, defReq)
+	if defRec.Code != http.StatusOK {
+		t.Fatalf("GET template-defaults status = %d", defRec.Code)
+	}
+	var defResp templateDefaultsResponse
+	if err := json.Unmarshal(defRec.Body.Bytes(), &defResp); err != nil {
+		t.Fatalf("unmarshal template-defaults: %v", err)
+	}
+	if defResp.Content != "# Specification\n\n{{.heading}}" {
+		t.Fatalf("defaults Content = %q", defResp.Content)
+	}
+	if defResp.LuaScript != "return { heading = 'Overview' }" {
+		t.Fatalf("defaults LuaScript = %q", defResp.LuaScript)
+	}
+
+	if err := savePreferences(ctx, pool, Preferences{DefaultTemplateID: ptr64(1)}); err != nil {
+		t.Fatalf("savePreferences: %v", err)
+	}
+	createFormH := routeHandler(t, app, nameCreate)
+	cReq := httptest.NewRequest(http.MethodGet, "/dashboard/documents/create", nil)
+	cReq.Header.Set("X-Test-User", "1:admin:1")
+	cRec := httptest.NewRecorder()
+	createFormH.ServeHTTP(cRec, cReq)
+	if cRec.Code != http.StatusOK {
+		t.Fatalf("GET create form status = %d", cRec.Code)
+	}
+	cBody := cRec.Body.String()
+	if !strings.Contains(cBody, "return { heading = &#39;Overview&#39; }") {
+		t.Fatalf("create form missing prefilled default_lua_script:\n%s", cBody)
+	}
+	if !strings.Contains(cBody, "# Specification") {
+		t.Fatalf("create form missing prefilled default_content:\n%s", cBody)
+	}
+
+	dup, err := duplicateDocumentTemplate(ctx, pool, 1)
+	if err != nil {
+		t.Fatalf("duplicateDocumentTemplate: %v", err)
+	}
+	if dup.DefaultContent != tmpl.DefaultContent || dup.DefaultLuaScript != tmpl.DefaultLuaScript {
+		t.Fatalf("duplicated template defaults mismatch: got (%q, %q)", dup.DefaultContent, dup.DefaultLuaScript)
+	}
+
+	tmplEditH := routeHandler(t, app, nameTemplateEditPost)
+	editForm := url.Values{
+		"name":                   {"Spec Template"},
+		"document_number_format": {"SPEC-{{SEQ}}"},
+		"default_content":        {"# Updated"},
+		"default_lua_script":     {"return { heading = 'Updated' }"},
+	}
+	eReq := httptest.NewRequest(http.MethodPost, "/dashboard/document-templates/1/edit", strings.NewReader(editForm.Encode()))
+	eReq.SetPathValue("id", "1")
+	eReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	eReq.Header.Set("X-Test-User", "1:admin:1")
+	eRec := httptest.NewRecorder()
+	tmplEditH.ServeHTTP(eRec, eReq)
+	if eRec.Code != http.StatusSeeOther {
+		t.Fatalf("template edit status = %d, body = %s", eRec.Code, eRec.Body.String())
+	}
+	updated, err := findDocumentTemplate(ctx, pool, 1)
+	if err != nil {
+		t.Fatalf("findDocumentTemplate after edit: %v", err)
+	}
+	if updated.DefaultContent != "# Updated" || updated.DefaultLuaScript != "return { heading = 'Updated' }" {
+		t.Fatalf("updated template defaults mismatch: got (%q, %q)", updated.DefaultContent, updated.DefaultLuaScript)
 	}
 }
 

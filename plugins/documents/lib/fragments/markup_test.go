@@ -171,6 +171,8 @@ func TestDocumentsMarkup(t *testing.T) {
 		Name:                 "Invoice",
 		DocumentNumberFormat: "INV-{{YYYY}}-{{SEQ}}",
 		HTMLTemplate:         "<html>{{.DocumentNumber}}</html>",
+		DefaultContent:       "# Invoice",
+		DefaultLuaScript:     "return { title = 'Invoice' }",
 		TagsJSON:             "[]",
 		TagsHref:             "/dashboard/document-tags/select",
 	}).Render(context.Background(), &buf)
@@ -183,6 +185,8 @@ func TestDocumentsMarkup(t *testing.T) {
 		`<lariv-input-text name="document_number_format" label="Document Number Format" value="INV-{{YYYY}}-{{SEQ}}"`,
 		`<lariv-input-many-to-many id="template_tags" name="tags" label="Tags"`,
 		`<lariv-input-code-textarea name="html_template" label="HTML Export Template" language="html"`,
+		`<lariv-input-code-textarea name="default_lua_script" language="lua" value="return { title = &#39;Invoice&#39; }"`,
+		`<lariv-input-code-textarea name="default_content" label="Default Markdown Content" language="markdown" value="# Invoice"`,
 	} {
 		if !strings.Contains(tmplFormHTML, want) {
 			t.Errorf("TemplateForm missing %q:\n%s", want, tmplFormHTML)
@@ -194,6 +198,8 @@ func TestDocumentsMarkup(t *testing.T) {
 		IDText:               "3",
 		Name:                 "Invoice",
 		DocumentNumberFormat: "INV-{{YYYY}}-{{SEQ}}",
+		DefaultContent:       "# Invoice",
+		DefaultLuaScript:     "return { title = 'Invoice' }",
 		DuplicateAction:      "/dashboard/document-templates/3/duplicate",
 		EditHref:             "/dashboard/document-templates/3/edit",
 		DeleteHref:           "/dashboard/document-templates/3/delete",
@@ -204,6 +210,14 @@ func TestDocumentsMarkup(t *testing.T) {
 	tmplDetailHTML := buf.String()
 	if !strings.Contains(tmplDetailHTML, `<lariv-button-post slot="actions" action="/dashboard/document-templates/3/duplicate" icon="copy" aria-label="Duplicate" title="Duplicate" shape="square" variant="plain"></lariv-button-post>`) {
 		t.Errorf("TemplateDetail missing duplicate button:\n%s", tmplDetailHTML)
+	}
+	for _, want := range []string{
+		`<lariv-input-code-textarea label="Default Lua Script" language="lua" value="return { title = &#39;Invoice&#39; }" disabled></lariv-input-code-textarea>`,
+		`<lariv-input-code-textarea label="Default Markdown Content" language="markdown" value="# Invoice" disabled></lariv-input-code-textarea>`,
+	} {
+		if !strings.Contains(tmplDetailHTML, want) {
+			t.Errorf("TemplateDetail missing %q:\n%s", want, tmplDetailHTML)
+		}
 	}
 
 	buf.Reset()

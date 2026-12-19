@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -191,5 +192,39 @@ func TestPhaseStreamStreamsEventsAndCleansUp(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Dir(socketPath)); !os.IsNotExist(err) {
 		t.Fatalf("expected temp dir %s to be removed, stat err = %v", filepath.Dir(socketPath), err)
+	}
+}
+
+func TestPhaseStreamCleansUpOnSignal(t *testing.T) {
+	tmpDir, err := os.MkdirTemp("", "lariv-phase-stream-sigtest-*")
+	if err != nil {
+		t.Fatalf("MkdirTemp: %v", err)
+	}
+	socketPath := filepath.Join(tmpDir, "socket.sock")
+	ln, err := net.Listen("unix", socketPath)
+	if err != nil {
+		_ = os.RemoveAll(tmpDir)
+		t.Fatalf("Listen: %v", err)
+	}
+
+	hub := newStreamHub(tmpDir, socketPath, ln)
+	hub.watchSignals()
+	t.Cleanup(func() {
+		_ = hub.close()
+	})
+
+	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+		t.Fatalf("Kill SIGTERM: %v", err)
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if _, err := os.Stat(tmpDir); os.IsNotExist(err) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for signal handler to remove %s", tmpDir)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

@@ -15,6 +15,8 @@ const routeOwner = "documents"
 const (
 	nameList                    = "list"
 	nameListQuery               = "list_query"
+	nameSelect                  = "select"
+	nameSelectQuery             = "select_query"
 	nameCreate                  = "create"
 	nameCreateSubmit            = "create_submit"
 	nameDetail                  = "detail"
@@ -77,6 +79,8 @@ func routeTable() []routeSpec {
 	return []routeSpec{
 		{nameList, http.MethodGet, "/dashboard/documents", listPage, true},
 		{nameListQuery, httplib.MethodQuery, "/dashboard/documents", listPage, true},
+		{nameSelect, http.MethodGet, "/dashboard/documents/select", selectPage, true},
+		{nameSelectQuery, httplib.MethodQuery, "/dashboard/documents/select", selectPage, true},
 		{nameCreate, http.MethodGet, "/dashboard/documents/create", createForm, true},
 		{nameCreateSubmit, http.MethodPost, "/dashboard/documents/create", createSubmit, false},
 		{namePrefsGet, http.MethodGet, "/dashboard/documents/preferences", preferencesForm, true},

@@ -9,12 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
@@ -33,12 +34,7 @@ const maxBinaryBytes = 512 << 20
 
 const maxStderrBytes = 16 << 10
 
-var (
-	sigtermGracePeriod = 5 * time.Second
-	sigkillGracePeriod = 2 * time.Second
-	pidPollInterval    = 50 * time.Millisecond
-	socketWaitTimeout  = 15 * time.Second
-)
+var socketWaitTimeout = 15 * time.Second
 
 // verifySignature reports whether sig is a valid Ed25519 signature of binary.
 func verifySignature(pub ed25519.PublicKey, binary, sig []byte) error {
@@ -84,17 +80,16 @@ func replaceExecutable(targetPath string, data []byte) error {
 	return nil
 }
 
-// defaultDeploy stops any previous process recorded in dep.PIDFilePath, starts
-// dep.BinaryPath with dep.Cwd and dep.Args, records its PID, connects to the
-// phase_stream Unix socket printed on stdout, and streams PhaseEvent NDJSON
+// defaultDeploy runs dep.StopCommand, starts dep.StartCommand, connects to the
+// phase_stream Unix socket printed on its stdout, and streams PhaseEvent NDJSON
 // lines to w. Pre-stream failures return an error; mid-stream failures are
 // written as an {"error": ...} JSON line on the stream.
 func defaultDeploy(ctx context.Context, w http.ResponseWriter, dep DeploymentConfig) error {
-	if err := killFromPIDFile(dep.PIDFilePath); err != nil {
+	if err := runStopCommand(ctx, dep); err != nil {
 		return fmt.Errorf("stop existing process: %w", err)
 	}
 
-	proc, err := startAndWatchBinary(dep)
+	proc, err := startAndWatchCommand(dep)
 	if err != nil {
 		return err
 	}
@@ -115,86 +110,15 @@ func defaultDeploy(ctx context.Context, w http.ResponseWriter, dep DeploymentCon
 	return nil
 }
 
-func killFromPIDFile(pidFilePath string) error {
-	data, err := os.ReadFile(pidFilePath)
+func runStopCommand(ctx context.Context, dep DeploymentConfig) error {
+	cmd := exec.CommandContext(ctx, "sh", "-c", dep.StopCommand)
+	cmd.Dir = dep.Cwd
+	out, err := cmd.CombinedOutput()
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
+		if trimmed := strings.TrimSpace(string(out)); trimmed != "" {
+			return fmt.Errorf("%w (output: %s)", err, trimmed)
 		}
-		return fmt.Errorf("read pid file %s: %w", pidFilePath, err)
-	}
-
-	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
-	if err != nil || pid <= 0 {
-		return fmt.Errorf("invalid pid in %s: %q", pidFilePath, strings.TrimSpace(string(data)))
-	}
-
-	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
-		if errors.Is(err, syscall.ESRCH) {
-			return nil
-		}
-		return fmt.Errorf("send SIGTERM to pid %d: %w", pid, err)
-	}
-
-	if waitForProcessExit(pid, sigtermGracePeriod) {
-		return nil
-	}
-
-	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
-		if errors.Is(err, syscall.ESRCH) {
-			return nil
-		}
-		return fmt.Errorf("send SIGKILL to pid %d: %w", pid, err)
-	}
-
-	if !waitForProcessExit(pid, sigkillGracePeriod) {
-		return fmt.Errorf("process %d did not exit after SIGKILL", pid)
-	}
-	return nil
-}
-
-func waitForProcessExit(pid int, timeout time.Duration) bool {
-	deadline := time.Now().Add(timeout)
-	for {
-		err := syscall.Kill(pid, 0)
-		if errors.Is(err, syscall.ESRCH) {
-			return true
-		}
-		if time.Now().After(deadline) {
-			return false
-		}
-		time.Sleep(pidPollInterval)
-	}
-}
-
-func writePIDFile(pidFilePath string, pid int) error {
-	dir := filepath.Dir(pidFilePath)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("create pid dir: %w", err)
-	}
-	f, err := os.CreateTemp(dir, filepath.Base(pidFilePath)+".tmp.*")
-	if err != nil {
-		return fmt.Errorf("create temp pid file: %w", err)
-	}
-	tmpPath := f.Name()
-
-	_, writeErr := fmt.Fprintf(f, "%d\n", pid)
-	closeErr := f.Close()
-	if writeErr != nil {
-		os.Remove(tmpPath)
-		return fmt.Errorf("write pid file: %w", writeErr)
-	}
-	if closeErr != nil {
-		os.Remove(tmpPath)
-		return fmt.Errorf("close pid file: %w", closeErr)
-	}
-	if err := os.Chmod(tmpPath, 0o644); err != nil {
-		os.Remove(tmpPath)
-		return fmt.Errorf("chmod pid file: %w", err)
-	}
-	if err := os.Rename(tmpPath, pidFilePath); err != nil {
-		os.Remove(tmpPath)
-		return fmt.Errorf("rename pid file: %w", err)
+		return err
 	}
 	return nil
 }
@@ -205,8 +129,8 @@ type startedProcess struct {
 	stderrBuf *boundedBuffer
 }
 
-func startAndWatchBinary(dep DeploymentConfig) (*startedProcess, error) {
-	cmd := exec.Command(dep.BinaryPath, dep.Args...)
+func startAndWatchCommand(dep DeploymentConfig) (*startedProcess, error) {
+	cmd := exec.Command("sh", "-c", dep.StartCommand)
 	cmd.Dir = dep.Cwd
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 
@@ -220,13 +144,7 @@ func startAndWatchBinary(dep DeploymentConfig) (*startedProcess, error) {
 	}
 
 	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("start binary %s: %w", dep.BinaryPath, err)
-	}
-
-	if err := writePIDFile(dep.PIDFilePath, cmd.Process.Pid); err != nil {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		return nil, err
+		return nil, fmt.Errorf("start command %q: %w", dep.StartCommand, err)
 	}
 
 	stderrBuf := &boundedBuffer{limit: maxStderrBytes}
@@ -267,6 +185,25 @@ func startAndWatchBinary(dep DeploymentConfig) (*startedProcess, error) {
 		waitCh:    waitCh,
 		stderrBuf: stderrBuf,
 	}, nil
+}
+
+// startAllDeployments starts the configured start_command for every deployment
+// in deterministic name order.
+func startAllDeployments(deployments map[string]DeploymentConfig) error {
+	names := make([]string, 0, len(deployments))
+	for name := range deployments {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	for _, name := range names {
+		dep := deployments[name]
+		log.Printf("lariv_updater: starting deployment %s", name)
+		if _, err := startAndWatchCommand(dep); err != nil {
+			return fmt.Errorf("deployment %q: %w", name, err)
+		}
+	}
+	return nil
 }
 
 func waitForSocketPath(ctx context.Context, linesCh <-chan string, waitCh <-chan error, stderrBuf *boundedBuffer) (string, error) {

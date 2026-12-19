@@ -7,8 +7,10 @@ import (
 	"slices"
 	"time"
 
+	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5"
 	"github.com/lariv-in/lariv/core"
+	"github.com/lariv-in/lariv/plugins/finance_accounts/lib/fragments"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
@@ -103,6 +105,49 @@ type PreferencesAddon struct {
 	Save func(ctx context.Context, tx pgx.Tx, r *http.Request) error
 }
 
+// DetailAddonResult holds extra fields, actions, and components returned by a DetailAddon.
+type DetailAddonResult struct {
+	Fields  []fragments.DetailField
+	Actions []fragments.DetailAction
+	Extra   templ.Component
+}
+
+// DetailAddon registers extra content on transaction or template detail pages.
+type DetailAddon struct {
+	ID     string
+	Order  int
+	Render func(ctx context.Context, app *core.App, id int64) (DetailAddonResult, error)
+}
+
+// FormAddon registers extra inputs and save logic on transaction or template forms.
+type FormAddon struct {
+	ID     string
+	Order  int
+	Render func(ctx context.Context, app *core.App, id int64, r *http.Request) (string, error)
+	Save   func(ctx context.Context, tx pgx.Tx, id int64, r *http.Request) error
+}
+
+// CustomDocFromTemplateEvent describes a newly created transaction from a transaction template.
+// VariableValues are evaluated and converted to each variable's accepted_unit in VariableSchema,
+// matching financecommon.EvaluateTemplateLines.
+type CustomDocFromTemplateEvent struct {
+	TemplateID        int64
+	CustomSourceDocID int64
+	Title             string
+	Content           string
+	Datetime          time.Time
+	JournalID         int64
+	VariableSchema    formula.VariableSchema
+	VariableValues    formula.VariableValues
+}
+
+// CustomDocFromTemplateHook runs after a transaction is created from a transaction template.
+type CustomDocFromTemplateHook struct {
+	ID          string
+	Order       int
+	AfterCommit func(ctx context.Context, app *core.App, ev CustomDocFromTemplateEvent) error
+}
+
 // DependentDoc describes an extra record that will be deleted or unlinked
 // when a source document is deleted.
 type DependentDoc struct {
@@ -176,6 +221,11 @@ func SeedExtensions(app *core.App) {
 	app.SetItem(&map[string]any{}, busNamespace, "sidebar_items")
 	app.SetItem(&map[string]any{}, busNamespace, "preferences_addons")
 	app.SetItem(&map[string]any{}, busNamespace, "source_docs")
+	app.SetItem(&map[string]any{}, busNamespace, "custom_doc_detail_addons")
+	app.SetItem(&map[string]any{}, busNamespace, "template_detail_addons")
+	app.SetItem(&map[string]any{}, busNamespace, "custom_doc_form_addons")
+	app.SetItem(&map[string]any{}, busNamespace, "template_form_addons")
+	app.SetItem(&map[string]any{}, busNamespace, "custom_doc_from_template_hooks")
 }
 
 func collectSidebarItems(app *core.App) []SidebarItem {
@@ -213,6 +263,57 @@ func collectPreferencesAddons(app *core.App) []PreferencesAddon {
 		}
 	}
 	slices.SortFunc(items, func(a, b PreferencesAddon) int {
+		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.ID, b.ID))
+	})
+	return items
+}
+
+func collectDetailAddons(app *core.App, key string) []DetailAddon {
+	m, ok := app.GetItem[*map[string]any](busNamespace, key)
+	if !ok || m == nil {
+		return nil
+	}
+	items := make([]DetailAddon, 0, len(*m))
+	for _, v := range *m {
+		if item, ok := v.(DetailAddon); ok {
+			items = append(items, item)
+		}
+	}
+	slices.SortFunc(items, func(a, b DetailAddon) int {
+		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.ID, b.ID))
+	})
+	return items
+}
+
+func collectFormAddons(app *core.App, key string) []FormAddon {
+	m, ok := app.GetItem[*map[string]any](busNamespace, key)
+	if !ok || m == nil {
+		return nil
+	}
+	items := make([]FormAddon, 0, len(*m))
+	for _, v := range *m {
+		if item, ok := v.(FormAddon); ok {
+			items = append(items, item)
+		}
+	}
+	slices.SortFunc(items, func(a, b FormAddon) int {
+		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.ID, b.ID))
+	})
+	return items
+}
+
+func collectCustomDocFromTemplateHooks(app *core.App) []CustomDocFromTemplateHook {
+	m, ok := app.GetItem[*map[string]any](busNamespace, "custom_doc_from_template_hooks")
+	if !ok || m == nil {
+		return nil
+	}
+	items := make([]CustomDocFromTemplateHook, 0, len(*m))
+	for _, v := range *m {
+		if item, ok := v.(CustomDocFromTemplateHook); ok {
+			items = append(items, item)
+		}
+	}
+	slices.SortFunc(items, func(a, b CustomDocFromTemplateHook) int {
 		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.ID, b.ID))
 	})
 	return items

@@ -19,22 +19,22 @@ import (
 //
 //	[lariv_updater.deployments.myapp]
 //	binary_path   = "/opt/myapp/myapp"
-//	pid_file_path = "/run/myapp.pid"
+//	start_command = "/opt/myapp/myapp serve"
+//	stop_command  = "systemctl stop myapp"
 //	cwd           = "/opt/myapp"
-//	args          = ["serve"]
 //	public_key    = "<base64 Ed25519 key>"
 type Config struct {
 	Deployments map[string]DeploymentConfig `toml:"deployments"`
 }
 
-// DeploymentConfig defines the target binary, PID file, working directory,
-// arguments, and signing key for a single deployment.
+// DeploymentConfig defines the target binary, start/stop commands, working
+// directory, and signing key for a single deployment.
 type DeploymentConfig struct {
-	BinaryPath  string   `toml:"binary_path"`
-	PIDFilePath string   `toml:"pid_file_path"`
-	Cwd         string   `toml:"cwd"`
-	Args        []string `toml:"args"`
-	PublicKey   string   `toml:"public_key"`
+	BinaryPath   string `toml:"binary_path"`
+	StartCommand string `toml:"start_command"`
+	StopCommand  string `toml:"stop_command"`
+	Cwd          string `toml:"cwd"`
+	PublicKey    string `toml:"public_key"`
 
 	parsedKey ed25519.PublicKey
 }
@@ -52,8 +52,11 @@ func validateConfig(cfg *Config) (map[string]DeploymentConfig, error) {
 		if strings.TrimSpace(dep.BinaryPath) == "" {
 			return nil, fmt.Errorf("deployment %q: binary_path is required", name)
 		}
-		if strings.TrimSpace(dep.PIDFilePath) == "" {
-			return nil, fmt.Errorf("deployment %q: pid_file_path is required", name)
+		if strings.TrimSpace(dep.StartCommand) == "" {
+			return nil, fmt.Errorf("deployment %q: start_command is required", name)
+		}
+		if strings.TrimSpace(dep.StopCommand) == "" {
+			return nil, fmt.Errorf("deployment %q: stop_command is required", name)
 		}
 		if strings.TrimSpace(dep.Cwd) == "" {
 			dep.Cwd = filepath.Dir(dep.BinaryPath)

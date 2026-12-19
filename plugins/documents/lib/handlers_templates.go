@@ -149,6 +149,7 @@ func templateCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	view := blankTemplateForm(app)
 	view.Action = webcomponents.WithFor(routePath(app, nameTemplateCreatePost), r)
 	view.Name = webcomponents.PrefilledName("", r)
+	view.LuaTooltip = BuildLuaTooltip(r.Context(), app)
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   "New template",
 		Crumbs:  []fragments.Crumb{{Label: "Documents", Href: routePath(app, nameList)}, {Label: "Templates", Href: routePath(app, nameTemplateList)}, {Label: "New"}},
@@ -165,7 +166,7 @@ func templateCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 		return
 	}
 	action := webcomponents.WithFor(routePath(app, nameTemplateCreatePost), r)
-	name, numFmt, htmlTmpl, tagIDs, view, err := readTemplateForm(app, r, pool)
+	input, view, err := readTemplateForm(app, r, pool)
 	view.Action = action
 	if err != nil {
 		renderPage(app, w, r, statusFor(err), fragments.Page{
@@ -177,7 +178,7 @@ func templateCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 		})
 		return
 	}
-	row, err := insertDocumentTemplate(r.Context(), pool, name, numFmt, htmlTmpl, tagIDs)
+	row, err := insertDocumentTemplate(r.Context(), pool, input.name, input.numFmt, input.htmlTmpl, input.defaultContent, input.defaultLuaScript, input.tagIDs)
 	if err == nil {
 		err = grantNew(r.Context(), pool, kindTemplate, row.ID, requestActor(app, r))
 	}
@@ -244,6 +245,8 @@ func templateDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Name:                 tmpl.Name,
 		DocumentNumberFormat: numFmt,
 		HTMLTemplate:         htmlVal,
+		DefaultContent:       tmpl.DefaultContent,
+		DefaultLuaScript:     tmpl.DefaultLuaScript,
 		Tags:                 badges,
 		EditHref:             routePath(app, nameTemplateEdit, idStr),
 		DuplicateAction:      routePath(app, nameTemplateDuplicate, idStr),
@@ -259,6 +262,12 @@ func templateDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	view.OwnerName = ownerName(r.Context(), pool, tmpl.OwnerID)
 	view.RoleName = derefString(tmpl.Role)
 	view.AccessSummary = tmpl.Permissions.Summary()
+	if extra, err := renderDetailAddons(r.Context(), app, busTemplateDetailAddonsKey, tmpl.ID); err != nil {
+		serverError(w, err)
+		return
+	} else {
+		view.Extra = extra
+	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   tmpl.Name,
 		Crumbs:  []fragments.Crumb{{Label: "Documents", Href: routePath(app, nameList)}, {Label: "Templates", Href: routePath(app, nameTemplateList)}, {Label: tmpl.Name}},
@@ -312,6 +321,9 @@ func templateEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Name:                 tmpl.Name,
 		DocumentNumberFormat: numFmt,
 		HTMLTemplate:         htmlVal,
+		DefaultContent:       tmpl.DefaultContent,
+		DefaultLuaScript:     tmpl.DefaultLuaScript,
+		LuaTooltip:           BuildLuaTooltip(r.Context(), app),
 		TagsJSON:             encodeDocumentTagsJSON(tags),
 		TagsHref:             routePath(app, nameTagSelect),
 		TagsCreateHref:       routePath(app, nameTagCreate),
@@ -341,7 +353,7 @@ func templateEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	idStr := itoa64(id)
-	name, numFmt, htmlTmpl, tagIDs, view, err := readTemplateForm(app, r, pool)
+	input, view, err := readTemplateForm(app, r, pool)
 	view.Title = "Edit template"
 	view.Action = routePath(app, nameTemplateEditPost, idStr)
 	view.Submit = "Save"
@@ -357,7 +369,7 @@ func templateEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	tmpl, err := updateDocumentTemplate(r.Context(), pool, id, name, numFmt, htmlTmpl, tagIDs, true)
+	tmpl, err := updateDocumentTemplate(r.Context(), pool, id, input.name, input.numFmt, input.htmlTmpl, input.defaultContent, input.defaultLuaScript, input.tagIDs, true)
 	if err != nil {
 		if errors.As(err, &NotFoundError{}) {
 			http.Redirect(w, r, routePath(app, nameTemplateList), http.StatusSeeOther)
@@ -559,6 +571,8 @@ type templateDefaultsTag struct {
 type templateDefaultsResponse struct {
 	DocumentNumber string                `json:"document_number"`
 	Tags           []templateDefaultsTag `json:"tags"`
+	Content        string                `json:"content"`
+	LuaScript      string                `json:"lua_script"`
 }
 
 func templateDefaultsHandler(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -581,8 +595,22 @@ func templateDefaultsHandler(app *core.App, w http.ResponseWriter, r *http.Reque
 		serverError(w, err)
 		return
 	}
+	var defaultContent, defaultLuaScript string
 	tagsOut := make([]templateDefaultsTag, 0)
 	if pool != nil && templateID != nil {
+		tmpl, err := findDocumentTemplate(r.Context(), pool, *templateID)
+		if err != nil {
+			if !errors.As(err, &NotFoundError{}) {
+				serverError(w, err)
+				return
+			}
+		} else {
+			defaultContent = tmpl.DefaultContent
+			defaultLuaScript = tmpl.DefaultLuaScript
+			if patched, err := applyTemplateDefaultsPatches(r.Context(), app, templateID, defaultLuaScript); err == nil {
+				defaultLuaScript = patched
+			}
+		}
 		loaded, err := listTagsForDocumentTemplate(r.Context(), pool, *templateID)
 		if err != nil {
 			serverError(w, err)
@@ -599,6 +627,8 @@ func templateDefaultsHandler(app *core.App, w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, templateDefaultsResponse{
 		DocumentNumber: docNum,
 		Tags:           tagsOut,
+		Content:        defaultContent,
+		LuaScript:      defaultLuaScript,
 	})
 }
 
@@ -616,11 +646,22 @@ func blankTemplateForm(app *core.App) fragments.TemplateFormView {
 	}
 }
 
-func readTemplateForm(app *core.App, r *http.Request, pool *pgxpool.Pool) (string, string, string, []int64, fragments.TemplateFormView, error) {
+type templateFormInput struct {
+	name             string
+	numFmt           string
+	htmlTmpl         string
+	defaultContent   string
+	defaultLuaScript string
+	tagIDs           []int64
+}
+
+func readTemplateForm(app *core.App, r *http.Request, pool *pgxpool.Pool) (templateFormInput, fragments.TemplateFormView, error) {
 	vals := requestValues(r)
 	name := strings.TrimSpace(vals.Get("name"))
 	numFmt := strings.TrimSpace(vals.Get("document_number_format"))
 	htmlTmpl := vals.Get("html_template")
+	defaultContent := vals.Get("default_content")
+	defaultLuaScript := vals.Get("default_lua_script")
 	tagIDs := parseTagIDs(vals["tags"])
 
 	tagsJSON := "[]"
@@ -634,17 +675,27 @@ func readTemplateForm(app *core.App, r *http.Request, pool *pgxpool.Pool) (strin
 	view.Name = name
 	view.DocumentNumberFormat = numFmt
 	view.HTMLTemplate = htmlTmpl
+	view.DefaultContent = defaultContent
+	view.DefaultLuaScript = defaultLuaScript
+	view.LuaTooltip = BuildLuaTooltip(r.Context(), app)
 	view.TagsJSON = tagsJSON
 
 	if name == "" {
 		view.Error = "Template name is required."
-		return "", "", "", nil, view, ValidationError{Message: view.Error}
+		return templateFormInput{}, view, ValidationError{Message: view.Error}
 	}
 	if _, _, _, err := validateTemplateInput(name, numFmt, htmlTmpl); err != nil {
 		view.Error = err.Error()
-		return "", "", "", nil, view, err
+		return templateFormInput{}, view, err
 	}
-	return name, numFmt, htmlTmpl, tagIDs, view, nil
+	return templateFormInput{
+		name:             name,
+		numFmt:           numFmt,
+		htmlTmpl:         htmlTmpl,
+		defaultContent:   defaultContent,
+		defaultLuaScript: defaultLuaScript,
+		tagIDs:           tagIDs,
+	}, view, nil
 }
 
 func parseOptionalID(raw string) *int64 {

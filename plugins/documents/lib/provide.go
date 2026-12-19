@@ -8,6 +8,7 @@ type ProvidePhase struct{}
 func (ProvidePhase) Begin(app *core.App) error {
 	seedLuaExtensions(app)
 	seedTemplateExtensions(app)
+	seedDetailExtensions(app)
 	return nil
 }
 

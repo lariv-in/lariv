@@ -59,9 +59,9 @@ func GetPlugin() core.Plugin {
 	}
 }
 
-// RegisterPhase installs the config slot and mounts POST /update on the
-// http_server plugin. Config is validated when the server builds the route,
-// so a bad deployment entry stops `serve` at startup.
+// RegisterPhase installs the config slot, mounts POST /update on the
+// http_server plugin, and registers a serve-startup hook that starts all
+// configured deployments after the server finishes setting up.
 type RegisterPhase struct{}
 
 func (RegisterPhase) Begin(app *core.App) error {
@@ -74,7 +74,18 @@ func (RegisterPhase) Begin(app *core.App) error {
 		}
 		return updateHandler(deployments), nil
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	httpserverlib.RegisterServeStartup(app, func(a *core.App) error {
+		cfg, _ := a.GetItem[*Config]("config", busNamespace)
+		deployments, err := validateConfig(cfg)
+		if err != nil {
+			return err
+		}
+		return startAllDeployments(deployments)
+	})
+	return nil
 }
 
 func (RegisterPhase) End(app *core.App) error { return nil }

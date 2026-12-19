@@ -9,6 +9,7 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 )
 
 func routeHandler(t *testing.T, app *core.App, name string) http.Handler {
@@ -144,3 +145,56 @@ func TestBuildSourceDocDeleteFields(t *testing.T) {
 		t.Fatalf("unexpected fallback fields: %+v", fields)
 	}
 }
+
+func TestTemplateVariableRowsAndAttachmentField(t *testing.T) {
+	rows := templateVariableRows(`{"weight":{"type":"weight","accepted_unit":"kg"},"count":"decimal"}`)
+	if len(rows) != 2 {
+		t.Fatalf("expected 2 variable rows, got %d: %+v", len(rows), rows)
+	}
+	if rows[0].Name != "weight" || rows[0].Type != "Weight" || rows[0].Unit != "kg" {
+		t.Fatalf("unexpected first variable row: %+v", rows[0])
+	}
+	if rows[1].Name != "count" || rows[1].Type != "Decimal" || rows[1].Unit != "None" {
+		t.Fatalf("unexpected second variable row: %+v", rows[1])
+	}
+	if empty := templateVariableRows("{}"); len(empty) != 0 {
+		t.Fatalf("expected empty rows for {}, got %+v", empty)
+	}
+
+	nilField := attachmentDetailField(context.Background(), nil, nil)
+	if nilField.Label != "Attachment" || nilField.Value != "—" || nilField.Href != "" {
+		t.Fatalf("unexpected nil attachment field: %+v", nilField)
+	}
+	id := int64(42)
+	setField := attachmentDetailField(context.Background(), nil, &id)
+	if setField.Label != "Attachment" || setField.Value != "#42" || setField.Href != "/dashboard/filesystem/42" {
+		t.Fatalf("unexpected set attachment field: %+v", setField)
+	}
+}
+
+func TestBuildAndParseTemplateVarInputs(t *testing.T) {
+	varsJSON := `{"weight":{"type":"weight","accepted_unit":"kg"},"rate":{"type":"decimal"}}`
+	schema, err := formula.ParseSchema(varsJSON)
+	if err != nil {
+		t.Fatalf("ParseSchema: %v", err)
+	}
+	inputs := buildTemplateVarInputs(varsJSON, schema, nil)
+	if len(inputs) != 2 {
+		t.Fatalf("expected 2 inputs, got %d: %+v", len(inputs), inputs)
+	}
+	if inputs[0].Name != "weight" || inputs[0].AcceptedUnit != "kg" || len(inputs[0].UnitOptions) == 0 {
+		t.Fatalf("unexpected first input: %+v", inputs[0])
+	}
+	vals := mapVals{"var_weight": "500", "var_unit_weight": "g", "var_rate": "100"}
+	parsed, err := parseTemplateVariableValues(schema, vals)
+	if err != nil {
+		t.Fatalf("parseTemplateVariableValues: %v", err)
+	}
+	if parsed["weight"].Unit != "g" || parsed["weight"].Value.String() != "500" {
+		t.Fatalf("unexpected parsed weight: %+v", parsed["weight"])
+	}
+}
+
+type mapVals map[string]string
+
+func (m mapVals) Get(k string) string { return m[k] }

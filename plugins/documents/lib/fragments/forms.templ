@@ -98,6 +98,8 @@ templ TemplateForm(v TemplateFormView) {
 				placeholder="Select tags…"
 			></lariv-input-many-to-many>
 			<lariv-input-code-textarea name="html_template" label="HTML Export Template" language="html" value={ v.HTMLTemplate }></lariv-input-code-textarea>
+			@luaScriptField("Default Lua Script", "default_lua_script", v.DefaultLuaScript, "", v.LuaTooltip, false, false)
+			<lariv-input-code-textarea name="default_content" label="Default Markdown Content" language="markdown" value={ v.DefaultContent } placeholder="Write default document content in Markdown..."></lariv-input-code-textarea>
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
@@ -125,15 +127,19 @@ templ TagForm(v TagFormView) {
 }
 
 templ luaScriptInput(value, saved, tooltip string, hasError, disabled bool) {
+	@luaScriptField("Lua Script", "lua_script", value, saved, tooltip, hasError, disabled)
+}
+
+templ luaScriptField(label, name, value, saved, tooltip string, hasError, disabled bool) {
 	<div style="display: flex; flex-direction: column; gap: 0.25rem;">
 		<div style="display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.875rem; font-weight: 700; line-height: 1.5rem;">
-			<span>Lua Script</span>
+			<span>{ label }</span>
 			<lariv-document-info-tooltip label="Lua Script info" text={ luaTooltipText(tooltip) }></lariv-document-info-tooltip>
 		</div>
 		if disabled {
 			<lariv-input-code-textarea language="lua" value={ value } disabled></lariv-input-code-textarea>
 		} else {
-			<lariv-input-code-textarea name="lua_script" language="lua" value={ value } placeholder="return { title = 'Hello' }" { savedValueAttrs(hasError, saved)... }></lariv-input-code-textarea>
+			<lariv-input-code-textarea name={ name } language="lua" value={ value } placeholder="return { title = 'Hello' }" { savedValueAttrs(hasError, saved)... }></lariv-input-code-textarea>
 		}
 	</div>
 }

@@ -20,6 +20,9 @@ package lib
 //	documents.lua_tooltip_patches      *map[string]any of LuaTooltipPatchFunc, seeded empty in Provide
 //	documents.text_template_patches    *map[string]any of TextTemplatePatchFunc, seeded empty in Provide
 //	documents.html_template_patches    *map[string]any of HTMLTemplatePatchFunc, seeded empty in Provide
+//	documents.detail_addons            *map[string]any of DetailAddonFunc, seeded empty in Provide
+//	documents.template_detail_addons   *map[string]any of DetailAddonFunc, seeded empty in Provide
+//	documents.template_defaults_patches *map[string]any of TemplateDefaultsPatchFunc, seeded empty in Provide
 //	models.documents.document          *pgdb.Model for documents.documents
 //	models.documents.document_template *pgdb.Model for documents.document_templates
 //	models.documents.preferences       *pgdb.Model for documents.document_preferences

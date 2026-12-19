@@ -19,6 +19,9 @@ templ ListPage(v ListView) {
 			></lariv-codemirror-singleline>
 			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
 			@tableColumnPicker(v.Columns)
+			if v.SecondaryCreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.SecondaryCreateHref } label={ v.SecondaryCreateLabel } variant="neutral" fit></lariv-button-modal>
+			}
 			if v.CreateHref != "" {
 				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label={ v.CreateLabel } shape="square" size="sm" variant="plain"></lariv-button-modal>
 			}
@@ -166,6 +169,54 @@ templ DetailPage(v DetailView) {
 			@v.Extra
 		}
 	</lariv-container-column>
+}
+
+templ TemplateDetailExtras(variables []VariableRow, lines []TemplateLineRow) {
+	if len(variables) > 0 {
+		<lariv-table title="Variables" views="list" view="list" storage-key="finance-template-variables">
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						<span>Name</span>
+						<span>Type</span>
+						<span>Unit</span>
+					</lariv-table-row>
+					for _, row := range variables {
+						<lariv-table-row>
+							<span>{ row.Name }</span>
+							<span>{ row.Type }</span>
+							<span>{ row.Unit }</span>
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+			</div>
+		</lariv-table>
+	}
+	if len(lines) > 0 {
+		<lariv-table title="Account Template Lines" views="list" view="list" storage-key="finance-template-lines">
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						<span>Account</span>
+						<span>Formula</span>
+					</lariv-table-row>
+					for _, line := range lines {
+						if line.Href != "" {
+							<lariv-table-row href={ line.Href }>
+								<a href={ line.Href } data-lariv-reload>{ line.Account }</a>
+								<span>{ line.Formula }</span>
+							</lariv-table-row>
+						} else {
+							<lariv-table-row>
+								<span>{ line.Account }</span>
+								<span>{ line.Formula }</span>
+							</lariv-table-row>
+						}
+					}
+				</lariv-table-list-content>
+			</div>
+		</lariv-table>
+	}
 }
 
 templ tableColumnPicker(columns []webcomponents.ColumnOption) {

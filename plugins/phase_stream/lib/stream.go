@@ -7,8 +7,10 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/lariv-in/lariv/core"
@@ -54,6 +56,7 @@ func (ProvideStreamPhase) Begin(app *core.App) error {
 
 	app.SetItem(hub, hubBusNamespace, hubBusKey)
 	go hub.acceptLoop()
+	hub.watchSignals()
 
 	fmt.Fprintln(stdout, socketPath)
 	return nil
@@ -83,6 +86,8 @@ type streamHub struct {
 	clients     map[net.Conn]struct{}
 	lastPayload []byte
 	closed      bool
+	done        chan struct{}
+	stopSignals func()
 }
 
 func newStreamHub(tmpDir, socketPath string, ln net.Listener) *streamHub {
@@ -91,7 +96,32 @@ func newStreamHub(tmpDir, socketPath string, ln net.Listener) *streamHub {
 		socketPath: socketPath,
 		ln:         ln,
 		clients:    make(map[net.Conn]struct{}),
+		done:       make(chan struct{}),
 	}
+}
+
+func (h *streamHub) watchSignals() {
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		signal.Stop(sigCh)
+		return
+	}
+	h.stopSignals = func() {
+		signal.Stop(sigCh)
+	}
+	h.mu.Unlock()
+
+	go func() {
+		select {
+		case <-sigCh:
+			_ = h.close()
+		case <-h.done:
+		}
+	}()
 }
 
 func (h *streamHub) acceptLoop() {
@@ -152,6 +182,9 @@ func (h *streamHub) close() error {
 		return nil
 	}
 	h.closed = true
+	stopSignals := h.stopSignals
+	h.stopSignals = nil
+	close(h.done)
 
 	var errs []error
 	if h.ln != nil {
@@ -167,6 +200,10 @@ func (h *streamHub) close() error {
 	}
 	tmpDir := h.tmpDir
 	h.mu.Unlock()
+
+	if stopSignals != nil {
+		stopSignals()
+	}
 
 	if tmpDir != "" {
 		if err := os.RemoveAll(tmpDir); err != nil {

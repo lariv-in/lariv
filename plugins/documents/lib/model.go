@@ -56,6 +56,8 @@ type DocumentTemplate struct {
 	Name                 string
 	DocumentNumberFormat string
 	HTMLTemplate         string
+	DefaultContent       string
+	DefaultLuaScript     string
 	TagIDs               []int64
 	Access
 }
@@ -196,6 +198,8 @@ func installModels(app *core.App) {
 	tmplName := &pgdb.Field[string]{Column: "name", Required: true}
 	tmplNumFormat := &pgdb.Field[*string]{Column: "document_number_format"}
 	tmplHTML := &pgdb.Field[*string]{Column: "html_template"}
+	tmplDefaultContent := &pgdb.Field[string]{Column: "default_content", HasDef: true}
+	tmplDefaultLuaScript := &pgdb.Field[string]{Column: "default_lua_script", HasDef: true}
 	tmplOwnerID := &pgdb.Field[*int64]{Column: "owner_id"}
 	tmplRole := &pgdb.Field[*string]{Column: "role"}
 	tmplPermissions := &pgdb.Field[int32]{Column: "permissions", HasDef: true}
@@ -210,6 +214,8 @@ func installModels(app *core.App) {
 			tmplName,
 			tmplNumFormat,
 			tmplHTML,
+			tmplDefaultContent,
+			tmplDefaultLuaScript,
 			tmplOwnerID,
 			tmplRole,
 			tmplPermissions,

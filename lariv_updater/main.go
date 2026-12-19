@@ -1,6 +1,6 @@
 // Command lariv_updater is a Lariv application that accepts a signed binary
-// over HTTP, replaces the target executable, restarts the process using its
-// PID file, and streams startup phase events over HTTP.
+// over HTTP, replaces the target executable, runs the configured stop and
+// start commands, and streams startup phase events over HTTP.
 // Run it as `lariv_updater serve` next to a config.toml.
 package main
 

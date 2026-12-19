@@ -226,4 +226,60 @@ func TestListPageContextMenuAndPickerOmission(t *testing.T) {
 			t.Fatalf("DeleteConfirmForm missing %q in:\n%s", want, delHTML)
 		}
 	}
+
+	var tplBuf bytes.Buffer
+	err = fragments.DetailPage(fragments.DetailView{
+		Title: "Opening Balance",
+		Fields: []fragments.DetailField{
+			{Label: "Name", Value: "Opening Balance"},
+			{Label: "Attachment", Value: "receipt.pdf", Href: "/dashboard/filesystem/15"},
+		},
+		Extra: fragments.TemplateDetailExtras(
+			[]fragments.VariableRow{{Name: "amount", Type: "Currency", Unit: "None"}},
+			[]fragments.TemplateLineRow{{Account: "1001 — Cash", Href: "/dashboard/finance/accounts/3", Formula: "amount"}},
+		),
+	}).Render(context.Background(), &tplBuf)
+	if err != nil {
+		t.Fatalf("TemplateDetailExtras Render: %v", err)
+	}
+	tplHTML := tplBuf.String()
+	for _, want := range []string{
+		`<lariv-field-link label="Attachment" href="/dashboard/filesystem/15">receipt.pdf</lariv-field-link>`,
+		`<lariv-table title="Variables" views="list" view="list" storage-key="finance-template-variables">`,
+		`<span>amount</span>`,
+		`<span>Currency</span>`,
+		`<lariv-table title="Account Template Lines" views="list" view="list" storage-key="finance-template-lines">`,
+		`<a href="/dashboard/finance/accounts/3" data-lariv-reload>1001 — Cash</a>`,
+	} {
+		if !strings.Contains(tplHTML, want) {
+			t.Fatalf("TemplateDetailExtras missing %q in:\n%s", want, tplHTML)
+		}
+	}
+
+	var fromTplBuf bytes.Buffer
+	err = fragments.CustomDocFromTemplateForm(fragments.CustomDocFromTemplateFormView{
+		Title:         "New Transaction from Template",
+		Action:        "/dashboard/finance/transaction-templates/1/create-transaction",
+		Submit:        "Create",
+		TemplateName:  "Purchase",
+		DocTitle:      "Purchase",
+		JournalPicker: "/dashboard/finance/journals/select?for=journal",
+		VNodePicker:   "/dashboard/filesystem/pick?for=vnode",
+		Vars: []fragments.TemplateVarInput{
+			{Name: "weight", Type: "Weight", AcceptedUnit: "kg", Unit: "kg", UnitOptions: []string{"g", "kg"}},
+		},
+	}).Render(context.Background(), &fromTplBuf)
+	if err != nil {
+		t.Fatalf("CustomDocFromTemplateForm Render: %v", err)
+	}
+	fromTplHTML := fromTplBuf.String()
+	for _, want := range []string{
+		`name="var_weight"`,
+		`name="var_unit_weight"`,
+		`accepted unit`,
+	} {
+		if !strings.Contains(fromTplHTML, want) {
+			t.Fatalf("CustomDocFromTemplateForm missing %q in:\n%s", want, fromTplHTML)
+		}
+	}
 }

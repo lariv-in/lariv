@@ -26,6 +26,8 @@ type DocumentTemplateWrite struct {
 	Name                 string
 	DocumentNumberFormat string
 	HTMLTemplate         string
+	DefaultContent       string
+	DefaultLuaScript     string
 	TagIDs               []int64
 	ReplaceTags          bool
 }
@@ -242,7 +244,7 @@ func installServices(app *core.App) {
 		if err != nil {
 			return DocumentTemplate{}, err
 		}
-		tmpl, err := insertDocumentTemplate(ctx, pool, input.Name, input.DocumentNumberFormat, input.HTMLTemplate, input.TagIDs)
+		tmpl, err := insertDocumentTemplate(ctx, pool, input.Name, input.DocumentNumberFormat, input.HTMLTemplate, input.DefaultContent, input.DefaultLuaScript, input.TagIDs)
 		if err != nil {
 			return DocumentTemplate{}, err
 		}
@@ -257,7 +259,7 @@ func installServices(app *core.App) {
 		if err != nil {
 			return DocumentTemplate{}, err
 		}
-		return updateDocumentTemplate(ctx, pool, id, input.Name, input.DocumentNumberFormat, input.HTMLTemplate, input.TagIDs, input.ReplaceTags)
+		return updateDocumentTemplate(ctx, pool, id, input.Name, input.DocumentNumberFormat, input.HTMLTemplate, input.DefaultContent, input.DefaultLuaScript, input.TagIDs, input.ReplaceTags)
 	}), "documents", "services", "update_document_template")
 
 	app.SetItem(GetDocumentTemplateFunc(func(ctx context.Context, id int64) (DocumentTemplate, error) {

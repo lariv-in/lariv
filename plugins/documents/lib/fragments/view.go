@@ -153,6 +153,7 @@ type DetailView struct {
 	OwnerName           string
 	RoleName            string
 	AccessSummary       string
+	Extra               templ.Component
 }
 
 // RevisionRow is one row in the document revision history list.
@@ -357,6 +358,9 @@ type TemplateFormView struct {
 	Name                 string
 	DocumentNumberFormat string
 	HTMLTemplate         string
+	DefaultContent       string
+	DefaultLuaScript     string
+	LuaTooltip           string
 	TagsJSON             string
 	TagsHref             string
 	TagsCreateHref       string
@@ -369,6 +373,8 @@ type TemplateDetailView struct {
 	Name                 string
 	DocumentNumberFormat string
 	HTMLTemplate         string
+	DefaultContent       string
+	DefaultLuaScript     string
 	Tags                 []TagBadge
 	EditHref             string
 	DuplicateAction      string
@@ -377,6 +383,25 @@ type TemplateDetailView struct {
 	OwnerName            string
 	RoleName             string
 	AccessSummary        string
+	Extra                templ.Component
+}
+
+// DocumentSelectView drives DocumentSelect.
+type DocumentSelectView struct {
+	Action     string
+	CreateHref string
+	For        string
+	Multi      bool
+	Query      string
+	Schema     string
+	Sort       string
+	Error      string
+	Rows       []DocumentRow
+	Page       int
+	Pages      int
+	PageSize   int
+	PrevHref   string
+	NextHref   string
 }
 
 // TemplateSelectView drives TemplateSelect.

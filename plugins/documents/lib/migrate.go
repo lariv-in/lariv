@@ -74,6 +74,12 @@ func installMigration(app *core.App) error {
 		Up:      addPermissionsUp,
 		Down:    addPermissionsDown,
 	})
+	registry.Add("documents", migration.Migration{
+		Name:    "add_template_defaults",
+		Version: 11,
+		Up:      addTemplateDefaultsUp,
+		Down:    addTemplateDefaultsDown,
+	})
 	return nil
 }
 
@@ -398,6 +404,32 @@ func addPermissionsDown(ctx context.Context, tx pgx.Tx) error {
 		`ALTER TABLE document_preferences DROP COLUMN IF EXISTS default_document_permissions`,
 		`ALTER TABLE document_templates DROP COLUMN IF EXISTS permissions, DROP COLUMN IF EXISTS role, DROP COLUMN IF EXISTS owner_id`,
 		`ALTER TABLE documents DROP COLUMN IF EXISTS permissions, DROP COLUMN IF EXISTS role, DROP COLUMN IF EXISTS owner_id`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addTemplateDefaultsUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE document_templates ADD COLUMN IF NOT EXISTS default_content text NOT NULL DEFAULT ''`,
+		`ALTER TABLE document_templates ADD COLUMN IF NOT EXISTS default_lua_script text NOT NULL DEFAULT ''`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addTemplateDefaultsDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE document_templates DROP COLUMN IF EXISTS default_lua_script`,
+		`ALTER TABLE document_templates DROP COLUMN IF EXISTS default_content`,
 	}
 	for _, stmt := range statements {
 		if _, err := tx.Exec(ctx, stmt); err != nil {

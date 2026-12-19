@@ -74,7 +74,7 @@ func listDocumentTemplates(ctx context.Context, pool *pgxpool.Pool, model *pgdb.
 
 	offset := (page - 1) * pageSize
 	listSQL := fmt.Sprintf(`
-		SELECT t.id, t.created_at, t.updated_at, t.name, COALESCE(t.document_number_format, ''), COALESCE(t.html_template, ''), t.owner_id, t.role, t.permissions
+		SELECT t.id, t.created_at, t.updated_at, t.name, COALESCE(t.document_number_format, ''), COALESCE(t.html_template, ''), COALESCE(t.default_content, ''), COALESCE(t.default_lua_script, ''), t.owner_id, t.role, t.permissions
 		FROM documents.document_templates t%s
 		ORDER BY %s
 		LIMIT $%d OFFSET $%d`, whereClause, documentTemplateOrder(sort), nextArg, nextArg+1)
@@ -88,7 +88,7 @@ func listDocumentTemplates(ctx context.Context, pool *pgxpool.Pool, model *pgdb.
 	var out []DocumentTemplate
 	for rows.Next() {
 		var tmpl DocumentTemplate
-		if err := rows.Scan(&tmpl.ID, &tmpl.CreatedAt, &tmpl.UpdatedAt, &tmpl.Name, &tmpl.DocumentNumberFormat, &tmpl.HTMLTemplate, &tmpl.OwnerID, &tmpl.Role, &tmpl.Permissions); err != nil {
+		if err := rows.Scan(&tmpl.ID, &tmpl.CreatedAt, &tmpl.UpdatedAt, &tmpl.Name, &tmpl.DocumentNumberFormat, &tmpl.HTMLTemplate, &tmpl.DefaultContent, &tmpl.DefaultLuaScript, &tmpl.OwnerID, &tmpl.Role, &tmpl.Permissions); err != nil {
 			return nil, 0, err
 		}
 		out = append(out, tmpl)
@@ -122,10 +122,10 @@ func findDocumentTemplate(ctx context.Context, pool *pgxpool.Pool, id int64) (Do
 	}
 	var tmpl DocumentTemplate
 	err := pool.QueryRow(ctx, `
-		SELECT id, created_at, updated_at, name, COALESCE(document_number_format, ''), COALESCE(html_template, ''), owner_id, role, permissions
+		SELECT id, created_at, updated_at, name, COALESCE(document_number_format, ''), COALESCE(html_template, ''), COALESCE(default_content, ''), COALESCE(default_lua_script, ''), owner_id, role, permissions
 		FROM documents.document_templates
 		WHERE id = $1`, id,
-	).Scan(&tmpl.ID, &tmpl.CreatedAt, &tmpl.UpdatedAt, &tmpl.Name, &tmpl.DocumentNumberFormat, &tmpl.HTMLTemplate, &tmpl.OwnerID, &tmpl.Role, &tmpl.Permissions)
+	).Scan(&tmpl.ID, &tmpl.CreatedAt, &tmpl.UpdatedAt, &tmpl.Name, &tmpl.DocumentNumberFormat, &tmpl.HTMLTemplate, &tmpl.DefaultContent, &tmpl.DefaultLuaScript, &tmpl.OwnerID, &tmpl.Role, &tmpl.Permissions)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return DocumentTemplate{}, NotFoundError{Message: "document template not found"}
 	}
@@ -162,7 +162,7 @@ func validateTemplateInput(name, docNumFormat, htmlTmpl string) (string, string,
 	return trimmedName, numFmt, storedHTML, nil
 }
 
-func insertDocumentTemplate(ctx context.Context, pool *pgxpool.Pool, name, docNumFormat, htmlTmpl string, tagIDs []int64) (DocumentTemplate, error) {
+func insertDocumentTemplate(ctx context.Context, pool *pgxpool.Pool, name, docNumFormat, htmlTmpl, defaultContent, defaultLuaScript string, tagIDs []int64) (DocumentTemplate, error) {
 	trimmedName, numFmt, storedHTML, err := validateTemplateInput(name, docNumFormat, htmlTmpl)
 	if err != nil {
 		return DocumentTemplate{}, err
@@ -176,11 +176,11 @@ func insertDocumentTemplate(ctx context.Context, pool *pgxpool.Pool, name, docNu
 	now := time.Now().UTC()
 	var tmpl DocumentTemplate
 	err = tx.QueryRow(ctx, `
-		INSERT INTO documents.document_templates (created_at, updated_at, name, document_number_format, html_template)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, created_at, updated_at, name, COALESCE(document_number_format, ''), COALESCE(html_template, ''), owner_id, role, permissions`,
-		now, now, trimmedName, numFmt, storedHTML,
-	).Scan(&tmpl.ID, &tmpl.CreatedAt, &tmpl.UpdatedAt, &tmpl.Name, &tmpl.DocumentNumberFormat, &tmpl.HTMLTemplate, &tmpl.OwnerID, &tmpl.Role, &tmpl.Permissions)
+		INSERT INTO documents.document_templates (created_at, updated_at, name, document_number_format, html_template, default_content, default_lua_script)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING id, created_at, updated_at, name, COALESCE(document_number_format, ''), COALESCE(html_template, ''), COALESCE(default_content, ''), COALESCE(default_lua_script, ''), owner_id, role, permissions`,
+		now, now, trimmedName, numFmt, storedHTML, defaultContent, defaultLuaScript,
+	).Scan(&tmpl.ID, &tmpl.CreatedAt, &tmpl.UpdatedAt, &tmpl.Name, &tmpl.DocumentNumberFormat, &tmpl.HTMLTemplate, &tmpl.DefaultContent, &tmpl.DefaultLuaScript, &tmpl.OwnerID, &tmpl.Role, &tmpl.Permissions)
 	if isUniqueViolation(err) {
 		return DocumentTemplate{}, ValidationError{Message: "A document template with this name already exists."}
 	}
@@ -197,7 +197,7 @@ func insertDocumentTemplate(ctx context.Context, pool *pgxpool.Pool, name, docNu
 	return tmpl, nil
 }
 
-func updateDocumentTemplate(ctx context.Context, pool *pgxpool.Pool, id int64, name, docNumFormat, htmlTmpl string, tagIDs []int64, syncTags bool) (DocumentTemplate, error) {
+func updateDocumentTemplate(ctx context.Context, pool *pgxpool.Pool, id int64, name, docNumFormat, htmlTmpl, defaultContent, defaultLuaScript string, tagIDs []int64, syncTags bool) (DocumentTemplate, error) {
 	trimmedName, numFmt, storedHTML, err := validateTemplateInput(name, docNumFormat, htmlTmpl)
 	if err != nil {
 		return DocumentTemplate{}, err
@@ -212,11 +212,11 @@ func updateDocumentTemplate(ctx context.Context, pool *pgxpool.Pool, id int64, n
 	var tmpl DocumentTemplate
 	err = tx.QueryRow(ctx, `
 		UPDATE documents.document_templates
-		SET name = $1, document_number_format = $2, html_template = $3, updated_at = $4
-		WHERE id = $5
-		RETURNING id, created_at, updated_at, name, COALESCE(document_number_format, ''), COALESCE(html_template, ''), owner_id, role, permissions`,
-		trimmedName, numFmt, storedHTML, now, id,
-	).Scan(&tmpl.ID, &tmpl.CreatedAt, &tmpl.UpdatedAt, &tmpl.Name, &tmpl.DocumentNumberFormat, &tmpl.HTMLTemplate, &tmpl.OwnerID, &tmpl.Role, &tmpl.Permissions)
+		SET name = $1, document_number_format = $2, html_template = $3, default_content = $4, default_lua_script = $5, updated_at = $6
+		WHERE id = $7
+		RETURNING id, created_at, updated_at, name, COALESCE(document_number_format, ''), COALESCE(html_template, ''), COALESCE(default_content, ''), COALESCE(default_lua_script, ''), owner_id, role, permissions`,
+		trimmedName, numFmt, storedHTML, defaultContent, defaultLuaScript, now, id,
+	).Scan(&tmpl.ID, &tmpl.CreatedAt, &tmpl.UpdatedAt, &tmpl.Name, &tmpl.DocumentNumberFormat, &tmpl.HTMLTemplate, &tmpl.DefaultContent, &tmpl.DefaultLuaScript, &tmpl.OwnerID, &tmpl.Role, &tmpl.Permissions)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return DocumentTemplate{}, NotFoundError{Message: "document template not found"}
 	}
@@ -285,7 +285,7 @@ func duplicateDocumentTemplate(ctx context.Context, pool *pgxpool.Pool, id int64
 	if err != nil {
 		return DocumentTemplate{}, err
 	}
-	return insertDocumentTemplate(ctx, pool, copyName, src.DocumentNumberFormat, src.HTMLTemplate, src.TagIDs)
+	return insertDocumentTemplate(ctx, pool, copyName, src.DocumentNumberFormat, src.HTMLTemplate, src.DefaultContent, src.DefaultLuaScript, src.TagIDs)
 }
 
 func listTagsForDocumentTemplates(ctx context.Context, pool *pgxpool.Pool, templateIDs []int64) (map[int64][]DocumentTag, error) {

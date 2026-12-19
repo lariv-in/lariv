@@ -95,8 +95,8 @@ func TestValidateConfig(t *testing.T) {
 	pubB64 := base64.StdEncoding.EncodeToString(pub)
 
 	deps, err := validateConfig(&Config{Deployments: map[string]DeploymentConfig{
-		"app1": {BinaryPath: "/opt/app1/bin", PIDFilePath: "/run/app1.pid", PublicKey: pubB64},
-		"app2": {BinaryPath: "/opt/app2/bin", PIDFilePath: "/run/app2.pid", Cwd: "/srv/app2", Args: []string{"serve"}, PublicKey: pubB64},
+		"app1": {BinaryPath: "/opt/app1/bin", StartCommand: "/opt/app1/bin serve", StopCommand: "systemctl stop app1", PublicKey: pubB64},
+		"app2": {BinaryPath: "/opt/app2/bin", StartCommand: "/opt/app2/bin run", StopCommand: "pkill app2", Cwd: "/srv/app2", PublicKey: pubB64},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -107,16 +107,17 @@ func TestValidateConfig(t *testing.T) {
 	if deps["app1"].Cwd != "/opt/app1" {
 		t.Fatalf("default Cwd = %q, want /opt/app1", deps["app1"].Cwd)
 	}
-	if deps["app2"].Cwd != "/srv/app2" || len(deps["app2"].Args) != 1 || deps["app2"].Args[0] != "serve" {
+	if deps["app2"].Cwd != "/srv/app2" || deps["app2"].StartCommand != "/opt/app2/bin run" || deps["app2"].StopCommand != "pkill app2" {
 		t.Fatalf("app2 config = %+v", deps["app2"])
 	}
 
 	bad := map[string]*Config{
 		"nil":                   nil,
 		"empty deployments":     {},
-		"missing binary_path":   {Deployments: map[string]DeploymentConfig{"a": {PIDFilePath: "/run/a.pid", PublicKey: pubB64}}},
-		"missing pid_file_path": {Deployments: map[string]DeploymentConfig{"a": {BinaryPath: "/b", PublicKey: pubB64}}},
-		"invalid public_key":    {Deployments: map[string]DeploymentConfig{"a": {BinaryPath: "/b", PIDFilePath: "/run/a.pid", PublicKey: "bad"}}},
+		"missing binary_path":   {Deployments: map[string]DeploymentConfig{"a": {StartCommand: "start", StopCommand: "stop", PublicKey: pubB64}}},
+		"missing start_command": {Deployments: map[string]DeploymentConfig{"a": {BinaryPath: "/b", StopCommand: "stop", PublicKey: pubB64}}},
+		"missing stop_command":  {Deployments: map[string]DeploymentConfig{"a": {BinaryPath: "/b", StartCommand: "start", PublicKey: pubB64}}},
+		"invalid public_key":    {Deployments: map[string]DeploymentConfig{"a": {BinaryPath: "/b", StartCommand: "start", StopCommand: "stop", PublicKey: "bad"}}},
 	}
 	for name, cfg := range bad {
 		if _, err := validateConfig(cfg); err == nil {
@@ -199,8 +200,8 @@ func newTestDeployments(t *testing.T) (deps map[string]DeploymentConfig, priv1 e
 		}
 	}
 	deps, err = validateConfig(&Config{Deployments: map[string]DeploymentConfig{
-		"app1": {BinaryPath: bin1, PIDFilePath: filepath.Join(dir, "app1.pid"), PublicKey: base64.StdEncoding.EncodeToString(pub1)},
-		"app2": {BinaryPath: bin2, PIDFilePath: filepath.Join(dir, "app2.pid"), PublicKey: base64.StdEncoding.EncodeToString(pub2)},
+		"app1": {BinaryPath: bin1, StartCommand: bin1, StopCommand: "true", PublicKey: base64.StdEncoding.EncodeToString(pub1)},
+		"app2": {BinaryPath: bin2, StartCommand: bin2, StopCommand: "true", PublicKey: base64.StdEncoding.EncodeToString(pub2)},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -282,7 +283,7 @@ func TestUpdateHandlerWriteFailure(t *testing.T) {
 	_, priv, _, _ := newTestDeployments(t)
 	pub := priv.Public().(ed25519.PublicKey)
 	deps, err := validateConfig(&Config{Deployments: map[string]DeploymentConfig{
-		"x": {BinaryPath: "/nonexistent-dir/bin", PIDFilePath: "/tmp/x.pid", PublicKey: base64.StdEncoding.EncodeToString(pub)},
+		"x": {BinaryPath: "/nonexistent-dir/bin", StartCommand: "start", StopCommand: "stop", PublicKey: base64.StdEncoding.EncodeToString(pub)},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -298,81 +299,74 @@ func TestUpdateHandlerWriteFailure(t *testing.T) {
 	}
 }
 
-func TestKillFromPIDFile(t *testing.T) {
+func TestRunStopCommand(t *testing.T) {
 	dir := t.TempDir()
+	marker := filepath.Join(dir, "stopped.txt")
 
-	// Missing PID file is a no-op.
-	if err := killFromPIDFile(filepath.Join(dir, "missing.pid")); err != nil {
-		t.Fatalf("missing pid file: %v", err)
+	dep := DeploymentConfig{
+		Cwd:         dir,
+		StopCommand: "pwd > " + marker,
 	}
-
-	// Stale PID file (dead process) is a no-op.
-	deadCmd := exec.Command("true")
-	if err := deadCmd.Run(); err != nil {
+	if err := runStopCommand(context.Background(), dep); err != nil {
+		t.Fatalf("runStopCommand failed: %v", err)
+	}
+	got, err := os.ReadFile(marker)
+	if err != nil {
 		t.Fatal(err)
 	}
-	stalePID := filepath.Join(dir, "stale.pid")
-	if err := writePIDFile(stalePID, deadCmd.Process.Pid); err != nil {
-		t.Fatal(err)
-	}
-	if err := killFromPIDFile(stalePID); err != nil {
-		t.Fatalf("stale pid file: %v", err)
+	if strings.TrimSpace(string(got)) != dir {
+		t.Fatalf("stop command cwd = %q, want %q", strings.TrimSpace(string(got)), dir)
 	}
 
-	// Live process killed via SIGTERM.
-	cmd := exec.Command("sleep", "60")
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
+	failDep := DeploymentConfig{
+		Cwd:         dir,
+		StopCommand: "echo stop-boom >&2; exit 4",
 	}
-	waitDone := make(chan error, 1)
-	go func() { waitDone <- cmd.Wait() }()
-	t.Cleanup(func() {
-		if cmd.Process != nil {
-			_ = cmd.Process.Kill()
+	err = runStopCommand(context.Background(), failDep)
+	if err == nil || !strings.Contains(err.Error(), "stop-boom") {
+		t.Fatalf("expected error containing stop-boom, got %v", err)
+	}
+}
+
+func TestStartAllDeployments(t *testing.T) {
+	dir := t.TempDir()
+	orderFile := filepath.Join(dir, "order.txt")
+	deployments := map[string]DeploymentConfig{
+		"beta":  {Cwd: dir, StartCommand: "echo beta >> " + orderFile},
+		"alpha": {Cwd: dir, StartCommand: "echo alpha >> " + orderFile},
+	}
+
+	if err := startAllDeployments(deployments); err != nil {
+		t.Fatalf("startAllDeployments failed: %v", err)
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		data, err := os.ReadFile(orderFile)
+		if err == nil {
+			lines := strings.Fields(string(data))
+			if len(lines) == 2 {
+				break
+			}
 		}
-	})
-
-	livePID := filepath.Join(dir, "live.pid")
-	if err := writePIDFile(livePID, cmd.Process.Pid); err != nil {
-		t.Fatal(err)
-	}
-	if err := killFromPIDFile(livePID); err != nil {
-		t.Fatalf("kill live process: %v", err)
-	}
-	select {
-	case <-waitDone:
-	case <-time.After(2 * time.Second):
-		t.Fatal("process did not exit after SIGTERM")
-	}
-
-	// Process ignoring SIGTERM falls back to SIGKILL.
-	origGrace := sigtermGracePeriod
-	sigtermGracePeriod = 200 * time.Millisecond
-	t.Cleanup(func() { sigtermGracePeriod = origGrace })
-
-	trapCmd := exec.Command("sh", "-c", "trap '' TERM; while true; do sleep 1; done")
-	if err := trapCmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	trapDone := make(chan error, 1)
-	go func() { trapDone <- trapCmd.Wait() }()
-	t.Cleanup(func() {
-		if trapCmd.Process != nil {
-			_ = trapCmd.Process.Kill()
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for start commands to write %s", orderFile)
 		}
-	})
+		time.Sleep(20 * time.Millisecond)
+	}
+}
 
-	trapPID := filepath.Join(dir, "trap.pid")
-	if err := writePIDFile(trapPID, trapCmd.Process.Pid); err != nil {
-		t.Fatal(err)
-	}
-	if err := killFromPIDFile(trapPID); err != nil {
-		t.Fatalf("kill SIGTERM-ignoring process: %v", err)
-	}
-	select {
-	case <-trapDone:
-	case <-time.After(2 * time.Second):
-		t.Fatal("process did not exit after SIGKILL fallback")
+func waitForProcessExit(pid int, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		err := syscall.Kill(pid, 0)
+		if errors.Is(err, syscall.ESRCH) {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 
@@ -381,7 +375,7 @@ func TestRealDeployStreamsPhaseEvents(t *testing.T) {
 
 	dir := t.TempDir()
 	binPath := filepath.Join(dir, "service")
-	pidPath := filepath.Join(dir, "pids", "service.pid")
+	pidPath := filepath.Join(dir, "service.pid")
 	cwdPath := filepath.Join(dir, "workdir")
 	if err := os.MkdirAll(cwdPath, 0o755); err != nil {
 		t.Fatal(err)
@@ -403,13 +397,14 @@ func TestRealDeployStreamsPhaseEvents(t *testing.T) {
 		}
 	})
 
+	stopCmd := "if [ -f " + pidPath + " ]; then kill $(cat " + pidPath + ") 2>/dev/null || true; fi"
 	deps, err := validateConfig(&Config{Deployments: map[string]DeploymentConfig{
 		"svc": {
-			BinaryPath:  binPath,
-			PIDFilePath: pidPath,
-			Cwd:         cwdPath,
-			Args:        []string{"ok"},
-			PublicKey:   base64.StdEncoding.EncodeToString(pub),
+			BinaryPath:   binPath,
+			StartCommand: "exec " + binPath + " ok " + pidPath,
+			StopCommand:  stopCmd,
+			Cwd:          cwdPath,
+			PublicKey:    base64.StdEncoding.EncodeToString(pub),
 		},
 	}})
 	if err != nil {
@@ -448,7 +443,7 @@ func TestRealDeployStreamsPhaseEvents(t *testing.T) {
 		t.Fatalf("cwd/args check failed: got=%q, err=%v", gotCwd, err)
 	}
 
-	// 2. Subsequent deployment kills pid1 and starts a new process.
+	// 2. Subsequent deployment runs stop command (killing pid1) and starts a new process.
 	resp2 := postUpdateServer(t, ctx, srv.URL, "svc", helperBytes, sig)
 	body2, _ := io.ReadAll(resp2.Body)
 	resp2.Body.Close()
@@ -469,7 +464,7 @@ func TestRealDeployStreamsPhaseEvents(t *testing.T) {
 
 	// 3. Early crash before emitting .sock returns 500 with stderr.
 	dep := deps["svc"]
-	dep.Args = []string{"crash-early"}
+	dep.StartCommand = "exec " + binPath + " crash-early " + pidPath
 	deps["svc"] = dep
 	resp3 := postUpdateServer(t, ctx, srv.URL, "svc", helperBytes, sig)
 	body3, _ := io.ReadAll(resp3.Body)
@@ -479,13 +474,24 @@ func TestRealDeployStreamsPhaseEvents(t *testing.T) {
 	}
 
 	// 4. Mid-stream phase failure emits {"error": ...} JSON line.
-	dep.Args = []string{"fail-phase"}
+	dep.StartCommand = "exec " + binPath + " fail-phase " + pidPath
 	deps["svc"] = dep
 	resp4 := postUpdateServer(t, ctx, srv.URL, "svc", helperBytes, sig)
 	body4, _ := io.ReadAll(resp4.Body)
 	resp4.Body.Close()
 	if resp4.StatusCode != http.StatusOK || !strings.Contains(string(body4), `"error"`) {
 		t.Fatalf("mid-stream failure status = %d, body = %q", resp4.StatusCode, body4)
+	}
+
+	// 5. Stop command failure returns 500 before starting the new process.
+	dep.StopCommand = "echo cannot-stop >&2; exit 1"
+	dep.StartCommand = "echo should-not-run >&2; exit 9"
+	deps["svc"] = dep
+	resp5 := postUpdateServer(t, ctx, srv.URL, "svc", helperBytes, sig)
+	body5, _ := io.ReadAll(resp5.Body)
+	resp5.Body.Close()
+	if resp5.StatusCode != http.StatusInternalServerError || !strings.Contains(string(body5), "cannot-stop") {
+		t.Fatalf("stop failure status = %d, body = %q", resp5.StatusCode, body5)
 	}
 }
 
@@ -522,6 +528,9 @@ func main() {
 	mode := "ok"
 	if len(os.Args) > 1 {
 		mode = os.Args[1]
+	}
+	if len(os.Args) > 2 {
+		_ = os.WriteFile(os.Args[2], []byte(fmt.Sprintf("%d\n", os.Getpid())), 0o644)
 	}
 	if mode == "crash-early" {
 		fmt.Fprintln(os.Stderr, "boom before socket")

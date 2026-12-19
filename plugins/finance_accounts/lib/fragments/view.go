@@ -71,9 +71,11 @@ type ListView struct {
 	Query       string
 	Schema      string
 	Sort        string
-	CreateHref  string
-	CreateLabel string
-	Error       string
+	CreateHref           string
+	CreateLabel          string
+	SecondaryCreateHref  string
+	SecondaryCreateLabel string
+	Error                string
 	Columns     []webcomponents.ColumnOption
 	Enabled     map[string]bool
 	ColHeaders  []Column
@@ -132,6 +134,18 @@ type DetailView struct {
 	Extra   templ.Component
 }
 
+type VariableRow struct {
+	Name string
+	Type string
+	Unit string
+}
+
+type TemplateLineRow struct {
+	Account string
+	Href    string
+	Formula string
+}
+
 type AccountFormView struct {
 	Title         string
 	Action        string
@@ -186,6 +200,7 @@ type JournalEntryFormView struct {
 	Datetime      string
 	LinesJSON     string
 	AccountPicker string
+	AddonsHTML    string
 }
 
 type JournalEntryEditFormView struct {
@@ -216,6 +231,7 @@ type CustomDocFormView struct {
 	VNodePicker    string
 	LinesJSON      string
 	AccountPicker  string
+	AddonsHTML     string
 }
 
 type TemplateFormView struct {
@@ -233,6 +249,43 @@ type TemplateFormView struct {
 	VNodePicker   string
 	LinesJSON     string
 	AccountPicker string
+	AddonsHTML    string
+}
+
+type TemplatePickView struct {
+	Title          string
+	Action         string
+	TemplatePicker string
+	Cancel         string
+}
+
+type TemplateVarInput struct {
+	Name         string
+	Type         string
+	AcceptedUnit string
+	Value        string
+	Unit         string
+	UnitOptions  []string
+}
+
+type CustomDocFromTemplateFormView struct {
+	Title          string
+	Action         string
+	Submit         string
+	Cancel         string
+	Error          string
+	TemplateName   string
+	DocTitle       string
+	Content        string
+	Datetime       string
+	JournalID      string
+	JournalDisplay string
+	JournalPicker  string
+	VNodeID        string
+	VNodeDisplay   string
+	VNodePicker    string
+	Vars           []TemplateVarInput
+	AddonsHTML     string
 }
 
 // DeleteConfirmView renders a confirmation form. Submit and Variant default to

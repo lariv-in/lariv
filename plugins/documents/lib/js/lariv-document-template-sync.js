@@ -33,6 +33,20 @@ export class LarivDocumentTemplateSync extends HTMLElement {
     if (tagsInput && Array.isArray(data.tags)) {
       tagsInput.items = data.tags;
     }
+    const luaInput = this.querySelector('lariv-input-code-textarea[name="lua_script"]');
+    if (luaInput && typeof data.lua_script === "string") {
+      luaInput.value = data.lua_script;
+    }
+    if (typeof data.content === "string") {
+      const mdInput = this.querySelector('lariv-document-content-editor lariv-input-code-textarea[language="markdown"]');
+      if (mdInput) {
+        mdInput.value = data.content;
+      }
+      const crepeInput = this.querySelector('lariv-document-content-editor lariv-milkdown-crepe[name="content"], lariv-document-content-editor lariv-milkdown[name="content"]');
+      if (crepeInput) {
+        crepeInput.value = data.content;
+      }
+    }
   };
 
   constructor() {

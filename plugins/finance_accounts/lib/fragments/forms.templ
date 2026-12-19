@@ -144,6 +144,9 @@ templ CustomDocForm(v CustomDocFormView) {
 				placeholder="Select file…"
 			></lariv-input-foreign-key>
 			<lariv-input-journal-lines id="lines" name="lines" label="Journal Lines" account-href="/dashboard/finance/accounts/select?leaf=1" items={ v.LinesJSON }></lariv-input-journal-lines>
+			if v.AddonsHTML != "" {
+				@templ.Raw(v.AddonsHTML)
+			}
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
@@ -173,6 +176,9 @@ templ TemplateForm(v TemplateFormView) {
 				href={ v.VNodePicker }
 				placeholder="Select file…"
 			></lariv-input-foreign-key>
+			if v.AddonsHTML != "" {
+				@templ.Raw(v.AddonsHTML)
+			}
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
@@ -227,6 +233,84 @@ templ PreferencesForm(v PreferencesView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label="Save Preferences"></lariv-button-submit>
+		</lariv-container-row>
+	</lariv-form>
+}
+
+templ TemplatePickForm(v TemplatePickView) {
+	<lariv-form method="GET" action={ v.Action } title={ v.Title }>
+		<lariv-container-column slot="inputs">
+			<lariv-input-foreign-key
+				id="template"
+				name="template_id"
+				label="Transaction Template"
+				href={ v.TemplatePicker }
+				placeholder="Select transaction template…"
+				required
+			></lariv-input-foreign-key>
+		</lariv-container-column>
+		<lariv-container-row slot="actions">
+			<lariv-button-submit fit label="Continue"></lariv-button-submit>
+		</lariv-container-row>
+	</lariv-form>
+}
+
+templ CustomDocFromTemplateForm(v CustomDocFromTemplateFormView) {
+	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
+		<lariv-container-column slot="inputs">
+			<lariv-container-error message={ v.Error }></lariv-container-error>
+			<lariv-field-text label="Template">{ v.TemplateName }</lariv-field-text>
+			<lariv-input-text name="title" label="Title" value={ v.DocTitle } required></lariv-input-text>
+			<lariv-input-textarea name="content" label="Content" value={ v.Content }></lariv-input-textarea>
+			<lariv-input-datetime name="datetime" label="Date & Time" value={ v.Datetime } required></lariv-input-datetime>
+			<lariv-input-foreign-key
+				id="journal"
+				name="journal_id"
+				label="Journal"
+				value={ v.JournalID }
+				display={ v.JournalDisplay }
+				href={ v.JournalPicker }
+				placeholder="Select journal…"
+			></lariv-input-foreign-key>
+			<lariv-input-foreign-key
+				id="vnode"
+				name="attached_vnode_id"
+				label="Attachment"
+				value={ v.VNodeID }
+				display={ v.VNodeDisplay }
+				href={ v.VNodePicker }
+				placeholder="Select file…"
+			></lariv-input-foreign-key>
+			if len(v.Vars) > 0 {
+				<lariv-label-newline title="Variables"></lariv-label-newline>
+				<lariv-field-subtitle>Values are converted to each variable's accepted unit when evaluating formulas and injecting Lua variables.</lariv-field-subtitle>
+				for _, vr := range v.Vars {
+					<lariv-container-row>
+						<lariv-input-text
+							name={ "var_" + vr.Name }
+							label={ vr.Name + " (" + vr.Type + ")" }
+							value={ vr.Value }
+							required
+						></lariv-input-text>
+						if len(vr.UnitOptions) > 1 {
+							<lariv-input-select name={ "var_unit_" + vr.Name } label="Unit" value={ vr.Unit }>
+								for _, u := range vr.UnitOptions {
+									<option value={ u } selected?={ u == vr.Unit }>{ u }</option>
+								}
+							</lariv-input-select>
+						} else {
+							<input type="hidden" name={ "var_unit_" + vr.Name } value={ vr.AcceptedUnit }/>
+							<lariv-field-text label="Unit">{ vr.AcceptedUnit }</lariv-field-text>
+						}
+					</lariv-container-row>
+				}
+			}
+			if v.AddonsHTML != "" {
+				@templ.Raw(v.AddonsHTML)
+			}
+		</lariv-container-column>
+		<lariv-container-row slot="actions">
+			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
 		</lariv-container-row>
 	</lariv-form>
 }

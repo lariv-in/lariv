@@ -81,6 +81,90 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	model, err := documentModel(app)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	actor := requestActor(app, r)
+	vals := requestValues(r)
+	q := strings.TrimSpace(vals.Get("q"))
+	forID := strings.TrimSpace(vals.Get("for"))
+	multi := vals.Get("multi") == "1"
+	sort := strings.TrimSpace(vals.Get("sort"))
+	pageNum := parsePositiveInt(vals.Get("page"), 1)
+	pageSize := webcomponents.ParsePageSize(vals.Get("page_size"))
+
+	rows, total, err := listDocuments(r.Context(), pool, model, q, sort, pageNum, pageSize, nil, &actor)
+	var searchErr string
+	if err != nil {
+		var valErr ValidationError
+		if errors.As(err, &valErr) {
+			searchErr = valErr.Message
+			rows = nil
+			total = 0
+		} else {
+			serverError(w, err)
+			return
+		}
+	}
+
+	viewRows := make([]fragments.DocumentRow, 0, len(rows))
+	for _, row := range rows {
+		viewRows = append(viewRows, fragments.DocumentRow{
+			IDText:         itoa64(row.ID),
+			DocumentNumber: row.DocumentNumber,
+			Name:           row.Name,
+		})
+	}
+	pages := max(int((total+int64(pageSize)-1)/int64(pageSize)), 1)
+	basePath := routePath(app, nameSelect)
+	extra := url.Values{}
+	if forID != "" {
+		extra.Set("for", forID)
+	}
+	if multi {
+		extra.Set("multi", "1")
+	}
+	if q != "" {
+		extra.Set("q", q)
+	}
+	if sort != "" {
+		extra.Set("sort", sort)
+	}
+	schema := ""
+	if s, err := model.LuceneSchema(); err == nil {
+		schema = s
+	}
+	view := fragments.DocumentSelectView{
+		Action:     basePath,
+		CreateHref: webcomponents.AppendQuery(routePath(app, nameCreate), "for", webcomponents.SanitizeForID(forID)),
+		For:        forID,
+		Multi:      multi,
+		Query:      q,
+		Schema:     schema,
+		Sort:       sort,
+		Error:      searchErr,
+		Rows:       viewRows,
+		Page:       pageNum,
+		Pages:      pages,
+		PageSize:   pageSize,
+		PrevHref:   tagSelectPageURL(basePath, extra, pageNum-1, pages, pageSize),
+		NextHref:   tagSelectPageURL(basePath, extra, pageNum+1, pages, pageSize),
+	}
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title: "Select Document",
+		Main:  fragments.DocumentSelect(view),
+		Modal: true,
+	})
+}
+
 func buildListViewForPath(app *core.App, pool *pgxpool.Pool, loc *time.Location, actor usersLib.Actor, model interface{ LuceneSchema() (string, error) }, basePath, createHref string, rows []Document, total int64, q, sort string, page, pageSize int, searchErr string, colOpts []webcomponents.ColumnOption, colEnabled map[string]bool, colEncoded string) fragments.ListView {
 	pages := max(int((total+int64(pageSize)-1)/int64(pageSize)), 1)
 	var tagsByDoc map[int64][]DocumentTag
@@ -167,7 +251,7 @@ func buildListViewForPath(app *core.App, pool *pgxpool.Pool, loc *time.Location,
 func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, _ := poolFromBus(app)
 	var templateID *int64
-	var templateIDStr, templateDisplay string
+	var templateIDStr, templateDisplay, defaultContent, defaultLuaScript string
 	var defaultTagIDs []int64
 	if pool != nil {
 		if prefs, err := loadPreferences(r.Context(), pool); err == nil && prefs.DefaultTemplateID != nil {
@@ -176,6 +260,11 @@ func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 				templateIDStr = itoa64(tmpl.ID)
 				templateDisplay = tmpl.Name
 				defaultTagIDs = tmpl.TagIDs
+				defaultContent = tmpl.DefaultContent
+				defaultLuaScript = tmpl.DefaultLuaScript
+				if patched, err := applyTemplateDefaultsPatches(r.Context(), app, templateID, defaultLuaScript); err == nil {
+					defaultLuaScript = patched
+				}
 			}
 		}
 	}
@@ -215,6 +304,8 @@ func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 			TemplateDefaultsHref: routePath(app, nameTemplateDefaults),
 			DocumentNumber:       prefilled,
 			IssuedDate:           today,
+			Content:              defaultContent,
+			LuaScript:            defaultLuaScript,
 			LuaTooltip:           BuildLuaTooltip(r.Context(), app),
 			TagsJSON:             encodeDocumentTagsJSON(preselectedTags),
 			TagsHref:             routePath(app, nameTagSelect),
@@ -368,6 +459,12 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	idStr := itoa64(doc.ID)
 	actor := requestActor(app, r)
 	view := buildDetailView(app, pool, r.Context(), actor, doc, doc.TemplateID, tags, tags, idStr, doc.DocumentNumber, doc.Name, doc.RevisionNumber, formatDate(doc.IssuedDate), doc.Content, doc.LuaScript, "")
+	if extra, err := renderDetailAddons(r.Context(), app, busDetailAddonsKey, doc.ID); err != nil {
+		serverError(w, err)
+		return
+	} else {
+		view.Extra = extra
+	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   doc.DocumentNumber,
 		Crumbs:  []fragments.Crumb{{Label: "Documents", Href: routePath(app, nameList)}, {Label: doc.DocumentNumber}},
