@@ -20,7 +20,7 @@ templ ListPage(v ListView) {
 			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
 			@tableColumnPicker(v.Columns)
 			if v.SecondaryCreateHref != "" {
-				<lariv-button-modal slot="actions" href={ v.SecondaryCreateHref } label={ v.SecondaryCreateLabel } variant="neutral" fit></lariv-button-modal>
+				<lariv-button-modal slot="actions" href={ v.SecondaryCreateHref } label={ v.SecondaryCreateLabel } variant={ secondaryCreateVariant(v) } fit></lariv-button-modal>
 			}
 			if v.CreateHref != "" {
 				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label={ v.CreateLabel } shape="square" size="sm" variant="plain"></lariv-button-modal>

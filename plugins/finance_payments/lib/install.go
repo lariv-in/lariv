@@ -64,6 +64,8 @@ func Install(app *core.App) error {
 		Order:  120,
 		Render: renderPreferencesAddon,
 		Save:   savePreferencesAddon,
+		Read:   readPreferencesAddon,
+		Apply:  applyPreferencesAddon,
 	}, "finance_accounts", "preferences_addons", "finance-payments")
 
 	app.SetItem(&map[string]any{}, busNamespace, "before_delete_hooks")
@@ -238,6 +240,132 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 	), nil
 }
 
+func loadPaymentPrefTemplate(ctx context.Context, q interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}) (int64, []financecommon.TemplateLineSpec, error) {
+	rows, err := q.Query(ctx, `
+		SELECT journal_id, account_id, formula
+		FROM finance_payments.payment_journal_entry_item_templates
+		WHERE payment_preferences_id = 1 ORDER BY id`)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer rows.Close()
+	var jid int64
+	var lines []financecommon.TemplateLineSpec
+	for rows.Next() {
+		var j int64
+		var l financecommon.TemplateLineSpec
+		if err := rows.Scan(&j, &l.AccountID, &l.Formula); err != nil {
+			return 0, nil, err
+		}
+		if jid == 0 {
+			jid = j
+		}
+		lines = append(lines, l)
+	}
+	return jid, lines, rows.Err()
+}
+
+func savePaymentPrefTemplate(ctx context.Context, tx pgx.Tx, jid int64, lines []financecommon.TemplateLineSpec) error {
+	if jid == 0 && len(lines) == 0 {
+		_, err := tx.Exec(ctx, `DELETE FROM finance_payments.payment_journal_entry_item_templates WHERE payment_preferences_id = 1`)
+		return err
+	}
+	if jid <= 0 {
+		return errors.New("payment preferences: default journal is required when template lines are set")
+	}
+	if err := financecommon.ValidateTemplateLines(lines, paymentFormulaSchema); err != nil {
+		return fmt.Errorf("payment preferences: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM finance_payments.payment_journal_entry_item_templates WHERE payment_preferences_id = 1`); err != nil {
+		return err
+	}
+	for _, l := range lines {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO finance_payments.payment_journal_entry_item_templates (created_at, updated_at, payment_preferences_id, journal_id, account_id, formula)
+			VALUES (now(), now(), 1, $1, $2, $3)`, jid, l.AccountID, l.Formula); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func readPreferencesAddon(ctx context.Context, app *core.App) (map[string]any, error) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		return nil, err
+	}
+	var fmtStr string
+	err = pool.QueryRow(ctx, `SELECT COALESCE(payment_number_format, '') FROM finance_payments.payment_preferences WHERE id = 1`).Scan(&fmtStr)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	if fmtStr == "" {
+		fmtStr = defaultPaymentNumFmt
+	}
+	jid, lines, err := loadPaymentPrefTemplate(ctx, pool)
+	if err != nil {
+		return nil, err
+	}
+	var jidVal any
+	if jid > 0 {
+		jidVal = jid
+	}
+	return map[string]any{
+		"payment_number_format":   fmtStr,
+		"payment_pref_journal_id": jidVal,
+		"payment_pref_lines":      financecommon.PrefTemplateLinesToAny(lines),
+	}, nil
+}
+
+func applyPreferencesAddon(ctx context.Context, tx pgx.Tx, values map[string]any) error {
+	if ok, fmtStr, err := financecommon.PrefOptString(values, "payment_number_format"); err != nil {
+		return err
+	} else if ok {
+		fmtStr = strings.TrimSpace(fmtStr)
+		if fmtStr == "" {
+			fmtStr = defaultPaymentNumFmt
+		}
+		if err := financecommon.ValidateNumberTemplate(fmtStr); err != nil {
+			return fmt.Errorf("payment_number_format: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO finance_payments.payment_preferences (id, created_at, updated_at, payment_number_format)
+			VALUES (1, now(), now(), $1)
+			ON CONFLICT (id) DO UPDATE SET updated_at = now(), payment_number_format = EXCLUDED.payment_number_format`, fmtStr); err != nil {
+			return err
+		}
+	}
+	hasJID, jidPtr, err := financecommon.PrefOptPositiveInt64(values, "payment_pref_journal_id")
+	if err != nil {
+		return err
+	}
+	rawLines, hasLines := values["payment_pref_lines"]
+	if !hasJID && !hasLines {
+		return nil
+	}
+	curJID, curLines, err := loadPaymentPrefTemplate(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if hasJID {
+		if jidPtr == nil {
+			curJID = 0
+		} else {
+			curJID = *jidPtr
+		}
+	}
+	if hasLines {
+		parsed, err := financecommon.PrefParseTemplateLines(rawLines)
+		if err != nil {
+			return fmt.Errorf("payment preferences: %w", err)
+		}
+		curLines = parsed
+	}
+	return savePaymentPrefTemplate(ctx, tx, curJID, curLines)
+}
+
 // savePreferencesAddon validates and saves payment_number_format and replaces the
 // singleton payment_journal_entry_item_templates rows inside tx. Clearing both journal
 // and lines deletes the template rows.
@@ -257,34 +385,11 @@ func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error
 		return err
 	}
 	jid := parsePositiveInt64(r.FormValue("payment_pref_journal_id"))
-	linesRaw := strings.TrimSpace(r.FormValue("payment_pref_lines"))
-	if jid == 0 && (linesRaw == "" || linesRaw == "[]") {
-		if _, err := tx.Exec(ctx, `DELETE FROM finance_payments.payment_journal_entry_item_templates WHERE payment_preferences_id = 1`); err != nil {
-			return err
-		}
-		return nil
-	}
-	if jid <= 0 {
-		return errors.New("payment preferences: default journal is required when template lines are set")
-	}
-	lines, err := financecommon.ParseTemplateLines(linesRaw)
+	lines, err := financecommon.ParseTemplateLines(r.FormValue("payment_pref_lines"))
 	if err != nil {
 		return fmt.Errorf("payment preferences: %w", err)
 	}
-	if err := financecommon.ValidateTemplateLines(lines, paymentFormulaSchema); err != nil {
-		return fmt.Errorf("payment preferences: %w", err)
-	}
-	if _, err := tx.Exec(ctx, `DELETE FROM finance_payments.payment_journal_entry_item_templates WHERE payment_preferences_id = 1`); err != nil {
-		return err
-	}
-	for _, l := range lines {
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO finance_payments.payment_journal_entry_item_templates (created_at, updated_at, payment_preferences_id, journal_id, account_id, formula)
-			VALUES (now(), now(), 1, $1, $2, $3)`, jid, l.AccountID, l.Formula); err != nil {
-			return err
-		}
-	}
-	return nil
+	return savePaymentPrefTemplate(ctx, tx, jid, lines)
 }
 
 // collectAccountingSidebar returns Accounting sidebar entries sorted with built-in items

@@ -84,8 +84,9 @@ type ListView struct {
 	Sort                 string
 	CreateHref           string
 	CreateLabel          string
-	SecondaryCreateHref  string
-	SecondaryCreateLabel string
+	SecondaryCreateHref    string
+	SecondaryCreateLabel   string
+	SecondaryCreateVariant string
 	Error                string
 	Columns              []webcomponents.ColumnOption
 	Enabled              map[string]bool
@@ -370,4 +371,11 @@ func colEnabled(enabled map[string]bool, key string) bool {
 		return true
 	}
 	return enabled[key]
+}
+
+func secondaryCreateVariant(v ListView) string {
+	if v.SecondaryCreateVariant != "" {
+		return v.SecondaryCreateVariant
+	}
+	return "neutral"
 }

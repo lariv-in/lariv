@@ -58,6 +58,8 @@ func Install(app *core.App) error {
 		Order:  90,
 		Render: renderPreferencesAddon,
 		Save:   savePreferencesAddon,
+		Read:   readPreferencesAddon,
+		Apply:  applyPreferencesAddon,
 	}, "finance_accounts", "preferences_addons", "finance-creditnotes")
 
 	app.SetItem(&map[string]any{}, busNamespace, "before_delete_hooks")
@@ -135,7 +137,37 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 // savePreferencesAddon validates and upserts the singleton credit_note_preferences row (id = 1).
 func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error {
 	_ = financecommon.ParseRequestForm(r)
-	fmtStr := strings.TrimSpace(r.FormValue("credit_note_number_format"))
+	return saveCreditNotePreferences(ctx, tx, r.FormValue("credit_note_number_format"))
+}
+
+func readPreferencesAddon(ctx context.Context, app *core.App) (map[string]any, error) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		return nil, err
+	}
+	var fmtStr string
+	err = pool.QueryRow(ctx, `SELECT COALESCE(credit_note_number_format, '') FROM finance_creditnotes.credit_note_preferences WHERE id = 1`).Scan(&fmtStr)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	if fmtStr == "" {
+		fmtStr = defaultCreditNoteNumFmt
+	}
+	return map[string]any{
+		"credit_note_number_format": fmtStr,
+	}, nil
+}
+
+func applyPreferencesAddon(ctx context.Context, tx pgx.Tx, values map[string]any) error {
+	present, fmtStr, err := financecommon.PrefOptString(values, "credit_note_number_format")
+	if err != nil || !present {
+		return err
+	}
+	return saveCreditNotePreferences(ctx, tx, fmtStr)
+}
+
+func saveCreditNotePreferences(ctx context.Context, tx pgx.Tx, fmtStr string) error {
+	fmtStr = strings.TrimSpace(fmtStr)
 	if fmtStr == "" {
 		fmtStr = defaultCreditNoteNumFmt
 	}

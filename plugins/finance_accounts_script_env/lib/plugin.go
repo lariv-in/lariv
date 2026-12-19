@@ -1,6 +1,7 @@
 // Package lib implements the lariv.finance_accounts_script_env plugin, which
-// registers finance account bindings in lariv.script_env and a HITL-gated
-// journal entry deletion binding in lariv.script_env.
+// registers read-only finance account and preferences bindings in lariv.script_env
+// and HITL-gated account CRUD, preferences update, and journal entry deletion
+// bindings in lariv.script_env.
 //
 // Bus keys read during Install (optional; skipped if absent or nil):
 //
@@ -9,8 +10,15 @@
 //
 // Bus keys read when a binding is invoked:
 //
-//	finance_accounts.services.account_balance               financeaccounts.AccountBalanceFunc             (from lariv.finance_accounts)
-//	finance_accounts.services.delete_mutable_journal_entry  financeaccounts.DeleteMutableJournalEntryFunc  (from lariv.finance_accounts)
+//	finance_accounts.services.account_balance                financeaccounts.AccountBalanceFunc              (from lariv.finance_accounts)
+//	finance_accounts.services.get_account                    financeaccounts.GetAccountFunc                  (from lariv.finance_accounts)
+//	finance_accounts.services.search_accounts                financeaccounts.SearchAccountsFunc              (from lariv.finance_accounts)
+//	finance_accounts.services.create_account                 financeaccounts.CreateAccountFunc               (from lariv.finance_accounts)
+//	finance_accounts.services.update_account                 financeaccounts.UpdateAccountFunc               (from lariv.finance_accounts)
+//	finance_accounts.services.delete_account                 financeaccounts.DeleteAccountFunc               (from lariv.finance_accounts)
+//	finance_accounts.services.get_accounting_preferences     financeaccounts.GetAccountingPreferencesFunc    (from lariv.finance_accounts)
+//	finance_accounts.services.update_accounting_preferences  financeaccounts.UpdateAccountingPreferencesFunc (from lariv.finance_accounts)
+//	finance_accounts.services.delete_mutable_journal_entry   financeaccounts.DeleteMutableJournalEntryFunc   (from lariv.finance_accounts)
 //
 // It publishes no bus keys of its own.
 package lib

@@ -9,7 +9,6 @@ import (
 	"html"
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/lariv-in/lariv/core"
@@ -57,6 +56,8 @@ func Install(app *core.App) error {
 		Order:  70,
 		Render: renderPreferencesAddon,
 		Save:   savePreferencesAddon,
+		Read:   readPreferencesAddon,
+		Apply:  applyPreferencesAddon,
 	}, "finance_accounts", "preferences_addons", "finance-taxes")
 
 	app.SetItem(dashboard.AppTile{
@@ -151,24 +152,40 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 	), nil
 }
 
-// savePreferencesAddon replaces the default tax template lines inside the caller's
-// transaction. Clearing both the journal and lines deletes all defaults.
-func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error {
-	vals := requestValues(r)
-	jid := parsePositiveInt64(vals.Get("tax_pref_journal_id"))
-	linesRaw := strings.TrimSpace(vals.Get("tax_pref_lines"))
-	if jid == 0 && (linesRaw == "" || linesRaw == "[]") {
-		if _, err := tx.Exec(ctx, `DELETE FROM finance_taxes.tax_preference_journal_items WHERE tax_preferences_id = 1`); err != nil {
-			return err
+func loadTaxPrefTemplate(ctx context.Context, q interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}) (int64, []financecommon.TemplateLineSpec, error) {
+	rows, err := q.Query(ctx, `
+		SELECT journal_id, account_id, formula
+		FROM finance_taxes.tax_preference_journal_items
+		WHERE tax_preferences_id = 1 ORDER BY id`)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer rows.Close()
+	var jid int64
+	var lines []financecommon.TemplateLineSpec
+	for rows.Next() {
+		var j int64
+		var l financecommon.TemplateLineSpec
+		if err := rows.Scan(&j, &l.AccountID, &l.Formula); err != nil {
+			return 0, nil, err
 		}
-		return nil
+		if jid == 0 {
+			jid = j
+		}
+		lines = append(lines, l)
+	}
+	return jid, lines, rows.Err()
+}
+
+func saveTaxPrefTemplate(ctx context.Context, tx pgx.Tx, jid int64, lines []financecommon.TemplateLineSpec) error {
+	if jid == 0 && len(lines) == 0 {
+		_, err := tx.Exec(ctx, `DELETE FROM finance_taxes.tax_preference_journal_items WHERE tax_preferences_id = 1`)
+		return err
 	}
 	if jid <= 0 {
 		return errors.New("tax preferences: default journal is required when template lines are set")
-	}
-	lines, err := financecommon.ParseTemplateLines(linesRaw)
-	if err != nil {
-		return fmt.Errorf("tax preferences: %w", err)
 	}
 	if err := financecommon.ValidateTemplateLines(lines, taxFormulaSchema); err != nil {
 		return fmt.Errorf("tax preferences: %w", err)
@@ -184,6 +201,67 @@ func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error
 		}
 	}
 	return nil
+}
+
+func readPreferencesAddon(ctx context.Context, app *core.App) (map[string]any, error) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		return nil, err
+	}
+	jid, lines, err := loadTaxPrefTemplate(ctx, pool)
+	if err != nil {
+		return nil, err
+	}
+	var jidVal any
+	if jid > 0 {
+		jidVal = jid
+	}
+	return map[string]any{
+		"tax_pref_journal_id": jidVal,
+		"tax_pref_lines":      financecommon.PrefTemplateLinesToAny(lines),
+	}, nil
+}
+
+func applyPreferencesAddon(ctx context.Context, tx pgx.Tx, values map[string]any) error {
+	hasJID, jidPtr, err := financecommon.PrefOptPositiveInt64(values, "tax_pref_journal_id")
+	if err != nil {
+		return err
+	}
+	rawLines, hasLines := values["tax_pref_lines"]
+	if !hasJID && !hasLines {
+		return nil
+	}
+	curJID, curLines, err := loadTaxPrefTemplate(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if hasJID {
+		if jidPtr == nil {
+			curJID = 0
+		} else {
+			curJID = *jidPtr
+		}
+	}
+	if hasLines {
+		parsed, err := financecommon.PrefParseTemplateLines(rawLines)
+		if err != nil {
+			return fmt.Errorf("tax preferences: %w", err)
+		}
+		curLines = parsed
+	}
+	return saveTaxPrefTemplate(ctx, tx, curJID, curLines)
+}
+
+// savePreferencesAddon replaces the default tax template lines inside the caller's
+// transaction. Clearing both the journal and lines deletes all defaults.
+func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error {
+	vals := requestValues(r)
+	jid := parsePositiveInt64(vals.Get("tax_pref_journal_id"))
+	lines, err := financecommon.ParseTemplateLines(vals.Get("tax_pref_lines"))
+	if err != nil {
+		return fmt.Errorf("tax preferences: %w", err)
+	}
+	return saveTaxPrefTemplate(ctx, tx, jid, lines)
 }
 
 func collectAccountingSidebar(app *core.App) []financeaccounts.SidebarItem {

@@ -25,6 +25,246 @@ var accountColSpecs = []webcomponents.ColumnSpec{
 	{Key: "is_group", Label: "Group"},
 }
 
+type dbQuerier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+type accountFKRef struct {
+	Schema string
+	Table  string
+	Column string
+}
+
+func loadAccountFKRefs(ctx context.Context, q dbQuerier) ([]accountFKRef, error) {
+	rows, err := q.Query(ctx, `
+		SELECT n.nspname, cl.relname, att.attname
+		FROM pg_constraint c
+		JOIN pg_class cl ON cl.oid = c.conrelid
+		JOIN pg_namespace n ON n.oid = cl.relnamespace
+		JOIN LATERAL unnest(c.conkey, c.confkey) AS cols(conattnum, confattnum) ON true
+		JOIN pg_attribute att ON att.attrelid = c.conrelid AND att.attnum = cols.conattnum
+		JOIN pg_attribute ref_att ON ref_att.attrelid = c.confrelid AND ref_att.attnum = cols.confattnum
+		WHERE c.contype = 'f'
+		  AND c.confrelid = 'finance_accounts.accounts'::regclass
+		  AND ref_att.attname = 'id'
+		ORDER BY n.nspname, cl.relname, att.attname`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var refs []accountFKRef
+	for rows.Next() {
+		var r accountFKRef
+		if err := rows.Scan(&r.Schema, &r.Table, &r.Column); err != nil {
+			return nil, err
+		}
+		refs = append(refs, r)
+	}
+	return refs, rows.Err()
+}
+
+// planPruneOrder traverses all accounts in post-order depth-first order and
+// returns accounts that have no remaining children, no external references,
+// and a zero balance.
+func planPruneOrder(accounts []Account, referenced, nonZeroBalance map[int64]bool) []Account {
+	byID := make(map[int64]Account, len(accounts))
+	children := make(map[int64][]int64)
+	remainingChildren := make(map[int64]int, len(accounts))
+	for _, a := range accounts {
+		byID[a.ID] = a
+		if a.ParentID != nil {
+			children[*a.ParentID] = append(children[*a.ParentID], a.ID)
+			remainingChildren[*a.ParentID]++
+		}
+	}
+
+	visited := make(map[int64]bool, len(accounts))
+	var toDelete []Account
+	var visit func(id int64)
+	visit = func(id int64) {
+		if visited[id] {
+			return
+		}
+		visited[id] = true
+		for _, childID := range children[id] {
+			visit(childID)
+		}
+		a := byID[id]
+		if remainingChildren[id] > 0 || referenced[id] || nonZeroBalance[id] {
+			return
+		}
+		toDelete = append(toDelete, a)
+		if a.ParentID != nil {
+			remainingChildren[*a.ParentID]--
+		}
+	}
+
+	for _, a := range accounts {
+		if a.ParentID == nil {
+			visit(a.ID)
+		} else if _, ok := byID[*a.ParentID]; !ok {
+			visit(a.ID)
+		}
+	}
+	for _, a := range accounts {
+		visit(a.ID)
+	}
+	return toDelete
+}
+
+func loadPrunePlan(ctx context.Context, q dbQuerier, lockForUpdate bool) ([]Account, error) {
+	query := `SELECT id, parent_id, code, name FROM finance_accounts.accounts ORDER BY code ASC, id ASC`
+	if lockForUpdate {
+		query += ` FOR UPDATE`
+	}
+	rows, err := q.Query(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	var accounts []Account
+	for rows.Next() {
+		var a Account
+		if err := rows.Scan(&a.ID, &a.ParentID, &a.Code, &a.Name); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		accounts = append(accounts, a)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	refs, err := loadAccountFKRefs(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	referenced := make(map[int64]bool)
+	for _, ref := range refs {
+		if ref.Schema == "finance_accounts" && ref.Table == "accounts" && ref.Column == "parent_id" {
+			continue
+		}
+		tbl := pgx.Identifier{ref.Schema, ref.Table}.Sanitize()
+		col := pgx.Identifier{ref.Column}.Sanitize()
+		refRows, err := q.Query(ctx, fmt.Sprintf(`SELECT DISTINCT %s FROM %s WHERE %s IS NOT NULL`, col, tbl, col))
+		if err != nil {
+			return nil, err
+		}
+		for refRows.Next() {
+			var id int64
+			if err := refRows.Scan(&id); err != nil {
+				refRows.Close()
+				return nil, err
+			}
+			referenced[id] = true
+		}
+		refRows.Close()
+		if err := refRows.Err(); err != nil {
+			return nil, err
+		}
+	}
+
+	nonZeroBalance := make(map[int64]bool)
+	balRows, err := q.Query(ctx, `SELECT account_id, COALESCE(SUM(amount), 0) FROM finance_accounts.journal_entry_items GROUP BY account_id`)
+	if err != nil {
+		return nil, err
+	}
+	for balRows.Next() {
+		var acctID int64
+		var bal formula.Decimal
+		if err := balRows.Scan(&acctID, &bal); err != nil {
+			balRows.Close()
+			return nil, err
+		}
+		if !bal.IsZero() {
+			nonZeroBalance[acctID] = true
+		}
+	}
+	balRows.Close()
+	if err := balRows.Err(); err != nil {
+		return nil, err
+	}
+
+	return planPruneOrder(accounts, referenced, nonZeroBalance), nil
+}
+
+func accountsPruneConfirm(app *core.App, toDelete []Account, errMsg string) fragments.Page {
+	const previewLimit = 20
+	var fields []fragments.DetailField
+	for i, a := range toDelete {
+		if i >= previewLimit {
+			fields = append(fields, fragments.DetailField{
+				Label: "More",
+				Value: fmt.Sprintf("...and %d more account(s)", len(toDelete)-previewLimit),
+			})
+			break
+		}
+		fields = append(fields, fragments.DetailField{
+			Label: strconv.Itoa(int(a.Code)),
+			Value: a.Name,
+			Href:  routePath(app, nameAccountDetail, "id", formatID(a.ID)),
+		})
+	}
+	msg := "No unreferenced zero-balance accounts found."
+	if len(toDelete) > 0 {
+		msg = fmt.Sprintf("Delete %d unreferenced account(s) with 0 balance (depth-first)?", len(toDelete))
+	}
+	return fragments.Page{
+		Title:   "Delete Unused Accounts",
+		Sidebar: accountingSidebar(app, "accounts"),
+		Modal:   true,
+		Main: fragments.DeleteConfirmForm(fragments.DeleteConfirmView{
+			Title:   "Delete Unused Accounts",
+			Message: msg,
+			Action:  routePath(app, nameAccountsPruneSubmit),
+			Cancel:  routePath(app, nameAccountsList),
+			Error:   errMsg,
+			Fields:  fields,
+		}),
+	}
+}
+
+func accountsPruneForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "accountsPruneForm pool", err)
+		return
+	}
+	toDelete, err := loadPrunePlan(r.Context(), pool, false)
+	if err != nil {
+		internalError(w, "accountsPruneForm plan", err)
+		return
+	}
+	renderPage(app, w, r, accountsPruneConfirm(app, toDelete, ""))
+}
+
+func accountsPruneSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "accountsPruneSubmit pool", err)
+		return
+	}
+	_, err = withTx(r.Context(), pool, func(tx pgx.Tx) (int, error) {
+		toDelete, err := loadPrunePlan(r.Context(), tx, true)
+		if err != nil {
+			return 0, err
+		}
+		for _, a := range toDelete {
+			if _, err := tx.Exec(r.Context(), `DELETE FROM finance_accounts.accounts WHERE id = $1`, a.ID); err != nil {
+				return 0, err
+			}
+		}
+		return len(toDelete), nil
+	})
+	if err != nil {
+		toDelete, _ := loadPrunePlan(r.Context(), pool, false)
+		renderFormError(app, w, r, accountsPruneConfirm(app, toDelete, friendlyDBError(err)))
+		return
+	}
+	http.Redirect(w, r, routePath(app, nameAccountsList), http.StatusSeeOther)
+}
+
 func loadAccountAncestors(ctx context.Context, pool *pgxpool.Pool, startID *int64) ([]Account, error) {
 	if startID == nil || *startID <= 0 {
 		return nil, nil
@@ -248,9 +488,12 @@ func accountsListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Query:       q,
 			Schema:      luceneSchema(app, "account"),
 			Sort:        sortParam,
-			CreateHref:  createHref,
-			CreateLabel: "New account",
-			Error:       filterErr,
+			CreateHref:             createHref,
+			CreateLabel:            "New account",
+			SecondaryCreateHref:    routePath(app, nameAccountsPrune),
+			SecondaryCreateLabel:   "Delete unused accounts",
+			SecondaryCreateVariant: "error",
+			Error:                  filterErr,
 			Columns:     cols,
 			Enabled:     enabled,
 			ColHeaders: []fragments.Column{
@@ -1035,17 +1278,13 @@ func accountDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) 
 			}),
 		})
 	}
-	var parentID *int64
-	if err := pool.QueryRow(r.Context(), `SELECT parent_id FROM finance_accounts.accounts WHERE id = $1`, id).Scan(&parentID); err != nil {
+	var exists int
+	if err := pool.QueryRow(r.Context(), `SELECT 1 FROM finance_accounts.accounts WHERE id = $1`, id).Scan(&exists); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			http.NotFound(w, r)
 			return
 		}
 		internalError(w, "accountDeleteSubmit check", err)
-		return
-	}
-	if parentID == nil {
-		renderDeleteErr("Root accounts cannot be deleted.")
 		return
 	}
 	var hasChildren bool

@@ -80,6 +80,8 @@ func Install(app *core.App) error {
 		Order:  100,
 		Render: renderPreferencesAddon,
 		Save:   savePreferencesAddon,
+		Read:   readPreferencesAddon,
+		Apply:  applyPreferencesAddon,
 	}, "finance_accounts", "preferences_addons", "finance-invoices")
 
 	app.SetItem(financeaccounts.SourceDocHandler{
@@ -356,22 +358,129 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 	), nil
 }
 
-func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error {
-	_ = financecommon.ParseRequestForm(r)
-	fmtStr := strings.TrimSpace(r.FormValue("invoice_number_format"))
-	if fmtStr == "" {
-		fmtStr = defaultInvoiceNumFmt
+type invoicePreferencesData struct {
+	fmtStr           string
+	quotFmtStr       string
+	tmplStr          string
+	companyID        *int64
+	signatureVNodeID *int64
+	defaultRefs      [][2]string
+}
+
+func loadInvoicePreferences(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}) (invoicePreferencesData, error) {
+	var p invoicePreferencesData
+	err := q.QueryRow(ctx, `
+		SELECT COALESCE(invoice_number_format, ''), COALESCE(quotation_number_format, ''), COALESCE(invoice_pdf_template, ''), company_id, signature_vnode_id, COALESCE(default_references, '[]'::jsonb)
+		FROM finance_invoices.invoice_preferences WHERE id = 1`).
+		Scan(&p.fmtStr, &p.quotFmtStr, &p.tmplStr, &p.companyID, &p.signatureVNodeID, &p.defaultRefs)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return invoicePreferencesData{}, err
 	}
-	if err := financecommon.ValidateNumberTemplate(fmtStr); err != nil {
+	if p.fmtStr == "" {
+		p.fmtStr = defaultInvoiceNumFmt
+	}
+	if p.quotFmtStr == "" {
+		p.quotFmtStr = defaultQuotationNumFmt
+	}
+	if p.tmplStr == "" {
+		p.tmplStr = defaultInvoiceTypstTemplate
+	}
+	return p, nil
+}
+
+func saveInvoicePreferences(ctx context.Context, tx pgx.Tx, p invoicePreferencesData) error {
+	p.fmtStr = strings.TrimSpace(p.fmtStr)
+	if p.fmtStr == "" {
+		p.fmtStr = defaultInvoiceNumFmt
+	}
+	if err := financecommon.ValidateNumberTemplate(p.fmtStr); err != nil {
 		return fmt.Errorf("invoice_number_format: %w", err)
 	}
-	quotFmtStr := strings.TrimSpace(r.FormValue("quotation_number_format"))
-	if quotFmtStr == "" {
-		quotFmtStr = defaultQuotationNumFmt
+	p.quotFmtStr = strings.TrimSpace(p.quotFmtStr)
+	if p.quotFmtStr == "" {
+		p.quotFmtStr = defaultQuotationNumFmt
 	}
-	if err := financecommon.ValidateNumberTemplate(quotFmtStr); err != nil {
+	if err := financecommon.ValidateNumberTemplate(p.quotFmtStr); err != nil {
 		return fmt.Errorf("quotation_number_format: %w", err)
 	}
+	_, err := tx.Exec(ctx, `
+		INSERT INTO finance_invoices.invoice_preferences (id, created_at, updated_at, invoice_number_format, quotation_number_format, company_id, signature_vnode_id, invoice_pdf_template, default_references)
+		VALUES (1, now(), now(), $1, $2, $3, $4, NULLIF($5, ''), $6)
+		ON CONFLICT (id) DO UPDATE SET updated_at = now(), invoice_number_format = EXCLUDED.invoice_number_format, quotation_number_format = EXCLUDED.quotation_number_format, company_id = EXCLUDED.company_id, signature_vnode_id = EXCLUDED.signature_vnode_id, invoice_pdf_template = EXCLUDED.invoice_pdf_template, default_references = EXCLUDED.default_references`,
+		p.fmtStr, p.quotFmtStr, p.companyID, p.signatureVNodeID, p.tmplStr, financecommon.NormalizeReferences(p.defaultRefs))
+	return err
+}
+
+func readPreferencesAddon(ctx context.Context, app *core.App) (map[string]any, error) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		return nil, err
+	}
+	p, err := loadInvoicePreferences(ctx, pool)
+	if err != nil {
+		return nil, err
+	}
+	var companyID, sigID any
+	if p.companyID != nil {
+		companyID = *p.companyID
+	}
+	if p.signatureVNodeID != nil {
+		sigID = *p.signatureVNodeID
+	}
+	return map[string]any{
+		"invoice_number_format":   p.fmtStr,
+		"quotation_number_format": p.quotFmtStr,
+		"company_id":              companyID,
+		"signature_vnode_id":      sigID,
+		"default_references":      financecommon.PrefReferencesToAny(p.defaultRefs),
+		"invoice_pdf_template":    p.tmplStr,
+	}, nil
+}
+
+func applyPreferencesAddon(ctx context.Context, tx pgx.Tx, values map[string]any) error {
+	p, err := loadInvoicePreferences(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if ok, s, err := financecommon.PrefOptString(values, "invoice_number_format"); err != nil {
+		return err
+	} else if ok {
+		p.fmtStr = s
+	}
+	if ok, s, err := financecommon.PrefOptString(values, "quotation_number_format"); err != nil {
+		return err
+	} else if ok {
+		p.quotFmtStr = s
+	}
+	if ok, id, err := financecommon.PrefOptPositiveInt64(values, "company_id"); err != nil {
+		return err
+	} else if ok {
+		p.companyID = id
+	}
+	if ok, id, err := financecommon.PrefOptPositiveInt64(values, "signature_vnode_id"); err != nil {
+		return err
+	} else if ok {
+		p.signatureVNodeID = id
+	}
+	if rawRefs, ok := values["default_references"]; ok {
+		refs, err := financecommon.PrefParseReferences(rawRefs)
+		if err != nil {
+			return fmt.Errorf("default_references: %w", err)
+		}
+		p.defaultRefs = refs
+	}
+	if ok, s, err := financecommon.PrefOptString(values, "invoice_pdf_template"); err != nil {
+		return err
+	} else if ok {
+		p.tmplStr = s
+	}
+	return saveInvoicePreferences(ctx, tx, p)
+}
+
+func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error {
+	_ = financecommon.ParseRequestForm(r)
 	var companyID *int64
 	if id := parsePositiveInt64(r.FormValue("company_id")); id > 0 {
 		companyID = &id
@@ -384,13 +493,14 @@ func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error
 	if err != nil {
 		return fmt.Errorf("default_references: %w", err)
 	}
-	tmplStr := r.FormValue("invoice_pdf_template")
-	_, err = tx.Exec(ctx, `
-		INSERT INTO finance_invoices.invoice_preferences (id, created_at, updated_at, invoice_number_format, quotation_number_format, company_id, signature_vnode_id, invoice_pdf_template, default_references)
-		VALUES (1, now(), now(), $1, $2, $3, $4, NULLIF($5, ''), $6)
-		ON CONFLICT (id) DO UPDATE SET updated_at = now(), invoice_number_format = EXCLUDED.invoice_number_format, quotation_number_format = EXCLUDED.quotation_number_format, company_id = EXCLUDED.company_id, signature_vnode_id = EXCLUDED.signature_vnode_id, invoice_pdf_template = EXCLUDED.invoice_pdf_template, default_references = EXCLUDED.default_references`,
-		fmtStr, quotFmtStr, companyID, signatureVNodeID, tmplStr, defaultRefs)
-	return err
+	return saveInvoicePreferences(ctx, tx, invoicePreferencesData{
+		fmtStr:           r.FormValue("invoice_number_format"),
+		quotFmtStr:       r.FormValue("quotation_number_format"),
+		companyID:        companyID,
+		signatureVNodeID: signatureVNodeID,
+		defaultRefs:      defaultRefs,
+		tmplStr:          r.FormValue("invoice_pdf_template"),
+	})
 }
 
 func collectAccountingSidebar(app *core.App) []financeaccounts.SidebarItem {

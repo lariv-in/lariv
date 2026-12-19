@@ -36,6 +36,8 @@ const (
 	nameAccountEditSubmit        = "account_edit_submit"
 	nameAccountDelete            = "account_delete"
 	nameAccountDeleteSubmit      = "account_delete_submit"
+	nameAccountsPrune            = "accounts_prune"
+	nameAccountsPruneSubmit      = "accounts_prune_submit"
 	nameCurrenciesList           = "currencies_list"
 	nameCurrenciesListQuery      = "currencies_list_query"
 	nameCurrencyCreate           = "currency_create"
@@ -129,6 +131,8 @@ var routeTable = []routeSpec{
 	{nameAccountEditSubmit, http.MethodPost, "/dashboard/finance/accounts/{id}/edit", accountEditSubmit},
 	{nameAccountDelete, http.MethodGet, "/dashboard/finance/accounts/{id}/delete", accountDeleteForm},
 	{nameAccountDeleteSubmit, http.MethodPost, "/dashboard/finance/accounts/{id}/delete", accountDeleteSubmit},
+	{nameAccountsPrune, http.MethodGet, "/dashboard/finance/accounts/prune", accountsPruneForm},
+	{nameAccountsPruneSubmit, http.MethodPost, "/dashboard/finance/accounts/prune", accountsPruneSubmit},
 
 	{nameCurrenciesList, http.MethodGet, "/dashboard/finance/currencies", currenciesListPage},
 	{nameCurrenciesListQuery, httplib.MethodQuery, "/dashboard/finance/currencies", currenciesListPage},

@@ -94,7 +94,7 @@ func ExampleInstall() {
 
 	// Output:
 	// err: <nil>
-	// routes: 184
+	// routes: 188
 	// fragments: 3
 	// account model: true accounts
 	// tile: lariv.finance_accounts Accounting building-bank GET /dashboard/finance

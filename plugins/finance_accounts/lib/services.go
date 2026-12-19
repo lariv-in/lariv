@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -220,6 +222,65 @@ func installServices(app *core.App) {
 		}
 		return computeAccountBalance(ctx, pool, accountID)
 	}), busNamespace, "services", "account_balance")
+
+	app.SetItem(GetAccountFunc(func(ctx context.Context, id int64) (Account, error) {
+		if id <= 0 {
+			return Account{}, errors.New("account id must be positive")
+		}
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return Account{}, err
+		}
+		return getAccount(ctx, pool, id)
+	}), busNamespace, "services", "get_account")
+
+	app.SetItem(SearchAccountsFunc(func(ctx context.Context, filter AccountSearch) ([]Account, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return nil, err
+		}
+		return searchAccounts(ctx, pool, filter)
+	}), busNamespace, "services", "search_accounts")
+
+	app.SetItem(CreateAccountFunc(func(ctx context.Context, input AccountWrite) (Account, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return Account{}, err
+		}
+		return createAccount(ctx, pool, input)
+	}), busNamespace, "services", "create_account")
+
+	app.SetItem(UpdateAccountFunc(func(ctx context.Context, id int64, input AccountWrite) (Account, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return Account{}, err
+		}
+		return updateAccount(ctx, pool, id, input)
+	}), busNamespace, "services", "update_account")
+
+	app.SetItem(DeleteAccountFunc(func(ctx context.Context, id int64) error {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return err
+		}
+		return deleteAccount(ctx, pool, id)
+	}), busNamespace, "services", "delete_account")
+
+	app.SetItem(GetAccountingPreferencesFunc(func(ctx context.Context) (AccountingPreferencesInfo, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return AccountingPreferencesInfo{}, err
+		}
+		return getAccountingPreferences(ctx, app, pool)
+	}), busNamespace, "services", "get_accounting_preferences")
+
+	app.SetItem(UpdateAccountingPreferencesFunc(func(ctx context.Context, update AccountingPreferencesUpdate) (AccountingPreferencesInfo, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return AccountingPreferencesInfo{}, err
+		}
+		return updateAccountingPreferences(ctx, app, pool, update)
+	}), busNamespace, "services", "update_accounting_preferences")
 }
 
 func ensureLeafAccountsTx(ctx context.Context, tx pgx.Tx, ids []int64) error {
@@ -563,4 +624,286 @@ func copyJournal(ctx context.Context, pool *pgxpool.Pool, journalID int64) (int6
 		return 0, "", fmt.Errorf("journal %d not found", journalID)
 	}
 	return id, name, err
+}
+
+func validateAccountWrite(input AccountWrite) (AccountWrite, error) {
+	input.Name = strings.TrimSpace(input.Name)
+	if input.Name == "" {
+		return AccountWrite{}, errors.New("name is required")
+	}
+	if input.Code <= 0 {
+		return AccountWrite{}, errors.New("code must be a positive integer")
+	}
+	if input.BalanceType != BalanceDebit && input.BalanceType != BalanceCredit {
+		return AccountWrite{}, errors.New("balance_type must be Debit or Credit")
+	}
+	if input.ParentID != nil && *input.ParentID <= 0 {
+		return AccountWrite{}, errors.New("parent_id must be a positive integer")
+	}
+	return input, nil
+}
+
+func getAccount(ctx context.Context, pool *pgxpool.Pool, id int64) (Account, error) {
+	var acct Account
+	var btype string
+	err := pool.QueryRow(ctx, `
+		SELECT id, created_at, updated_at, name, code, is_group, balance_type::text, parent_id
+		FROM finance_accounts.accounts WHERE id = $1`, id,
+	).Scan(&acct.ID, &acct.CreatedAt, &acct.UpdatedAt, &acct.Name, &acct.Code, &acct.IsGroup, &btype, &acct.ParentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Account{}, fmt.Errorf("account %d not found", id)
+	}
+	if err != nil {
+		return Account{}, err
+	}
+	acct.BalanceType = BalanceType(btype)
+	return acct, nil
+}
+
+func searchAccounts(ctx context.Context, pool *pgxpool.Pool, filter AccountSearch) ([]Account, error) {
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 20
+	} else if limit > 50 {
+		limit = 50
+	}
+	clauses := []string{"TRUE"}
+	var args []any
+	if q := strings.TrimSpace(filter.Query); q != "" {
+		args = append(args, "%"+q+"%")
+		n := len(args)
+		clauses = append(clauses, fmt.Sprintf("(name ILIKE $%d OR code::text ILIKE $%d)", n, n))
+	}
+	if filter.ParentID != nil {
+		args = append(args, *filter.ParentID)
+		clauses = append(clauses, fmt.Sprintf("parent_id = $%d", len(args)))
+	}
+	if filter.IsGroup != nil {
+		args = append(args, *filter.IsGroup)
+		clauses = append(clauses, fmt.Sprintf("is_group = $%d", len(args)))
+	}
+	args = append(args, limit)
+	sql := fmt.Sprintf(`
+		SELECT id, created_at, updated_at, name, code, is_group, balance_type::text, parent_id
+		FROM finance_accounts.accounts
+		WHERE %s
+		ORDER BY code ASC, id ASC
+		LIMIT $%d`, strings.Join(clauses, " AND "), len(args))
+	rows, err := pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Account
+	for rows.Next() {
+		var a Account
+		var btype string
+		if err := rows.Scan(&a.ID, &a.CreatedAt, &a.UpdatedAt, &a.Name, &a.Code, &a.IsGroup, &btype, &a.ParentID); err != nil {
+			return nil, err
+		}
+		a.BalanceType = BalanceType(btype)
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+func createAccount(ctx context.Context, pool *pgxpool.Pool, input AccountWrite) (Account, error) {
+	input, err := validateAccountWrite(input)
+	if err != nil {
+		return Account{}, err
+	}
+	acct, err := withTx(ctx, pool, func(tx pgx.Tx) (Account, error) {
+		var pArg any
+		if input.ParentID != nil {
+			var pGroup bool
+			if err := tx.QueryRow(ctx, `SELECT is_group FROM finance_accounts.accounts WHERE id = $1`, *input.ParentID).Scan(&pGroup); err != nil {
+				return Account{}, errors.New("parent account not found")
+			}
+			if !pGroup {
+				return Account{}, errors.New("parent account must be a group account")
+			}
+			pArg = *input.ParentID
+		}
+		var out Account
+		var btype string
+		err := tx.QueryRow(ctx, `
+			INSERT INTO finance_accounts.accounts (created_at, updated_at, name, code, is_group, balance_type, parent_id)
+			VALUES (now(), now(), $1, $2, $3, $4::finance_accounts.balance_type, $5)
+			RETURNING id, created_at, updated_at, name, code, is_group, balance_type::text, parent_id`,
+			input.Name, input.Code, input.IsGroup, string(input.BalanceType), pArg,
+		).Scan(&out.ID, &out.CreatedAt, &out.UpdatedAt, &out.Name, &out.Code, &out.IsGroup, &btype, &out.ParentID)
+		if err != nil {
+			return Account{}, errors.New(friendlyDBError(err))
+		}
+		out.BalanceType = BalanceType(btype)
+		return out, nil
+	})
+	return acct, err
+}
+
+func updateAccount(ctx context.Context, pool *pgxpool.Pool, id int64, input AccountWrite) (Account, error) {
+	if id <= 0 {
+		return Account{}, errors.New("account id must be positive")
+	}
+	input, err := validateAccountWrite(input)
+	if err != nil {
+		return Account{}, err
+	}
+	if input.ParentID != nil && *input.ParentID == id {
+		return Account{}, errors.New("an account cannot be its own parent")
+	}
+	return withTx(ctx, pool, func(tx pgx.Tx) (Account, error) {
+		if !input.IsGroup {
+			var childCount int
+			if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM finance_accounts.accounts WHERE parent_id = $1`, id).Scan(&childCount); err != nil {
+				return Account{}, err
+			}
+			if childCount > 0 {
+				return Account{}, errors.New("cannot mark account as leaf while it has child accounts")
+			}
+		}
+		var pArg any
+		if input.ParentID != nil {
+			var isDescendant bool
+			if err := tx.QueryRow(ctx, `
+				WITH RECURSIVE sub AS (
+					SELECT id FROM finance_accounts.accounts WHERE id = $1
+					UNION ALL
+					SELECT a.id FROM finance_accounts.accounts a JOIN sub s ON a.parent_id = s.id
+				) SELECT EXISTS(SELECT 1 FROM sub WHERE id = $2)`, id, *input.ParentID).Scan(&isDescendant); err != nil {
+				return Account{}, err
+			}
+			if isDescendant {
+				return Account{}, errors.New("parent account cannot be a descendant")
+			}
+			var pGroup bool
+			if err := tx.QueryRow(ctx, `SELECT is_group FROM finance_accounts.accounts WHERE id = $1`, *input.ParentID).Scan(&pGroup); err != nil {
+				return Account{}, errors.New("parent account not found")
+			}
+			if !pGroup {
+				return Account{}, errors.New("parent account must be a group account")
+			}
+			pArg = *input.ParentID
+		}
+		var out Account
+		var btype string
+		err := tx.QueryRow(ctx, `
+			UPDATE finance_accounts.accounts
+			SET updated_at = now(), name = $1, code = $2, is_group = $3, balance_type = $4::finance_accounts.balance_type, parent_id = $5
+			WHERE id = $6
+			RETURNING id, created_at, updated_at, name, code, is_group, balance_type::text, parent_id`,
+			input.Name, input.Code, input.IsGroup, string(input.BalanceType), pArg, id,
+		).Scan(&out.ID, &out.CreatedAt, &out.UpdatedAt, &out.Name, &out.Code, &out.IsGroup, &btype, &out.ParentID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Account{}, fmt.Errorf("account %d not found", id)
+		}
+		if err != nil {
+			return Account{}, errors.New(friendlyDBError(err))
+		}
+		out.BalanceType = BalanceType(btype)
+		return out, nil
+	})
+}
+
+func deleteAccount(ctx context.Context, pool *pgxpool.Pool, id int64) error {
+	if id <= 0 {
+		return errors.New("account id must be positive")
+	}
+	_, err := withTx(ctx, pool, func(tx pgx.Tx) (struct{}, error) {
+		var exists int
+		if err := tx.QueryRow(ctx, `SELECT 1 FROM finance_accounts.accounts WHERE id = $1 FOR UPDATE`, id).Scan(&exists); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return struct{}{}, fmt.Errorf("account %d not found", id)
+			}
+			return struct{}{}, err
+		}
+		var hasChildren bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM finance_accounts.accounts WHERE parent_id = $1)`, id).Scan(&hasChildren); err != nil {
+			return struct{}{}, err
+		}
+		if hasChildren {
+			return struct{}{}, errors.New("accounts with child accounts cannot be deleted")
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM finance_accounts.accounts WHERE id = $1`, id); err != nil {
+			return struct{}{}, errors.New(friendlyDBError(err))
+		}
+		return struct{}{}, nil
+	})
+	return err
+}
+
+func getAccountingPreferences(ctx context.Context, app *core.App, pool *pgxpool.Pool) (AccountingPreferencesInfo, error) {
+	var out AccountingPreferencesInfo
+	err := pool.QueryRow(ctx, `
+		SELECT p.default_currency_id, COALESCE(c.name, '')
+		FROM finance_accounts.accounting_preferences p
+		LEFT JOIN finance_accounts.currencies c ON c.id = p.default_currency_id
+		WHERE p.id = 1`).Scan(&out.DefaultCurrencyID, &out.DefaultCurrencyName)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return AccountingPreferencesInfo{}, err
+	}
+	addons := collectPreferencesAddons(app)
+	out.Addons = make(map[string]map[string]any, len(addons))
+	for _, addon := range addons {
+		if addon.Read == nil {
+			continue
+		}
+		data, err := addon.Read(ctx, app)
+		if err != nil {
+			return AccountingPreferencesInfo{}, fmt.Errorf("read preferences addon %q: %w", addon.ID, err)
+		}
+		out.Addons[addon.ID] = data
+	}
+	return out, nil
+}
+
+func updateAccountingPreferences(ctx context.Context, app *core.App, pool *pgxpool.Pool, update AccountingPreferencesUpdate) (AccountingPreferencesInfo, error) {
+	if update.SetDefaultCurrencyID && update.DefaultCurrencyID != nil && *update.DefaultCurrencyID <= 0 {
+		return AccountingPreferencesInfo{}, errors.New("default_currency_id must be a positive integer")
+	}
+	addons := collectPreferencesAddons(app)
+	addonByID := make(map[string]PreferencesAddon, len(addons))
+	editableIDs := make([]string, 0, len(addons))
+	for _, addon := range addons {
+		addonByID[addon.ID] = addon
+		if addon.Apply != nil {
+			editableIDs = append(editableIDs, addon.ID)
+		}
+	}
+	slices.Sort(editableIDs)
+	addonIDs := make([]string, 0, len(update.Addons))
+	for id := range update.Addons {
+		addon, ok := addonByID[id]
+		if !ok || addon.Apply == nil {
+			return AccountingPreferencesInfo{}, fmt.Errorf("unknown or non-editable preferences addon %q (available: %s)", id, strings.Join(editableIDs, ", "))
+		}
+		addonIDs = append(addonIDs, id)
+	}
+	slices.Sort(addonIDs)
+
+	_, err := withTx(ctx, pool, func(tx pgx.Tx) (struct{}, error) {
+		if update.SetDefaultCurrencyID {
+			var curArg any
+			if update.DefaultCurrencyID != nil {
+				curArg = *update.DefaultCurrencyID
+			}
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO finance_accounts.accounting_preferences (id, created_at, updated_at, default_currency_id)
+				VALUES (1, now(), now(), $1)
+				ON CONFLICT (id) DO UPDATE SET updated_at = now(), default_currency_id = EXCLUDED.default_currency_id`, curArg); err != nil {
+				return struct{}{}, errors.New(friendlyDBError(err))
+			}
+		}
+		for _, id := range addonIDs {
+			addon := addonByID[id]
+			if err := addon.Apply(ctx, tx, update.Addons[id]); err != nil {
+				return struct{}{}, fmt.Errorf("%s: %w", id, err)
+			}
+		}
+		return struct{}{}, nil
+	})
+	if err != nil {
+		return AccountingPreferencesInfo{}, err
+	}
+	return getAccountingPreferences(ctx, app, pool)
 }

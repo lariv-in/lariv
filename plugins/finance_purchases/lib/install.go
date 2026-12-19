@@ -63,6 +63,8 @@ func Install(app *core.App) error {
 		Order:  110,
 		Render: renderPreferencesAddon,
 		Save:   savePreferencesAddon,
+		Read:   readPreferencesAddon,
+		Apply:  applyPreferencesAddon,
 	}, "finance_accounts", "preferences_addons", "finance-purchases")
 
 	app.SetItem(financeaccounts.SourceDocHandler{
@@ -188,15 +190,112 @@ func renderPreferencesAddon(ctx context.Context, app *core.App) (string, error) 
 	), nil
 }
 
-func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error {
-	_ = financecommon.ParseRequestForm(r)
-	fmtStr := strings.TrimSpace(r.FormValue("purchase_number_format"))
-	if fmtStr == "" {
-		fmtStr = defaultPurchaseNumFmt
+type purchasePreferencesData struct {
+	fmtStr            string
+	tmplStr           string
+	defaultBankAcctID *int64
+	signatureVNodeID  *int64
+	defaultRefs       [][2]string
+}
+
+func loadPurchasePreferences(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}) (purchasePreferencesData, error) {
+	var p purchasePreferencesData
+	err := q.QueryRow(ctx, `
+		SELECT COALESCE(purchase_number_format, ''), COALESCE(purchase_pdf_template, ''), default_bank_account_id, signature_vnode_id, COALESCE(default_references, '[]'::jsonb)
+		FROM finance_purchases.purchase_preferences WHERE id = 1`).
+		Scan(&p.fmtStr, &p.tmplStr, &p.defaultBankAcctID, &p.signatureVNodeID, &p.defaultRefs)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return purchasePreferencesData{}, err
 	}
-	if err := financecommon.ValidateNumberTemplate(fmtStr); err != nil {
+	if p.fmtStr == "" {
+		p.fmtStr = defaultPurchaseNumFmt
+	}
+	if p.tmplStr == "" {
+		p.tmplStr = defaultPurchaseTypstTemplate
+	}
+	return p, nil
+}
+
+func savePurchasePreferences(ctx context.Context, tx pgx.Tx, p purchasePreferencesData) error {
+	p.fmtStr = strings.TrimSpace(p.fmtStr)
+	if p.fmtStr == "" {
+		p.fmtStr = defaultPurchaseNumFmt
+	}
+	if err := financecommon.ValidateNumberTemplate(p.fmtStr); err != nil {
 		return fmt.Errorf("purchase_number_format: %w", err)
 	}
+	_, err := tx.Exec(ctx, `
+		INSERT INTO finance_purchases.purchase_preferences (id, created_at, updated_at, purchase_number_format, default_bank_account_id, signature_vnode_id, purchase_pdf_template, default_references)
+		VALUES (1, now(), now(), $1, $2, $3, NULLIF($4, ''), $5)
+		ON CONFLICT (id) DO UPDATE SET updated_at = now(), purchase_number_format = EXCLUDED.purchase_number_format, default_bank_account_id = EXCLUDED.default_bank_account_id, signature_vnode_id = EXCLUDED.signature_vnode_id, purchase_pdf_template = EXCLUDED.purchase_pdf_template, default_references = EXCLUDED.default_references`,
+		p.fmtStr, p.defaultBankAcctID, p.signatureVNodeID, p.tmplStr, financecommon.NormalizeReferences(p.defaultRefs))
+	return err
+}
+
+func readPreferencesAddon(ctx context.Context, app *core.App) (map[string]any, error) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		return nil, err
+	}
+	p, err := loadPurchasePreferences(ctx, pool)
+	if err != nil {
+		return nil, err
+	}
+	var bankID, sigID any
+	if p.defaultBankAcctID != nil {
+		bankID = *p.defaultBankAcctID
+	}
+	if p.signatureVNodeID != nil {
+		sigID = *p.signatureVNodeID
+	}
+	return map[string]any{
+		"purchase_number_format":  p.fmtStr,
+		"default_bank_account_id": bankID,
+		"signature_vnode_id":      sigID,
+		"default_references":      financecommon.PrefReferencesToAny(p.defaultRefs),
+		"purchase_pdf_template":   p.tmplStr,
+	}, nil
+}
+
+func applyPreferencesAddon(ctx context.Context, tx pgx.Tx, values map[string]any) error {
+	p, err := loadPurchasePreferences(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if ok, s, err := financecommon.PrefOptString(values, "purchase_number_format"); err != nil {
+		return err
+	} else if ok {
+		p.fmtStr = s
+	}
+	if ok, id, err := financecommon.PrefOptPositiveInt64(values, "default_bank_account_id"); err != nil {
+		return err
+	} else if ok {
+		p.defaultBankAcctID = id
+	}
+	if ok, id, err := financecommon.PrefOptPositiveInt64(values, "signature_vnode_id"); err != nil {
+		return err
+	} else if ok {
+		p.signatureVNodeID = id
+	}
+	if rawRefs, ok := values["default_references"]; ok {
+		refs, err := financecommon.PrefParseReferences(rawRefs)
+		if err != nil {
+			return fmt.Errorf("default_references: %w", err)
+		}
+		p.defaultRefs = refs
+	}
+	if ok, s, err := financecommon.PrefOptString(values, "purchase_pdf_template"); err != nil {
+		return err
+	} else if ok {
+		p.tmplStr = s
+	}
+	return savePurchasePreferences(ctx, tx, p)
+}
+
+func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error {
+	_ = financecommon.ParseRequestForm(r)
 	var defaultBankAcctID *int64
 	if bid := parsePositiveInt64(r.FormValue("default_bank_account_id")); bid > 0 {
 		defaultBankAcctID = &bid
@@ -209,13 +308,13 @@ func savePreferencesAddon(ctx context.Context, tx pgx.Tx, r *http.Request) error
 	if err != nil {
 		return fmt.Errorf("default_references: %w", err)
 	}
-	tmplStr := r.FormValue("purchase_pdf_template")
-	_, err = tx.Exec(ctx, `
-		INSERT INTO finance_purchases.purchase_preferences (id, created_at, updated_at, purchase_number_format, default_bank_account_id, signature_vnode_id, purchase_pdf_template, default_references)
-		VALUES (1, now(), now(), $1, $2, $3, NULLIF($4, ''), $5)
-		ON CONFLICT (id) DO UPDATE SET updated_at = now(), purchase_number_format = EXCLUDED.purchase_number_format, default_bank_account_id = EXCLUDED.default_bank_account_id, signature_vnode_id = EXCLUDED.signature_vnode_id, purchase_pdf_template = EXCLUDED.purchase_pdf_template, default_references = EXCLUDED.default_references`,
-		fmtStr, defaultBankAcctID, signatureVNodeID, tmplStr, defaultRefs)
-	return err
+	return savePurchasePreferences(ctx, tx, purchasePreferencesData{
+		fmtStr:            r.FormValue("purchase_number_format"),
+		defaultBankAcctID: defaultBankAcctID,
+		signatureVNodeID:  signatureVNodeID,
+		defaultRefs:       defaultRefs,
+		tmplStr:           r.FormValue("purchase_pdf_template"),
+	})
 }
 
 // collectAccountingSidebar gathers finance_accounts sidebar items, placing internal

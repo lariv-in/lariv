@@ -58,6 +58,13 @@ import (
 //	finance_accounts.services.journal_labels                 JournalLabelsFunc
 //	finance_accounts.services.default_journal_id             DefaultJournalIDFunc
 //	finance_accounts.services.account_balance                AccountBalanceFunc
+//	finance_accounts.services.get_account                    GetAccountFunc
+//	finance_accounts.services.search_accounts                SearchAccountsFunc
+//	finance_accounts.services.create_account                 CreateAccountFunc
+//	finance_accounts.services.update_account                 UpdateAccountFunc
+//	finance_accounts.services.delete_account                 DeleteAccountFunc
+//	finance_accounts.services.get_accounting_preferences     GetAccountingPreferencesFunc
+//	finance_accounts.services.update_accounting_preferences  UpdateAccountingPreferencesFunc
 const busNamespace = "finance_accounts"
 
 type currentUserFunc = func(context.Context) (int64, string, bool, bool)
@@ -113,6 +120,11 @@ type PreferencesAddon struct {
 	Render func(ctx context.Context, app *core.App) (string, error)
 	// Save persists this addon's fields inside the shared preferences transaction.
 	Save func(ctx context.Context, tx pgx.Tx, r *http.Request) error
+	// Read returns this addon's current structured preference values (optional).
+	Read func(ctx context.Context, app *core.App) (map[string]any, error)
+	// Apply merges and persists structured preference values inside the shared
+	// preferences transaction (optional). Omitted keys preserve existing values.
+	Apply func(ctx context.Context, tx pgx.Tx, values map[string]any) error
 }
 
 // DetailAddonResult holds extra fields, actions, and components returned by a DetailAddon.
@@ -247,6 +259,64 @@ type DefaultJournalIDFunc = func(ctx context.Context) (int64, error)
 // AccountBalanceFunc computes the net signed sum of journal_entry_items across accountID
 // and all of its descendant accounts.
 type AccountBalanceFunc = func(ctx context.Context, accountID int64) (formula.Decimal, error)
+
+// AccountWrite holds the editable fields for creating or updating an account.
+type AccountWrite struct {
+	Name        string
+	Code        int32
+	IsGroup     bool
+	BalanceType BalanceType
+	ParentID    *int64
+}
+
+// AccountSearch filters accounts returned by SearchAccountsFunc.
+type AccountSearch struct {
+	Query    string
+	ParentID *int64
+	IsGroup  *bool
+	Limit    int // Non-positive defaults to 20; capped at 50.
+}
+
+// AccountingPreferencesInfo describes the singleton accounting_preferences row
+// along with the resolved default currency name and structured addon preferences.
+type AccountingPreferencesInfo struct {
+	DefaultCurrencyID   *int64
+	DefaultCurrencyName string
+	Addons              map[string]map[string]any
+}
+
+// AccountingPreferencesUpdate describes a partial update to accounting preferences.
+// SetDefaultCurrencyID controls whether DefaultCurrencyID overwrites (including
+// clearing when nil) or preserves the existing value. Addons maps preferences addon
+// IDs to partial field maps.
+type AccountingPreferencesUpdate struct {
+	SetDefaultCurrencyID bool
+	DefaultCurrencyID    *int64
+	Addons               map[string]map[string]any
+}
+
+// GetAccountFunc loads an account by ID.
+type GetAccountFunc = func(ctx context.Context, id int64) (Account, error)
+
+// SearchAccountsFunc searches accounts by substring match on name or code, with optional
+// parent_id and is_group filters, ordered by code ASC, id ASC.
+type SearchAccountsFunc = func(ctx context.Context, filter AccountSearch) ([]Account, error)
+
+// CreateAccountFunc validates and inserts a new account.
+type CreateAccountFunc = func(ctx context.Context, input AccountWrite) (Account, error)
+
+// UpdateAccountFunc validates and updates an existing account by ID.
+type UpdateAccountFunc = func(ctx context.Context, id int64, input AccountWrite) (Account, error)
+
+// DeleteAccountFunc deletes an unreferenced account without child accounts.
+type DeleteAccountFunc = func(ctx context.Context, id int64) error
+
+// GetAccountingPreferencesFunc loads the singleton accounting preferences row.
+type GetAccountingPreferencesFunc = func(ctx context.Context) (AccountingPreferencesInfo, error)
+
+// UpdateAccountingPreferencesFunc applies a partial update to accounting preferences
+// and any specified preferences addons inside one transaction, returning the updated state.
+type UpdateAccountingPreferencesFunc = func(ctx context.Context, update AccountingPreferencesUpdate) (AccountingPreferencesInfo, error)
 
 // SeedExtensions initializes the bus extension maps in Provide.
 func SeedExtensions(app *core.App) {
