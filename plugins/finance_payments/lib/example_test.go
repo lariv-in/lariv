@@ -79,7 +79,7 @@ func ExampleInstall() {
 
 	// Output:
 	// err: <nil>
-	// routes: 17
+	// routes: 22
 	// fragments: 3
 	// model: true finance_payments.payments
 	// services: true true true true true

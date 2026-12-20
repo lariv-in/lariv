@@ -375,8 +375,9 @@ const defaultPaymentTermJSON = `[{"date_kind":"relative","due_days":"15","amount
 
 func invoiceStatusOptions(selected string) []fragments.StatusOption {
 	selected = normalizeInvoiceStatus(selected)
-	opts := make([]fragments.StatusOption, 0, len(invoiceStatuses))
-	for _, s := range invoiceStatuses {
+	defs := invoiceStatusesForKind(KindDraft)
+	opts := make([]fragments.StatusOption, 0, len(defs))
+	for _, s := range defs {
 		opts = append(opts, fragments.StatusOption{
 			Value:    s.Value,
 			Label:    s.Value,
@@ -744,10 +745,30 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 		v.IsOverdue, v.OverdueText = computeOverdue(termDueDate, status, time.Now(), usersLib.Location(app, r.Context()))
 		v.NewDraftHref = routePath(app, namePostedNewDraft, "id", idStr)
 		v.ResetDraftHref = routePath(app, namePostedResetDraft, "id", idStr)
-		v.PayHref = routePath(app, namePostedPay, "id", idStr)
 		v.CancelHref = routePath(app, namePostedCancel, "id", idStr)
 		v.EntryHref = fmt.Sprintf("/dashboard/finance/journal-entries/%d", jeID)
 		v.EntryID = strconv.FormatInt(jeID, 10)
+		if paidAmounts, paidSum, paErr := loadInvoicePaidAmounts(r.Context(), pool, id); paErr == nil && len(paidAmounts) > 0 {
+			loc := usersLib.Location(app, r.Context())
+			v.PaidAmount = paidSum.FormatFixed(2)
+			v.RemainingBalance = grandTotal.Sub(paidSum).FormatFixed(2)
+			for _, rec := range paidAmounts {
+				payNum := rec.PaymentNo
+				if payNum == "" {
+					payNum = "#" + strconv.FormatInt(rec.PaymentID, 10)
+				}
+				payHref := financecommon.RoutePath(app, "finance_payments", "detail", "id", strconv.FormatInt(rec.PaymentID, 10))
+				if payHref == "" {
+					payHref = fmt.Sprintf("/dashboard/finance-payments/payments/%d", rec.PaymentID)
+				}
+				v.PaidAmounts = append(v.PaidAmounts, fragments.DetailPaidAmountRow{
+					Amount:        rec.Amount.FormatFixed(2),
+					PaymentNumber: payNum,
+					PaymentHref:   payHref,
+					CreatedAt:     rec.CreatedAt.In(loc).Format("2006-01-02 15:04"),
+				})
+			}
+		}
 	case KindCancelled:
 		v.Title = "Cancelled invoice " + num
 		v.PDFHref = routePath(app, nameCancelledPDFModal, "id", idStr)
@@ -1341,126 +1362,6 @@ func postedCancelSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, routePath(app, nameCancelledDetail, "id", strconv.FormatInt(cancelledID, 10)), http.StatusSeeOther)
 }
 
-func postedPayForm(app *core.App, w http.ResponseWriter, r *http.Request) {
-	pool, err := poolFromBus(app)
-	if err != nil {
-		internalError(w, "postedPayForm pool", err)
-		return
-	}
-	idStr := r.PathValue("id")
-	id := parsePositiveInt64(idStr)
-	if id <= 0 {
-		http.NotFound(w, r)
-		return
-	}
-	remaining, jid, jDisp, linesJSON, err := previewInvoicePayment(r.Context(), app, pool, id)
-	if err != nil {
-		internalError(w, "postedPayForm preview", err)
-		return
-	}
-	amtStr := ""
-	if remaining.Sign() > 0 {
-		amtStr = remaining.FormatFixed(2)
-	}
-	jidStr := ""
-	if jid > 0 {
-		jidStr = strconv.FormatInt(jid, 10)
-	}
-	renderPage(app, w, r, fragments.Page{
-		Title:   "Record Payment",
-		Sidebar: invoiceSidebar(app, KindPosted, id),
-		Modal:   true,
-		Main: fragments.PayForm(fragments.PayFormView{
-			Title:          "Record Payment",
-			Action:         routePath(app, namePostedPaySub, "id", idStr),
-			Cancel:         routePath(app, namePostedDetail, "id", idStr),
-			Amount:         amtStr,
-			Datetime:       financecommon.FormatDatetimeLocal(time.Now(), usersLib.Location(app, r.Context())),
-			TaxPicker:      "/dashboard/finance-taxes/multi-select?multi=1&for=pay_taxes",
-			TaxCreate:      "/dashboard/finance-taxes/create",
-			TaxSelected:    "/dashboard/finance-taxes/selected",
-			JournalID:      jidStr,
-			JournalDisplay: jDisp,
-			JournalPicker:  "/dashboard/finance/journals/select?for=pay_journal",
-			LinesJSON:      linesJSON,
-		}),
-	})
-}
-
-func postedPaySubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
-	id := parsePositiveInt64(r.PathValue("id"))
-	if id <= 0 {
-		http.NotFound(w, r)
-		return
-	}
-	idStr := strconv.FormatInt(id, 10)
-	pool, err := poolFromBus(app)
-	if err != nil {
-		internalError(w, "postedPaySubmit pool", err)
-		return
-	}
-	_ = financecommon.ParseRequestForm(r)
-	amtStr := strings.TrimSpace(r.FormValue("amount"))
-	dtStr := strings.TrimSpace(r.FormValue("datetime"))
-	taxIDsRaw := strings.TrimSpace(r.FormValue("tax_ids"))
-	jidStr := strings.TrimSpace(r.FormValue("journal_id"))
-	linesRaw := strings.TrimSpace(r.FormValue("lines"))
-	if linesRaw == "" {
-		linesRaw = "[]"
-	}
-	renderErr := func(msg string) {
-		linesRaw := financecommon.ResolveJournalLinesJSON(r.Context(), pool, linesRaw)
-		renderFormError(app, w, r, fragments.Page{
-			Title:   "Record Payment",
-			Sidebar: invoiceSidebar(app, KindPosted, id),
-			Main: fragments.PayForm(fragments.PayFormView{
-				Title:         "Record Payment",
-				Action:        routePath(app, namePostedPaySub, "id", idStr),
-				Cancel:        routePath(app, namePostedDetail, "id", idStr),
-				Error:         msg,
-				Amount:        amtStr,
-				Datetime:      dtStr,
-				TaxIDs:        taxIDsRaw,
-				TaxPicker:     "/dashboard/finance-taxes/multi-select?multi=1&for=pay_taxes",
-				TaxCreate:     "/dashboard/finance-taxes/create",
-				TaxSelected:   "/dashboard/finance-taxes/selected",
-				JournalID:     jidStr,
-				JournalPicker: "/dashboard/finance/journals/select?for=pay_journal",
-				LinesJSON:     linesRaw,
-			}),
-		})
-	}
-	amt, err := formula.ParseDecimal(amtStr)
-	if err != nil || amt.Sign() <= 0 {
-		renderErr("Amount must be a positive decimal.")
-		return
-	}
-	dt, err := financecommon.ParseDatetime(dtStr, usersLib.Location(app, r.Context()))
-	if err != nil {
-		renderErr("Date & Time must be valid.")
-		return
-	}
-	taxIDs := parseIDList(taxIDsRaw)
-	jid := parsePositiveInt64(jidStr)
-	var lines []financeaccounts.JournalLineSpec
-	if linesRaw != "" && linesRaw != "[]" {
-		if err := json.Unmarshal([]byte(linesRaw), &lines); err != nil {
-			renderErr("Invalid journal lines JSON: " + err.Error())
-			return
-		}
-	}
-	payID, err := payPostedInvoiceWithJE(r.Context(), app, pool, id, amt, dt, taxIDs, jid, lines)
-	if err != nil {
-		renderErr(err.Error())
-		return
-	}
-	payHref := financecommon.RoutePath(app, "finance_payments", "detail", "id", strconv.FormatInt(payID, 10))
-	if payHref == "" {
-		payHref = fmt.Sprintf("/dashboard/finance-payments/payments/%d", payID)
-	}
-	http.Redirect(w, r, payHref, http.StatusSeeOther)
-}
-
 func cancelledDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pool, err := poolFromBus(app)
 	if err != nil {
@@ -1910,6 +1811,566 @@ func draftDuplicateSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 	http.Redirect(w, r, routePath(app, nameDraftDetail, "id", strconv.FormatInt(newID, 10)), http.StatusSeeOther)
 }
 
+func paymentDisplayLabel(ctx context.Context, pool interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, paymentID int64) string {
+	if paymentID <= 0 {
+		return ""
+	}
+	var num string
+	var amt formula.Decimal
+	if err := pool.QueryRow(ctx, `SELECT COALESCE(number, ''), amount FROM finance_payments.payments WHERE id = $1`, paymentID).Scan(&num, &amt); err != nil {
+		return ""
+	}
+	if num == "" {
+		num = "#" + strconv.FormatInt(paymentID, 10)
+	}
+	return fmt.Sprintf("%s (%s)", num, amt.FormatFixed(2))
+}
+
+func paymentPickerURL(app *core.App, forID string, partyID int64) string {
+	base := financecommon.RoutePath(app, "finance_payments", "select")
+	if base == "" {
+		base = "/dashboard/finance-payments/payments/select"
+	}
+	q := url.Values{}
+	q.Set("for", forID)
+	if partyID > 0 {
+		q.Set("transacting_party_id", strconv.FormatInt(partyID, 10))
+	}
+	return base + "?" + q.Encode()
+}
+
+func postedPartialPaidForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "postedPartialPaidForm pool", err)
+		return
+	}
+	idStr := r.PathValue("id")
+	id := parsePositiveInt64(idStr)
+	if id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	var num string
+	var partyID int64
+	err = pool.QueryRow(r.Context(), `SELECT number, transacting_party_id FROM finance_invoices.posted_invoices WHERE id = $1`, id).Scan(&num, &partyID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		internalError(w, "postedPartialPaidForm query", err)
+		return
+	}
+	total, err := financecommon.ComputeDocumentGrandTotal(
+		r.Context(), pool, id,
+		"finance_invoices.posted_invoice_lines", "posted_invoice_id",
+		"finance_invoices.posted_invoice_line_taxes", "posted_invoice_line_id",
+		"finance_invoices.posted_invoice_taxes", "posted_invoice_id",
+	)
+	if err != nil {
+		internalError(w, "postedPartialPaidForm total", err)
+		return
+	}
+	renderPage(app, w, r, fragments.Page{
+		Title:   "Mark Partially Paid",
+		Crumbs:  invoiceSectionCrumbs(app, KindPosted, id, num, "Partially Paid"),
+		Sidebar: invoiceSidebarNumbered(app, KindPosted, id, num),
+		Modal:   true,
+		Main: fragments.PartiallyPaidForm(fragments.PartiallyPaidFormView{
+			Title:         "Mark Partially Paid",
+			Action:        routePath(app, namePostedPartialPaidSub, "id", idStr),
+			Cancel:        routePath(app, namePostedDetail, "id", idStr),
+			InvoiceNumber: num,
+			InvoiceTotal:  total.FormatFixed(2),
+			PaymentPicker: paymentPickerURL(app, "partial_payment", partyID),
+		}),
+	})
+}
+
+func postedPartialPaidSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	idStr := r.PathValue("id")
+	id := parsePositiveInt64(idStr)
+	if id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "postedPartialPaidSubmit pool", err)
+		return
+	}
+	_ = financecommon.ParseRequestForm(r)
+	amtStr := strings.TrimSpace(r.FormValue("amount"))
+	payIDStr := strings.TrimSpace(r.FormValue("payment_id"))
+	payID := parsePositiveInt64(payIDStr)
+
+	var num string
+	var partyID int64
+	if qErr := pool.QueryRow(r.Context(), `SELECT number, transacting_party_id FROM finance_invoices.posted_invoices WHERE id = $1`, id).Scan(&num, &partyID); errors.Is(qErr, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	} else if qErr != nil {
+		internalError(w, "postedPartialPaidSubmit query", qErr)
+		return
+	}
+	total, _ := financecommon.ComputeDocumentGrandTotal(
+		r.Context(), pool, id,
+		"finance_invoices.posted_invoice_lines", "posted_invoice_id",
+		"finance_invoices.posted_invoice_line_taxes", "posted_invoice_line_id",
+		"finance_invoices.posted_invoice_taxes", "posted_invoice_id",
+	)
+	renderErr := func(msg string) {
+		payDisp := ""
+		if payID > 0 {
+			payDisp = paymentDisplayLabel(r.Context(), pool, payID)
+		}
+		renderFormError(app, w, r, fragments.Page{
+			Title:   "Mark Partially Paid",
+			Crumbs:  invoiceSectionCrumbs(app, KindPosted, id, num, "Partially Paid"),
+			Sidebar: invoiceSidebarNumbered(app, KindPosted, id, num),
+			Main: fragments.PartiallyPaidForm(fragments.PartiallyPaidFormView{
+				Title:          "Mark Partially Paid",
+				Action:         routePath(app, namePostedPartialPaidSub, "id", idStr),
+				Cancel:         routePath(app, namePostedDetail, "id", idStr),
+				Error:          msg,
+				InvoiceNumber:  num,
+				InvoiceTotal:   total.FormatFixed(2),
+				PaymentID:      payIDStr,
+				PaymentDisplay: payDisp,
+				PaymentPicker:  paymentPickerURL(app, "partial_payment", partyID),
+				Amount:         amtStr,
+			}),
+		})
+	}
+	if payID <= 0 {
+		renderErr("Payment is required.")
+		return
+	}
+	amt, err := formula.ParseDecimal(amtStr)
+	if err != nil || amt.Sign() <= 0 {
+		renderErr("Paid amount must be a positive decimal.")
+		return
+	}
+	if err := setPostedInvoicePartiallyPaid(r.Context(), pool, id, payID, amt); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
+		renderErr(err.Error())
+		return
+	}
+	http.Redirect(w, r, routePath(app, namePostedDetail, "id", idStr), http.StatusSeeOther)
+}
+
+func postedPaymentsPage(app *core.App, w http.ResponseWriter, r *http.Request) {
+	idStr := r.PathValue("id")
+	id := parsePositiveInt64(idStr)
+	if id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "postedPaymentsPage pool", err)
+		return
+	}
+	var num, status string
+	if err := pool.QueryRow(r.Context(), `SELECT number, status::text FROM finance_invoices.posted_invoices WHERE id = $1`, id).Scan(&num, &status); errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
+		internalError(w, "postedPaymentsPage query", err)
+		return
+	}
+	total, err := financecommon.ComputeDocumentGrandTotal(
+		r.Context(), pool, id,
+		"finance_invoices.posted_invoice_lines", "posted_invoice_id",
+		"finance_invoices.posted_invoice_line_taxes", "posted_invoice_line_id",
+		"finance_invoices.posted_invoice_taxes", "posted_invoice_id",
+	)
+	if err != nil {
+		internalError(w, "postedPaymentsPage total", err)
+		return
+	}
+	paidAmounts, paidSum, err := loadInvoicePaidAmounts(r.Context(), pool, id)
+	if err != nil {
+		internalError(w, "postedPaymentsPage paid amounts", err)
+		return
+	}
+	loc := usersLib.Location(app, r.Context())
+	rows := make([]fragments.PostedPaymentRow, 0, len(paidAmounts))
+	for _, rec := range paidAmounts {
+		rowIDStr := strconv.FormatInt(rec.ID, 10)
+		payNum := rec.PaymentNo
+		if payNum == "" {
+			payNum = "#" + strconv.FormatInt(rec.PaymentID, 10)
+		}
+		payHref := financecommon.RoutePath(app, "finance_payments", "detail", "id", strconv.FormatInt(rec.PaymentID, 10))
+		if payHref == "" {
+			payHref = fmt.Sprintf("/dashboard/finance-payments/payments/%d", rec.PaymentID)
+		}
+		rows = append(rows, fragments.PostedPaymentRow{
+			ID:            rowIDStr,
+			Amount:        rec.Amount.FormatFixed(2),
+			PaymentNumber: payNum,
+			PaymentHref:   payHref,
+			CreatedAt:     rec.CreatedAt.In(loc).Format("2006-01-02 15:04"),
+			EditHref:      routePath(app, namePostedPaymentEdit, "id", idStr, "paymentRowID", rowIDStr),
+			DeleteHref:    routePath(app, namePostedPaymentDelete, "id", idStr, "paymentRowID", rowIDStr),
+		})
+	}
+	renderPage(app, w, r, fragments.Page{
+		Title:   "Payments — " + num,
+		Crumbs:  invoiceSectionCrumbs(app, KindPosted, id, num, "Payments"),
+		Sidebar: invoiceSidebarPayments(app, id, num),
+		Main: fragments.PostedPaymentsPage(fragments.PostedPaymentsView{
+			Title:            "Payments for " + num,
+			InvoiceNumber:    num,
+			Status:           status,
+			StatusColor:      invoiceStatusColor(status),
+			Total:            total.FormatFixed(2),
+			PaidAmount:       paidSum.FormatFixed(2),
+			RemainingBalance: total.Sub(paidSum).FormatFixed(2),
+			CreateHref:       routePath(app, namePostedPaymentCreate, "id", idStr),
+			Rows:             rows,
+		}),
+	})
+}
+
+func postedPaymentCreateForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	idStr := r.PathValue("id")
+	id := parsePositiveInt64(idStr)
+	if id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "postedPaymentCreateForm pool", err)
+		return
+	}
+	var num string
+	var partyID int64
+	if err := pool.QueryRow(r.Context(), `SELECT number, transacting_party_id FROM finance_invoices.posted_invoices WHERE id = $1`, id).Scan(&num, &partyID); errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
+		internalError(w, "postedPaymentCreateForm query", err)
+		return
+	}
+	total, _ := financecommon.ComputeDocumentGrandTotal(
+		r.Context(), pool, id,
+		"finance_invoices.posted_invoice_lines", "posted_invoice_id",
+		"finance_invoices.posted_invoice_line_taxes", "posted_invoice_line_id",
+		"finance_invoices.posted_invoice_taxes", "posted_invoice_id",
+	)
+	renderPage(app, w, r, fragments.Page{
+		Title:   "Add Payment",
+		Crumbs:  invoiceSectionCrumbs(app, KindPosted, id, num, "Add Payment"),
+		Sidebar: invoiceSidebarPayments(app, id, num),
+		Modal:   true,
+		Main: fragments.PartiallyPaidForm(fragments.PartiallyPaidFormView{
+			Title:         "Add Payment",
+			Action:        routePath(app, namePostedPaymentCreateSub, "id", idStr),
+			SubmitLabel:   "Add Payment",
+			Cancel:        routePath(app, namePostedPayments, "id", idStr),
+			InvoiceNumber: num,
+			InvoiceTotal:  total.FormatFixed(2),
+			PaymentPicker: paymentPickerURL(app, "partial_payment", partyID),
+		}),
+	})
+}
+
+func postedPaymentCreateSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	idStr := r.PathValue("id")
+	id := parsePositiveInt64(idStr)
+	if id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "postedPaymentCreateSubmit pool", err)
+		return
+	}
+	_ = financecommon.ParseRequestForm(r)
+	amtStr := strings.TrimSpace(r.FormValue("amount"))
+	payIDStr := strings.TrimSpace(r.FormValue("payment_id"))
+	payID := parsePositiveInt64(payIDStr)
+
+	var num string
+	var partyID int64
+	if qErr := pool.QueryRow(r.Context(), `SELECT number, transacting_party_id FROM finance_invoices.posted_invoices WHERE id = $1`, id).Scan(&num, &partyID); errors.Is(qErr, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	} else if qErr != nil {
+		internalError(w, "postedPaymentCreateSubmit query", qErr)
+		return
+	}
+	total, _ := financecommon.ComputeDocumentGrandTotal(
+		r.Context(), pool, id,
+		"finance_invoices.posted_invoice_lines", "posted_invoice_id",
+		"finance_invoices.posted_invoice_line_taxes", "posted_invoice_line_id",
+		"finance_invoices.posted_invoice_taxes", "posted_invoice_id",
+	)
+	renderErr := func(msg string) {
+		renderFormError(app, w, r, fragments.Page{
+			Title:   "Add Payment",
+			Crumbs:  invoiceSectionCrumbs(app, KindPosted, id, num, "Add Payment"),
+			Sidebar: invoiceSidebarPayments(app, id, num),
+			Main: fragments.PartiallyPaidForm(fragments.PartiallyPaidFormView{
+				Title:          "Add Payment",
+				Action:         routePath(app, namePostedPaymentCreateSub, "id", idStr),
+				SubmitLabel:    "Add Payment",
+				Cancel:         routePath(app, namePostedPayments, "id", idStr),
+				Error:          msg,
+				InvoiceNumber:  num,
+				InvoiceTotal:   total.FormatFixed(2),
+				PaymentID:      payIDStr,
+				PaymentDisplay: paymentDisplayLabel(r.Context(), pool, payID),
+				PaymentPicker:  paymentPickerURL(app, "partial_payment", partyID),
+				Amount:         amtStr,
+			}),
+		})
+	}
+	if payID <= 0 {
+		renderErr("Payment is required.")
+		return
+	}
+	amt, err := formula.ParseDecimal(amtStr)
+	if err != nil || amt.Sign() <= 0 {
+		renderErr("Paid amount must be a positive decimal.")
+		return
+	}
+	if _, err := createInvoicePaidAmount(r.Context(), pool, id, payID, amt); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
+		renderErr(err.Error())
+		return
+	}
+	http.Redirect(w, r, routePath(app, namePostedPayments, "id", idStr), http.StatusSeeOther)
+}
+
+func postedPaymentEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	idStr := r.PathValue("id")
+	rowIDStr := r.PathValue("paymentRowID")
+	id := parsePositiveInt64(idStr)
+	rowID := parsePositiveInt64(rowIDStr)
+	if id <= 0 || rowID <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "postedPaymentEditForm pool", err)
+		return
+	}
+	var num string
+	var partyID int64
+	if err := pool.QueryRow(r.Context(), `SELECT number, transacting_party_id FROM finance_invoices.posted_invoices WHERE id = $1`, id).Scan(&num, &partyID); errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
+		internalError(w, "postedPaymentEditForm query", err)
+		return
+	}
+	rec, err := getInvoicePaidAmount(r.Context(), pool, id, rowID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		internalError(w, "postedPaymentEditForm row", err)
+		return
+	}
+	total, _ := financecommon.ComputeDocumentGrandTotal(
+		r.Context(), pool, id,
+		"finance_invoices.posted_invoice_lines", "posted_invoice_id",
+		"finance_invoices.posted_invoice_line_taxes", "posted_invoice_line_id",
+		"finance_invoices.posted_invoice_taxes", "posted_invoice_id",
+	)
+	renderPage(app, w, r, fragments.Page{
+		Title:   "Edit Payment",
+		Crumbs:  invoiceSectionCrumbs(app, KindPosted, id, num, "Edit Payment"),
+		Sidebar: invoiceSidebarPayments(app, id, num),
+		Modal:   true,
+		Main: fragments.PartiallyPaidForm(fragments.PartiallyPaidFormView{
+			Title:          "Edit Payment",
+			Action:         routePath(app, namePostedPaymentEditSub, "id", idStr, "paymentRowID", rowIDStr),
+			SubmitLabel:    "Save",
+			Cancel:         routePath(app, namePostedPayments, "id", idStr),
+			DeleteHref:     routePath(app, namePostedPaymentDelete, "id", idStr, "paymentRowID", rowIDStr),
+			InvoiceNumber:  num,
+			InvoiceTotal:   total.FormatFixed(2),
+			PaymentID:      strconv.FormatInt(rec.PaymentID, 10),
+			PaymentDisplay: paymentDisplayLabel(r.Context(), pool, rec.PaymentID),
+			PaymentPicker:  paymentPickerURL(app, "partial_payment", partyID),
+			Amount:         rec.Amount.FormatFixed(2),
+		}),
+	})
+}
+
+func postedPaymentEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	idStr := r.PathValue("id")
+	rowIDStr := r.PathValue("paymentRowID")
+	id := parsePositiveInt64(idStr)
+	rowID := parsePositiveInt64(rowIDStr)
+	if id <= 0 || rowID <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "postedPaymentEditSubmit pool", err)
+		return
+	}
+	_ = financecommon.ParseRequestForm(r)
+	amtStr := strings.TrimSpace(r.FormValue("amount"))
+	payIDStr := strings.TrimSpace(r.FormValue("payment_id"))
+	payID := parsePositiveInt64(payIDStr)
+
+	var num string
+	var partyID int64
+	if qErr := pool.QueryRow(r.Context(), `SELECT number, transacting_party_id FROM finance_invoices.posted_invoices WHERE id = $1`, id).Scan(&num, &partyID); errors.Is(qErr, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	} else if qErr != nil {
+		internalError(w, "postedPaymentEditSubmit query", qErr)
+		return
+	}
+	total, _ := financecommon.ComputeDocumentGrandTotal(
+		r.Context(), pool, id,
+		"finance_invoices.posted_invoice_lines", "posted_invoice_id",
+		"finance_invoices.posted_invoice_line_taxes", "posted_invoice_line_id",
+		"finance_invoices.posted_invoice_taxes", "posted_invoice_id",
+	)
+	renderErr := func(msg string) {
+		renderFormError(app, w, r, fragments.Page{
+			Title:   "Edit Payment",
+			Crumbs:  invoiceSectionCrumbs(app, KindPosted, id, num, "Edit Payment"),
+			Sidebar: invoiceSidebarPayments(app, id, num),
+			Main: fragments.PartiallyPaidForm(fragments.PartiallyPaidFormView{
+				Title:          "Edit Payment",
+				Action:         routePath(app, namePostedPaymentEditSub, "id", idStr, "paymentRowID", rowIDStr),
+				SubmitLabel:    "Save",
+				Cancel:         routePath(app, namePostedPayments, "id", idStr),
+				DeleteHref:     routePath(app, namePostedPaymentDelete, "id", idStr, "paymentRowID", rowIDStr),
+				Error:          msg,
+				InvoiceNumber:  num,
+				InvoiceTotal:   total.FormatFixed(2),
+				PaymentID:      payIDStr,
+				PaymentDisplay: paymentDisplayLabel(r.Context(), pool, payID),
+				PaymentPicker:  paymentPickerURL(app, "partial_payment", partyID),
+				Amount:         amtStr,
+			}),
+		})
+	}
+	if payID <= 0 {
+		renderErr("Payment is required.")
+		return
+	}
+	amt, err := formula.ParseDecimal(amtStr)
+	if err != nil || amt.Sign() <= 0 {
+		renderErr("Paid amount must be a positive decimal.")
+		return
+	}
+	if err := updateInvoicePaidAmount(r.Context(), pool, id, rowID, payID, amt); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
+		renderErr(err.Error())
+		return
+	}
+	http.Redirect(w, r, routePath(app, namePostedPayments, "id", idStr), http.StatusSeeOther)
+}
+
+func postedPaymentDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	idStr := r.PathValue("id")
+	rowIDStr := r.PathValue("paymentRowID")
+	id := parsePositiveInt64(idStr)
+	rowID := parsePositiveInt64(rowIDStr)
+	if id <= 0 || rowID <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "postedPaymentDeleteForm pool", err)
+		return
+	}
+	var num string
+	if err := pool.QueryRow(r.Context(), `SELECT number FROM finance_invoices.posted_invoices WHERE id = $1`, id).Scan(&num); errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
+		internalError(w, "postedPaymentDeleteForm query", err)
+		return
+	}
+	if _, err := getInvoicePaidAmount(r.Context(), pool, id, rowID); errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
+		internalError(w, "postedPaymentDeleteForm row", err)
+		return
+	}
+	renderPage(app, w, r, fragments.Page{
+		Title:   "Delete Payment Link",
+		Crumbs:  invoiceSectionCrumbs(app, KindPosted, id, num, "Delete Payment"),
+		Sidebar: invoiceSidebarPayments(app, id, num),
+		Modal:   true,
+		Main: fragments.ConfirmForm(fragments.ConfirmFormView{
+			Title:   "Delete Payment Link",
+			Message: "Remove this payment allocation from the invoice? The underlying payment record will not be deleted, and the invoice status will be recalculated.",
+			Action:  routePath(app, namePostedPaymentDeleteSub, "id", idStr, "paymentRowID", rowIDStr),
+			Submit:  "Delete",
+			Cancel:  routePath(app, namePostedPayments, "id", idStr),
+			Variant: "error",
+		}),
+	})
+}
+
+func postedPaymentDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	idStr := r.PathValue("id")
+	rowIDStr := r.PathValue("paymentRowID")
+	id := parsePositiveInt64(idStr)
+	rowID := parsePositiveInt64(rowIDStr)
+	if id <= 0 || rowID <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	pool, err := poolFromBus(app)
+	if err != nil {
+		internalError(w, "postedPaymentDeleteSubmit pool", err)
+		return
+	}
+	if err := deleteInvoicePaidAmount(r.Context(), pool, id, rowID); errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
+		renderFormError(app, w, r, fragments.Page{
+			Title:   "Delete Payment Link",
+			Sidebar: invoiceSidebarPayments(app, id, ""),
+			Main: fragments.ConfirmForm(fragments.ConfirmFormView{
+				Title:   "Delete Payment Link",
+				Message: "Remove this payment allocation from the invoice?",
+				Action:  routePath(app, namePostedPaymentDeleteSub, "id", idStr, "paymentRowID", rowIDStr),
+				Submit:  "Delete",
+				Cancel:  routePath(app, namePostedPayments, "id", idStr),
+				Variant: "error",
+				Error:   err.Error(),
+			}),
+		})
+		return
+	}
+	http.Redirect(w, r, routePath(app, namePostedPayments, "id", idStr), http.StatusSeeOther)
+}
+
 func invoiceStatusActions(app *core.App, kind DetailKind, idStr, currentStatus string) []fragments.StatusAction {
 	var routeName string
 	switch kind {
@@ -1922,17 +2383,23 @@ func invoiceStatusActions(app *core.App, kind DetailKind, idStr, currentStatus s
 	default:
 		routeName = nameDraftStatus
 	}
-	actions := make([]fragments.StatusAction, 0, len(invoiceStatuses))
-	for _, s := range invoiceStatuses {
+	defs := invoiceStatusesForKind(kind)
+	actions := make([]fragments.StatusAction, 0, len(defs))
+	for _, s := range defs {
 		if s.Value == currentStatus {
 			continue
 		}
-		actions = append(actions, fragments.StatusAction{
+		action := fragments.StatusAction{
 			Label:   s.Value,
 			Variant: "outline",
 			Color:   s.Color,
 			Action:  routePath(app, routeName, "id", idStr, "slug", s.Slug),
-		})
+		}
+		if kind == KindPosted && s.Value == StatusPartiallyPaid {
+			action.Modal = true
+			action.Action = routePath(app, namePostedPartialPaid, "id", idStr)
+		}
+		actions = append(actions, action)
 	}
 	return actions
 }
@@ -1949,11 +2416,23 @@ func invoiceStatusSubmit(app *core.App, w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	status, ok := invoiceStatusFromSlug(r.PathValue("slug"))
-	if !ok {
+	if !ok || !invoiceStatusAllowedForKind(kind, status) {
 		http.NotFound(w, r)
 		return
 	}
-	if err := updateInvoiceStatus(r.Context(), pool, kind, id, status); errors.Is(err, pgx.ErrNoRows) {
+	if kind == KindPosted && status == StatusPartiallyPaid {
+		http.Error(w, "use the partially paid form to enter a paid amount", http.StatusBadRequest)
+		return
+	}
+	if kind == KindPosted {
+		if err := transitionPostedInvoiceStatusTx(r.Context(), pool, id, status); errors.Is(err, pgx.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		} else if err != nil {
+			internalError(w, "invoiceStatusSubmit", err)
+			return
+		}
+	} else if err := updateInvoiceStatus(r.Context(), pool, kind, id, status); errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
 	} else if err != nil {

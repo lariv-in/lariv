@@ -164,8 +164,21 @@ func TestShadowStyles(t *testing.T) {
 		t.Fatal("lariv-button-delete does not confirm before sending DELETE")
 	}
 	header := reg["lariv-detail-header"].Source
-	if !strings.Contains(header, "flex-wrap: wrap") || !strings.Contains(header, "justify-content: flex-end") || !strings.Contains(header, "@media (max-width: 768px)") || !strings.Contains(header, "justify-content: flex-start") || !strings.Contains(header, `[part="title"]`) {
-		t.Fatal("lariv-detail-header does not show a title and align actions right on desktop, left on mobile, and wrap")
+	for _, want := range []string{
+		`import "./lariv-icon.js"`,
+		`name="dots-vertical"`,
+		`[part="title"]`,
+		`<details part="menu">`,
+		`[part="panel"]`,
+		`<slot name="actions"></slot><slot></slot>`,
+		`slotchange`,
+		`normalizeAction`,
+		`details.hidden = !hasActions`,
+		`disconnectedCallback()`,
+	} {
+		if !strings.Contains(header, want) {
+			t.Fatalf("lariv-detail-header missing %q", want)
+		}
 	}
 	menu := reg["lariv-sidebar-menu"].Source
 	if strings.Contains(menu, "margin-bottom: 0.25rem") {

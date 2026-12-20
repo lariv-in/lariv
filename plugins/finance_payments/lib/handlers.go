@@ -180,6 +180,61 @@ func listPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPaymentsTable(app, w, r, 0)
 }
 
+func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
+	vals := financecommon.RequestValues(r)
+	forID := strings.TrimSpace(vals.Get("for"))
+	customerID := parsePositiveInt64(vals.Get("transacting_party_id"))
+	view, err := paymentsListViewWithBase(r.Context(), app, vals, customerID, routePath(app, nameSelect), "finance-payments-select")
+	if err != nil {
+		internalError(w, "selectPage", err)
+		return
+	}
+	partyIDStr := ""
+	if customerID > 0 {
+		partyIDStr = strconv.FormatInt(customerID, 10)
+	}
+	createQ := url.Values{}
+	if forID != "" {
+		createQ.Set("for", forID)
+	}
+	if customerID > 0 {
+		createQ.Set("TransactingPartyID", partyIDStr)
+	}
+	createHref := routePath(app, nameCreate)
+	if enc := createQ.Encode(); enc != "" {
+		createHref += "?" + enc
+	}
+	renderPage(app, w, r, fragments.Page{
+		Title:   "Select Payment",
+		Sidebar: accountingSidebar(app),
+		Modal:   true,
+		Main: fragments.PickerPage(fragments.PickerView{
+			Title:                "Select Payment",
+			StorageKey:           view.StorageKey,
+			Action:               view.Action,
+			CreateHref:           createHref,
+			ForID:                forID,
+			TransactingPartyID:   partyIDStr,
+			Query:                view.Query,
+			Sort:                 view.Sort,
+			Schema:               view.Schema,
+			Error:                view.Error,
+			Rows:                 view.Rows,
+			Page:                 view.Page,
+			PageSize:             view.PageSize,
+			Pages:                view.Pages,
+			PrevHref:             view.PrevHref,
+			NextHref:             view.NextHref,
+			Columns:              view.Columns,
+			Enabled:              view.Enabled,
+			SortNumber:           view.SortNumber,
+			SortTransactingParty: view.SortTransactingParty,
+			SortAmount:           view.SortAmount,
+			SortDate:             view.SortDate,
+		}),
+	})
+}
+
 func transactingPartyPaymentsPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	cid := parsePositiveInt64(r.PathValue("id"))
 	if cid <= 0 {
@@ -214,6 +269,14 @@ func renderPaymentsTable(app *core.App, w http.ResponseWriter, r *http.Request, 
 // it to one transacting party, with every control (search, sort, columns, paging) pointing at that
 // party's payments page. storageKey overrides the table's localStorage key when not empty.
 func paymentsListView(ctx context.Context, app *core.App, vals url.Values, customerID int64, storageKey string) (fragments.ListView, error) {
+	base := routePath(app, nameList)
+	if customerID > 0 {
+		base = routePath(app, nameTransactingPartyPayments, "id", strconv.FormatInt(customerID, 10))
+	}
+	return paymentsListViewWithBase(ctx, app, vals, customerID, base, storageKey)
+}
+
+func paymentsListViewWithBase(ctx context.Context, app *core.App, vals url.Values, customerID int64, base, storageKey string) (fragments.ListView, error) {
 	pool, err := poolFromBus(app)
 	if err != nil {
 		return fragments.ListView{}, err
@@ -327,17 +390,22 @@ func paymentsListView(ctx context.Context, app *core.App, vals url.Values, custo
 		if cname == "" {
 			cname = fmt.Sprintf("Transacting party #%d", rr.cid)
 		}
+		idStr := strconv.FormatInt(rr.id, 10)
+		amtStr := rr.amt.FormatFixed(2)
+		disp := rr.num
+		if disp == "" {
+			disp = "#" + idStr
+		}
+		disp = fmt.Sprintf("%s (%s)", disp, amtStr)
 		items = append(items, fragments.PaymentRow{
-			Href:     routePath(app, nameDetail, "id", strconv.FormatInt(rr.id, 10)),
+			IDText:   idStr,
+			Display:  disp,
+			Href:     routePath(app, nameDetail, "id", idStr),
 			Number:   rr.num,
 			Customer: cname,
-			Amount:   rr.amt.FormatFixed(2),
+			Amount:   amtStr,
 			Date:     rr.dt.In(usersLib.Location(app, ctx)).Format("2006-01-02 15:04"),
 		})
-	}
-	base := routePath(app, nameList)
-	if customerID > 0 {
-		base = routePath(app, nameTransactingPartyPayments, "id", strconv.FormatInt(customerID, 10))
 	}
 	var prev, next string
 	if page > 1 {

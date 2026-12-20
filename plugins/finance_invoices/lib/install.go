@@ -103,6 +103,10 @@ func Install(app *core.App) error {
 			return generatePostedInvoiceJournalEntryItems(ctx, app, tx, id)
 		},
 		DeleteSourceDoc: func(ctx context.Context, tx pgx.Tx, id int64) error {
+			if _, err := tx.Exec(ctx, `DELETE FROM finance_invoices.invoice_paid_amounts WHERE posted_invoice_id = $1`, id); err != nil {
+				return err
+			}
+			// Deprecated: paid_invoices cleanup retained purely for FK safety on historical rows.
 			if _, err := tx.Exec(ctx, `DELETE FROM finance_invoices.paid_invoices WHERE posted_invoice_id = $1`, id); err != nil {
 				return err
 			}
@@ -131,6 +135,33 @@ func Install(app *core.App) error {
 				return nil, err
 			}
 			var out []financeaccounts.DependentDoc
+			ipaRows, err := pool.Query(ctx, `
+				SELECT ipa.amount::text, ipa.payment_id, COALESCE(p.number, '')
+				FROM finance_invoices.invoice_paid_amounts ipa
+				LEFT JOIN finance_payments.payments p ON p.id = ipa.payment_id
+				WHERE ipa.posted_invoice_id = $1
+				ORDER BY ipa.id`, id)
+			if err != nil {
+				return nil, err
+			}
+			for ipaRows.Next() {
+				var amtStr, pNum string
+				var pID int64
+				if err := ipaRows.Scan(&amtStr, &pID, &pNum); err != nil {
+					ipaRows.Close()
+					return nil, err
+				}
+				out = append(out, financeaccounts.DependentDoc{
+					Label: "Partially Paid Amount (will be removed)",
+					Value: fmt.Sprintf("%s (payment %s #%d)", amtStr, pNum, pID),
+					Href:  sourceDocDetailHref(app, financepayments.PaymentSourceDocType, pID),
+				})
+			}
+			ipaRows.Close()
+			if err := ipaRows.Err(); err != nil {
+				return nil, err
+			}
+			// Deprecated: paid_invoices link preview retained for historical rows.
 			rows, err := pool.Query(ctx, `
 				SELECT 'Paid Invoice Link (will be removed)', p.id, p.number
 				FROM finance_invoices.paid_invoices pi
@@ -224,6 +255,33 @@ func Install(app *core.App) error {
 				return nil, err
 			}
 			var out []financeaccounts.DependentDoc
+			ipaRows, err := pool.Query(ctx, `
+				SELECT p.id, p.number, ipa.amount::text
+				FROM finance_invoices.invoice_paid_amounts ipa
+				JOIN finance_invoices.posted_invoices p ON p.id = ipa.posted_invoice_id
+				WHERE ipa.payment_id = $1
+				ORDER BY ipa.id`, paymentID)
+			if err != nil {
+				return nil, err
+			}
+			for ipaRows.Next() {
+				var invID int64
+				var invNum, amtStr string
+				if err := ipaRows.Scan(&invID, &invNum, &amtStr); err != nil {
+					ipaRows.Close()
+					return nil, err
+				}
+				out = append(out, financeaccounts.DependentDoc{
+					Label: "Partially Paid Invoice Amount (blocks deletion)",
+					Value: fmt.Sprintf("%s (#%d, %s)", invNum, invID, amtStr),
+					Href:  routePath(app, namePostedDetail, "id", strconv.FormatInt(invID, 10)),
+				})
+			}
+			ipaRows.Close()
+			if err := ipaRows.Err(); err != nil {
+				return nil, err
+			}
+			// Deprecated: paid_invoices link preview retained for historical rows.
 			rows, err := pool.Query(ctx, `
 				SELECT 'Paid Invoice Link (will be removed)', p.id, p.number
 				FROM finance_invoices.paid_invoices pi
@@ -256,6 +314,13 @@ func Install(app *core.App) error {
 
 	if _, ok := app.GetItem[*map[string]any]("finance_payments", "before_delete_hooks"); ok {
 		app.SetItem(financepayments.BeforeDeletePaymentHook(func(ctx context.Context, tx pgx.Tx, paymentID int64) error {
+			var linkedCount int
+			if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM finance_invoices.invoice_paid_amounts WHERE payment_id = $1`, paymentID).Scan(&linkedCount); err != nil {
+				return err
+			}
+			if linkedCount > 0 {
+				return fmt.Errorf("cannot delete payment #%d: it is linked to %d posted invoice payment record(s); remove those links first", paymentID, linkedCount)
+			}
 			var ppID int64
 			err := tx.QueryRow(ctx, `SELECT id FROM finance_invoices.partially_paid_invoices WHERE payment_id = $1`, paymentID).Scan(&ppID)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -272,6 +337,7 @@ func Install(app *core.App) error {
 					return err
 				}
 			}
+			// Deprecated: paid_invoices cleanup retained purely for FK safety on historical rows.
 			if _, err := tx.Exec(ctx, `DELETE FROM finance_invoices.paid_invoices WHERE payment_id = $1`, paymentID); err != nil {
 				return err
 			}

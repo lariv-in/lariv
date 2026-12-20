@@ -53,11 +53,11 @@ func setupInvoiceAddonsDB(t *testing.T) *pgxpool.Pool {
 		`CREATE SCHEMA finance_payments`,
 		`CREATE SCHEMA bank_accounts`,
 		`CREATE TABLE finance_taxes.taxes (id bigserial PRIMARY KEY, name text NOT NULL DEFAULT '', percentage numeric(19,6) NOT NULL DEFAULT 0, tax_type text NOT NULL DEFAULT 'levied')`,
-		`CREATE TABLE finance_payments.payments (id bigserial PRIMARY KEY, amount numeric(19,6) NOT NULL, datetime timestamptz NOT NULL)`,
+		`CREATE TABLE finance_payments.payments (id bigserial PRIMARY KEY, number text NOT NULL DEFAULT '', amount numeric(19,6) NOT NULL, datetime timestamptz NOT NULL)`,
 		`CREATE TABLE bank_accounts.bank_accounts (id bigserial PRIMARY KEY, name text, account_number text, ifsc_code text)`,
 		`CREATE TABLE bank_accounts.banks (ifsc text PRIMARY KEY, bank_name text)`,
 		`CREATE TABLE finance_invoices.test_sites (id bigserial PRIMARY KEY, invoice_id bigint NOT NULL, name text NOT NULL)`,
-		`CREATE TYPE finance_invoices.invoice_status AS ENUM ('Not Sent', 'Sent', 'Paid')`,
+		`CREATE TYPE finance_invoices.invoice_status AS ENUM ('Not Sent', 'Sent', 'Partially Paid', 'Paid')`,
 	}
 	common := `number text, status finance_invoices.invoice_status NOT NULL DEFAULT 'Not Sent', "references" jsonb NOT NULL DEFAULT '[]'::jsonb, payment_reference text, bank_account_id bigint, remarks text,
 		datetime timestamptz NOT NULL, delivery_date date, transacting_party_id bigint NOT NULL`
@@ -67,6 +67,7 @@ func setupInvoiceAddonsDB(t *testing.T) *pgxpool.Pool {
 		`CREATE TABLE finance_invoices.cancelled_invoices (id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz, posted_invoice_id bigint NOT NULL UNIQUE, posted_at timestamptz, cancelled_at timestamptz, `+common+`, credit_note_id bigint NOT NULL DEFAULT 0, journal_id bigint NOT NULL DEFAULT 0, posted_payment_term_id bigint)`,
 		`CREATE TABLE finance_invoices.partially_paid_invoices (id bigserial PRIMARY KEY, payment_id bigint NOT NULL UNIQUE, posted_invoice_id bigint NOT NULL)`,
 		`CREATE TABLE finance_invoices.paid_invoices (id bigserial PRIMARY KEY, payment_id bigint NOT NULL UNIQUE, posted_invoice_id bigint NOT NULL UNIQUE)`,
+		`CREATE TABLE finance_invoices.invoice_paid_amounts (id bigserial PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), posted_invoice_id bigint NOT NULL REFERENCES finance_invoices.posted_invoices(id) ON UPDATE CASCADE ON DELETE CASCADE, payment_id bigint NOT NULL REFERENCES finance_payments.payments(id) ON UPDATE CASCADE ON DELETE RESTRICT, amount numeric(19,6) NOT NULL CHECK (amount > 0))`,
 	)
 	for _, k := range []struct{ prefix, fk string }{{"draft", "draft_invoice_id"}, {"posted", "posted_invoice_id"}, {"cancelled", "cancelled_invoice_id"}} {
 		stmts = append(stmts,
@@ -496,7 +497,7 @@ func TestLoadInvoiceRowsStates(t *testing.T) {
 	mustExec(t, pool, `INSERT INTO finance_invoices.posted_invoice_taxes (posted_invoice_id, tax_id) VALUES (1, 1)`)
 	mustExec(t, pool, `INSERT INTO finance_payments.payments (id, amount, datetime) VALUES (1, 40, '2026-01-10T09:00:00Z'), (2, 100, '2026-01-11T09:00:00Z'), (3, 30, '2026-01-12T09:00:00Z')`)
 	mustExec(t, pool, `INSERT INTO finance_invoices.partially_paid_invoices (id, payment_id, posted_invoice_id) VALUES (11, 1, 2), (12, 3, 2)`)
-	mustExec(t, pool, `INSERT INTO finance_invoices.paid_invoices (id, payment_id, posted_invoice_id) VALUES (21, 2, 3)`)
+	mustExec(t, pool, `UPDATE finance_invoices.posted_invoices SET status = 'Paid' WHERE id = 3`)
 	mustExec(t, pool, `INSERT INTO finance_invoices.cancelled_invoices (id, posted_invoice_id, number, datetime, delivery_date, transacting_party_id) VALUES (31, 4, 'CN/4', '2026-01-04T10:00:00Z', '2026-03-01', 9)`)
 	mustExec(t, pool, `INSERT INTO finance_invoices.cancelled_invoice_lines (cancelled_invoice_id, product_id, product_name, rate, quantity, pre_tax_amount) VALUES (31, 9, 'C', 80, 1, 80)`)
 
@@ -551,8 +552,7 @@ func TestLoadInvoiceRowsStates(t *testing.T) {
 		partial.PaymentDatetime == nil || !partial.PaymentDatetime.Equal(time.Date(2026, 1, 12, 9, 0, 0, 0, time.UTC)) {
 		t.Errorf("partial row = %+v", partial)
 	}
-	if paid.Status != "Paid" || dec(paid.Total) != "100.00" || dec(paid.OpenBalance) != "0.00" || ptr(paid.PaidID) != 21 || paid.PartialID != nil ||
-		paid.PaymentDatetime == nil || !paid.PaymentDatetime.Equal(time.Date(2026, 1, 11, 9, 0, 0, 0, time.UTC)) {
+	if paid.Status != "Paid" || dec(paid.Total) != "100.00" || dec(paid.OpenBalance) != "0.00" || paid.PaidID != nil || paid.PartialID != nil {
 		t.Errorf("paid row = %+v", paid)
 	}
 	if cancelled.Status != "Cancelled" || cancelled.Number != "CN/4" || dec(cancelled.Total) != "80.00" || dec(cancelled.OpenBalance) != "0.00" ||
@@ -566,5 +566,96 @@ func TestLoadInvoiceRowsStates(t *testing.T) {
 	}
 	if _, err := load(ctx, pool, []InvoiceRef{{KindQuotation, 1}}); err == nil {
 		t.Error("quotation ref must be rejected")
+	}
+}
+
+func TestPartiallyPaidStatusAndPaidAmountsDB(t *testing.T) {
+	pool := setupInvoiceAddonsDB(t)
+	ctx := context.Background()
+
+	mustExec(t, pool, `INSERT INTO finance_invoices.posted_invoices (id, number, datetime, transacting_party_id) VALUES (10, 'INV/10', '2026-01-03T10:00:00Z', 5)`)
+	mustExec(t, pool, `INSERT INTO finance_invoices.posted_invoice_lines (posted_invoice_id, product_id, product_name, rate, quantity, pre_tax_amount) VALUES (10, 1, 'Item', 100, 1, 100)`)
+	mustExec(t, pool, `INSERT INTO finance_payments.payments (id, number, amount, datetime) VALUES (50, 'PAY/50', 999, '2026-01-05T10:00:00Z')`)
+
+	// Missing payment_id must fail.
+	if _, err := createInvoicePaidAmount(ctx, pool, 10, 0, formula.DecimalFromInt(20)); err == nil {
+		t.Fatal("expected error for missing payment_id")
+	}
+	// Create partial paid amount linked to payment 50 (whose own amount is 999).
+	amt, err := formula.ParseDecimal("25.50")
+	if err != nil {
+		t.Fatalf("ParseDecimal: %v", err)
+	}
+	rowID, err := createInvoicePaidAmount(ctx, pool, 10, 50, amt)
+	if err != nil {
+		t.Fatalf("createInvoicePaidAmount: %v", err)
+	}
+	rows, err := loadInvoiceRows(ctx, pool, []InvoiceRef{{KindPosted, 10}})
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("loadInvoiceRows = (%+v, %v)", rows, err)
+	}
+	if rows[0].Status != InvoiceStatusPartial || rows[0].OpenBalance.FormatFixed(2) != "74.50" {
+		t.Fatalf("got status=%q open=%s, want Partial / 74.50", rows[0].Status, rows[0].OpenBalance.FormatFixed(2))
+	}
+
+	// Update amount to equal total -> auto-syncs to Paid.
+	if err := updateInvoicePaidAmount(ctx, pool, 10, rowID, 50, formula.DecimalFromInt(100)); err != nil {
+		t.Fatalf("updateInvoicePaidAmount(100): %v", err)
+	}
+	var status string
+	if err := pool.QueryRow(ctx, `SELECT status::text FROM finance_invoices.posted_invoices WHERE id = 10`).Scan(&status); err != nil {
+		t.Fatalf("query status: %v", err)
+	}
+	if status != StatusPaid {
+		t.Fatalf("status after full amount = %q, want %q", status, StatusPaid)
+	}
+
+	// Update amount back below total -> auto-syncs to Partially Paid.
+	if err := updateInvoicePaidAmount(ctx, pool, 10, rowID, 50, formula.DecimalFromInt(40)); err != nil {
+		t.Fatalf("updateInvoicePaidAmount(40): %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT status::text FROM finance_invoices.posted_invoices WHERE id = 10`).Scan(&status); err != nil {
+		t.Fatalf("query status: %v", err)
+	}
+	if status != StatusPartiallyPaid {
+		t.Fatalf("status after partial amount = %q, want %q", status, StatusPartiallyPaid)
+	}
+
+	// Manual transition away from Partially Paid preserves invoice_paid_amounts rows.
+	if err := transitionPostedInvoiceStatusTx(ctx, pool, 10, StatusSent); err != nil {
+		t.Fatalf("transitionPostedInvoiceStatusTx(Sent): %v", err)
+	}
+	var ipaCount int
+	if err := pool.QueryRow(ctx, `SELECT status::text FROM finance_invoices.posted_invoices WHERE id = 10`).Scan(&status); err != nil {
+		t.Fatalf("query status: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM finance_invoices.invoice_paid_amounts WHERE posted_invoice_id = 10`).Scan(&ipaCount); err != nil {
+		t.Fatalf("query ipa count: %v", err)
+	}
+	if status != StatusSent || ipaCount != 1 {
+		t.Fatalf("after manual transition away: status=%q ipaCount=%d, want Sent / 1", status, ipaCount)
+	}
+
+	// Deleting the referenced payment must be restricted.
+	if _, err := pool.Exec(ctx, `DELETE FROM finance_payments.payments WHERE id = 50`); err == nil {
+		t.Fatal("expected FK RESTRICT error deleting linked payment")
+	}
+
+	// Delete the link row -> auto-syncs to Sent and leaves payment 50 intact.
+	if err := deleteInvoicePaidAmount(ctx, pool, 10, rowID); err != nil {
+		t.Fatalf("deleteInvoicePaidAmount: %v", err)
+	}
+	var payCount int
+	if err := pool.QueryRow(ctx, `SELECT status::text FROM finance_invoices.posted_invoices WHERE id = 10`).Scan(&status); err != nil {
+		t.Fatalf("query status: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM finance_invoices.invoice_paid_amounts WHERE posted_invoice_id = 10`).Scan(&ipaCount); err != nil {
+		t.Fatalf("query ipa count: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM finance_payments.payments WHERE id = 50`).Scan(&payCount); err != nil {
+		t.Fatalf("query payment count: %v", err)
+	}
+	if status != StatusSent || ipaCount != 0 || payCount != 1 {
+		t.Fatalf("after delete: status=%q ipaCount=%d payCount=%d, want Sent / 0 / 1", status, ipaCount, payCount)
 	}
 }

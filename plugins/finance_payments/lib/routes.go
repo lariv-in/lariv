@@ -22,6 +22,8 @@ const (
 	nameCreate                    = "create"
 	nameCreateSubmit              = "create_submit"
 	nameDetail                    = "detail"
+	nameSelect                    = "select"
+	nameSelectQuery               = "select_query"
 	nameTransactingPartyPayments  = "transacting_party_payments"
 	nameTransactingPartyPaymentsQ = "transacting_party_payments_query"
 )
@@ -41,6 +43,8 @@ var routeTable = []routeSpec{
 	{nameCreate, http.MethodGet, "/dashboard/finance-payments/payments/create", createForm},
 	{nameCreateSubmit, http.MethodPost, "/dashboard/finance-payments/payments/create", createSubmit},
 	{nameDetail, http.MethodGet, "/dashboard/finance-payments/payments/{id}", detailPage},
+	{nameSelect, http.MethodGet, "/dashboard/finance-payments/payments/select", selectPage},
+	{nameSelectQuery, httplib.MethodQuery, "/dashboard/finance-payments/payments/select", selectPage},
 	{nameTransactingPartyPayments, http.MethodGet, "/dashboard/finance/transacting-parties/{id}/journal/payments", transactingPartyPaymentsPage},
 	{nameTransactingPartyPaymentsQ, httplib.MethodQuery, "/dashboard/finance/transacting-parties/{id}/journal/payments", transactingPartyPaymentsPage},
 }

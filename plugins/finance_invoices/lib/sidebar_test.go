@@ -49,6 +49,8 @@ func TestInvoiceLogChromeSidebar(t *testing.T) {
 		`<lariv-sidebar-menu title="Posted invoice: INV-9">`,
 		`href="/dashboard/finance-invoices/posted/9"`,
 		`Posted Invoice Detail`,
+		`href="/dashboard/finance-invoices/posted/9/payments"`,
+		`Payments`,
 		`href="/dashboard/finance-invoices/posted/9/logs" active`,
 		`Logs`,
 		`<lariv-sidebar-menu title="Accounting">`,
@@ -58,6 +60,13 @@ func TestInvoiceLogChromeSidebar(t *testing.T) {
 		if !strings.Contains(html, want) {
 			t.Fatalf("sidebar missing %q\n%s", want, html)
 		}
+	}
+	var payBuf bytes.Buffer
+	if err := invoiceSidebarPayments(app, 9, "INV-9").Render(context.Background(), &payBuf); err != nil {
+		t.Fatalf("render payments sidebar: %v", err)
+	}
+	if !strings.Contains(payBuf.String(), `href="/dashboard/finance-invoices/posted/9/payments" active`) {
+		t.Fatalf("expected Payments link to be active:\n%s", payBuf.String())
 	}
 	if chrome.CrumbLabel != "INV-9" {
 		t.Fatalf("crumb = %q", chrome.CrumbLabel)

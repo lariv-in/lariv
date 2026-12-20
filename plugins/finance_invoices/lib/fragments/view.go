@@ -68,6 +68,7 @@ type StatusAction struct {
 	Action  string
 	Variant string
 	Color   string
+	Modal   bool
 }
 
 // HubRow holds formatted cell values and action links for one invoice hub row.
@@ -143,6 +144,14 @@ type DetailPaymentTermLine struct {
 	Amount  string
 }
 
+// DetailPaidAmountRow holds one formatted invoice_paid_amounts row on DetailPage.
+type DetailPaidAmountRow struct {
+	Amount        string
+	PaymentNumber string
+	PaymentHref   string
+	CreatedAt     string
+}
+
 // DetailLineRow holds formatted display values for one invoice line item on DetailPage.
 type DetailLineRow struct {
 	Product string
@@ -184,6 +193,9 @@ type DetailView struct {
 	Remarks              string
 	TaxLabels            string
 	Total                string
+	PaidAmount           string
+	RemainingBalance     string
+	PaidAmounts          []DetailPaidAmountRow
 	LineColumns          []webcomponents.ColumnOption
 	LineEnabled          map[string]bool
 	Lines                []DetailLineRow
@@ -196,7 +208,6 @@ type DetailView struct {
 	NewDraftHref         string
 	PostHref             string
 	DeleteHref           string
-	PayHref              string
 	CancelHref           string
 	EntryHref            string
 	EntryID              string
@@ -263,24 +274,44 @@ type PostFormView struct {
 	LinesJSON      string
 }
 
-// PayFormView holds settlement amount, withholding tax, and journal inputs for PayForm.
-type PayFormView struct {
-	Title       string
-	Action      string
-	Cancel      string
-	Error       string
-	Amount      string
-	Datetime    string
-	TaxIDs      string
-	TaxDisplays string
-	TaxPicker   string
-	TaxCreate   string
-	// TaxSelected renders the selected taxes as a table.
-	TaxSelected    string
-	JournalID      string
-	JournalDisplay string
-	JournalPicker  string
-	LinesJSON      string
+// PartiallyPaidFormView holds the required payment link and paid amount for PartiallyPaidForm.
+type PartiallyPaidFormView struct {
+	Title          string
+	Action         string
+	SubmitLabel    string
+	Cancel         string
+	DeleteHref     string
+	Error          string
+	InvoiceNumber  string
+	InvoiceTotal   string
+	PaymentID      string
+	PaymentDisplay string
+	PaymentPicker  string
+	Amount         string
+}
+
+// PostedPaymentRow holds one formatted invoice_paid_amounts row on PostedPaymentsPage.
+type PostedPaymentRow struct {
+	ID            string
+	Amount        string
+	PaymentNumber string
+	PaymentHref   string
+	CreatedAt     string
+	EditHref      string
+	DeleteHref    string
+}
+
+// PostedPaymentsView holds summary totals and payment rows for PostedPaymentsPage.
+type PostedPaymentsView struct {
+	Title            string
+	InvoiceNumber    string
+	Status           string
+	StatusColor      string
+	Total            string
+	PaidAmount       string
+	RemainingBalance string
+	CreateHref       string
+	Rows             []PostedPaymentRow
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }

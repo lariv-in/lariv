@@ -59,8 +59,15 @@ const (
 	namePostedNewDraftSub         = "posted_new_draft_submit"
 	namePostedCancel              = "posted_cancel"
 	namePostedCancelSub           = "posted_cancel_submit"
-	namePostedPay                 = "posted_pay"
-	namePostedPaySub              = "posted_pay_submit"
+	namePostedPartialPaid         = "posted_partially_paid"
+	namePostedPartialPaidSub      = "posted_partially_paid_submit"
+	namePostedPayments            = "posted_payments"
+	namePostedPaymentCreate       = "posted_payment_create"
+	namePostedPaymentCreateSub    = "posted_payment_create_submit"
+	namePostedPaymentEdit         = "posted_payment_edit"
+	namePostedPaymentEditSub      = "posted_payment_edit_submit"
+	namePostedPaymentDelete       = "posted_payment_delete"
+	namePostedPaymentDeleteSub    = "posted_payment_delete_submit"
 	namePostedStatus              = "posted_status"
 	namePostedPDFModal            = "posted_pdf_modal"
 	nameCancelledDetail           = "cancelled_detail"
@@ -124,8 +131,15 @@ var routeTable = []routeSpec{
 	{namePostedNewDraftSub, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/new-draft", postedNewDraftSubmit},
 	{namePostedCancel, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/cancel", postedCancelForm},
 	{namePostedCancelSub, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/cancel", postedCancelSubmit},
-	{namePostedPay, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/pay", postedPayForm},
-	{namePostedPaySub, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/pay", postedPaySubmit},
+	{namePostedPartialPaid, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/partially-paid", postedPartialPaidForm},
+	{namePostedPartialPaidSub, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/partially-paid", postedPartialPaidSubmit},
+	{namePostedPayments, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/payments", postedPaymentsPage},
+	{namePostedPaymentCreate, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/payments/create", postedPaymentCreateForm},
+	{namePostedPaymentCreateSub, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/payments/create", postedPaymentCreateSubmit},
+	{namePostedPaymentEdit, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/payments/{paymentRowID}/edit", postedPaymentEditForm},
+	{namePostedPaymentEditSub, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/payments/{paymentRowID}/edit", postedPaymentEditSubmit},
+	{namePostedPaymentDelete, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/payments/{paymentRowID}/delete", postedPaymentDeleteForm},
+	{namePostedPaymentDeleteSub, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/payments/{paymentRowID}/delete", postedPaymentDeleteSubmit},
 	{namePostedStatus, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/status/{slug}", postedStatusSubmit},
 	{namePostedPDFModal, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/pdf", postedPDFModal},
 	{nameCancelledDetail, http.MethodGet, "/dashboard/finance-invoices/cancelled/{id}", cancelledDetailPage},

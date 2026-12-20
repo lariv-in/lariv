@@ -154,7 +154,6 @@ func TestDuplicateButtonAndRoutes(t *testing.T) {
 		PostHref:        "/dashboard/finance-invoices/i/7/post",
 		NewDraftHref:    "/dashboard/finance-invoices/posted/7/new-draft",
 		ResetDraftHref:  "/dashboard/finance-invoices/posted/7/reset-draft",
-		PayHref:         "/dashboard/finance-invoices/posted/7/pay",
 		CancelHref:      "/dashboard/finance-invoices/posted/7/cancel",
 	}).Render(context.Background(), &buf)
 	if err != nil {
@@ -169,12 +168,14 @@ func TestDuplicateButtonAndRoutes(t *testing.T) {
 		`<lariv-button-modal slot="actions" href="/dashboard/finance-invoices/i/7/post" icon="send" aria-label="Post" title="Post" shape="square" variant="primary"></lariv-button-modal>`,
 		`<lariv-button-modal slot="actions" href="/dashboard/finance-invoices/posted/7/new-draft" icon="file-plus" aria-label="New Draft" title="New Draft" shape="square" variant="primary"></lariv-button-modal>`,
 		`<lariv-button-modal slot="actions" href="/dashboard/finance-invoices/posted/7/reset-draft" icon="arrow-back-up" aria-label="Reset to Draft" title="Reset to Draft" shape="square" variant="plain"></lariv-button-modal>`,
-		`<lariv-button-modal slot="actions" href="/dashboard/finance-invoices/posted/7/pay" icon="cash" aria-label="Record Payment" title="Record Payment" shape="square" variant="primary"></lariv-button-modal>`,
 		`<lariv-button-modal slot="actions" href="/dashboard/finance-invoices/posted/7/cancel" icon="ban" aria-label="Cancel" title="Cancel" shape="square" variant="error"></lariv-button-modal>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("DetailPage missing icon button %q:\n%s", want, html)
 		}
+	}
+	if strings.Contains(html, "Record Payment") {
+		t.Fatalf("DetailPage must not render removed Record Payment button:\n%s", html)
 	}
 
 	var emptyBuf bytes.Buffer
@@ -240,8 +241,17 @@ func TestInvoiceStatusUIAndRoutes(t *testing.T) {
 	if s, ok := invoiceStatusFromSlug("sent"); !ok || s != StatusSent {
 		t.Fatalf("invoiceStatusFromSlug(sent) = (%q, %v)", s, ok)
 	}
+	if s, ok := invoiceStatusFromSlug("partially-paid"); !ok || s != StatusPartiallyPaid {
+		t.Fatalf("invoiceStatusFromSlug(partially-paid) = (%q, %v)", s, ok)
+	}
 	if s, ok := invoiceStatusFromSlug("paid"); !ok || s != StatusPaid {
 		t.Fatalf("invoiceStatusFromSlug(paid) = (%q, %v)", s, ok)
+	}
+	if invoiceStatusAllowedForKind(KindDraft, StatusPartiallyPaid) || invoiceStatusAllowedForKind(KindQuotation, StatusPartiallyPaid) || invoiceStatusAllowedForKind(KindCancelled, StatusPartiallyPaid) {
+		t.Fatal("expected Partially Paid to be disallowed on non-posted invoices")
+	}
+	if !invoiceStatusAllowedForKind(KindPosted, StatusPartiallyPaid) {
+		t.Fatal("expected Partially Paid to be allowed on posted invoices")
 	}
 	if _, ok := invoiceStatusFromSlug("unknown"); ok {
 		t.Fatal("expected unknown status slug to fail")
@@ -277,13 +287,23 @@ func TestInvoiceStatusUIAndRoutes(t *testing.T) {
 	}
 
 	statusCases := []struct {
-		name string
-		path string
+		name   string
+		method string
+		path   string
 	}{
-		{nameDraftStatus, "/dashboard/finance-invoices/i/{id}/status/{slug}"},
-		{nameQuotationStatus, "/dashboard/finance-invoices/quotations/{id}/status/{slug}"},
-		{namePostedStatus, "/dashboard/finance-invoices/posted/{id}/status/{slug}"},
-		{nameCancelledStatus, "/dashboard/finance-invoices/cancelled/{id}/status/{slug}"},
+		{nameDraftStatus, http.MethodPost, "/dashboard/finance-invoices/i/{id}/status/{slug}"},
+		{nameQuotationStatus, http.MethodPost, "/dashboard/finance-invoices/quotations/{id}/status/{slug}"},
+		{namePostedStatus, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/status/{slug}"},
+		{nameCancelledStatus, http.MethodPost, "/dashboard/finance-invoices/cancelled/{id}/status/{slug}"},
+		{namePostedPartialPaid, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/partially-paid"},
+		{namePostedPartialPaidSub, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/partially-paid"},
+		{namePostedPayments, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/payments"},
+		{namePostedPaymentCreate, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/payments/create"},
+		{namePostedPaymentCreateSub, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/payments/create"},
+		{namePostedPaymentEdit, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/payments/{paymentRowID}/edit"},
+		{namePostedPaymentEditSub, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/payments/{paymentRowID}/edit"},
+		{namePostedPaymentDelete, http.MethodGet, "/dashboard/finance-invoices/posted/{id}/payments/{paymentRowID}/delete"},
+		{namePostedPaymentDeleteSub, http.MethodPost, "/dashboard/finance-invoices/posted/{id}/payments/{paymentRowID}/delete"},
 	}
 	for _, tc := range statusCases {
 		key, err := httplib.Key(app, routeOwner, tc.name)
@@ -294,28 +314,62 @@ func TestInvoiceStatusUIAndRoutes(t *testing.T) {
 		if err != nil {
 			t.Fatalf("route %q: %v", tc.name, err)
 		}
-		if rt.Method != http.MethodPost || rt.Path != tc.path {
-			t.Fatalf("route %q = (%s %s), want (POST %s)", tc.name, rt.Method, rt.Path, tc.path)
+		if rt.Method != tc.method || rt.Path != tc.path {
+			t.Fatalf("route %q = (%s %s), want (%s %s)", tc.name, rt.Method, rt.Path, tc.method, tc.path)
+		}
+	}
+	for _, removed := range []string{"posted_pay", "posted_pay_submit", "posted_status_confirm"} {
+		if _, err := httplib.Key(app, routeOwner, removed); err == nil {
+			t.Fatalf("expected removed route %q not to be registered", removed)
 		}
 	}
 
 	actions := invoiceStatusActions(app, KindPosted, "7", StatusNotSent)
-	if len(actions) != 2 || actions[0].Label != StatusSent || actions[1].Label != StatusPaid {
-		t.Fatalf("unexpected status actions for Not Sent: %+v", actions)
+	if len(actions) != 3 || actions[0].Label != StatusSent || actions[1].Label != StatusPartiallyPaid || actions[2].Label != StatusPaid {
+		t.Fatalf("unexpected status actions for posted Not Sent: %+v", actions)
 	}
-	if actions[0].Action != "/dashboard/finance-invoices/posted/7/status/sent" {
-		t.Fatalf("unexpected action URL: %q", actions[0].Action)
+	if actions[0].Modal || actions[0].Action != "/dashboard/finance-invoices/posted/7/status/sent" {
+		t.Fatalf("unexpected Sent action: %+v", actions[0])
+	}
+	if !actions[1].Modal || actions[1].Action != "/dashboard/finance-invoices/posted/7/partially-paid" {
+		t.Fatalf("unexpected Partially Paid action: %+v", actions[1])
+	}
+	if actions[2].Modal || actions[2].Action != "/dashboard/finance-invoices/posted/7/status/paid" {
+		t.Fatalf("unexpected Paid action: %+v", actions[2])
+	}
+
+	awayActions := invoiceStatusActions(app, KindPosted, "7", StatusPartiallyPaid)
+	if len(awayActions) != 3 {
+		t.Fatalf("expected 3 away actions from Partially Paid, got %+v", awayActions)
+	}
+	for _, a := range awayActions {
+		if a.Modal || !strings.Contains(a.Action, "/posted/7/status/") {
+			t.Fatalf("expected direct POST action when leaving Partially Paid, got %+v", a)
+		}
+	}
+
+	for _, k := range []DetailKind{KindDraft, KindQuotation, KindCancelled} {
+		for _, a := range invoiceStatusActions(app, k, "7", StatusNotSent) {
+			if a.Label == StatusPartiallyPaid {
+				t.Fatalf("unexpected Partially Paid button on %s invoice", k)
+			}
+		}
 	}
 
 	var buf bytes.Buffer
 	err := fragments.DetailPage(fragments.DetailView{
-		Title:         "Posted invoice INV-7",
-		Number:        "INV-7",
-		Status:        StatusNotSent,
-		StatusColor:   invoiceStatusColor(StatusNotSent),
-		StatusActions: actions,
-		IsOverdue:     true,
-		OverdueText:   "Overdue by 2d 3h",
+		Title:            "Posted invoice INV-7",
+		Number:           "INV-7",
+		Status:           StatusNotSent,
+		StatusColor:      invoiceStatusColor(StatusNotSent),
+		StatusActions:    actions,
+		IsOverdue:        true,
+		OverdueText:      "Overdue by 2d 3h",
+		PaidAmount:       "40.00",
+		RemainingBalance: "60.00",
+		PaidAmounts: []fragments.DetailPaidAmountRow{
+			{Amount: "40.00", PaymentNumber: "PAY/1", PaymentHref: "/dashboard/finance-payments/payments/9", CreatedAt: "2026-12-20 10:00"},
+		},
 	}).Render(context.Background(), &buf)
 	if err != nil {
 		t.Fatalf("DetailPage.Render: %v", err)
@@ -327,10 +381,81 @@ func TestInvoiceStatusUIAndRoutes(t *testing.T) {
 		`<lariv-field-text label="Overdue">`,
 		`Overdue by 2d 3h`,
 		`<lariv-button-post slot="actions" action="/dashboard/finance-invoices/posted/7/status/sent" label="Sent" variant="outline"`,
+		`<lariv-button-modal slot="actions" href="/dashboard/finance-invoices/posted/7/partially-paid" label="Partially Paid" variant="outline"`,
 		`<lariv-button-post slot="actions" action="/dashboard/finance-invoices/posted/7/status/paid" label="Paid" variant="outline"`,
+		`<lariv-field-text label="Paid Amount">40.00</lariv-field-text>`,
+		`<lariv-field-text label="Remaining Balance">60.00</lariv-field-text>`,
+		`<lariv-table title="Paid Amounts"`,
+		`PAY/1`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("DetailPage missing %q:\n%s", want, html)
+		}
+	}
+
+	var ppBuf bytes.Buffer
+	if err := fragments.PartiallyPaidForm(fragments.PartiallyPaidFormView{
+		Title:         "Mark Partially Paid",
+		Action:        "/dashboard/finance-invoices/posted/7/partially-paid",
+		InvoiceNumber: "INV-7",
+		InvoiceTotal:  "100.00",
+		PaymentPicker: "/dashboard/finance-payments/payments/select?for=partial_payment&transacting_party_id=5",
+		Amount:        "40.00",
+	}).Render(context.Background(), &ppBuf); err != nil {
+		t.Fatalf("PartiallyPaidForm.Render: %v", err)
+	}
+	ppHTML := ppBuf.String()
+	for _, want := range []string{
+		`name="payment_id"`,
+		`label="Payment"`,
+		`name="amount"`,
+		`label="Paid Amount"`,
+		`required`,
+		`/dashboard/finance-payments/payments/select?for=partial_payment&amp;transacting_party_id=5`,
+	} {
+		if !strings.Contains(ppHTML, want) {
+			t.Fatalf("PartiallyPaidForm missing %q:\n%s", want, ppHTML)
+		}
+	}
+	if strings.Contains(ppHTML, "(optional)") {
+		t.Fatalf("PartiallyPaidForm payment field must be required, got:\n%s", ppHTML)
+	}
+
+	var payPageBuf bytes.Buffer
+	if err := fragments.PostedPaymentsPage(fragments.PostedPaymentsView{
+		Title:            "Payments for INV-7",
+		InvoiceNumber:    "INV-7",
+		Status:           StatusPartiallyPaid,
+		StatusColor:      invoiceStatusColor(StatusPartiallyPaid),
+		Total:            "100.00",
+		PaidAmount:       "40.00",
+		RemainingBalance: "60.00",
+		CreateHref:       "/dashboard/finance-invoices/posted/7/payments/create",
+		Rows: []fragments.PostedPaymentRow{{
+			ID:            "1",
+			Amount:        "40.00",
+			PaymentNumber: "PAY/1",
+			PaymentHref:   "/dashboard/finance-payments/payments/9",
+			CreatedAt:     "2026-12-20 10:00",
+			EditHref:      "/dashboard/finance-invoices/posted/7/payments/1/edit",
+			DeleteHref:    "/dashboard/finance-invoices/posted/7/payments/1/delete",
+		}},
+	}).Render(context.Background(), &payPageBuf); err != nil {
+		t.Fatalf("PostedPaymentsPage.Render: %v", err)
+	}
+	payPageHTML := payPageBuf.String()
+	for _, want := range []string{
+		`Payments for INV-7`,
+		`/dashboard/finance-invoices/posted/7/payments/create`,
+		`/dashboard/finance-invoices/posted/7/payments/1/edit`,
+		`/dashboard/finance-invoices/posted/7/payments/1/delete`,
+		`/dashboard/finance-payments/payments/9`,
+		`PAY/1`,
+		`40.00`,
+		`60.00`,
+	} {
+		if !strings.Contains(payPageHTML, want) {
+			t.Fatalf("PostedPaymentsPage missing %q:\n%s", want, payPageHTML)
 		}
 	}
 

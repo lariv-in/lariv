@@ -63,11 +63,39 @@ type SidebarView struct {
 
 // PaymentRow is a single table row on the payments list page.
 type PaymentRow struct {
+	IDText   string
+	Display  string
 	Href     string
 	Number   string
 	Customer string
 	Amount   string
 	Date     string
+}
+
+// PickerView carries picker state and table rows for PickerPage.
+type PickerView struct {
+	Title                string
+	StorageKey           string
+	Action               string
+	CreateHref           string
+	ForID                string
+	TransactingPartyID   string
+	Query                string
+	Sort                 string
+	Schema               string
+	Error                string
+	Rows                 []PaymentRow
+	Page                 int
+	PageSize             int
+	Pages                int
+	PrevHref             string
+	NextHref             string
+	Columns              []webcomponents.ColumnOption
+	Enabled              map[string]bool
+	SortNumber           financecommon.SortHeader
+	SortTransactingParty financecommon.SortHeader
+	SortAmount           financecommon.SortHeader
+	SortDate             financecommon.SortHeader
 }
 
 // ListView carries search, column, pagination, and sort state for ListPage.

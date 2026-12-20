@@ -234,10 +234,10 @@ type InvoiceRow struct {
 	PaymentDatetime *time.Time
 	// FinalDueDate is always nil: posted payment terms are not materialized in the Go port.
 	FinalDueDate *time.Time
-	// CancelledID, PaidID and PartialID are the ids of the cancelled_invoices, paid_invoices and
-	// partially_paid_invoices rows behind the status (PartialID is the most recent partial
-	// payment row), nil when there is none. Only the row matching Status is set, except that
-	// a cancelled invoice sets only CancelledID.
+	// CancelledID, PaidID and PartialID are the ids of the cancelled_invoices, deprecated
+	// paid_invoices and partially_paid_invoices / invoice_paid_amounts rows behind the status
+	// (PartialID is the most recent partial payment row), nil when there is none. paid_invoices is
+	// deprecated, so PaidID is always nil for status-driven paid rows.
 	CancelledID, PaidID, PartialID *int64
 }
 
@@ -399,8 +399,8 @@ type InvoiceLineDetail struct {
 	Taxes              []InvoiceTaxDetail
 }
 
-// InvoicePaymentDetail summarizes one payment linked to a posted invoice via
-// partially_paid_invoices or paid_invoices.
+// InvoicePaymentDetail summarizes one payment or paid-amount entry linked to a posted invoice via
+// invoice_paid_amounts or legacy partially_paid_invoices. (paid_invoices is deprecated.)
 type InvoicePaymentDetail struct {
 	ID        int64
 	PaymentID int64

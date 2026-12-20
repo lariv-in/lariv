@@ -121,7 +121,7 @@ Plugin dependencies (`GetPlugin().Dependencies`, 22 total):
 | `finance_accounts.preferences_addons.finance-invoices` | Written (Register) | Edits `invoice_preferences` (number formats, company, signature vnode, default references, Typst template). |
 | `finance_accounts.source_docs["p_finance_invoices.PostedInvoice"]` | Written (Register) | Registers `DetailHref`, `LoadLabel`, `GenerateJournalEntryItems`, `DeleteSourceDoc`, and `DependentDocs`. |
 | `finance_creditnotes.{before_delete_hooks,preview_delete_hooks}.finance_invoices` | Written (if map exists) | Deletes/previews linked `cancelled_invoices` when a credit note is deleted. |
-| `finance_payments.{before_delete_hooks,preview_delete_hooks}.finance_invoices` | Written (if map exists) | Unlinks/previews `partially_paid_invoices` and `paid_invoices` when a payment is deleted. |
+| `finance_payments.{before_delete_hooks,preview_delete_hooks}.finance_invoices` | Written (if map exists) | Blocks deleting a payment referenced by `invoice_paid_amounts`, and unlinks/previews legacy `partially_paid_invoices` and deprecated `paid_invoices` when a payment is deleted. |
 | `finance_transacting_parties.sidebar_items.invoices` | Written (Register) | Party sidebar link (`Order: 50`) to party-scoped posted invoices. |
 | `finance_transacting_parties.journal_sections.invoices` | Written (Register) | Embeds the posted invoices table in the party journal view (`Order: 40`). |
 | `db.pg`, `users.guards.auth`, `users.current_user` | Read | Database pool, session guard, and actor resolution. |
@@ -137,21 +137,21 @@ Plugin dependencies (`GetPlugin().Dependencies`, 22 total):
 
 ### HTTP Routes (`routeOwner = "finance_invoices"`)
 
-`installRoutes` mounts **53 route specs** (**117 total handlers**: 29 `GET` × 3 including `_partial`/`_nav`, 6 `QUERY` × 2 including `_partial`, and 18 `POST`). Every route is wrapped by `users.guards.auth` and checks `AllowAccess` (`"finance_invoices.access"`).
+`installRoutes` mounts **60 route specs** (**132 total handlers**: 33 `GET` × 3 including `_partial`/`_nav`, 6 `QUERY` × 2 including `_partial`, and 21 `POST`). Every route is wrapped by `users.guards.auth` and checks `AllowAccess` (`"finance_invoices.access"`).
 
 | Group | Routes |
 | --- | --- |
 | Hubs & Export | `GET`/`QUERY` `/dashboard/finance-invoices` (drafts), `/quotations`, `/drafts`, `/posted`, `/cancelled`, `/dashboard/finance/transacting-parties/{id}/journal/invoices`; `GET` `/posted/export.xlsx`; `GET` `/bulk-pdfs` |
 | Drafts | `GET`/`POST` `/create`; `GET` `/i/{id}`; `GET`/`POST` `/i/{id}/edit`, `/i/{id}/delete`, `/i/{id}/post`; `POST` `/i/{id}/duplicate`, `/i/{id}/status/{slug}`; `GET` `/i/{id}/pdf` |
 | Quotations | `GET`/`POST` `/quotations/create`; `GET` `/quotations/{id}`; `GET`/`POST` `/quotations/{id}/edit`, `/quotations/{id}/delete`, `/quotations/{id}/create-draft`; `POST` `/quotations/{id}/status/{slug}`; `GET` `/quotations/{id}/pdf` |
-| Posted | `GET` `/posted/{id}`; `GET`/`POST` `/posted/{id}/reset-draft`, `/posted/{id}/new-draft`, `/posted/{id}/cancel`, `/posted/{id}/pay`; `POST` `/posted/{id}/status/{slug}`; `GET` `/posted/{id}/pdf` |
+| Posted | `GET` `/posted/{id}`; `GET`/`POST` `/posted/{id}/reset-draft`, `/posted/{id}/new-draft`, `/posted/{id}/cancel`, `/posted/{id}/partially-paid`, `/posted/{id}/payments/create`, `/posted/{id}/payments/{paymentRowID}/edit`, `/posted/{id}/payments/{paymentRowID}/delete`; `GET` `/posted/{id}/payments`; `POST` `/posted/{id}/status/{slug}`; `GET` `/posted/{id}/pdf` |
 | Cancelled | `GET` `/cancelled/{id}`; `GET`/`POST` `/cancelled/{id}/new-draft`; `POST` `/cancelled/{id}/status/{slug}`; `GET` `/cancelled/{id}/pdf` |
 
 All paths above except `/dashboard/finance/transacting-parties/{id}/journal/invoices` are prefixed with `/dashboard/finance-invoices`.
 
 ### Models & Migrations
 
-Schema migrations registered under `"finance_invoices"` (versions 1–7):
+Schema migrations registered under `"finance_invoices"` (versions 1–8):
 
 | Version | Name | Summary |
 | --- | --- | --- |
@@ -162,11 +162,12 @@ Schema migrations registered under `"finance_invoices"` (versions 1–7):
 | 5 | `invoice_preferences_default_references` | Adds `default_references jsonb` to `invoice_preferences`. |
 | 6 | `invoice_status_enum` | Creates `invoice_status` enum (`'Not Sent'`, `'Sent'`, `'Paid'`) and adds `status` column to all four invoice tables. |
 | 7 | `invoice_preferences_signature` | Adds `signature_vnode_id` FK to `filesystem.filesystem_nodes` on `invoice_preferences`. |
+| 8 | `invoice_partially_paid_status` | Adds `'Partially Paid'` to `invoice_status` enum and creates `invoice_paid_amounts` (`posted_invoice_id` FK `ON DELETE CASCADE`, `payment_id` `NOT NULL` FK `ON DELETE RESTRICT`, positive `amount`). `paid_invoices` is deprecated. |
 
 ### Exported API (`plugins/finance_invoices/lib`)
 
 - **Lifecycle & Chrome**: `GetPlugin`, `Install`, `SeedExtensions`, `ProvidePhaseMeta`, `RegisterPhaseMeta`, `ProvidePhase`, `RegisterPhase`, `LogChrome`, `InvoiceLogChrome`.
-- **Constants**: `AllowAccess` (`"finance_invoices.access"`), `PostedInvoiceSourceDocType` (`"p_finance_invoices.PostedInvoice"`), `DetailKind` (`KindQuotation`, `KindDraft`, `KindPosted`, `KindCancelled`), workflow status (`StatusNotSent`, `StatusSent`, `StatusPaid`), row status (`InvoiceStatusDraft`, `InvoiceStatusPosted`, `InvoiceStatusPartial`, `InvoiceStatusPaid`, `InvoiceStatusCancelled`).
+- **Constants**: `AllowAccess` (`"finance_invoices.access"`), `PostedInvoiceSourceDocType` (`"p_finance_invoices.PostedInvoice"`), `DetailKind` (`KindQuotation`, `KindDraft`, `KindPosted`, `KindCancelled`), workflow status (`StatusNotSent`, `StatusSent`, `StatusPartiallyPaid`, `StatusPaid`), row status (`InvoiceStatusDraft`, `InvoiceStatusPosted`, `InvoiceStatusPartial`, `InvoiceStatusPaid`, `InvoiceStatusCancelled`).
 - **Extension Types**: `DetailMenuItem`, `TransitionHook`, `HubAddon`, `FormAddon`, `PDFExtension`.
 - **Service Types & Payloads**: `CreateDraftInvoiceFunc`, `UpdateDraftInvoiceFunc`, `DeleteDraftInvoiceFunc`, `PostDraftInvoiceFunc`, `ResetPostedInvoiceFunc`, `CreateQuotationFunc`, `UpdateQuotationFunc`, `DeleteQuotationFunc`, `SearchInvoicesFunc`, `GetInvoiceFunc`, `LoadInvoiceRowsFunc`, `InvoiceRef`, `InvoiceRow`, `InvoiceInput`, `LineInput`, `LineTaxRate`, `PaymentTermLineInput`, `InvoiceSummary`, `InvoiceTaxDetail`, `InvoiceLineDetail`, `InvoicePaymentDetail`, `InvoiceDetail`.
 
@@ -183,7 +184,7 @@ Registers 3 named fragments:
 - `FragNav` (`"lariv.finance_invoices.nav"`) — `Nav`
 - `FragBody` (`"lariv.finance_invoices.body"`) — `Body` (wraps `Main` in `<lariv-modal>` only for `GET` partial requests)
 
-Exported templ components and helpers: `Shell`, `Nav`, `Body`, `Breadcrumbs`, `Sidebar`, `HubPage`, `DetailPage`, `InvoiceForm`, `ConfirmForm`, `PostForm`, `PayForm`, `PDFPreview`, `PDFBulk`, `Child`, `Fail`, `WithPage`, `PageFrom`, and view structs (`Page`, `Crumb`, `SidebarItem`, `SidebarSection`, `SidebarView`, `StatusAction`, `HubRow`, `HubExtraColumn`, `HubView`, `DetailPaymentTermLine`, `DetailLineRow`, `PDFDoc`, `DetailView`, `StatusOption`, `InvoiceFormView`, `ConfirmFormView`, `PostFormView`, `PayFormView`).
+Exported templ components and helpers: `Shell`, `Nav`, `Body`, `Breadcrumbs`, `Sidebar`, `HubPage`, `DetailPage`, `InvoiceForm`, `ConfirmForm`, `PostForm`, `PostedPaymentsPage`, `PartiallyPaidForm`, `PDFPreview`, `PDFBulk`, `Child`, `Fail`, `WithPage`, `PageFrom`, and view structs (`Page`, `Crumb`, `SidebarItem`, `SidebarSection`, `SidebarView`, `StatusAction`, `HubRow`, `HubExtraColumn`, `HubView`, `DetailPaymentTermLine`, `DetailPaidAmountRow`, `DetailLineRow`, `PDFDoc`, `DetailView`, `StatusOption`, `InvoiceFormView`, `ConfirmFormView`, `PostFormView`, `PostedPaymentRow`, `PostedPaymentsView`, `PartiallyPaidFormView`).
 
 ## Examples
 
@@ -265,7 +266,7 @@ Output:
 
 ```text
 err: <nil>
-routes: 117
+routes: 132
 fragments: 3
 posted model: true posted_invoices
 load_invoice_rows: true

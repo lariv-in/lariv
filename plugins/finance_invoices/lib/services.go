@@ -16,7 +16,6 @@ import (
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	financecreditnotes "github.com/lariv-in/lariv/plugins/finance_creditnotes/lib"
-	financepayments "github.com/lariv-in/lariv/plugins/finance_payments/lib"
 	financeproducts "github.com/lariv-in/lariv/plugins/finance_products/lib"
 	financetaxes "github.com/lariv-in/lariv/plugins/finance_taxes/lib"
 	financeparties "github.com/lariv-in/lariv/plugins/finance_transacting_parties/lib"
@@ -568,7 +567,9 @@ const (
 	StatusNotSent = "Not Sent"
 	// StatusSent indicates the document has been sent to the transacting party.
 	StatusSent = "Sent"
-	// StatusPaid indicates the document is manually marked paid (and suppresses overdue badges).
+	// StatusPartiallyPaid indicates a posted invoice with recorded partial paid amount(s).
+	StatusPartiallyPaid = "Partially Paid"
+	// StatusPaid indicates the document is marked paid (and suppresses overdue badges).
 	StatusPaid = "Paid"
 )
 
@@ -581,7 +582,33 @@ type invoiceStatusDef struct {
 var invoiceStatuses = []invoiceStatusDef{
 	{Value: StatusNotSent, Slug: "not-sent", Color: "#6b7280"},
 	{Value: StatusSent, Slug: "sent", Color: "#2563eb"},
+	{Value: StatusPartiallyPaid, Slug: "partially-paid", Color: "#d97706"},
 	{Value: StatusPaid, Slug: "paid", Color: "#16a34a"},
+}
+
+// invoiceStatusesForKind returns the workflow statuses exposed for kind.
+// StatusPartiallyPaid is only available for posted invoices.
+func invoiceStatusesForKind(kind DetailKind) []invoiceStatusDef {
+	if kind == KindPosted {
+		return invoiceStatuses
+	}
+	out := make([]invoiceStatusDef, 0, len(invoiceStatuses)-1)
+	for _, s := range invoiceStatuses {
+		if s.Value == StatusPartiallyPaid {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func invoiceStatusAllowedForKind(kind DetailKind, status string) bool {
+	for _, s := range invoiceStatusesForKind(kind) {
+		if s.Value == status {
+			return true
+		}
+	}
+	return false
 }
 
 func invoiceStatusColor(status string) string {
@@ -678,6 +705,204 @@ func updateInvoiceStatus(ctx context.Context, pool *pgxpool.Pool, kind DetailKin
 		return pgx.ErrNoRows
 	}
 	return nil
+}
+
+type invoicePaidAmountRecord struct {
+	ID        int64
+	PaymentID int64
+	PaymentNo string
+	Amount    formula.Decimal
+	CreatedAt time.Time
+}
+
+func loadInvoicePaidAmounts(ctx context.Context, q financecommon.DBQuerier, postedID int64) ([]invoicePaidAmountRecord, formula.Decimal, error) {
+	rows, err := q.Query(ctx, `
+		SELECT ipa.id, ipa.payment_id, COALESCE(p.number, ''), ipa.amount, ipa.created_at
+		FROM finance_invoices.invoice_paid_amounts ipa
+		JOIN finance_payments.payments p ON p.id = ipa.payment_id
+		WHERE ipa.posted_invoice_id = $1
+		ORDER BY ipa.created_at ASC, ipa.id ASC`, postedID)
+	if err != nil {
+		return nil, formula.Zero, err
+	}
+	defer rows.Close()
+	var out []invoicePaidAmountRecord
+	total := formula.Zero
+	for rows.Next() {
+		var rec invoicePaidAmountRecord
+		if err := rows.Scan(&rec.ID, &rec.PaymentID, &rec.PaymentNo, &rec.Amount, &rec.CreatedAt); err != nil {
+			return nil, formula.Zero, err
+		}
+		total = total.Add(rec.Amount)
+		out = append(out, rec)
+	}
+	return out, total, rows.Err()
+}
+
+func getInvoicePaidAmount(ctx context.Context, q financecommon.DBQuerier, postedID, rowID int64) (invoicePaidAmountRecord, error) {
+	var rec invoicePaidAmountRecord
+	err := q.QueryRow(ctx, `
+		SELECT ipa.id, ipa.payment_id, COALESCE(p.number, ''), ipa.amount, ipa.created_at
+		FROM finance_invoices.invoice_paid_amounts ipa
+		JOIN finance_payments.payments p ON p.id = ipa.payment_id
+		WHERE ipa.posted_invoice_id = $1 AND ipa.id = $2`, postedID, rowID).
+		Scan(&rec.ID, &rec.PaymentID, &rec.PaymentNo, &rec.Amount, &rec.CreatedAt)
+	return rec, err
+}
+
+// syncPostedInvoiceStatusTx updates posted_invoices.status based on SUM(invoice_paid_amounts.amount)
+// compared to the invoice grand total. Only invoice_paid_amounts.amount is counted.
+func syncPostedInvoiceStatusTx(ctx context.Context, tx pgx.Tx, postedID int64) error {
+	invoiceTotal, err := financecommon.ComputeDocumentGrandTotal(
+		ctx, tx, postedID,
+		"finance_invoices.posted_invoice_lines", "posted_invoice_id",
+		"finance_invoices.posted_invoice_line_taxes", "posted_invoice_line_id",
+		"finance_invoices.posted_invoice_taxes", "posted_invoice_id",
+	)
+	if err != nil {
+		return err
+	}
+	var paidSum formula.Decimal
+	if err := tx.QueryRow(ctx, `
+		SELECT COALESCE(SUM(amount), 0)
+		FROM finance_invoices.invoice_paid_amounts
+		WHERE posted_invoice_id = $1`, postedID).Scan(&paidSum); err != nil {
+		return err
+	}
+	targetStatus := StatusSent
+	switch {
+	case invoiceTotal.Sign() > 0 && paidSum.Cmp(invoiceTotal) >= 0:
+		targetStatus = StatusPaid
+	case paidSum.Sign() > 0:
+		targetStatus = StatusPartiallyPaid
+	}
+	_, err = tx.Exec(ctx, `
+		UPDATE finance_invoices.posted_invoices
+		SET updated_at = now(), status = $1::finance_invoices.invoice_status
+		WHERE id = $2`, targetStatus, postedID)
+	return err
+}
+
+// createInvoicePaidAmount inserts an invoice_paid_amounts row linked to a required payment and
+// automatically syncs the posted invoice status in the same transaction.
+func createInvoicePaidAmount(ctx context.Context, pool *pgxpool.Pool, postedID, paymentID int64, amount formula.Decimal) (int64, error) {
+	if paymentID <= 0 {
+		return 0, errors.New("payment is required")
+	}
+	if amount.Sign() <= 0 {
+		return 0, errors.New("paid amount must be greater than zero")
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var exists int64
+	if err := tx.QueryRow(ctx, `SELECT id FROM finance_invoices.posted_invoices WHERE id = $1 FOR UPDATE`, postedID).Scan(&exists); err != nil {
+		return 0, err
+	}
+	var pid int64
+	if err := tx.QueryRow(ctx, `SELECT id FROM finance_payments.payments WHERE id = $1`, paymentID).Scan(&pid); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, errors.New("selected payment not found")
+		}
+		return 0, err
+	}
+	var rowID int64
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO finance_invoices.invoice_paid_amounts (created_at, updated_at, posted_invoice_id, payment_id, amount)
+		VALUES (now(), now(), $1, $2, $3)
+		RETURNING id`, postedID, paymentID, amount).Scan(&rowID); err != nil {
+		return 0, err
+	}
+	if err := syncPostedInvoiceStatusTx(ctx, tx, postedID); err != nil {
+		return 0, err
+	}
+	return rowID, tx.Commit(ctx)
+}
+
+// updateInvoicePaidAmount updates an existing invoice_paid_amounts row and syncs the posted
+// invoice status in the same transaction.
+func updateInvoicePaidAmount(ctx context.Context, pool *pgxpool.Pool, postedID, rowID, paymentID int64, amount formula.Decimal) error {
+	if paymentID <= 0 {
+		return errors.New("payment is required")
+	}
+	if amount.Sign() <= 0 {
+		return errors.New("paid amount must be greater than zero")
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var exists int64
+	if err := tx.QueryRow(ctx, `SELECT id FROM finance_invoices.posted_invoices WHERE id = $1 FOR UPDATE`, postedID).Scan(&exists); err != nil {
+		return err
+	}
+	var pid int64
+	if err := tx.QueryRow(ctx, `SELECT id FROM finance_payments.payments WHERE id = $1`, paymentID).Scan(&pid); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errors.New("selected payment not found")
+		}
+		return err
+	}
+	tag, err := tx.Exec(ctx, `
+		UPDATE finance_invoices.invoice_paid_amounts
+		SET updated_at = now(), payment_id = $1, amount = $2
+		WHERE id = $3 AND posted_invoice_id = $4`, paymentID, amount, rowID, postedID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	if err := syncPostedInvoiceStatusTx(ctx, tx, postedID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// deleteInvoicePaidAmount deletes an invoice_paid_amounts row (leaving the linked payment record
+// untouched) and syncs the posted invoice status in the same transaction.
+func deleteInvoicePaidAmount(ctx context.Context, pool *pgxpool.Pool, postedID, rowID int64) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var exists int64
+	if err := tx.QueryRow(ctx, `SELECT id FROM finance_invoices.posted_invoices WHERE id = $1 FOR UPDATE`, postedID).Scan(&exists); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `
+		DELETE FROM finance_invoices.invoice_paid_amounts
+		WHERE id = $1 AND posted_invoice_id = $2`, rowID, postedID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	if err := syncPostedInvoiceStatusTx(ctx, tx, postedID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// setPostedInvoicePartiallyPaid inserts an invoice_paid_amounts row linked to a required payment
+// and syncs the posted invoice's status in a single transaction.
+func setPostedInvoicePartiallyPaid(ctx context.Context, pool *pgxpool.Pool, postedID, paymentID int64, amount formula.Decimal) error {
+	_, err := createInvoicePaidAmount(ctx, pool, postedID, paymentID, amount)
+	return err
+}
+
+// transitionPostedInvoiceStatusTx updates a posted invoice's status while preserving all
+// invoice_paid_amounts rows.
+func transitionPostedInvoiceStatusTx(ctx context.Context, pool *pgxpool.Pool, postedID int64, targetStatus string) error {
+	return updateInvoiceStatus(ctx, pool, KindPosted, postedID, targetStatus)
 }
 
 func nextQuotationNumber(ctx context.Context, tx pgx.Tx, dt time.Time) (string, error) {
@@ -1133,6 +1358,9 @@ func resetPostedToDraft(ctx context.Context, app *core.App, pool *pgxpool.Pool, 
 	if err := runTransitionHooks(ctx, app, tx, KindPosted, postedID, KindDraft, draftID); err != nil {
 		return 0, err
 	}
+	if _, err := tx.Exec(ctx, `DELETE FROM finance_invoices.invoice_paid_amounts WHERE posted_invoice_id = $1`, postedID); err != nil {
+		return 0, err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM finance_invoices.posted_invoices WHERE id = $1`, postedID); err != nil {
 		return 0, err
 	}
@@ -1150,114 +1378,6 @@ func resetPostedToDraft(ctx context.Context, app *core.App, pool *pgxpool.Pool, 
 		}
 	}
 	return draftID, nil
-}
-
-func previewInvoicePayment(ctx context.Context, app *core.App, pool *pgxpool.Pool, postedID int64) (remaining formula.Decimal, journalID int64, journalDisplay, linesJSON string, err error) {
-	invoiceTotal, err := financecommon.ComputeDocumentGrandTotal(
-		ctx, pool, postedID,
-		"finance_invoices.posted_invoice_lines", "posted_invoice_id",
-		"finance_invoices.posted_invoice_line_taxes", "posted_invoice_line_id",
-		"finance_invoices.posted_invoice_taxes", "posted_invoice_id",
-	)
-	if err != nil {
-		return formula.Decimal{}, 0, "", "[]", err
-	}
-	var prevPaid formula.Decimal
-	if err := pool.QueryRow(ctx, `
-		SELECT COALESCE(SUM(p.amount), 0)
-		FROM finance_invoices.partially_paid_invoices pp
-		JOIN finance_payments.payments p ON p.id = pp.payment_id
-		WHERE pp.posted_invoice_id = $1`, postedID).Scan(&prevPaid); err != nil {
-		return formula.Decimal{}, 0, "", "[]", err
-	}
-	remaining = invoiceTotal.Sub(prevPaid)
-	if remaining.Sign() <= 0 {
-		return remaining, 0, "", "[]", nil
-	}
-	suggestFn, ok := app.GetItem[financepayments.SuggestPaymentLinesFunc]("finance_payments", "services", "suggest_payment_lines")
-	if !ok || suggestFn == nil {
-		return remaining, 0, "", "[]", nil
-	}
-	jid, lines, err := suggestFn(ctx, remaining, nil)
-	if err != nil {
-		return remaining, 0, "", "[]", nil
-	}
-	items := make([]financecommon.JournalLineItem, 0, len(lines))
-	for _, ln := range lines {
-		items = append(items, financecommon.JournalLineItem{AccountID: ln.AccountID, Amount: ln.Amount})
-	}
-	jDisp, lJSON, _ := financecommon.BuildJournalLinesJSON(ctx, pool, jid, items)
-	return remaining, jid, jDisp, lJSON, nil
-}
-
-func payPostedInvoice(ctx context.Context, app *core.App, pool *pgxpool.Pool, postedID int64, amount formula.Decimal, dt time.Time) (int64, error) {
-	return payPostedInvoiceWithJE(ctx, app, pool, postedID, amount, dt, nil, 0, nil)
-}
-
-func payPostedInvoiceWithJE(ctx context.Context, app *core.App, pool *pgxpool.Pool, postedID int64, amount formula.Decimal, dt time.Time, taxIDs []int64, journalID int64, journalLines []financeaccounts.JournalLineSpec) (int64, error) {
-	createPay, ok := app.GetItem[financepayments.CreatePaymentFunc]("finance_payments", "services", "create_payment")
-	if !ok || createPay == nil {
-		return 0, errors.New("finance_payments.services.create_payment not available")
-	}
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		return 0, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	var custID int64
-	if err := tx.QueryRow(ctx, `SELECT transacting_party_id FROM finance_invoices.posted_invoices WHERE id = $1 FOR UPDATE`, postedID).Scan(&custID); err != nil {
-		return 0, err
-	}
-	var paidAlready bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM finance_invoices.paid_invoices WHERE posted_invoice_id = $1)`, postedID).Scan(&paidAlready); err != nil {
-		return 0, err
-	}
-	if paidAlready {
-		return 0, errors.New("invoice is already fully paid")
-	}
-	invoiceTotal, err := financecommon.ComputeDocumentGrandTotal(
-		ctx, tx, postedID,
-		"finance_invoices.posted_invoice_lines", "posted_invoice_id",
-		"finance_invoices.posted_invoice_line_taxes", "posted_invoice_line_id",
-		"finance_invoices.posted_invoice_taxes", "posted_invoice_id",
-	)
-	if err != nil {
-		return 0, err
-	}
-	var prevPaid formula.Decimal
-	if err := tx.QueryRow(ctx, `
-		SELECT COALESCE(SUM(p.amount), 0)
-		FROM finance_invoices.partially_paid_invoices pp
-		JOIN finance_payments.payments p ON p.id = pp.payment_id
-		WHERE pp.posted_invoice_id = $1`, postedID).Scan(&prevPaid); err != nil {
-		return 0, err
-	}
-	remaining := invoiceTotal.Sub(prevPaid)
-	if amount.Cmp(remaining) > 0 {
-		return 0, fmt.Errorf("payment amount %s exceeds remaining balance %s", amount.String(), remaining.String())
-	}
-	payID, _, err := createPay(ctx, tx, financepayments.CreatePaymentInput{
-		TransactingPartyID: custID,
-		Amount:             amount,
-		Datetime:           dt,
-		TaxIDs:             taxIDs,
-		JournalID:          journalID,
-		JournalLines:       journalLines,
-	})
-	if err != nil {
-		return 0, err
-	}
-	if amount.Cmp(remaining) == 0 {
-		if _, err := tx.Exec(ctx, `INSERT INTO finance_invoices.paid_invoices (created_at, updated_at, payment_id, posted_invoice_id) VALUES (now(), now(), $1, $2)`, payID, postedID); err != nil {
-			return 0, err
-		}
-	} else {
-		if _, err := tx.Exec(ctx, `INSERT INTO finance_invoices.partially_paid_invoices (created_at, updated_at, payment_id, posted_invoice_id) VALUES (now(), now(), $1, $2)`, payID, postedID); err != nil {
-			return 0, err
-		}
-	}
-	return payID, tx.Commit(ctx)
 }
 
 func searchInvoices(ctx context.Context, pool *pgxpool.Pool, tab, query string, limit int) ([]InvoiceSummary, error) {
@@ -1535,15 +1655,16 @@ func getInvoiceDetail(ctx context.Context, app *core.App, pool *pgxpool.Pool, ki
 		Status: status,
 	}
 
+	var postedDocStatus string
 	switch kind {
 	case KindPosted:
 		var jid, jeID int64
 		err := pool.QueryRow(ctx, `
-			SELECT created_at, updated_at, posted_at, number, COALESCE("references", '[]'::jsonb),
+			SELECT created_at, updated_at, posted_at, number, status::text, COALESCE("references", '[]'::jsonb),
 			       COALESCE(payment_reference, ''), bank_account_id, COALESCE(remarks, ''),
 			       journal_id, datetime, delivery_date, transacting_party_id, journal_entry_id
 			FROM finance_invoices.posted_invoices WHERE id = $1`, id).
-			Scan(&out.CreatedAt, &out.UpdatedAt, &out.PostedAt, &out.Number, &out.References,
+			Scan(&out.CreatedAt, &out.UpdatedAt, &out.PostedAt, &out.Number, &postedDocStatus, &out.References,
 				&out.PaymentReference, &out.BankAccountID, &out.Remarks,
 				&jid, &out.Datetime, &out.DeliveryDate, &out.TransactingPartyID, &jeID)
 		if err != nil {
@@ -1711,44 +1832,56 @@ func getInvoiceDetail(ctx context.Context, app *core.App, pool *pgxpool.Pool, ki
 			out.Status = InvoiceStatusCancelled
 		}
 
-		pRows, err := pool.Query(ctx, `
-			SELECT s.is_final, s.id, s.payment_id, COALESCE(p.number, ''), p.amount, p.datetime
-			FROM (
-				SELECT false AS is_final, id, payment_id FROM finance_invoices.partially_paid_invoices WHERE posted_invoice_id = $1
-				UNION ALL
-				SELECT true AS is_final, id, payment_id FROM finance_invoices.paid_invoices WHERE posted_invoice_id = $1
-			) s
-			JOIN finance_payments.payments p ON p.id = s.payment_id
-			ORDER BY p.datetime ASC, s.id ASC`, id)
+		paidAmounts, paidSum, err := loadInvoicePaidAmounts(ctx, pool, id)
 		if err != nil {
 			return InvoiceDetail{}, err
 		}
-		defer pRows.Close()
-		var hasPaid, hasPartial bool
-		for pRows.Next() {
-			var p InvoicePaymentDetail
-			if err := pRows.Scan(&p.IsFinal, &p.ID, &p.PaymentID, &p.Number, &p.Amount, &p.Datetime); err != nil {
+		var hasPartial bool
+		if len(paidAmounts) > 0 {
+			// Only invoice_paid_amounts.amount is used to calculate the actual paid amount.
+			out.PaidAmount = paidSum
+			hasPartial = true
+			for _, rec := range paidAmounts {
+				out.Payments = append(out.Payments, InvoicePaymentDetail{
+					ID:        rec.ID,
+					PaymentID: rec.PaymentID,
+					Number:    rec.PaymentNo,
+					Amount:    rec.Amount,
+					Datetime:  rec.CreatedAt,
+				})
+			}
+		} else {
+			pRows, err := pool.Query(ctx, `
+				SELECT false AS is_final, pp.id, pp.payment_id, COALESCE(p.number, ''), p.amount, p.datetime
+				FROM finance_invoices.partially_paid_invoices pp
+				JOIN finance_payments.payments p ON p.id = pp.payment_id
+				WHERE pp.posted_invoice_id = $1
+				ORDER BY p.datetime ASC, pp.id ASC`, id)
+			if err != nil {
 				return InvoiceDetail{}, err
 			}
-			out.PaidAmount = out.PaidAmount.Add(p.Amount)
-			out.Payments = append(out.Payments, p)
-			if p.IsFinal {
-				hasPaid = true
-			} else {
+			defer pRows.Close()
+			for pRows.Next() {
+				var p InvoicePaymentDetail
+				if err := pRows.Scan(&p.IsFinal, &p.ID, &p.PaymentID, &p.Number, &p.Amount, &p.Datetime); err != nil {
+					return InvoiceDetail{}, err
+				}
+				out.PaidAmount = out.PaidAmount.Add(p.Amount)
+				out.Payments = append(out.Payments, p)
 				hasPartial = true
 			}
+			if err := pRows.Err(); err != nil {
+				return InvoiceDetail{}, err
+			}
+			pRows.Close()
 		}
-		if err := pRows.Err(); err != nil {
-			return InvoiceDetail{}, err
-		}
-		pRows.Close()
 
 		if out.CancelledID == nil {
 			switch {
-			case hasPaid:
+			case postedDocStatus == StatusPaid:
 				out.Status = InvoiceStatusPaid
 				out.OpenBalance = formula.Zero
-			case hasPartial:
+			case postedDocStatus == StatusPartiallyPaid || hasPartial:
 				out.Status = InvoiceStatusPartial
 				out.OpenBalance = out.Total.Sub(out.PaidAmount)
 			default:

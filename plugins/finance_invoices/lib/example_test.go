@@ -73,7 +73,7 @@ func ExampleInstall() {
 
 	// Output:
 	// err: <nil>
-	// routes: 117
+	// routes: 132
 	// fragments: 3
 	// posted model: true posted_invoices
 	// load_invoice_rows: true

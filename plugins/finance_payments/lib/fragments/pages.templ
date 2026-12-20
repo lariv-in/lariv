@@ -62,6 +62,73 @@ templ ListPage(v ListView) {
 	</lariv-form>
 }
 
+templ PickerPage(v PickerView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		if v.ForID != "" {
+			<lariv-input-text slot="inputs" name="for" value={ v.ForID } hidden></lariv-input-text>
+		}
+		if v.TransactingPartyID != "" {
+			<lariv-input-text slot="inputs" name="transacting_party_id" value={ v.TransactingPartyID } hidden></lariv-input-text>
+		}
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } page-size={ webcomponents.PageSizeText(v.PageSize) }>
+			<lariv-input-text slot="search" name="sort" value={ v.Sort } hidden></lariv-input-text>
+			<lariv-input-text slot="search" name="for" value={ v.ForID } hidden></lariv-input-text>
+			if v.TransactingPartyID != "" {
+				<lariv-input-text slot="search" name="transacting_party_id" value={ v.TransactingPartyID } hidden></lariv-input-text>
+			}
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search payments, e.g. number:PAY-1 AND amount:[100 TO 500]"></lariv-codemirror-singleline>
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New payment" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			@tableColumnPicker(v.Columns)
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "number") {
+							@sortLink(v.SortNumber, "Number")
+						}
+						if colEnabled(v.Enabled, "transacting_party") {
+							@sortLink(v.SortTransactingParty, "Transacting party")
+						}
+						if colEnabled(v.Enabled, "amount") {
+							@sortLink(v.SortAmount, "Amount")
+						}
+						if colEnabled(v.Enabled, "date") {
+							@sortLink(v.SortDate, "Date")
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row for={ v.ForID } value={ row.IDText } display={ row.Display }>
+							if colEnabled(v.Enabled, "number") {
+								<span>{ row.Number }</span>
+							}
+							if colEnabled(v.Enabled, "transacting_party") {
+								<span>{ row.Customer }</span>
+							}
+							if colEnabled(v.Enabled, "amount") {
+								<span>{ row.Amount }</span>
+							}
+							if colEnabled(v.Enabled, "date") {
+								<span>{ row.Date }</span>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No payments found.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
 templ sortLink(h financecommon.SortHeader, fallback string) {
 	if h.Href == "" {
 		<span>{ fallback }</span>

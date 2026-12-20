@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
+	"github.com/lariv-in/lariv/plugins/finance_payments/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	codemirror "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
@@ -134,5 +136,33 @@ func TestPaymentRoutesAndValidation422(t *testing.T) {
 	}
 	if !strings.Contains(errBody, `display="Acme Corp"`) || !strings.Contains(errBody, `display="Bank Journal"`) {
 		t.Fatalf("expected party and journal display labels on 422 re-render, got: %s", errBody)
+	}
+}
+
+func TestPickerPageCreateButton(t *testing.T) {
+	var buf bytes.Buffer
+	if err := fragments.PickerPage(fragments.PickerView{
+		Title:      "Select Payment",
+		Action:     "/dashboard/finance-payments/payments/select",
+		CreateHref: "/dashboard/finance-payments/payments/create?TransactingPartyID=42&for=partial_payment",
+		ForID:      "partial_payment",
+	}).Render(context.Background(), &buf); err != nil {
+		t.Fatalf("PickerPage.Render: %v", err)
+	}
+	html := buf.String()
+	want := `<lariv-button-modal slot="actions" href="/dashboard/finance-payments/payments/create?TransactingPartyID=42&amp;for=partial_payment" icon="plus" aria-label="New payment" shape="square" size="sm" variant="plain"></lariv-button-modal>`
+	if !strings.Contains(html, want) {
+		t.Fatalf("PickerPage missing create button %q:\n%s", want, html)
+	}
+
+	var emptyBuf bytes.Buffer
+	if err := fragments.PickerPage(fragments.PickerView{
+		Title:  "Select Payment",
+		Action: "/dashboard/finance-payments/payments/select",
+	}).Render(context.Background(), &emptyBuf); err != nil {
+		t.Fatalf("PickerPage.Render empty: %v", err)
+	}
+	if strings.Contains(emptyBuf.String(), `aria-label="New payment"`) {
+		t.Fatalf("PickerPage rendered create button when CreateHref is empty:\n%s", emptyBuf.String())
 	}
 }

@@ -56,6 +56,12 @@ func installMigration(app *core.App) error {
 		Up:      invoicePreferencesSignatureUp,
 		Down:    invoicePreferencesSignatureDown,
 	})
+	registry.Add(busNamespace, migration.Migration{
+		Name:    "invoice_partially_paid_status",
+		Version: 8,
+		Up:      invoicePartiallyPaidStatusUp,
+		Down:    invoicePartiallyPaidStatusDown,
+	})
 	return nil
 }
 
@@ -142,6 +148,33 @@ func invoiceStatusEnumDown(ctx context.Context, tx pgx.Tx) error {
 		}
 	}
 	_, err := tx.Exec(ctx, `DROP TYPE IF EXISTS invoice_status`)
+	return err
+}
+
+func invoicePartiallyPaidStatusUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TYPE invoice_status ADD VALUE IF NOT EXISTS 'Partially Paid'`,
+		`CREATE TABLE IF NOT EXISTS invoice_paid_amounts (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			updated_at timestamptz NOT NULL DEFAULT now(),
+			posted_invoice_id bigint NOT NULL REFERENCES posted_invoices(id) ON UPDATE CASCADE ON DELETE CASCADE,
+			payment_id bigint NOT NULL REFERENCES finance_payments.payments(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			amount numeric(19,6) NOT NULL CHECK (amount > 0)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_invoice_paid_amounts_posted_invoice_id ON invoice_paid_amounts (posted_invoice_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_invoice_paid_amounts_payment_id ON invoice_paid_amounts (payment_id)`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func invoicePartiallyPaidStatusDown(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `DROP TABLE IF EXISTS invoice_paid_amounts CASCADE`)
 	return err
 }
 

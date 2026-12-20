@@ -329,28 +329,47 @@ func loadInvoicePDFLines(ctx context.Context, pool *pgxpool.Pool, t invoiceTable
 }
 
 // applyInvoiceSettlement fills InvoiceType and Payments for a posted (or
-// cancelled) invoice from its settlement rows.
+// cancelled) invoice from posted_invoices.status and invoice_paid_amounts
+// (falling back to legacy partially_paid_invoices; paid_invoices is deprecated).
 func applyInvoiceSettlement(ctx context.Context, pool *pgxpool.Pool, tab string, docID int64, minor int, root *pdfRoot) {
 	settleID := invoiceSettlementID(ctx, pool, tab, docID)
 	if settleID <= 0 {
 		return
 	}
+	var docStatus string
+	_ = pool.QueryRow(ctx, `SELECT status::text FROM finance_invoices.posted_invoices WHERE id = $1`, settleID).Scan(&docStatus)
+	paidAmounts, _, ipaErr := loadInvoicePaidAmounts(ctx, pool, settleID)
+	hasIPA := ipaErr == nil && len(paidAmounts) > 0
 	if tab == "posted" {
-		var paid, partial bool
-		if pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM finance_invoices.paid_invoices WHERE posted_invoice_id = $1)`, settleID).Scan(&paid) == nil && paid {
+		if docStatus == StatusPaid {
 			root.InvoiceType = "paid"
-		} else if pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM finance_invoices.partially_paid_invoices WHERE posted_invoice_id = $1)`, settleID).Scan(&partial) == nil && partial {
+		} else if docStatus == StatusPartiallyPaid || hasIPA {
 			root.InvoiceType = "partially paid"
+		} else {
+			var partial bool
+			if pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM finance_invoices.partially_paid_invoices WHERE posted_invoice_id = $1)`, settleID).Scan(&partial) == nil && partial {
+				root.InvoiceType = "partially paid"
+			}
 		}
+	}
+	if hasIPA {
+		for _, rec := range paidAmounts {
+			pay := financecommon.PDFPayment{
+				ID:     rec.PaymentID,
+				Amount: rec.Amount.FormatFixed(minor),
+			}
+			whenInLoc := rec.CreatedAt.In(usersLib.LocationFromContext(ctx))
+			pay.Datetime = whenInLoc.Format(time.RFC3339)
+			pay.DatetimeDisplay = whenInLoc.Format(financecommon.PDFDateFormat)
+			root.Payments = append(root.Payments, pay)
+		}
+		return
 	}
 	rows, err := pool.Query(ctx, `
 		SELECT p.id, p.amount, p.datetime
-		FROM (
-			SELECT payment_id FROM finance_invoices.partially_paid_invoices WHERE posted_invoice_id = $1
-			UNION
-			SELECT payment_id FROM finance_invoices.paid_invoices WHERE posted_invoice_id = $1
-		) s
-		JOIN finance_payments.payments p ON p.id = s.payment_id
+		FROM finance_invoices.partially_paid_invoices pp
+		JOIN finance_payments.payments p ON p.id = pp.payment_id
+		WHERE pp.posted_invoice_id = $1
 		ORDER BY p.datetime`, settleID)
 	if err != nil {
 		return
