@@ -27,7 +27,7 @@ func ExampleGetPlugin() {
 	// name: lariv.finance_purchases
 	// version: v0.0.1
 	// fingerprint: 695a64db-1c3e-4a7d-8e02-ead58e788af0
-	// dependencies: 19
+	// dependencies: 20
 	// provide: lariv.finance_purchases.provide
 	// register: lariv.finance_purchases.register
 }
@@ -56,6 +56,8 @@ func ExampleInstall() {
 	app.SetItem(&map[string]any{}, "finance_accounts", "sidebar_items")
 	app.SetItem(&map[string]any{}, "finance_accounts", "preferences_addons")
 	app.SetItem(&map[string]any{}, "finance_accounts", "source_docs")
+	app.SetItem(&map[string]any{}, "finance_transacting_parties", "sidebar_items")
+	app.SetItem(&map[string]any{}, "finance_transacting_parties", "journal_sections")
 	app.SetItem(func(_ *core.App, next http.Handler) http.Handler { return next }, "users", "guards", "auth")
 	_ = userslib.InstallRoleCatalog(app)
 	purchaselib.SeedExtensions(app)
@@ -78,7 +80,7 @@ func ExampleInstall() {
 		userslib.Allowed(app, purchaselib.AllowAccess, userslib.RoleSuperuser))
 	// Output:
 	// err: <nil>
-	// routes: 61
+	// routes: 66
 	// fragments: 3
 	// draft model: true draft_purchases
 	// posted source doc: true Posted Purchase

@@ -24,13 +24,14 @@ func ExampleInstall() {
 	}), "finance_invoices", "services", "search_invoices")
 	app.SetItem(financeinvoices.GetInvoiceFunc(func(_ context.Context, kind financeinvoices.DetailKind, id int64) (financeinvoices.InvoiceDetail, error) {
 		return financeinvoices.InvoiceDetail{
-			ID:           id,
-			Kind:         kind,
-			Status:       "Posted",
-			Number:       "INV-1",
-			Datetime:     dt,
-			Total:        formula.DecimalFromInt(1180),
-			OpenBalance:  formula.DecimalFromInt(680),
+			ID:          id,
+			Kind:        kind,
+			Status:      financeinvoices.StatusSent,
+			State:       "Posted",
+			Number:      "INV-1",
+			Datetime:    dt,
+			Total:       formula.DecimalFromInt(1180),
+			OpenBalance: formula.DecimalFromInt(680),
 		}, nil
 	}), "finance_invoices", "services", "get_invoice")
 	app.SetItem(financeinvoices.PostDraftInvoiceFunc(func(_ context.Context, id int64) (int64, error) {

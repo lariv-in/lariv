@@ -59,6 +59,7 @@ type Page struct {
 	Chat         *ChatView
 	History      *HistoryView
 	HistoryPanel *HistoryPanelView
+	ChatImport   *ChatImportView
 	Skills       *SkillsListView
 	SkillDetail  *SkillDetailView
 	SkillForm    *SkillFormView
@@ -92,6 +93,7 @@ type ChatView struct {
 	SessionTitle    string
 	WSURL           string
 	UploadURL       string
+	ExportURL       string
 	HistoryPanelURL string
 	ContextUsed     string
 	ContextMax      string
@@ -124,6 +126,7 @@ type HistoryPanelView struct {
 type HistoryView struct {
 	ActionURL  string
 	NewChatURL string
+	ImportURL  string
 	Query      string
 	SchemaJSON string
 	Columns    []webcomponents.ColumnOption
@@ -136,6 +139,12 @@ type HistoryView struct {
 	PageHref func(page int) string
 	Rows     []SessionRowView
 	Error    string
+}
+
+// ChatImportView renders the chat JSON import modal/form.
+type ChatImportView struct {
+	ActionURL string
+	Error     string
 }
 
 // SkillRowView is one row in the skills table.

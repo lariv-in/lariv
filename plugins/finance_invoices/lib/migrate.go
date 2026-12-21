@@ -62,6 +62,12 @@ func installMigration(app *core.App) error {
 		Up:      invoicePartiallyPaidStatusUp,
 		Down:    invoicePartiallyPaidStatusDown,
 	})
+	registry.Add(busNamespace, migration.Migration{
+		Name:    "drop_invoice_payment_tables",
+		Version: 9,
+		Up:      dropInvoicePaymentTablesUp,
+		Down:    dropInvoicePaymentTablesDown,
+	})
 	return nil
 }
 
@@ -176,6 +182,53 @@ func invoicePartiallyPaidStatusUp(ctx context.Context, tx pgx.Tx) error {
 func invoicePartiallyPaidStatusDown(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `DROP TABLE IF EXISTS invoice_paid_amounts CASCADE`)
 	return err
+}
+
+func dropInvoicePaymentTablesUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`DROP TABLE IF EXISTS invoice_paid_amounts CASCADE`,
+		`DROP TABLE IF EXISTS paid_invoices CASCADE`,
+		`DROP TABLE IF EXISTS partially_paid_invoices CASCADE`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func dropInvoicePaymentTablesDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`CREATE TABLE IF NOT EXISTS partially_paid_invoices (
+			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
+			payment_id bigint NOT NULL UNIQUE REFERENCES finance_payments.payments(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			posted_invoice_id bigint NOT NULL REFERENCES posted_invoices(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			prior_partially_paid_invoice_id bigint REFERENCES partially_paid_invoices(id) ON UPDATE CASCADE ON DELETE RESTRICT
+		)`,
+		`CREATE TABLE IF NOT EXISTS paid_invoices (
+			id bigserial PRIMARY KEY, created_at timestamptz, updated_at timestamptz,
+			payment_id bigint NOT NULL UNIQUE REFERENCES finance_payments.payments(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			posted_invoice_id bigint NOT NULL UNIQUE REFERENCES posted_invoices(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			prior_partially_paid_invoice_id bigint REFERENCES partially_paid_invoices(id) ON UPDATE CASCADE ON DELETE RESTRICT
+		)`,
+		`CREATE TABLE IF NOT EXISTS invoice_paid_amounts (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz NOT NULL DEFAULT now(),
+			updated_at timestamptz NOT NULL DEFAULT now(),
+			posted_invoice_id bigint NOT NULL REFERENCES posted_invoices(id) ON UPDATE CASCADE ON DELETE CASCADE,
+			payment_id bigint NOT NULL REFERENCES finance_payments.payments(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+			amount numeric(19,6) NOT NULL CHECK (amount > 0)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_invoice_paid_amounts_posted_invoice_id ON invoice_paid_amounts (posted_invoice_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_invoice_paid_amounts_payment_id ON invoice_paid_amounts (payment_id)`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func invoiceReferencesJSONBUp(ctx context.Context, tx pgx.Tx) error {

@@ -16,31 +16,33 @@ const routeOwner = "finance_purchases"
 const AllowAccess = "finance_purchases.access"
 
 const (
-	nameHub             = "hub"
-	nameHubQuery        = "hub_query"
-	nameDraftsList      = "drafts_list"
-	nameDraftsListQ     = "drafts_list_query"
-	namePostedList      = "posted_list"
-	namePostedListQ     = "posted_list_query"
-	nameCancelledList   = "cancelled_list"
-	nameCancelledListQ  = "cancelled_list_query"
-	nameDraftCreate     = "draft_create"
-	nameDraftCreateSub  = "draft_create_submit"
-	nameDraftDetail     = "draft_detail"
-	nameDraftEdit       = "draft_edit"
-	nameDraftEditSub    = "draft_edit_submit"
-	nameDraftDelete     = "draft_delete"
-	nameDraftDeleteSub  = "draft_delete_submit"
-	nameDraftPost       = "draft_post"
-	nameDraftPostSub    = "draft_post_submit"
-	nameDraftPDFModal   = "draft_pdf_modal"
-	namePostedDetail    = "posted_detail"
-	namePostedCancel    = "posted_cancel"
-	namePostedCancelSub = "posted_cancel_submit"
-	namePostedPDFModal  = "posted_pdf_modal"
-	nameCancelledDetail = "cancelled_detail"
-	nameCancelledPDFMod = "cancelled_pdf_modal"
-	nameBulkPDFs        = "bulk_pdfs"
+	nameHub                        = "hub"
+	nameHubQuery                   = "hub_query"
+	nameDraftsList                 = "drafts_list"
+	nameDraftsListQ                = "drafts_list_query"
+	namePostedList                 = "posted_list"
+	namePostedListQ                = "posted_list_query"
+	nameTransactingPartyPurchases  = "transacting_party_purchases"
+	nameTransactingPartyPurchasesQ = "transacting_party_purchases_query"
+	nameCancelledList              = "cancelled_list"
+	nameCancelledListQ             = "cancelled_list_query"
+	nameDraftCreate                = "draft_create"
+	nameDraftCreateSub             = "draft_create_submit"
+	nameDraftDetail                = "draft_detail"
+	nameDraftEdit                  = "draft_edit"
+	nameDraftEditSub               = "draft_edit_submit"
+	nameDraftDelete                = "draft_delete"
+	nameDraftDeleteSub             = "draft_delete_submit"
+	nameDraftPost                  = "draft_post"
+	nameDraftPostSub               = "draft_post_submit"
+	nameDraftPDFModal              = "draft_pdf_modal"
+	namePostedDetail               = "posted_detail"
+	namePostedCancel               = "posted_cancel"
+	namePostedCancelSub            = "posted_cancel_submit"
+	namePostedPDFModal             = "posted_pdf_modal"
+	nameCancelledDetail            = "cancelled_detail"
+	nameCancelledPDFMod            = "cancelled_pdf_modal"
+	nameBulkPDFs                   = "bulk_pdfs"
 )
 
 type handlerFunc func(app *core.App, w http.ResponseWriter, r *http.Request)
@@ -59,6 +61,8 @@ var routeTable = []routeSpec{
 	{nameDraftsListQ, httplib.MethodQuery, "/dashboard/finance-purchases/drafts", draftsListPage},
 	{namePostedList, http.MethodGet, "/dashboard/finance-purchases/posted", postedListPage},
 	{namePostedListQ, httplib.MethodQuery, "/dashboard/finance-purchases/posted", postedListPage},
+	{nameTransactingPartyPurchases, http.MethodGet, "/dashboard/finance/transacting-parties/{id}/journal/purchases", transactingPartyPurchasesPage},
+	{nameTransactingPartyPurchasesQ, httplib.MethodQuery, "/dashboard/finance/transacting-parties/{id}/journal/purchases", transactingPartyPurchasesPage},
 	{nameCancelledList, http.MethodGet, "/dashboard/finance-purchases/cancelled", cancelledListPage},
 	{nameCancelledListQ, httplib.MethodQuery, "/dashboard/finance-purchases/cancelled", cancelledListPage},
 	{nameDraftCreate, http.MethodGet, "/dashboard/finance-purchases/create", draftCreateForm},

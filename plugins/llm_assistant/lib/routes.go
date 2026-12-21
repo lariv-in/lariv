@@ -19,7 +19,10 @@ const (
 	nameSidebarSession  = "sidebar_session"
 	nameHistory         = "history"
 	nameHistoryQuery    = "history_query"
-	nameSessionDelete   = "session_delete"
+	nameSessionDelete     = "session_delete"
+	nameSessionExport     = "session_export"
+	nameSessionImportGet  = "session_import"
+	nameSessionImportPost = "session_import_post"
 	nameSkills          = "skills"
 	nameSkillsQuery     = "skills_query"
 	nameSkillCreateGet  = "skill_create"
@@ -77,6 +80,9 @@ func routeSpecs() []routeSpec {
 		{nameHistory, http.MethodGet, "/dashboard/llm-assistant/history", authHandler(handleHistoryList)},
 		{nameHistoryQuery, httplib.MethodQuery, "/dashboard/llm-assistant/history", authHandler(handleHistoryList)},
 		{nameSessionDelete, http.MethodDelete, "/dashboard/llm-assistant/history/{id}", authHandler(handleSessionDelete)},
+		{nameSessionImportGet, http.MethodGet, "/dashboard/llm-assistant/history/import", authHandler(handleChatImportGet)},
+		{nameSessionImportPost, http.MethodPost, "/dashboard/llm-assistant/history/import", authHandler(handleChatImportPost)},
+		{nameSessionExport, http.MethodGet, "/dashboard/llm-assistant/history/{id}/export", authHandler(handleChatExport)},
 		{nameSkills, http.MethodGet, "/dashboard/llm-assistant/skills", authHandler(handleSkillsList)},
 		{nameSkillsQuery, httplib.MethodQuery, "/dashboard/llm-assistant/skills", authHandler(handleSkillsList)},
 		{nameSkillCreateGet, http.MethodGet, "/dashboard/llm-assistant/skills/new", authHandler(handleSkillCreateGet)},

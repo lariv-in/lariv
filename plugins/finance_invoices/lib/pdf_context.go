@@ -328,65 +328,18 @@ func loadInvoicePDFLines(ctx context.Context, pool *pgxpool.Pool, t invoiceTable
 	return lines, subtotal, nil
 }
 
-// applyInvoiceSettlement fills InvoiceType and Payments for a posted (or
-// cancelled) invoice from posted_invoices.status and invoice_paid_amounts
-// (falling back to legacy partially_paid_invoices; paid_invoices is deprecated).
-func applyInvoiceSettlement(ctx context.Context, pool *pgxpool.Pool, tab string, docID int64, minor int, root *pdfRoot) {
-	settleID := invoiceSettlementID(ctx, pool, tab, docID)
-	if settleID <= 0 {
+// applyInvoiceSettlement sets InvoiceType for a posted invoice from posted_invoices.status.
+func applyInvoiceSettlement(ctx context.Context, pool *pgxpool.Pool, tab string, docID int64, _ int, root *pdfRoot) {
+	if tab != "posted" {
 		return
 	}
 	var docStatus string
-	_ = pool.QueryRow(ctx, `SELECT status::text FROM finance_invoices.posted_invoices WHERE id = $1`, settleID).Scan(&docStatus)
-	paidAmounts, _, ipaErr := loadInvoicePaidAmounts(ctx, pool, settleID)
-	hasIPA := ipaErr == nil && len(paidAmounts) > 0
-	if tab == "posted" {
-		if docStatus == StatusPaid {
-			root.InvoiceType = "paid"
-		} else if docStatus == StatusPartiallyPaid || hasIPA {
-			root.InvoiceType = "partially paid"
-		} else {
-			var partial bool
-			if pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM finance_invoices.partially_paid_invoices WHERE posted_invoice_id = $1)`, settleID).Scan(&partial) == nil && partial {
-				root.InvoiceType = "partially paid"
-			}
-		}
-	}
-	if hasIPA {
-		for _, rec := range paidAmounts {
-			pay := financecommon.PDFPayment{
-				ID:     rec.PaymentID,
-				Amount: rec.Amount.FormatFixed(minor),
-			}
-			whenInLoc := rec.CreatedAt.In(usersLib.LocationFromContext(ctx))
-			pay.Datetime = whenInLoc.Format(time.RFC3339)
-			pay.DatetimeDisplay = whenInLoc.Format(financecommon.PDFDateFormat)
-			root.Payments = append(root.Payments, pay)
-		}
-		return
-	}
-	rows, err := pool.Query(ctx, `
-		SELECT p.id, p.amount, p.datetime
-		FROM finance_invoices.partially_paid_invoices pp
-		JOIN finance_payments.payments p ON p.id = pp.payment_id
-		WHERE pp.posted_invoice_id = $1
-		ORDER BY p.datetime`, settleID)
-	if err != nil {
-		return
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var pay financecommon.PDFPayment
-		var amt formula.Decimal
-		var when time.Time
-		if rows.Scan(&pay.ID, &amt, &when) != nil {
-			continue
-		}
-		pay.Amount = amt.FormatFixed(minor)
-		whenInLoc := when.In(usersLib.LocationFromContext(ctx))
-		pay.Datetime = whenInLoc.Format(time.RFC3339)
-		pay.DatetimeDisplay = whenInLoc.Format(financecommon.PDFDateFormat)
-		root.Payments = append(root.Payments, pay)
+	_ = pool.QueryRow(ctx, `SELECT status::text FROM finance_invoices.posted_invoices WHERE id = $1`, docID).Scan(&docStatus)
+	switch docStatus {
+	case StatusPaid:
+		root.InvoiceType = "paid"
+	case StatusPartiallyPaid:
+		root.InvoiceType = "partially paid"
 	}
 }
 
@@ -398,20 +351,5 @@ func invoicePaymentTermTable(tab string) (table, column string) {
 		return "finance_invoices.posted_payment_term_lines", "posted_payment_term_id"
 	default:
 		return "finance_invoices.draft_payment_term_lines", "draft_payment_term_id"
-	}
-}
-
-func invoiceSettlementID(ctx context.Context, pool *pgxpool.Pool, tab string, docID int64) int64 {
-	switch tab {
-	case "posted":
-		return docID
-	case "cancelled":
-		var postedID int64
-		if pool.QueryRow(ctx, `SELECT posted_invoice_id FROM finance_invoices.cancelled_invoices WHERE id = $1`, docID).Scan(&postedID) != nil {
-			return 0
-		}
-		return postedID
-	default:
-		return 0
 	}
 }

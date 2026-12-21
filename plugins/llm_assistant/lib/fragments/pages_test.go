@@ -14,6 +14,7 @@ func TestHistoryViewContextMenu(t *testing.T) {
 	var buf bytes.Buffer
 	err := historyView(&HistoryView{
 		ActionURL:  "/dashboard/llm-assistant/history",
+		ImportURL:  "/dashboard/llm-assistant/history/import",
 		Page:       1,
 		PageSize:   25,
 		TotalPages: 1,
@@ -36,6 +37,7 @@ func TestHistoryViewContextMenu(t *testing.T) {
 	}
 	html := buf.String()
 	for _, want := range []string{
+		`<lariv-button-modal-form slot="actions" href="/dashboard/llm-assistant/history/import" icon="upload" aria-label="Import Chat" title="Import Chat" shape="square" size="sm" variant="plain"></lariv-button-modal-form>`,
 		`<div slot="context-menu">`,
 		`<lariv-button-delete action="/dashboard/llm-assistant/history/1" label="Delete"></lariv-button-delete>`,
 	} {
@@ -45,6 +47,58 @@ func TestHistoryViewContextMenu(t *testing.T) {
 	}
 	if got := strings.Count(html, `slot="context-menu"`); got != 1 {
 		t.Fatalf("expected 1 context-menu, got %d", got)
+	}
+}
+
+func TestHistoryPanelViewExportButton(t *testing.T) {
+	var buf bytes.Buffer
+	err := historyPanelView(&HistoryPanelView{
+		SidebarChatPrefix: "/dashboard/llm-assistant/sidebar-chat/",
+		DraftURL:          "/dashboard/llm-assistant/sidebar-chat/0",
+		Chat: &ChatView{
+			SessionTitle: "My Session",
+			WSURL:        "/dashboard/llm-assistant/ws/7",
+			UploadURL:    "/dashboard/llm-assistant/chat-upload",
+			ExportURL:    "/dashboard/llm-assistant/history/7/export",
+		},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`id="session-name-container"`,
+		`data-llm-export-chat`,
+		`href="/dashboard/llm-assistant/history/7/export"`,
+		`aria-label="Export Chat"`,
+		`data-export-url="/dashboard/llm-assistant/history/7/export"`,
+		`<lariv-icon name="download"></lariv-icon>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing %q in %s", want, html)
+		}
+	}
+}
+
+func TestChatImportView(t *testing.T) {
+	var buf bytes.Buffer
+	err := chatImportView(&ChatImportView{
+		ActionURL: "/dashboard/llm-assistant/history/import",
+		Error:     "bad json",
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`<lariv-form method="POST" action="/dashboard/llm-assistant/history/import" enctype="multipart/form-data" title="Import Chat">`,
+		`<lariv-container-error slot="inputs">bad json</lariv-container-error>`,
+		`<lariv-input-file slot="inputs" name="file" label="Chat JSON" accept=".json,application/json"></lariv-input-file>`,
+		`<lariv-button-submit slot="actions" label="Import"></lariv-button-submit>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing %q in %s", want, html)
+		}
 	}
 }
 

@@ -21,6 +21,7 @@ func TestFinanceInvoicesScriptEnvAndHITLRegistration(t *testing.T) {
 
 	dt := time.Date(2026, 12, 1, 10, 30, 0, 0, time.UTC)
 	deliv := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+	due := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
 	bankID := int64(9)
 
 	app.SetItem(financeinvoices.SearchInvoicesFunc(func(_ context.Context, tab, query string, limit int) ([]financeinvoices.InvoiceSummary, error) {
@@ -32,9 +33,11 @@ func TestFinanceInvoicesScriptEnvAndHITLRegistration(t *testing.T) {
 				ID:                 42,
 				Kind:               "posted",
 				Number:             "INV-1",
+				Status:             financeinvoices.StatusPartiallyPaid,
 				TransactingPartyID: 7,
 				Datetime:           dt,
 				DeliveryDate:       &deliv,
+				DueDate:            &due,
 				References:         [][2]string{{"PO No.", "PO-99"}},
 				PaymentReference:   "UTR-123",
 				BankAccountID:      &bankID,
@@ -58,7 +61,8 @@ func TestFinanceInvoicesScriptEnvAndHITLRegistration(t *testing.T) {
 		return financeinvoices.InvoiceDetail{
 			ID:                 id,
 			Kind:               kind,
-			Status:             "Partial",
+			Status:             financeinvoices.StatusPartiallyPaid,
+			State:              "Partial",
 			Number:             "INV-1",
 			CreatedAt:          &dt,
 			UpdatedAt:          &dt,
@@ -77,8 +81,7 @@ func TestFinanceInvoicesScriptEnvAndHITLRegistration(t *testing.T) {
 			UntaxedTotal:       formula.DecimalFromInt(1000),
 			TaxTotal:           formula.DecimalFromInt(180),
 			Total:              formula.DecimalFromInt(1180),
-			PaidAmount:         formula.DecimalFromInt(500),
-			OpenBalance:        formula.DecimalFromInt(680),
+			OpenBalance:        formula.DecimalFromInt(1180),
 			TaxIDs:             []int64{},
 			Lines: []financeinvoices.InvoiceLineDetail{
 				{
@@ -103,9 +106,6 @@ func TestFinanceInvoicesScriptEnvAndHITLRegistration(t *testing.T) {
 					},
 				},
 			},
-			Payments: []financeinvoices.InvoicePaymentDetail{
-				{ID: 1, PaymentID: 12, Number: "PAY-1", Amount: formula.DecimalFromInt(500), Datetime: dt, IsFinal: false},
-			},
 		}, nil
 	}), "finance_invoices", "services", "get_invoice")
 
@@ -121,6 +121,22 @@ func TestFinanceInvoicesScriptEnvAndHITLRegistration(t *testing.T) {
 	for _, want := range []string{"search_invoices", "get_invoice", "get_quotation", "get_draft_invoice", "get_posted_invoice", "get_cancelled_invoice"} {
 		if !slices.Contains(names, want) {
 			t.Fatalf("expected %s in script_env names: %v", want, names)
+		}
+	}
+	docs := reg.BindingDocs()
+	for _, doc := range docs {
+		if strings.Contains(doc, "paid_amount") || strings.Contains(doc, "payments") {
+			t.Fatalf("binding doc still references removed payment fields: %s", doc)
+		}
+		if strings.HasPrefix(doc, "search_invoices(") {
+			if !strings.Contains(doc, "status") || !strings.Contains(doc, "due_date") || !strings.Contains(doc, "Partially Paid") {
+				t.Fatalf("search_invoices doc missing status/due_date description: %s", doc)
+			}
+		}
+		if strings.HasPrefix(doc, "get_") {
+			if !strings.Contains(doc, "status, state") || !strings.Contains(doc, "status is ") || !strings.Contains(doc, "state is ") {
+				t.Fatalf("get_* doc missing status/state description: %s", doc)
+			}
 		}
 	}
 
@@ -139,7 +155,7 @@ func TestFinanceInvoicesScriptEnvAndHITLRegistration(t *testing.T) {
 		t.Fatalf("search_invoices results len = %d, want 1", len(rows))
 	}
 	row := rows[0].(map[string]any)
-	if row["number"] != "INV-1" || row["delivery_date"] != "2026-12-05" || row["payment_reference"] != "UTR-123" || row["bank_account"] != "HDFC •••• 1234" || row["remarks"] != "Urgent" || row["total"] != "1180" {
+	if row["number"] != "INV-1" || row["status"] != financeinvoices.StatusPartiallyPaid || row["delivery_date"] != "2026-12-05" || row["due_date"] != "2026-12-20" || row["payment_reference"] != "UTR-123" || row["bank_account"] != "HDFC •••• 1234" || row["remarks"] != "Urgent" || row["total"] != "1180" {
 		t.Fatalf("unexpected search_invoices row: %#v", row)
 	}
 	refs := row["references"].([]any)
@@ -169,8 +185,14 @@ func TestFinanceInvoicesScriptEnvAndHITLRegistration(t *testing.T) {
 		t.Fatalf("got kind=%q id=%d, want posted 42", gotKind, gotID)
 	}
 	det := detRes.(map[string]any)
-	if det["status"] != "Partial" || det["transacting_party"] != "Acme Pvt Ltd" || det["open_balance"] != "680" || det["paid_amount"] != "500" {
+	if det["status"] != financeinvoices.StatusPartiallyPaid || det["state"] != "Partial" || det["transacting_party"] != "Acme Pvt Ltd" || det["open_balance"] != "1180" {
 		t.Fatalf("unexpected detail: %#v", det)
+	}
+	if _, ok := det["paid_amount"]; ok {
+		t.Fatalf("expected paid_amount to be removed from detail: %#v", det)
+	}
+	if _, ok := det["payments"]; ok {
+		t.Fatalf("expected payments to be removed from detail: %#v", det)
 	}
 	lines := det["lines"].([]any)
 	if len(lines) != 1 || lines[0].(map[string]any)["product_name"] != "Consulting" {

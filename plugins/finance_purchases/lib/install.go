@@ -1,12 +1,14 @@
 package lib
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"html"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +18,8 @@ import (
 	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
+	"github.com/lariv-in/lariv/plugins/finance_purchases/lib/fragments"
+	financeparties "github.com/lariv-in/lariv/plugins/finance_transacting_parties/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
 
@@ -135,6 +139,34 @@ func Install(app *core.App) error {
 			return err
 		},
 	}, "finance_accounts", "source_docs", PurchaseReversalSourceDocType)
+
+	app.SetItem(financeparties.TransactingPartySidebarLink{
+		Key:   "purchases",
+		Title: "Purchases",
+		Order: 60,
+		Href: func(a *core.App, partyID int64) string {
+			return routePath(a, nameTransactingPartyPurchases, "id", strconv.FormatInt(partyID, 10))
+		},
+	}, "finance_transacting_parties", "sidebar_items", "purchases")
+
+	app.SetItem(financeparties.JournalSection{
+		Key:   "purchases",
+		Title: "Purchases",
+		Order: 60,
+		Render: func(ctx context.Context, a *core.App, partyID int64) (string, error) {
+			// The same table as the party's purchases page, so search, sorting, column choice and
+			// paging all work in place. Its controls reload from that page's routes.
+			view, err := purchaseHubView(ctx, a, url.Values{}, "posted", partyID, "finance-purchases-journal")
+			if err != nil {
+				return "", err
+			}
+			var buf bytes.Buffer
+			if err := fragments.HubPage(view).Render(ctx, &buf); err != nil {
+				return "", err
+			}
+			return buf.String(), nil
+		},
+	}, "finance_transacting_parties", "journal_sections", "purchases")
 
 	app.SetItem(dashboard.AppTile{
 		Key:         "lariv.finance_purchases",

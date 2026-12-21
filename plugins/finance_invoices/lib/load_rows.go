@@ -17,9 +17,9 @@ const (
 	InvoiceStatusDraft = "Draft"
 	// InvoiceStatusPosted indicates a posted invoice with no payments and no cancellation.
 	InvoiceStatusPosted = "Posted"
-	// InvoiceStatusPartial indicates a posted invoice with one or more partial payments.
+	// InvoiceStatusPartial indicates a posted invoice with status 'Partially Paid'.
 	InvoiceStatusPartial = "Partial"
-	// InvoiceStatusPaid indicates a posted invoice with status 'Paid' (paid_invoices is deprecated).
+	// InvoiceStatusPaid indicates a posted invoice with status 'Paid'.
 	InvoiceStatusPaid = "Paid"
 	// InvoiceStatusCancelled indicates a posted invoice with a matching cancelled_invoices row.
 	InvoiceStatusCancelled = "Cancelled"
@@ -112,89 +112,6 @@ func loadDocFacts(ctx context.Context, pool *pgxpool.Pool, t invoiceDocTables, i
 	return out, prows.Err()
 }
 
-// invoiceSettlement is the payment state of one posted invoice.
-type invoiceSettlement struct {
-	paidID, partialID *int64
-	paidAt, partialAt *time.Time
-	settled           formula.Decimal
-}
-
-// loadSettlements loads partial payment state of the posted invoices with ids.
-// paid_invoices is deprecated; paid status comes from posted_invoices.status.
-// When an invoice has rows in invoice_paid_amounts, only those amounts are summed.
-func loadSettlements(ctx context.Context, pool *pgxpool.Pool, ids []int64) (map[int64]*invoiceSettlement, error) {
-	out := make(map[int64]*invoiceSettlement, len(ids))
-	if len(ids) == 0 {
-		return out, nil
-	}
-	// Load invoice_paid_amounts first; its rows take precedence over partially_paid_invoices.
-	ipaRows, err := pool.Query(ctx, `
-		SELECT posted_invoice_id, id, amount, created_at
-		FROM finance_invoices.invoice_paid_amounts
-		WHERE posted_invoice_id = ANY($1)
-		ORDER BY created_at, id`, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer ipaRows.Close()
-	for ipaRows.Next() {
-		var postedID, rowID int64
-		var amount formula.Decimal
-		var at time.Time
-		if err := ipaRows.Scan(&postedID, &rowID, &amount, &at); err != nil {
-			return nil, err
-		}
-		st := out[postedID]
-		if st == nil {
-			st = &invoiceSettlement{}
-			out[postedID] = st
-		}
-		st.settled = st.settled.Add(amount)
-		rid, when := rowID, at
-		st.partialID, st.partialAt = &rid, &when
-	}
-	if err := ipaRows.Err(); err != nil {
-		return nil, err
-	}
-	ipaRows.Close()
-
-	rows, err := pool.Query(ctx, `
-		SELECT pp.posted_invoice_id, pp.id, p.amount, p.datetime
-		FROM finance_invoices.partially_paid_invoices pp
-		JOIN finance_payments.payments p ON p.id = pp.payment_id
-		WHERE pp.posted_invoice_id = ANY($1)
-		ORDER BY p.datetime, pp.id`, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	hasOverride := make(map[int64]bool, len(out))
-	for pid := range out {
-		hasOverride[pid] = true
-	}
-	for rows.Next() {
-		var postedID, rowID int64
-		var amount formula.Decimal
-		var at time.Time
-		if err := rows.Scan(&postedID, &rowID, &amount, &at); err != nil {
-			return nil, err
-		}
-		if hasOverride[postedID] {
-			continue
-		}
-		st := out[postedID]
-		if st == nil {
-			st = &invoiceSettlement{}
-			out[postedID] = st
-		}
-		st.settled = st.settled.Add(amount)
-		rid, when := rowID, at
-		// Rows come ordered by payment datetime, so the last one is the latest.
-		st.partialID, st.partialAt = &rid, &when
-	}
-	return out, rows.Err()
-}
-
 // loadInvoiceRows implements LoadInvoiceRowsFunc.
 func loadInvoiceRows(ctx context.Context, pool *pgxpool.Pool, refs []InvoiceRef) ([]InvoiceRow, error) {
 	if len(refs) == 0 {
@@ -245,10 +162,6 @@ func loadInvoiceRows(ctx context.Context, pool *pgxpool.Pool, refs []InvoiceRef)
 	if err != nil {
 		return nil, err
 	}
-	settlements, err := loadSettlements(ctx, pool, postedIDs)
-	if err != nil {
-		return nil, err
-	}
 
 	out := make([]InvoiceRow, 0, len(refs))
 	for _, ref := range refs {
@@ -273,18 +186,13 @@ func loadInvoiceRows(ctx context.Context, pool *pgxpool.Pool, refs []InvoiceRef)
 				id := cid
 				row.CancelledID = &id
 			} else {
-				st := settlements[ref.ID]
-				if st == nil {
-					st = &invoiceSettlement{}
-				}
-				row.OpenBalance = f.total.Sub(st.settled)
-				switch {
-				case f.status == StatusPaid:
+				row.OpenBalance = f.total
+				switch f.status {
+				case StatusPaid:
 					row.Status = InvoiceStatusPaid
 					row.OpenBalance = formula.Zero
-				case st.partialID != nil || f.status == StatusPartiallyPaid:
+				case StatusPartiallyPaid:
 					row.Status = InvoiceStatusPartial
-					row.PartialID, row.PaymentDatetime = st.partialID, st.partialAt
 				}
 			}
 		}

@@ -58,6 +58,8 @@ func TestPurchaseRoutesAndValidation422(t *testing.T) {
 	app.SetItem(&map[string]any{}, "finance_accounts", "sidebar_items")
 	app.SetItem(&map[string]any{}, "finance_accounts", "preferences_addons")
 	app.SetItem(&map[string]any{}, "finance_accounts", "source_docs")
+	app.SetItem(&map[string]any{}, "finance_transacting_parties", "sidebar_items")
+	app.SetItem(&map[string]any{}, "finance_transacting_parties", "journal_sections")
 	app.SetItem(testGuard, "users", "guards", "auth")
 	app.SetItem(testCurrentUser, "users", "current_user")
 	app.SetItem(&map[string]webcomponents.Component{}, "web_components")

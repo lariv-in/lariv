@@ -109,7 +109,7 @@ Plugin dependencies (`GetPlugin().Dependencies`, 22 total):
 | `finance_invoices.services.update_quotation` | `UpdateQuotationFunc` | Replaces a quotation's header, taxes, lines, and payment term. |
 | `finance_invoices.services.delete_quotation` | `DeleteQuotationFunc` | Deletes a quotation by ID (`pgx.ErrNoRows` if absent). |
 | `finance_invoices.services.search_invoices` | `SearchInvoicesFunc` | Plain-text search across one tab (`limit` default 20, max 100). |
-| `finance_invoices.services.get_invoice` | `GetInvoiceFunc` | Loads full `InvoiceDetail` (totals, taxes, lines, and posted cancellation/payment state). |
+| `finance_invoices.services.get_invoice` | `GetInvoiceFunc` | Loads full `InvoiceDetail` (totals, taxes, lines, workflow `Status`, and lifecycle/settlement `State`). |
 | `finance_invoices.services.statement_entries` | `financeparties.StatementEntriesFunc` | Returns non-cancelled posted invoices for a party's account statement. |
 
 ### Sibling Integrations Written & Bus Keys Read

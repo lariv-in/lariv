@@ -19,7 +19,6 @@ import (
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	financecreditnotes "github.com/lariv-in/lariv/plugins/finance_creditnotes/lib"
 	"github.com/lariv-in/lariv/plugins/finance_invoices/lib/fragments"
-	financepayments "github.com/lariv-in/lariv/plugins/finance_payments/lib"
 	financeparties "github.com/lariv-in/lariv/plugins/finance_transacting_parties/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 )
@@ -42,8 +41,8 @@ func sourceDocDetailHref(app *core.App, docType string, id int64) string {
 
 // Install registers invoice search models, schema migrations, bus services,
 // HTML fragments, guarded HTTP routes, and sibling accounting integrations
-// (finance_accounts sidebar/preferences/source-doc handler, credit-note and
-// payment delete/preview hooks when present, and transacting-party links/journal section).
+// (finance_accounts sidebar/preferences/source-doc handler, credit-note
+// delete/preview hooks when present, and transacting-party links/journal section).
 func Install(app *core.App) error {
 	if app == nil {
 		return errors.New("app is nil")
@@ -103,16 +102,6 @@ func Install(app *core.App) error {
 			return generatePostedInvoiceJournalEntryItems(ctx, app, tx, id)
 		},
 		DeleteSourceDoc: func(ctx context.Context, tx pgx.Tx, id int64) error {
-			if _, err := tx.Exec(ctx, `DELETE FROM finance_invoices.invoice_paid_amounts WHERE posted_invoice_id = $1`, id); err != nil {
-				return err
-			}
-			// Deprecated: paid_invoices cleanup retained purely for FK safety on historical rows.
-			if _, err := tx.Exec(ctx, `DELETE FROM finance_invoices.paid_invoices WHERE posted_invoice_id = $1`, id); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(ctx, `DELETE FROM finance_invoices.partially_paid_invoices WHERE posted_invoice_id = $1`, id); err != nil {
-				return err
-			}
 			var creditNoteID int64
 			err := tx.QueryRow(ctx, `SELECT credit_note_id FROM finance_invoices.cancelled_invoices WHERE posted_invoice_id = $1`, id).Scan(&creditNoteID)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -135,63 +124,6 @@ func Install(app *core.App) error {
 				return nil, err
 			}
 			var out []financeaccounts.DependentDoc
-			ipaRows, err := pool.Query(ctx, `
-				SELECT ipa.amount::text, ipa.payment_id, COALESCE(p.number, '')
-				FROM finance_invoices.invoice_paid_amounts ipa
-				LEFT JOIN finance_payments.payments p ON p.id = ipa.payment_id
-				WHERE ipa.posted_invoice_id = $1
-				ORDER BY ipa.id`, id)
-			if err != nil {
-				return nil, err
-			}
-			for ipaRows.Next() {
-				var amtStr, pNum string
-				var pID int64
-				if err := ipaRows.Scan(&amtStr, &pID, &pNum); err != nil {
-					ipaRows.Close()
-					return nil, err
-				}
-				out = append(out, financeaccounts.DependentDoc{
-					Label: "Partially Paid Amount (will be removed)",
-					Value: fmt.Sprintf("%s (payment %s #%d)", amtStr, pNum, pID),
-					Href:  sourceDocDetailHref(app, financepayments.PaymentSourceDocType, pID),
-				})
-			}
-			ipaRows.Close()
-			if err := ipaRows.Err(); err != nil {
-				return nil, err
-			}
-			// Deprecated: paid_invoices link preview retained for historical rows.
-			rows, err := pool.Query(ctx, `
-				SELECT 'Paid Invoice Link (will be removed)', p.id, p.number
-				FROM finance_invoices.paid_invoices pi
-				JOIN finance_payments.payments p ON p.id = pi.payment_id
-				WHERE pi.posted_invoice_id = $1
-				UNION ALL
-				SELECT 'Partially Paid Invoice Link (will be removed)', p.id, p.number
-				FROM finance_invoices.partially_paid_invoices pp
-				JOIN finance_payments.payments p ON p.id = pp.payment_id
-				WHERE pp.posted_invoice_id = $1`, id)
-			if err != nil {
-				return nil, err
-			}
-			for rows.Next() {
-				var label, pNum string
-				var pID int64
-				if err := rows.Scan(&label, &pID, &pNum); err != nil {
-					rows.Close()
-					return nil, err
-				}
-				out = append(out, financeaccounts.DependentDoc{
-					Label: label,
-					Value: fmt.Sprintf("%s (#%d)", pNum, pID),
-					Href:  sourceDocDetailHref(app, financepayments.PaymentSourceDocType, pID),
-				})
-			}
-			rows.Close()
-			if err := rows.Err(); err != nil {
-				return nil, err
-			}
 			var cid, cnID int64
 			var cNum, cnNum string
 			err = pool.QueryRow(ctx, `
@@ -247,102 +179,6 @@ func Install(app *core.App) error {
 				Href:  routePath(app, nameCancelledDetail, "id", strconv.FormatInt(cid, 10)),
 			}}, nil
 		}), "finance_creditnotes", "preview_delete_hooks", "finance_invoices")
-	}
-	if _, ok := app.GetItem[*map[string]any]("finance_payments", "preview_delete_hooks"); ok {
-		app.SetItem(financepayments.PreviewDeletePaymentHook(func(ctx context.Context, paymentID int64) ([]financeaccounts.DependentDoc, error) {
-			pool, err := poolFromBus(app)
-			if err != nil {
-				return nil, err
-			}
-			var out []financeaccounts.DependentDoc
-			ipaRows, err := pool.Query(ctx, `
-				SELECT p.id, p.number, ipa.amount::text
-				FROM finance_invoices.invoice_paid_amounts ipa
-				JOIN finance_invoices.posted_invoices p ON p.id = ipa.posted_invoice_id
-				WHERE ipa.payment_id = $1
-				ORDER BY ipa.id`, paymentID)
-			if err != nil {
-				return nil, err
-			}
-			for ipaRows.Next() {
-				var invID int64
-				var invNum, amtStr string
-				if err := ipaRows.Scan(&invID, &invNum, &amtStr); err != nil {
-					ipaRows.Close()
-					return nil, err
-				}
-				out = append(out, financeaccounts.DependentDoc{
-					Label: "Partially Paid Invoice Amount (blocks deletion)",
-					Value: fmt.Sprintf("%s (#%d, %s)", invNum, invID, amtStr),
-					Href:  routePath(app, namePostedDetail, "id", strconv.FormatInt(invID, 10)),
-				})
-			}
-			ipaRows.Close()
-			if err := ipaRows.Err(); err != nil {
-				return nil, err
-			}
-			// Deprecated: paid_invoices link preview retained for historical rows.
-			rows, err := pool.Query(ctx, `
-				SELECT 'Paid Invoice Link (will be removed)', p.id, p.number
-				FROM finance_invoices.paid_invoices pi
-				JOIN finance_invoices.posted_invoices p ON p.id = pi.posted_invoice_id
-				WHERE pi.payment_id = $1
-				UNION ALL
-				SELECT 'Partially Paid Invoice Link (will be removed)', p.id, p.number
-				FROM finance_invoices.partially_paid_invoices pp
-				JOIN finance_invoices.posted_invoices p ON p.id = pp.posted_invoice_id
-				WHERE pp.payment_id = $1`, paymentID)
-			if err != nil {
-				return nil, err
-			}
-			defer rows.Close()
-			for rows.Next() {
-				var label, invNum string
-				var invID int64
-				if err := rows.Scan(&label, &invID, &invNum); err != nil {
-					return nil, err
-				}
-				out = append(out, financeaccounts.DependentDoc{
-					Label: label,
-					Value: fmt.Sprintf("%s (#%d)", invNum, invID),
-					Href:  routePath(app, namePostedDetail, "id", strconv.FormatInt(invID, 10)),
-				})
-			}
-			return out, rows.Err()
-		}), "finance_payments", "preview_delete_hooks", "finance_invoices")
-	}
-
-	if _, ok := app.GetItem[*map[string]any]("finance_payments", "before_delete_hooks"); ok {
-		app.SetItem(financepayments.BeforeDeletePaymentHook(func(ctx context.Context, tx pgx.Tx, paymentID int64) error {
-			var linkedCount int
-			if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM finance_invoices.invoice_paid_amounts WHERE payment_id = $1`, paymentID).Scan(&linkedCount); err != nil {
-				return err
-			}
-			if linkedCount > 0 {
-				return fmt.Errorf("cannot delete payment #%d: it is linked to %d posted invoice payment record(s); remove those links first", paymentID, linkedCount)
-			}
-			var ppID int64
-			err := tx.QueryRow(ctx, `SELECT id FROM finance_invoices.partially_paid_invoices WHERE payment_id = $1`, paymentID).Scan(&ppID)
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
-			if err == nil {
-				if _, err := tx.Exec(ctx, `UPDATE finance_invoices.partially_paid_invoices SET prior_partially_paid_invoice_id = NULL WHERE prior_partially_paid_invoice_id = $1`, ppID); err != nil {
-					return err
-				}
-				if _, err := tx.Exec(ctx, `UPDATE finance_invoices.paid_invoices SET prior_partially_paid_invoice_id = NULL WHERE prior_partially_paid_invoice_id = $1`, ppID); err != nil {
-					return err
-				}
-				if _, err := tx.Exec(ctx, `DELETE FROM finance_invoices.partially_paid_invoices WHERE id = $1`, ppID); err != nil {
-					return err
-				}
-			}
-			// Deprecated: paid_invoices cleanup retained purely for FK safety on historical rows.
-			if _, err := tx.Exec(ctx, `DELETE FROM finance_invoices.paid_invoices WHERE payment_id = $1`, paymentID); err != nil {
-				return err
-			}
-			return nil
-		}), "finance_payments", "before_delete_hooks", "finance_invoices")
 	}
 
 	app.SetItem(financeparties.TransactingPartySidebarLink{

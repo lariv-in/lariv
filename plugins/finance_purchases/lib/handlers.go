@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
@@ -17,6 +19,7 @@ import (
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	"github.com/lariv-in/lariv/plugins/finance_purchases/lib/fragments"
+	financeparties "github.com/lariv-in/lariv/plugins/finance_transacting_parties/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
@@ -25,9 +28,9 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
-func transactingPartyLabel(app *core.App, r *http.Request, id int64) string {
+func transactingPartyLabel(app *core.App, ctx context.Context, id int64) string {
 	if fn, ok := app.GetItem[party.TransactingPartyDisplayNameFunc]("transacting_party", "services", "display_name"); ok && fn != nil {
-		if name := fn(r.Context(), id); name != "" {
+		if name := fn(ctx, id); name != "" {
 			return name
 		}
 	}
@@ -68,14 +71,58 @@ func cancelledListPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPurchaseListPage(app, w, r, "cancelled")
 }
 
-func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Request, tab string) {
-	pool, err := poolFromBus(app)
-	if err != nil {
-		internalError(w, "renderPurchaseListPage pool", err)
+func transactingPartyPurchasesPage(app *core.App, w http.ResponseWriter, r *http.Request) {
+	partyID := parsePositiveInt64(r.PathValue("id"))
+	if partyID <= 0 {
+		http.NotFound(w, r)
 		return
 	}
-	title := "Draft Purchases"
+	renderPurchaseListPageFor(app, w, r, "posted", partyID)
+}
+
+func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Request, tab string) {
+	renderPurchaseListPageFor(app, w, r, tab, 0)
+}
+
+// renderPurchaseListPageFor lists purchases of tab. A positive partyID scopes the list to one
+// transacting party and renders it inside that party's navigation.
+func renderPurchaseListPageFor(app *core.App, w http.ResponseWriter, r *http.Request, tab string, partyID int64) {
+	view, err := purchaseHubView(r.Context(), app, financecommon.RequestValues(r), tab, partyID, "")
+	if err != nil {
+		internalError(w, "renderPurchaseListPage", err)
+		return
+	}
 	activeKey := "purchases-drafts"
+	switch tab {
+	case "posted":
+		activeKey = "purchases-posted"
+	case "cancelled":
+		activeKey = "purchases-cancelled"
+	}
+	crumbs := []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: view.Title}}
+	sidebar := accountingSidebar(app, activeKey)
+	if partyID > 0 {
+		if pc, ps, ok := partyChrome(app, r, partyID, "purchases", "Purchases"); ok {
+			crumbs, sidebar = pc, ps
+		}
+	}
+	renderPage(app, w, r, fragments.Page{
+		Title:   view.Title,
+		Crumbs:  crumbs,
+		Sidebar: sidebar,
+		Main:    fragments.HubPage(view),
+	})
+}
+
+// purchaseHubView builds the purchase table of tab for the query values vals. A positive partyID scopes
+// it to one transacting party, with every control (search, sort, columns, paging) pointing at that
+// party's purchases page. storageKey overrides the table's localStorage key when not empty.
+func purchaseHubView(ctx context.Context, app *core.App, vals url.Values, tab string, partyID int64, storageKey string) (fragments.HubView, error) {
+	pool, err := poolFromBus(app)
+	if err != nil {
+		return fragments.HubView{}, err
+	}
+	title := "Draft Purchases"
 	action := routePath(app, nameDraftsList)
 	createHref := routePath(app, nameDraftCreate)
 	createLabel := "New draft purchase"
@@ -83,20 +130,20 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 	switch tab {
 	case "posted":
 		title = "Posted Purchases"
-		activeKey = "purchases-posted"
 		action = routePath(app, namePostedList)
 		createHref = ""
 		createLabel = ""
 		emptyText = "No posted purchases found."
 	case "cancelled":
 		title = "Cancelled Purchases"
-		activeKey = "purchases-cancelled"
 		action = routePath(app, nameCancelledList)
 		createHref = ""
 		createLabel = ""
 		emptyText = "No cancelled purchases found."
 	}
-	vals := financecommon.RequestValues(r)
+	if partyID > 0 {
+		action = routePath(app, nameTransactingPartyPurchases, "id", strconv.FormatInt(partyID, 10))
+	}
 	q := strings.TrimSpace(vals.Get("q"))
 	sortKey, _, sortDir := financecommon.ParseSort(vals.Get("sort"), map[string]string{
 		"id":                "id",
@@ -132,25 +179,22 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 		summaries []PurchaseSummary
 		searchErr string
 	)
-	filter, err := newPurchaseFilter(r.Context(), app, pool, tab, q)
+	filter, err := newPurchaseFilter(ctx, app, pool, tab, q)
 	if se, ok := errors.AsType[pgdb.SearchError](err); ok {
 		searchErr = se.Message
 	} else if err != nil {
-		internalError(w, "renderPurchaseListPage filter", err)
-		return
+		return fragments.HubView{}, err
 	}
 	if searchErr == "" {
-		if total, err = countPurchases(r.Context(), pool, tab, filter); err != nil {
-			internalError(w, "renderPurchaseListPage count", err)
-			return
+		if total, err = countPurchases(ctx, pool, tab, filter, partyID); err != nil {
+			return fragments.HubView{}, err
 		}
 	}
 	pages := financecommon.PageCount(total, pageSize)
 	page := min(financecommon.ParsePage(vals.Get("page")), pages)
 	if searchErr == "" {
-		if summaries, err = searchPurchasesPage(r.Context(), pool, tab, filter, sortKey, sortDir, pageSize, (page-1)*pageSize); err != nil {
-			internalError(w, "renderPurchaseListPage query", err)
-			return
+		if summaries, err = searchPurchasesPage(ctx, pool, tab, filter, partyID, sortKey, sortDir, pageSize, (page-1)*pageSize); err != nil {
+			return fragments.HubView{}, err
 		}
 	}
 	var prevHref, nextHref string
@@ -179,7 +223,7 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 		if s.DeliveryDate != nil {
 			delivDate = s.DeliveryDate.Format("2006-01-02")
 		}
-		vnodeName, _ := vnodeLabelAndHref(r.Context(), app, s.VNodeID)
+		vnodeName, _ := vnodeLabelAndHref(ctx, app, s.VNodeID)
 		rows = append(rows, fragments.HubRow{
 			IDText:           idStr,
 			Href:             href,
@@ -187,8 +231,8 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 			DeleteHref:       deleteHref,
 			InternalNumber:   s.InternalNumber,
 			Number:           s.Number,
-			TransactingParty: transactingPartyLabel(app, r, s.TransactingPartyID),
-			Date:             s.Datetime.In(usersLib.Location(app, r.Context())).Format("2006-01-02"),
+			TransactingParty: transactingPartyLabel(app, ctx, s.TransactingPartyID),
+			Date:             s.Datetime.In(usersLib.Location(app, ctx)).Format("2006-01-02"),
 			DeliveryDate:     delivDate,
 			References:       financecommon.FormatReferences(s.References),
 			PaymentReference: s.PaymentReference,
@@ -198,43 +242,41 @@ func renderPurchaseListPage(app *core.App, w http.ResponseWriter, r *http.Reques
 			Total:            s.Total.FormatFixed(2),
 		})
 	}
-	renderPage(app, w, r, fragments.Page{
-		Title:   title,
-		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: title}},
-		Sidebar: accountingSidebar(app, activeKey),
-		Main: fragments.HubPage(fragments.HubView{
-			Title:                title,
-			StorageKey:           "finance-purchases-" + tab,
-			CreateHref:           createHref,
-			CreateLabel:          createLabel,
-			Action:               action,
-			Query:                q,
-			Sort:                 strings.TrimSpace(vals.Get("sort")),
-			Schema:               purchaseSearchSchema(app, tab),
-			Error:                searchErr,
-			EmptyText:            emptyText,
-			DefaultColumns:       webcomponents.DefaultColumns(purchaseSpecs),
-			Columns:              cols,
-			Enabled:              enabledCols,
-			Rows:                 rows,
-			Page:                 page,
-			Pages:                pages,
-			PageSize:             pageSize,
-			PrevHref:             prevHref,
-			NextHref:             nextHref,
-			SortInternalNumber:   financecommon.BuildSortHeader(action, vals, "Internal Number", "internal_number", sortKey, sortDir),
-			SortNumber:           financecommon.BuildSortHeader(action, vals, "Number", "number", sortKey, sortDir),
-			SortTransactingParty: financecommon.BuildSortHeader(action, vals, "Transacting party", "transacting_party", sortKey, sortDir),
-			SortDate:             financecommon.BuildSortHeader(action, vals, "Date", "date", sortKey, sortDir),
-			SortDeliveryDate:     financecommon.BuildSortHeader(action, vals, "Delivery Date", "delivery_date", sortKey, sortDir),
-			SortReferences:       financecommon.BuildSortHeader(action, vals, "References", "references", sortKey, sortDir),
-			SortPaymentReference: financecommon.BuildSortHeader(action, vals, "Payment Ref", "payment_reference", sortKey, sortDir),
-			SortBankAccount:      financecommon.BuildSortHeader(action, vals, "Bank Account", "bank_account", sortKey, sortDir),
-			SortVNode:            financecommon.BuildSortHeader(action, vals, "Attachment", "vnode", sortKey, sortDir),
-			SortRemarks:          financecommon.BuildSortHeader(action, vals, "Remarks", "remarks", sortKey, sortDir),
-			SortTotal:            financecommon.BuildSortHeader(action, vals, "Total", "total", sortKey, sortDir),
-		}),
-	})
+	if storageKey == "" {
+		storageKey = "finance-purchases-" + tab
+	}
+	return fragments.HubView{
+		Title:                title,
+		StorageKey:           storageKey,
+		CreateHref:           createHref,
+		CreateLabel:          createLabel,
+		Action:               action,
+		Query:                q,
+		Sort:                 strings.TrimSpace(vals.Get("sort")),
+		Schema:               purchaseSearchSchema(app, tab),
+		Error:                searchErr,
+		EmptyText:            emptyText,
+		DefaultColumns:       webcomponents.DefaultColumns(purchaseSpecs),
+		Columns:              cols,
+		Enabled:              enabledCols,
+		Rows:                 rows,
+		Page:                 page,
+		Pages:                pages,
+		PageSize:             pageSize,
+		PrevHref:             prevHref,
+		NextHref:             nextHref,
+		SortInternalNumber:   financecommon.BuildSortHeader(action, vals, "Internal Number", "internal_number", sortKey, sortDir),
+		SortNumber:           financecommon.BuildSortHeader(action, vals, "Number", "number", sortKey, sortDir),
+		SortTransactingParty: financecommon.BuildSortHeader(action, vals, "Transacting party", "transacting_party", sortKey, sortDir),
+		SortDate:             financecommon.BuildSortHeader(action, vals, "Date", "date", sortKey, sortDir),
+		SortDeliveryDate:     financecommon.BuildSortHeader(action, vals, "Delivery Date", "delivery_date", sortKey, sortDir),
+		SortReferences:       financecommon.BuildSortHeader(action, vals, "References", "references", sortKey, sortDir),
+		SortPaymentReference: financecommon.BuildSortHeader(action, vals, "Payment Ref", "payment_reference", sortKey, sortDir),
+		SortBankAccount:      financecommon.BuildSortHeader(action, vals, "Bank Account", "bank_account", sortKey, sortDir),
+		SortVNode:            financecommon.BuildSortHeader(action, vals, "Attachment", "vnode", sortKey, sortDir),
+		SortRemarks:          financecommon.BuildSortHeader(action, vals, "Remarks", "remarks", sortKey, sortDir),
+		SortTotal:            financecommon.BuildSortHeader(action, vals, "Total", "total", sortKey, sortDir),
+	}, nil
 }
 
 func defaultPurchaseBankAccount(ctx context.Context, app *core.App) (string, string) {
@@ -426,7 +468,7 @@ func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:            internalNum,
 			InternalNumber:   internalNum,
 			Number:           num,
-			TransactingParty: transactingPartyLabel(app, r, vid),
+			TransactingParty: transactingPartyLabel(app, r.Context(), vid),
 			Date:             dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
 			DeliveryDate:     financecommon.FormatOptionalDate(delivDate),
 			References:       refs,
@@ -861,7 +903,7 @@ func postedDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Title:            internalNum,
 			InternalNumber:   internalNum,
 			Number:           num,
-			TransactingParty: transactingPartyLabel(app, r, vid),
+			TransactingParty: transactingPartyLabel(app, r.Context(), vid),
 			Date:             dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
 			DeliveryDate:     financecommon.FormatOptionalDate(delivDate),
 			References:       refs,
@@ -981,7 +1023,7 @@ func cancelledDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 			Title:            internalNum + " (Cancelled)",
 			InternalNumber:   internalNum,
 			Number:           num,
-			TransactingParty: transactingPartyLabel(app, r, vid),
+			TransactingParty: transactingPartyLabel(app, r.Context(), vid),
 			Date:             dt.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
 			DeliveryDate:     financecommon.FormatOptionalDate(delivDate),
 			References:       refs,
@@ -1204,4 +1246,33 @@ func loadPurchaseDetailLines(ctx context.Context, pool *pgxpool.Pool, lineTable,
 		}
 	}
 	return lineRows, nil
+}
+
+// partyChrome loads the transacting party's own breadcrumbs and sidebar for a party-scoped page.
+// It reports !ok when lariv.finance_transacting_parties is absent or the party lookup fails.
+func partyChrome(app *core.App, r *http.Request, partyID int64, activeKey, action string) (crumbs []fragments.Crumb, sidebar templ.Component, ok bool) {
+	fn, found := app.GetItem[financeparties.PartyChromeFunc]("finance_transacting_parties", "services", "party_chrome")
+	if !found || fn == nil {
+		return nil, nil, false
+	}
+	chrome, err := fn(r.Context(), partyID, activeKey, action)
+	if err != nil {
+		return nil, nil, false
+	}
+	for _, c := range chrome.Crumbs {
+		crumbs = append(crumbs, fragments.Crumb{Label: c.Label, Href: c.Href})
+	}
+	var convert func([]financeparties.ChromeItem) []fragments.SidebarItem
+	convert = func(items []financeparties.ChromeItem) []fragments.SidebarItem {
+		out := make([]fragments.SidebarItem, 0, len(items))
+		for _, it := range items {
+			out = append(out, fragments.SidebarItem{Title: it.Title, Href: it.Href, Active: it.Active, Open: it.Open, Children: convert(it.Children)})
+		}
+		return out
+	}
+	sections := make([]fragments.SidebarSection, 0, len(chrome.Sections))
+	for _, s := range chrome.Sections {
+		sections = append(sections, fragments.SidebarSection{Title: s.Title, Items: convert(s.Items)})
+	}
+	return crumbs, fragments.Sidebar(fragments.SidebarView{Sections: sections}), true
 }

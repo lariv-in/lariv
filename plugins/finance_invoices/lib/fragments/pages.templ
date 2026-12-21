@@ -237,10 +237,6 @@ templ DetailPage(v DetailView) {
 				<lariv-field-text label="Taxes">{ v.TaxLabels }</lariv-field-text>
 			}
 			<lariv-field-text label="Pre-Tax Total">{ v.Total }</lariv-field-text>
-			if len(v.PaidAmounts) > 0 {
-				<lariv-field-text label="Paid Amount">{ v.PaidAmount }</lariv-field-text>
-				<lariv-field-text label="Remaining Balance">{ v.RemainingBalance }</lariv-field-text>
-			}
 			if v.EntryHref != "" {
 				<lariv-field-link label="Journal entry" href={ v.EntryHref }>Entry #{ v.EntryID }</lariv-field-link>
 			}
@@ -336,30 +332,6 @@ templ DetailPage(v DetailView) {
 				</div>
 			</lariv-table>
 		}
-		if len(v.PaidAmounts) > 0 {
-			<lariv-table title="Paid Amounts" views="list" view="list" storage-key="finance-invoice-detail-paid-amounts">
-				<div slot="displays" data-view="list">
-					<lariv-table-list-content>
-						<lariv-table-row header>
-							<span>Amount</span>
-							<span>Payment</span>
-							<span>Recorded At</span>
-						</lariv-table-row>
-						for _, pa := range v.PaidAmounts {
-							<lariv-table-row>
-								<span>{ pa.Amount }</span>
-								if pa.PaymentHref != "" {
-									<a href={ pa.PaymentHref } data-lariv-reload>{ pa.PaymentNumber }</a>
-								} else {
-									<span>—</span>
-								}
-								<span>{ pa.CreatedAt }</span>
-							</lariv-table-row>
-						}
-					</lariv-table-list-content>
-				</div>
-			</lariv-table>
-		}
 	</lariv-container-column>
 }
 
@@ -433,103 +405,6 @@ templ PostForm(v PostFormView) {
 		</lariv-container-column>
 		<lariv-container-row slot="actions">
 			<lariv-button-submit fit label={ v.Submit } variant="primary"></lariv-button-submit>
-		</lariv-container-row>
-	</lariv-form>
-}
-
-templ PostedPaymentsPage(v PostedPaymentsView) {
-	<lariv-container-column>
-		<lariv-detail-header title={ v.Title }>
-			if v.CreateHref != "" {
-				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="Add Payment" title="Add Payment" shape="square" variant="primary"></lariv-button-modal>
-			}
-		</lariv-detail-header>
-		<lariv-detail>
-			<lariv-field-text label="Invoice">{ v.InvoiceNumber }</lariv-field-text>
-			if v.Status != "" {
-				<lariv-field-text label="Status">
-					@statusBadge(v.Status, v.StatusColor)
-				</lariv-field-text>
-			}
-			<lariv-field-text label="Invoice Total">{ v.Total }</lariv-field-text>
-			<lariv-field-text label="Paid Amount">{ v.PaidAmount }</lariv-field-text>
-			<lariv-field-text label="Remaining Balance">{ v.RemainingBalance }</lariv-field-text>
-		</lariv-detail>
-		<lariv-table title="Payments" views="list" view="list" storage-key="finance-invoice-posted-payments">
-			if v.CreateHref != "" {
-				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="Add Payment" shape="square" size="sm" variant="plain"></lariv-button-modal>
-			}
-			<div slot="displays" data-view="list">
-				<lariv-table-list-content>
-					<lariv-table-row header>
-						<span>Amount</span>
-						<span>Payment</span>
-						<span>Recorded At</span>
-					</lariv-table-row>
-					for _, row := range v.Rows {
-						<lariv-table-row href={ row.EditHref }>
-							<span>{ row.Amount }</span>
-							if row.PaymentHref != "" {
-								<a href={ row.PaymentHref } data-lariv-reload>{ row.PaymentNumber }</a>
-							} else {
-								<span>{ row.PaymentNumber }</span>
-							}
-							<span>{ row.CreatedAt }</span>
-							if row.EditHref != "" || row.DeleteHref != "" {
-								<div slot="context-menu">
-									if row.EditHref != "" {
-										<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
-									}
-									if row.DeleteHref != "" {
-										<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
-									}
-								</div>
-							}
-						</lariv-table-row>
-					}
-				</lariv-table-list-content>
-				if len(v.Rows) == 0 {
-					<lariv-field-subtitle>No payments linked to this invoice.</lariv-field-subtitle>
-				}
-			</div>
-		</lariv-table>
-	</lariv-container-column>
-}
-
-func partiallyPaidSubmitLabel(label string) string {
-	if label != "" {
-		return label
-	}
-	return "Save Partially Paid"
-}
-
-templ PartiallyPaidForm(v PartiallyPaidFormView) {
-	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
-		<lariv-container-column slot="inputs">
-			<lariv-container-error message={ v.Error }></lariv-container-error>
-			if v.InvoiceNumber != "" {
-				<lariv-field-text label="Invoice">{ v.InvoiceNumber }</lariv-field-text>
-			}
-			if v.InvoiceTotal != "" {
-				<lariv-field-text label="Invoice Total">{ v.InvoiceTotal }</lariv-field-text>
-			}
-			<lariv-input-foreign-key
-				id="partial_payment"
-				name="payment_id"
-				label="Payment"
-				value={ v.PaymentID }
-				display={ v.PaymentDisplay }
-				href={ v.PaymentPicker }
-				placeholder="Select payment…"
-				required
-			></lariv-input-foreign-key>
-			<lariv-input-text name="amount" label="Paid Amount" value={ v.Amount } required></lariv-input-text>
-		</lariv-container-column>
-		<lariv-container-row slot="actions">
-			<lariv-button-submit fit label={ partiallyPaidSubmitLabel(v.SubmitLabel) }></lariv-button-submit>
-			if v.DeleteHref != "" {
-				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
-			}
 		</lariv-container-row>
 	</lariv-form>
 }

@@ -90,6 +90,7 @@ func buildChatView(ctx context.Context, app *core.App, pool *pgxpool.Pool, actor
 		SessionTitle:    title,
 		WSURL:           routeHref(app, nameChatWS, sess.ID),
 		UploadURL:       routeHref(app, nameChatUpload),
+		ExportURL:       routeHref(app, nameSessionExport, sess.ID),
 		HistoryPanelURL: routeHref(app, nameHistoryPanel),
 		ContextUsed:     FormatTokenCount(cu.Used),
 		ContextMax:      FormatTokenCount(cu.Max),
@@ -378,6 +379,7 @@ func handleHistoryList(app *core.App, w http.ResponseWriter, r *http.Request) {
 	view := &fragments.HistoryView{
 		ActionURL:  routeHref(app, nameHistory),
 		NewChatURL: routeHref(app, nameChat),
+		ImportURL:  routeHref(app, nameSessionImportGet),
 		Query:      query,
 		SchemaJSON: schema,
 		Columns:    colOpts,
@@ -509,6 +511,113 @@ func handleSessionDelete(app *core.App, w http.ResponseWriter, r *http.Request) 
 	}
 	if err := DeleteSession(r.Context(), pool, id, actor.UserID, actor.Superuser); err != nil {
 		serverError(w, err)
+		return
+	}
+	http.Redirect(w, r, routeHref(app, nameHistory), http.StatusSeeOther)
+}
+
+func handleChatExport(app *core.App, w http.ResponseWriter, r *http.Request) {
+	actor, ok := currentActor(app, r)
+	if !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	id, err := parseIDParam(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	pool, err := dbPool(app)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	data, filename, found, err := ExportChatJSON(r.Context(), pool, id, actor.UserID, actor.Superuser)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if !found {
+		http.Error(w, "session not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	_, _ = w.Write(data)
+}
+
+func handleChatImportGet(app *core.App, w http.ResponseWriter, r *http.Request) {
+	actor, ok := currentActor(app, r)
+	if !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title: "Import Chat",
+		Modal: true,
+		Breadcrumbs: []fragments.Breadcrumb{
+			{Label: "Assistant", Href: routeHref(app, nameChat)},
+			{Label: "History", Href: routeHref(app, nameHistory)},
+			{Label: "Import"},
+		},
+		SidebarMenus: buildSidebarMenus(app, actor, "history"),
+		ChatImport: &fragments.ChatImportView{
+			ActionURL: routeHref(app, nameSessionImportPost),
+		},
+	})
+}
+
+func handleChatImportPost(app *core.App, w http.ResponseWriter, r *http.Request) {
+	actor, ok := currentActor(app, r)
+	if !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	view := &fragments.ChatImportView{ActionURL: routeHref(app, nameSessionImportPost)}
+	renderErr := func(msg string) {
+		view.Error = msg
+		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
+			Title: "Import Chat",
+			Breadcrumbs: []fragments.Breadcrumb{
+				{Label: "Assistant", Href: routeHref(app, nameChat)},
+				{Label: "History", Href: routeHref(app, nameHistory)},
+				{Label: "Import"},
+			},
+			SidebarMenus: buildSidebarMenus(app, actor, "history"),
+			ChatImport:   view,
+		})
+	}
+	if err := r.ParseMultipartForm(MaxUploadBytes); err != nil {
+		renderErr(err.Error())
+		return
+	}
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		renderErr("Please select a JSON file.")
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, MaxUploadBytes+1))
+	if err != nil {
+		renderErr(err.Error())
+		return
+	}
+	if len(data) > MaxUploadBytes {
+		renderErr("File is too large.")
+		return
+	}
+	exp, err := parseChatExport(data)
+	if err != nil {
+		renderErr(err.Error())
+		return
+	}
+	pool, err := dbPool(app)
+	if err != nil {
+		renderErr(err.Error())
+		return
+	}
+	if _, err := importChatExport(r.Context(), pool, actor.UserID, exp); err != nil {
+		renderErr(err.Error())
 		return
 	}
 	http.Redirect(w, r, routeHref(app, nameHistory), http.StatusSeeOther)

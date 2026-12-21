@@ -638,7 +638,7 @@ func searchPurchasesSorted(ctx context.Context, pool *pgxpool.Pool, tab, query, 
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
-	return searchPurchasesPage(ctx, pool, tab, purchaseFilter{Needle: pgdb.LikePattern(query)}, sortKey, sortDir, limit, 0)
+	return searchPurchasesPage(ctx, pool, tab, purchaseFilter{Needle: pgdb.LikePattern(query)}, 0, sortKey, sortDir, limit, 0)
 }
 
 // purchaseFilter narrows a purchase list by its search box. Plain text is a substring match on the
@@ -712,31 +712,34 @@ func (f purchaseFilter) apply(sqlStr, tab string, paramBase int, grouped bool) (
 }
 
 // countPurchases returns how many purchases of tab match query, ignoring paging.
-func countPurchases(ctx context.Context, pool *pgxpool.Pool, tab string, f purchaseFilter) (int64, error) {
+func countPurchases(ctx context.Context, pool *pgxpool.Pool, tab string, f purchaseFilter, partyID int64) (int64, error) {
 	var sqlStr string
 	switch tab {
 	case "posted":
 		sqlStr = `SELECT COUNT(*) FROM finance_purchases.posted_purchases p
 			WHERE NOT EXISTS (SELECT 1 FROM finance_purchases.cancelled_purchases c WHERE c.posted_purchase_id = p.id)
-			  AND ($1 = '' OR ` + purchasePlainSQL(tab, "p") + `)`
+			  AND ($1 = '' OR ` + purchasePlainSQL(tab, "p") + `)
+			  AND ($2::bigint = 0 OR p.transacting_party_id = $2)`
 	case "cancelled":
 		sqlStr = `SELECT COUNT(*) FROM finance_purchases.cancelled_purchases c
-			WHERE ($1 = '' OR ` + purchasePlainSQL(tab, "c") + `)`
+			WHERE ($1 = '' OR ` + purchasePlainSQL(tab, "c") + `)
+			  AND ($2::bigint = 0 OR c.transacting_party_id = $2)`
 	default:
 		sqlStr = `SELECT COUNT(*) FROM finance_purchases.draft_purchases d
 			WHERE NOT EXISTS (SELECT 1 FROM finance_purchases.posted_purchases p WHERE p.draft_purchase_id = d.id)
-			  AND ($1 = '' OR ` + purchasePlainSQL(tab, "d") + `)`
+			  AND ($1 = '' OR ` + purchasePlainSQL(tab, "d") + `)
+			  AND ($2::bigint = 0 OR d.transacting_party_id = $2)`
 	}
-	sqlStr, extra := f.apply(sqlStr, tab, 1, false)
+	sqlStr, extra := f.apply(sqlStr, tab, 2, false)
 	var n int64
-	if err := pool.QueryRow(ctx, sqlStr, append([]any{f.Needle}, extra...)...).Scan(&n); err != nil {
+	if err := pool.QueryRow(ctx, sqlStr, append([]any{f.Needle, partyID}, extra...)...).Scan(&n); err != nil {
 		return 0, err
 	}
 	return n, nil
 }
 
 // searchPurchasesPage returns one page of purchases of tab: limit rows after skipping offset.
-func searchPurchasesPage(ctx context.Context, pool *pgxpool.Pool, tab string, f purchaseFilter, sortKey, sortDir string, limit, offset int) ([]PurchaseSummary, error) {
+func searchPurchasesPage(ctx context.Context, pool *pgxpool.Pool, tab string, f purchaseFilter, partyID int64, sortKey, sortDir string, limit, offset int) ([]PurchaseSummary, error) {
 	if limit < 1 {
 		limit = 1
 	}
@@ -802,6 +805,7 @@ func searchPurchasesPage(ctx context.Context, pool *pgxpool.Pool, tab string, f 
 			LEFT JOIN finance_purchases.posted_purchase_lines l ON l.posted_purchase_id = p.id%s
 			WHERE NOT EXISTS (SELECT 1 FROM finance_purchases.cancelled_purchases c WHERE c.posted_purchase_id = p.id)
 			  AND ($1 = '' OR `+purchasePlainSQL(tab, "p")+`)
+			  AND ($4::bigint = 0 OR p.transacting_party_id = $4)
 			GROUP BY p.id ORDER BY %s LIMIT $2 OFFSET $3`, tot, extraJoins("p"), orderExpr("p", false, tot))
 	case "cancelled":
 		tot := totalExprFor("c", "finance_purchases.cancelled_purchase_lines", "cancelled_purchase_id", "finance_purchases.cancelled_purchase_line_taxes", "cancelled_purchase_line_id", "finance_purchases.cancelled_purchase_taxes", "cancelled_purchase_id")
@@ -811,6 +815,7 @@ func searchPurchasesPage(ctx context.Context, pool *pgxpool.Pool, tab string, f 
 			FROM finance_purchases.cancelled_purchases c
 			LEFT JOIN finance_purchases.cancelled_purchase_lines l ON l.cancelled_purchase_id = c.id%s
 			WHERE ($1 = '' OR `+purchasePlainSQL(tab, "c")+`)
+			  AND ($4::bigint = 0 OR c.transacting_party_id = $4)
 			GROUP BY c.id ORDER BY %s LIMIT $2 OFFSET $3`, tot, extraJoins("c"), orderExpr("c", false, tot))
 	default:
 		tot := totalExprFor("d", "finance_purchases.draft_purchase_lines", "draft_purchase_id", "finance_purchases.draft_purchase_line_taxes", "draft_purchase_line_id", "finance_purchases.draft_purchase_taxes", "draft_purchase_id")
@@ -821,10 +826,11 @@ func searchPurchasesPage(ctx context.Context, pool *pgxpool.Pool, tab string, f 
 			LEFT JOIN finance_purchases.draft_purchase_lines l ON l.draft_purchase_id = d.id%s
 			WHERE NOT EXISTS (SELECT 1 FROM finance_purchases.posted_purchases p WHERE p.draft_purchase_id = d.id)
 			  AND ($1 = '' OR `+purchasePlainSQL(tab, "d")+`)
+			  AND ($4::bigint = 0 OR d.transacting_party_id = $4)
 			GROUP BY d.id ORDER BY %s LIMIT $2 OFFSET $3`, tot, extraJoins("d"), orderExpr("d", true, tot))
 	}
-	sqlStr, extra := f.apply(sqlStr, tab, 3, true)
-	rows, err := pool.Query(ctx, sqlStr, append([]any{f.Needle, limit, offset}, extra...)...)
+	sqlStr, extra := f.apply(sqlStr, tab, 4, true)
+	rows, err := pool.Query(ctx, sqlStr, append([]any{f.Needle, limit, offset, partyID}, extra...)...)
 	if err != nil {
 		return nil, err
 	}

@@ -34,7 +34,7 @@ func installScriptBindings(app *core.App) {
 		return
 	}
 
-	regCtx("search_invoices", `search_invoices({ tab?, query?, limit? }) -> { results: [{ id, kind, number, transacting_party_id, datetime, delivery_date, references, payment_reference, bank_account_id, bank_account, remarks, total }] } // tab is "quotations" | "drafts" | "posted" | "cancelled" (default "drafts")`, func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("search_invoices", `search_invoices({ tab?, query?, limit? }) -> { results: [{ id, kind, number, status, transacting_party_id, datetime, delivery_date, due_date, references, payment_reference, bank_account_id, bank_account, remarks, total }] } // tab is "quotations" | "drafts" | "posted" | "cancelled" (default "drafts"); status is "Not Sent" | "Sent" | "Partially Paid" | "Paid"; due_date is YYYY-MM-DD|nil`, func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			var tab, q string
 			limit := 20
@@ -103,12 +103,13 @@ func installScriptBindings(app *core.App) {
 		})
 	}
 
-	const detailDocShape = `{ id, kind, status, number, created_at, updated_at, posted_at, cancelled_at, datetime, delivery_date, transacting_party_id, transacting_party, references, payment_reference, bank_account_id, bank_account, remarks, journal_id, journal_entry_id, posted_invoice_id, credit_note_id, cancelled_id, untaxed_total, tax_total, total, paid_amount, open_balance, tax_ids, taxes, lines, payments }`
-	registerGetInvoice("get_invoice", `get_invoice({ kind, id }) -> `+detailDocShape+` // kind is "quotation" | "draft" | "posted" | "cancelled"`, "")
-	registerGetInvoice("get_quotation", `get_quotation({ id }) -> `+detailDocShape, financeinvoices.KindQuotation)
-	registerGetInvoice("get_draft_invoice", `get_draft_invoice({ id }) -> `+detailDocShape, financeinvoices.KindDraft)
-	registerGetInvoice("get_posted_invoice", `get_posted_invoice({ id }) -> `+detailDocShape, financeinvoices.KindPosted)
-	registerGetInvoice("get_cancelled_invoice", `get_cancelled_invoice({ id }) -> `+detailDocShape, financeinvoices.KindCancelled)
+	const detailDocShape = `{ id, kind, status, state, number, created_at, updated_at, posted_at, cancelled_at, datetime, delivery_date, transacting_party_id, transacting_party, references, payment_reference, bank_account_id, bank_account, remarks, journal_id, journal_entry_id, posted_invoice_id, credit_note_id, cancelled_id, untaxed_total, tax_total, total, open_balance, tax_ids, taxes, lines }`
+	const detailStatusStateDoc = `status is "Not Sent" | "Sent" | "Partially Paid" | "Paid"; state is "Quotation" | "Draft" | "Posted" | "Partial" | "Paid" | "Cancelled"`
+	registerGetInvoice("get_invoice", `get_invoice({ kind, id }) -> `+detailDocShape+` // kind is "quotation" | "draft" | "posted" | "cancelled"; `+detailStatusStateDoc, "")
+	registerGetInvoice("get_quotation", `get_quotation({ id }) -> `+detailDocShape+` // `+detailStatusStateDoc, financeinvoices.KindQuotation)
+	registerGetInvoice("get_draft_invoice", `get_draft_invoice({ id }) -> `+detailDocShape+` // `+detailStatusStateDoc, financeinvoices.KindDraft)
+	registerGetInvoice("get_posted_invoice", `get_posted_invoice({ id }) -> `+detailDocShape+` // `+detailStatusStateDoc, financeinvoices.KindPosted)
+	registerGetInvoice("get_cancelled_invoice", `get_cancelled_invoice({ id }) -> `+detailDocShape+` // `+detailStatusStateDoc, financeinvoices.KindCancelled)
 }
 
 // installHITLBindings registers delete_draft_invoice, post_draft_invoice, and
@@ -197,15 +198,17 @@ func parseInvoiceKind(raw string) (financeinvoices.DetailKind, error) {
 
 // invoiceSummaryMap converts an InvoiceSummary to a JSON-subset map with
 // stringified totals, normalized references, RFC3339 datetime in loc, and
-// YYYY-MM-DD delivery_date.
+// YYYY-MM-DD delivery_date / due_date.
 func invoiceSummaryMap(r financeinvoices.InvoiceSummary, loc *time.Location) map[string]any {
 	return map[string]any{
 		"id":                   r.ID,
 		"kind":                 r.Kind,
 		"number":               r.Number,
+		"status":               r.Status,
 		"transacting_party_id": r.TransactingPartyID,
 		"datetime":             r.Datetime.In(loc).Format(time.RFC3339),
 		"delivery_date":        formatOptDate(r.DeliveryDate),
+		"due_date":             formatOptDate(r.DueDate),
 		"references":           financecommon.NormalizeReferences(r.References),
 		"payment_reference":    r.PaymentReference,
 		"bank_account_id":      r.BankAccountID,
@@ -215,9 +218,9 @@ func invoiceSummaryMap(r financeinvoices.InvoiceSummary, loc *time.Location) map
 	}
 }
 
-// invoiceDetailMap converts an InvoiceDetail (including taxes, lines, and
-// payments) to a JSON-subset map. Nil TaxIDs slices become empty []int64{}
-// so Lua receives an empty table rather than nil.
+// invoiceDetailMap converts an InvoiceDetail (including taxes and lines) to a
+// JSON-subset map. Nil TaxIDs slices become empty []int64{} so Lua receives an
+// empty table rather than nil.
 func invoiceDetailMap(d financeinvoices.InvoiceDetail, loc *time.Location) map[string]any {
 	taxes := make([]map[string]any, 0, len(d.Taxes))
 	for _, t := range d.Taxes {
@@ -259,21 +262,11 @@ func invoiceDetailMap(d financeinvoices.InvoiceDetail, loc *time.Location) map[s
 			"taxes":                 lTaxes,
 		})
 	}
-	payments := make([]map[string]any, 0, len(d.Payments))
-	for _, p := range d.Payments {
-		payments = append(payments, map[string]any{
-			"id":         p.ID,
-			"payment_id": p.PaymentID,
-			"number":     p.Number,
-			"amount":     p.Amount.String(),
-			"datetime":   p.Datetime.In(loc).Format(time.RFC3339),
-			"is_final":   p.IsFinal,
-		})
-	}
 	return map[string]any{
 		"id":                   d.ID,
 		"kind":                 string(d.Kind),
 		"status":               d.Status,
+		"state":                d.State,
 		"number":               d.Number,
 		"created_at":           formatOptTime(d.CreatedAt, loc),
 		"updated_at":           formatOptTime(d.UpdatedAt, loc),
@@ -296,12 +289,10 @@ func invoiceDetailMap(d financeinvoices.InvoiceDetail, loc *time.Location) map[s
 		"untaxed_total":        d.UntaxedTotal.String(),
 		"tax_total":            d.TaxTotal.String(),
 		"total":                d.Total.String(),
-		"paid_amount":          d.PaidAmount.String(),
 		"open_balance":         d.OpenBalance.String(),
 		"tax_ids":              taxIDs,
 		"taxes":                taxes,
 		"lines":                lines,
-		"payments":             payments,
 	}
 }
 

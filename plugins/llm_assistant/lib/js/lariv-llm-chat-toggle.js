@@ -158,6 +158,18 @@ class LarivLLMChatToggle extends HTMLElement {
       if (nameEl && title !== undefined) {
         nameEl.textContent = title || "New Chat";
       }
+      const exportLink = host.querySelector("[data-llm-export-chat]");
+      if (exportLink) {
+        const chat = container.querySelector("lariv-chat");
+        const exportUrl = chat ? (chat.getAttribute("data-export-url") || "") : "";
+        if (exportUrl) {
+          exportLink.setAttribute("href", exportUrl);
+          exportLink.style.display = "inline-flex";
+        } else {
+          exportLink.removeAttribute("href");
+          exportLink.style.display = "none";
+        }
+      }
     } catch (_) {}
   }
 

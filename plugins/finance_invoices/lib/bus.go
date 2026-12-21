@@ -223,21 +223,17 @@ type InvoiceRow struct {
 	// post-tax grand total (finance_common.GrandTotalSQLExpr). A cancelled row carries the
 	// cancelled invoice's own amounts.
 	Untaxed, Tax, Total formula.Decimal
-	// OpenBalance is Total minus the payments settled against the posted invoice, 0 when the
-	// status is "Paid". It is 0 for "Draft" and "Cancelled".
+	// OpenBalance is 0 when the status is "Paid", "Draft", or "Cancelled", and Total otherwise.
 	OpenBalance formula.Decimal
 	// ProductIDs lists the product id of each line that has one, in line order (not
 	// de-duplicated); lines without a product are skipped.
 	ProductIDs []int64
-	// PaymentDatetime is the datetime of the settling payment for "Paid" rows, and of the most
-	// recent partial payment for "Partial" rows. It is nil otherwise.
+	// PaymentDatetime is always nil: payment linking tables have been removed in favor of invoice statuses.
 	PaymentDatetime *time.Time
 	// FinalDueDate is always nil: posted payment terms are not materialized in the Go port.
 	FinalDueDate *time.Time
-	// CancelledID, PaidID and PartialID are the ids of the cancelled_invoices, deprecated
-	// paid_invoices and partially_paid_invoices / invoice_paid_amounts rows behind the status
-	// (PartialID is the most recent partial payment row), nil when there is none. paid_invoices is
-	// deprecated, so PaidID is always nil for status-driven paid rows.
+	// CancelledID is the id of the cancelled_invoices row behind a "Cancelled" status, nil otherwise.
+	// PaidID and PartialID are always nil: payment linking tables have been removed in favor of invoice statuses.
 	CancelledID, PaidID, PartialID *int64
 }
 
@@ -399,8 +395,7 @@ type InvoiceLineDetail struct {
 	Taxes              []InvoiceTaxDetail
 }
 
-// InvoicePaymentDetail summarizes one payment or paid-amount entry linked to a posted invoice via
-// invoice_paid_amounts or legacy partially_paid_invoices. (paid_invoices is deprecated.)
+// InvoicePaymentDetail is retained for API compatibility; invoice payment-link tables have been removed.
 type InvoicePaymentDetail struct {
 	ID        int64
 	PaymentID int64
@@ -410,12 +405,17 @@ type InvoicePaymentDetail struct {
 	IsFinal   bool
 }
 
-// InvoiceDetail is the full document record, computed totals, taxes, lines,
-// and payment history returned by GetInvoiceFunc.
+// InvoiceDetail is the full document record, computed totals, taxes, and lines
+// returned by GetInvoiceFunc.
 type InvoiceDetail struct {
-	ID                 int64
-	Kind               DetailKind
-	Status             string
+	ID   int64
+	Kind DetailKind
+	// Status is the workflow status from the finance_invoices.invoice_status enum
+	// ("Not Sent", "Sent", "Partially Paid", "Paid").
+	Status string
+	// State is the lifecycle/settlement state ("Quotation", "Draft", "Posted",
+	// "Partial", "Paid", "Cancelled").
+	State              string
 	Number             string
 	CreatedAt          *time.Time
 	UpdatedAt          *time.Time

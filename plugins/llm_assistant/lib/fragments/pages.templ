@@ -14,6 +14,9 @@ templ AssistantTopbarButton(panelURL string) {
 templ chatView(v *ChatView) {
 	<lariv-chat
 		ws-url={ v.WSURL }
+		if v.ExportURL != "" {
+			data-export-url={ v.ExportURL }
+		}
 		if v.Running {
 			state="running"
 		}
@@ -142,6 +145,20 @@ templ historyPanelView(v *HistoryPanelView) {
 				{ v.Chat.SessionTitle }
 			</div>
 			<div style="display: flex; align-items: center; gap: 0.25rem; flex: none;">
+				<a
+					data-llm-export-chat
+					if v.Chat.ExportURL != "" {
+						href={ v.Chat.ExportURL }
+						style="display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--lariv-base-300, #e5e7eb); border-radius: 0.375rem; background: transparent; color: inherit; cursor: pointer; text-decoration: none;"
+					} else {
+						style="display: none; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--lariv-base-300, #e5e7eb); border-radius: 0.375rem; background: transparent; color: inherit; cursor: pointer; text-decoration: none;"
+					}
+					download
+					aria-label="Export Chat"
+					title="Export Chat"
+				>
+					<lariv-icon name="download"></lariv-icon>
+				</a>
 				if v.PreferencesURL != "" {
 					<lariv-button-link href={ v.PreferencesURL } icon="settings" aria-label="Preferences" shape="square" size="sm" variant="plain"></lariv-button-link>
 				}
@@ -180,6 +197,9 @@ templ historyView(v *HistoryView) {
 				}
 				<button type="button" data-reset>Reset</button>
 			</lariv-table-enabled-columns>
+			if v.ImportURL != "" {
+				<lariv-button-modal-form slot="actions" href={ v.ImportURL } icon="upload" aria-label="Import Chat" title="Import Chat" shape="square" size="sm" variant="plain"></lariv-button-modal-form>
+			}
 			<div slot="displays" data-view="list">
 				<lariv-table-list-content>
 					<lariv-table-row header>
@@ -209,6 +229,16 @@ templ historyView(v *HistoryView) {
 			</div>
 			@webcomponents.PaginationFor(v.Page, v.TotalPages, v.PageHref)
 		</lariv-table>
+	</lariv-form>
+}
+
+templ chatImportView(v *ChatImportView) {
+	<lariv-form method="POST" action={ v.ActionURL } enctype="multipart/form-data" title="Import Chat">
+		if v.Error != "" {
+			<lariv-container-error slot="inputs">{ v.Error }</lariv-container-error>
+		}
+		<lariv-input-file slot="inputs" name="file" label="Chat JSON" accept=".json,application/json"></lariv-input-file>
+		<lariv-button-submit slot="actions" label="Import"></lariv-button-submit>
 	</lariv-form>
 }
 

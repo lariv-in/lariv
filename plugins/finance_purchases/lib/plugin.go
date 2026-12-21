@@ -11,6 +11,7 @@ import (
 	financeaccountslib "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	financeproductslib "github.com/lariv-in/lariv/plugins/finance_products/lib"
 	financetaxeslib "github.com/lariv-in/lariv/plugins/finance_taxes/lib"
+	financetransactingpartieslib "github.com/lariv-in/lariv/plugins/finance_transacting_parties/lib"
 	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	larivcodemirrorlib "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
 	larivtypstlib "github.com/lariv-in/lariv/plugins/lariv_typst/lib"
@@ -71,6 +72,7 @@ func GetPlugin() core.Plugin {
 			{Name: "lariv.finance_accounts", Version: "v0.0.1", Fingerprint: uuid.MustParse("aead75db-d96a-4b23-aa6b-258a52e758b9"), Url: "https://github.com/lariv-in/lariv/plugins/finance_accounts"},
 			{Name: "lariv.finance_taxes", Version: "v0.0.1", Fingerprint: uuid.MustParse("9559bb24-fe18-4ee4-a0a2-2c912eb1f31a"), Url: "https://github.com/lariv-in/lariv/plugins/finance_taxes"},
 			{Name: "lariv.finance_products", Version: "v0.0.1", Fingerprint: uuid.MustParse("32987a82-435d-4899-8d88-5c2e41fe37a4"), Url: "https://github.com/lariv-in/lariv/plugins/finance_products"},
+			{Name: "lariv.finance_transacting_parties", Version: "v0.0.1", Fingerprint: uuid.MustParse("b7a3ca88-cca3-4d66-8d8d-40dc156e8d82"), Url: "https://github.com/lariv-in/lariv/plugins/finance_transacting_parties"},
 		},
 		Provide: []core.Phase{
 			{
@@ -109,6 +111,8 @@ func GetPlugin() core.Plugin {
 					financeaccountslib.RegisterPhaseMeta,
 					financetaxeslib.RegisterPhaseMeta,
 					financeproductslib.RegisterPhaseMeta,
+					financetransactingpartieslib.ProvidePhaseMeta,
+					financetransactingpartieslib.RegisterPhaseMeta,
 				},
 			},
 		},

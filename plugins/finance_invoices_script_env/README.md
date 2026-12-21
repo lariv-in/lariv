@@ -49,18 +49,19 @@ All six bindings are contextual and read-only:
 | Binding | Doc / Signature | Behavior |
 | --- | --- | --- |
 | `lariv.search_invoices` | `search_invoices({ tab?, query?, limit? }) -> { results: [...] }` | Calls `finance_invoices.services.search_invoices` with default `limit = 20`. Non-object/`nil` args or non-positive/non-numeric `limit` keep defaults. `tab` doc: `"quotations" \| "drafts" \| "posted" \| "cancelled"` (default `"drafts"` handled by service). |
-| `lariv.get_invoice` | `get_invoice({ kind, id }) -> <detail>` | Accepts `kind` (falling back to `tab` when trimmed `kind` is empty). `parseInvoiceKind` trims/lowercases and accepts `"quotation"`, `"quotations"`, `"draft"`, `"drafts"`, `"posted"`, `"cancelled"`. |
+| `lariv.get_invoice` | `get_invoice({ kind, id }) -> <detail>` | Accepts `kind` (falling back to `tab` when trimmed `kind` is empty). `parseInvoiceKind` trims/lowercases and accepts `"quotation"`, `"quotations"`, `"draft"`, `"drafts"`, `"posted"`, `"cancelled"`. `status` is `"Not Sent" \| "Sent" \| "Partially Paid" \| "Paid"`; `state` is `"Quotation" \| "Draft" \| "Posted" \| "Partial" \| "Paid" \| "Cancelled"`. |
 | `lariv.get_quotation` | `get_quotation({ id }) -> <detail>` | Fixed `financeinvoices.KindQuotation`. |
 | `lariv.get_draft_invoice` | `get_draft_invoice({ id }) -> <detail>` | Fixed `financeinvoices.KindDraft`. |
 | `lariv.get_posted_invoice` | `get_posted_invoice({ id }) -> <detail>` | Fixed `financeinvoices.KindPosted`. |
 | `lariv.get_cancelled_invoice` | `get_cancelled_invoice({ id }) -> <detail>` | Fixed `financeinvoices.KindCancelled`. |
 
 Return shapes:
-- **Summary row** (`search_invoices`): `{ id, kind, number, transacting_party_id, datetime, delivery_date, references, payment_reference, bank_account_id, bank_account, remarks, total }`.
-- **Detail object** (`get_*`): `{ id, kind, status, number, created_at, updated_at, posted_at, cancelled_at, datetime, delivery_date, transacting_party_id, transacting_party, references, payment_reference, bank_account_id, bank_account, remarks, journal_id, journal_entry_id, posted_invoice_id, credit_note_id, cancelled_id, untaxed_total, tax_total, total, paid_amount, open_balance, tax_ids, taxes, lines, payments }`.
+- **Summary row** (`search_invoices`): `{ id, kind, number, status, transacting_party_id, datetime, delivery_date, due_date, references, payment_reference, bank_account_id, bank_account, remarks, total }`.
+- **Detail object** (`get_*`): `{ id, kind, status, state, number, created_at, updated_at, posted_at, cancelled_at, datetime, delivery_date, transacting_party_id, transacting_party, references, payment_reference, bank_account_id, bank_account, remarks, journal_id, journal_entry_id, posted_invoice_id, credit_note_id, cancelled_id, untaxed_total, tax_total, total, open_balance, tax_ids, taxes, lines }`.
+  - `status`: workflow status from `finance_invoices.invoice_status` (`"Not Sent"`, `"Sent"`, `"Partially Paid"`, `"Paid"`). Same meaning in both `search_invoices` and `get_*`.
+  - `state`: lifecycle/settlement state (`"Quotation"`, `"Draft"`, `"Posted"`, `"Partial"`, `"Paid"`, `"Cancelled"`).
 - **Line item**: `{ id, product_id, product_name, product_remarks, hsn_code, variable_types, sales_price_formula, rate, quantity, qty_kind, qty_unit, variable_values, pre_tax_amount, tax_amount, post_tax_amount, remarks, journal_entry_item_id, tax_ids, taxes }`.
 - **Tax item**: `{ id, name, percentage, tax_type, amount }`.
-- **Payment item**: `{ id, payment_id, number, amount, datetime, is_final }`.
 
 ### HITL Bindings (`script_env`)
 
@@ -100,7 +101,8 @@ app.SetItem(financeinvoices.GetInvoiceFunc(func(_ context.Context, kind financei
 	return financeinvoices.InvoiceDetail{
 		ID:          id,
 		Kind:        kind,
-		Status:      "Posted",
+		Status:      financeinvoices.StatusSent,
+		State:       "Posted",
 		Number:      "INV-1",
 		Datetime:    dt,
 		Total:       formula.DecimalFromInt(1180),
@@ -144,7 +146,7 @@ hitl: map[posted_id:107] err: <nil>
 - **Late service lookup & optional registrars**: Domain services are fetched on each invocation, and missing `script_env` registrars are silently skipped in `Install`.
 - **Precision-preserving string decimals**: All monetary, rate, quantity, and tax percentage decimals are converted with `.String()` so Lua floats cannot introduce rounding errors.
 - **Lua-friendly normalization**: `references` are passed through `financecommon.NormalizeReferences` (guaranteeing a non-nil slice with trimmed non-blank pairs), and nil `TaxIDs` slices on invoices and lines become `[]int64{}` instead of `nil`.
-- **Date vs. timestamp formatting**: `datetime`, `created_at`, `updated_at`, `posted_at`, `cancelled_at`, and payment `datetime` are formatted as RFC3339 in `usersLib.Location(c.App, c.Context)`; `delivery_date` is formatted as `2006-01-02` without timezone conversion.
+- **Date vs. timestamp formatting**: `datetime`, `created_at`, `updated_at`, `posted_at`, and `cancelled_at` are formatted as RFC3339 in `usersLib.Location(c.App, c.Context)`; `delivery_date` and `due_date` are formatted as `2006-01-02` without timezone conversion.
 - **Flexible `get_invoice` kind lookup**: `get_invoice` accepts either `kind` or `tab` (singular or plural, case-insensitive). The four `get_*` aliases avoid callers having to pass `kind`.
 - **Permissive `search_invoices` args & `asInt64` truncation**: Unlike `website_script_env`, `search_invoices` ignores invalid `limit` values and non-object args instead of raising errors. `asInt64` accepts `int64`, `int`, and `float64` (truncating fractional values).
 - **Non-destructive `End`**: `RegisterPhase.End` is a no-op.

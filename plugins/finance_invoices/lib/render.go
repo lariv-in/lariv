@@ -115,10 +115,6 @@ func invoiceSidebarNumbered(app *core.App, kind DetailKind, id int64, number str
 	return invoiceRecordSidebar(app, kind, id, number, "detail")
 }
 
-func invoiceSidebarPayments(app *core.App, id int64, number string) templ.Component {
-	return invoiceRecordSidebar(app, KindPosted, id, number, "payments")
-}
-
 func invoiceRecordSidebar(app *core.App, kind DetailKind, id int64, number, activeKey string) templ.Component {
 	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
 		var sections []fragments.SidebarSection
@@ -140,15 +136,6 @@ func invoiceDocumentSection(app *core.App, kind DetailKind, id int64, number, ac
 			Href:   detailHref,
 			Active: activeKey == "detail",
 		})
-	}
-	if kind == KindPosted {
-		if payHref := routePath(app, namePostedPayments, "id", strconv.FormatInt(id, 10)); payHref != "" {
-			sec.Items = append(sec.Items, fragments.SidebarItem{
-				Title:  "Payments",
-				Href:   payHref,
-				Active: activeKey == "payments",
-			})
-		}
 	}
 	for _, it := range collectDetailMenuItems(app) {
 		if it.Href == nil {
