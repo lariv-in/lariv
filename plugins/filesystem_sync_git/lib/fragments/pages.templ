@@ -1,0 +1,111 @@
+package fragments
+
+import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+
+templ ListPage(v ListView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title="Git Sync" views="Grid,list" view="list" storage-key="git-sync-list" page-size={ webcomponents.PageSizeText(v.PageSize) }>
+			<lariv-codemirror-singleline
+				slot="search"
+				name="q"
+				language="lucene"
+				schema={ v.Schema }
+				value={ v.Query }
+				placeholder="Search git syncs"
+				style="width: min(24rem, 100%)"
+			></lariv-codemirror-singleline>
+			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			<lariv-table-enabled-columns slot="actions">
+				for _, col := range v.Columns {
+					<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>
+				}
+				<button type="button" data-reset>Reset</button>
+			</lariv-table-enabled-columns>
+			<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New git sync" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "directory") {
+							<span>Directory</span>
+						}
+						if colEnabled(v.Enabled, "git_url") {
+							<a data-lariv-sort href={ v.URLHref }>Git URL</a>
+						}
+						if colEnabled(v.Enabled, "git_identifier") {
+							<a data-lariv-sort href={ v.IdentHref }>Ref / Commit</a>
+						}
+						if colEnabled(v.Enabled, "subpath") {
+							<span>Subpath</span>
+						}
+						if colEnabled(v.Enabled, "last_synced") {
+							<span>Last Synced</span>
+						}
+						if colEnabled(v.Enabled, "updated_at") {
+							<span>Updated</span>
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row href={ row.Href }>
+							if colEnabled(v.Enabled, "directory") {
+								<span>{ row.Directory }</span>
+							}
+							if colEnabled(v.Enabled, "git_url") {
+								<span>{ row.GitURL }</span>
+							}
+							if colEnabled(v.Enabled, "git_identifier") {
+								<span>{ row.Identifier }</span>
+							}
+							if colEnabled(v.Enabled, "subpath") {
+								<span>{ row.Subpath }</span>
+							}
+							if colEnabled(v.Enabled, "last_synced") {
+								<span>{ row.LastSynced }</span>
+							}
+							if colEnabled(v.Enabled, "updated_at") {
+								<span>{ row.UpdatedAt }</span>
+							}
+							<div slot="context-menu">
+								<lariv-button-modal href={ row.RunHref } label="Git Sync" variant="plain"></lariv-button-modal>
+								<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+								<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+							</div>
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No git syncs configured yet.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+templ DetailPage(v DetailView) {
+	<lariv-detail-header title={ v.Directory }>
+		<lariv-button-modal href={ v.RunHref } label="Git Sync" variant="outline" fit></lariv-button-modal>
+		<lariv-button-modal href={ v.ForceHref } label="Force Sync" variant="outline" fit></lariv-button-modal>
+		<lariv-button-modal href={ v.EditHref } icon="pencil" aria-label="Edit" title="Edit" shape="square" variant="plain"></lariv-button-modal>
+		<lariv-button-modal href={ v.DeleteHref } icon="trash" aria-label="Delete" title="Delete" shape="square" variant="error"></lariv-button-modal>
+	</lariv-detail-header>
+	<lariv-detail>
+		<lariv-container-column>
+			if v.DirectoryHref != "" {
+				<lariv-field-link label="Directory" href={ v.DirectoryHref }>{ v.Directory }</lariv-field-link>
+			} else {
+				<lariv-field-text label="Directory">{ v.Directory }</lariv-field-text>
+			}
+			<lariv-field-text label="Git URL">{ v.GitURL }</lariv-field-text>
+			<lariv-field-text label="Branch / Tag / Commit">{ v.Identifier }</lariv-field-text>
+			<lariv-field-text label="Subpath">{ v.Subpath }</lariv-field-text>
+			<lariv-field-text label="Last Synced Commit">{ v.LastSynced }</lariv-field-text>
+			<lariv-field-text label="Updated">{ v.UpdatedAt }</lariv-field-text>
+		</lariv-container-column>
+	</lariv-detail>
+}

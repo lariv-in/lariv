@@ -1,0 +1,58 @@
+package fragments
+
+templ SyncForm(v FormView) {
+	<lariv-form method="POST" action={ v.Action } title={ v.Title }>
+		<lariv-container-column slot="inputs">
+			<lariv-container-error message={ v.Error }></lariv-container-error>
+			<lariv-input-foreign-key
+				id="git_sync_directory"
+				name="directory_vnode_id"
+				label="Directory"
+				value={ v.DirectoryID }
+				display={ v.DirectoryDisplay }
+				href={ v.DirectoryHref }
+				placeholder="Select a directory…"
+				required?={ true }
+			></lariv-input-foreign-key>
+			<lariv-input-text name="git_url" label="Git URL" value={ v.GitURL } required?={ true } placeholder="https://github.com/org/repo.git"></lariv-input-text>
+			<lariv-input-text name="git_identifier" label="Branch, tag, or commit id" value={ v.GitIdentifier } required?={ true } placeholder="main"></lariv-input-text>
+			<lariv-input-text name="subpath" label="Subpath" value={ v.Subpath } placeholder="Optional subdirectory inside repo"></lariv-input-text>
+		</lariv-container-column>
+		<lariv-container-row slot="actions">
+			<lariv-button-submit fit label={ v.Submit }></lariv-button-submit>
+			if v.DeleteHref != "" {
+				<lariv-button-modal href={ v.DeleteHref } label="Delete" variant="error" fit></lariv-button-modal>
+			}
+		</lariv-container-row>
+	</lariv-form>
+}
+
+templ ConfirmForm(v ConfirmView) {
+	<lariv-form method="POST" action={ v.Action } title={ v.Title } subtitle={ v.Message }>
+		<lariv-container-column slot="inputs">
+			<lariv-container-error message={ v.Error }></lariv-container-error>
+		</lariv-container-column>
+		<lariv-container-row slot="actions">
+			<lariv-button-submit fit label={ v.Submit } variant={ v.Variant }></lariv-button-submit>
+		</lariv-container-row>
+	</lariv-form>
+}
+
+templ SyncResult(v ResultView) {
+	<lariv-container-column>
+		<lariv-field-title label={ v.Title }></lariv-field-title>
+		<lariv-field-text label="Commit">{ v.CommitID }</lariv-field-text>
+		if v.Skipped {
+			<lariv-field-text>Already up to date; no files changed.</lariv-field-text>
+		} else {
+			for _, row := range v.Rows {
+				<lariv-field-text>{ row.Label }: { row.Value }</lariv-field-text>
+			}
+		}
+		if v.BackHref != "" {
+			<lariv-container-row>
+				<lariv-button-link href={ v.BackHref } label="Back to folder" fit></lariv-button-link>
+			</lariv-container-row>
+		}
+	</lariv-container-column>
+}

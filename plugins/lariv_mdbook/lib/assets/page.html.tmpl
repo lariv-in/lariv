@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="{{ .Language }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ .PageTitle }}</title>
+  {{- if .Description }}
+  <meta name="description" content="{{ .Description }}">
+  {{- end }}
+  <link rel="stylesheet" href="{{ .RootPrefix }}css/book.css">
+  {{- range .AdditionalCSS }}
+  <link rel="stylesheet" href="{{ $.RootPrefix }}{{ . }}">
+  {{- end }}
+</head>
+<body data-site-url="{{ .SiteURL }}">
+  <div class="book-shell">
+    <nav class="book-sidebar" aria-label="Book navigation">
+      <a class="book-sidebar-title" href="{{ .RootPrefix }}index.html">{{ .BookTitle }}</a>
+      {{ .SidebarHTML }}
+    </nav>
+    <div class="book-main">
+      <header class="book-topbar">
+        <button id="book-sidebar-toggle" class="book-btn" type="button" aria-label="Toggle sidebar">Menu</button>
+        <div class="book-topbar-title">{{ .BookTitle }}</div>
+        <div class="book-search-wrap">
+          <input id="book-search-input" class="book-search-input" type="search" placeholder="Search..." aria-label="Search book">
+          <div id="book-search-results" class="book-search-results" hidden></div>
+        </div>
+        <button id="book-theme-toggle" class="book-btn" type="button" aria-label="Toggle theme">Theme</button>
+        {{- if .GitRepositoryURL }}
+        <a class="book-btn" href="{{ .GitRepositoryURL }}" rel="noopener" target="_blank">Source</a>
+        {{- end }}
+      </header>
+      <main class="book-content-wrap">
+        <article class="book-content">
+          {{ .ContentHTML }}
+        </article>
+        {{- if or .Prev .Next }}
+        <nav class="book-pager" aria-label="Chapter navigation">
+          <div>
+            {{- if .Prev }}
+            <a href="{{ .PrevHref }}">&larr; {{ .Prev.Title }}</a>
+            {{- end }}
+          </div>
+          <div>
+            {{- if .Next }}
+            <a href="{{ .NextHref }}">{{ .Next.Title }} &rarr;</a>
+            {{- end }}
+          </div>
+        </nav>
+        {{- end }}
+      </main>
+    </div>
+  </div>
+  <script src="{{ .RootPrefix }}js/book.js"></script>
+  {{- range .AdditionalJS }}
+  <script src="{{ $.RootPrefix }}{{ . }}"></script>
+  {{- end }}
+</body>
+</html>

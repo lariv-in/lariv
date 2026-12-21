@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="{{ .Language }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page not found — {{ .BookTitle }}</title>
+  <link rel="stylesheet" href="{{ .SiteURL }}css/book.css">
+</head>
+<body data-site-url="{{ .SiteURL }}">
+  <main class="book-content-wrap">
+    <article class="book-content">
+      <h1>Page not found (404)</h1>
+      <p>This URL does not exist in {{ .BookTitle }}.</p>
+      <p><a href="{{ .SiteURL }}index.html">Return to book index</a></p>
+    </article>
+  </main>
+  <script src="{{ .SiteURL }}js/book.js"></script>
+</body>
+</html>
