@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"log"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -63,23 +64,36 @@ type RegisterPhase struct{}
 func (RegisterPhase) Begin(app *core.App) error {
 	app.SetItem(&Config{}, "config", busNamespace)
 	_, err := httpserverlib.Mount(app, routeOwner, nameUpdate, http.MethodPost, "/update", func(a *core.App) (http.Handler, error) {
-		cfg, _ := a.GetItem[*Config]("config", busNamespace)
+		cfg, ok := a.GetItem[*Config]("config", busNamespace)
+		if !ok {
+			log.Printf("lariv_updater: warning: config item missing from app bus when mounting handler")
+		}
 		deployments, err := validateConfig(cfg)
 		if err != nil {
+			log.Printf("lariv_updater: error: invalid config when mounting handler: %v", err)
 			return nil, err
 		}
 		return updateHandler(deployments), nil
 	})
 	if err != nil {
+		log.Printf("lariv_updater: error: mount route: %v", err)
 		return err
 	}
 	httpserverlib.RegisterServeStartup(app, func(a *core.App) error {
-		cfg, _ := a.GetItem[*Config]("config", busNamespace)
+		cfg, ok := a.GetItem[*Config]("config", busNamespace)
+		if !ok {
+			log.Printf("lariv_updater: warning: config item missing from app bus during startup")
+		}
 		deployments, err := validateConfig(cfg)
 		if err != nil {
+			log.Printf("lariv_updater: error: invalid config during startup: %v", err)
 			return err
 		}
-		return startAllDeployments(deployments)
+		if err := startAllDeployments(deployments); err != nil {
+			log.Printf("lariv_updater: error: start deployments: %v", err)
+			return err
+		}
+		return nil
 	})
 	return nil
 }

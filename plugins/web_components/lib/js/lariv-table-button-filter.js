@@ -44,8 +44,10 @@ class LarivTableButtonFilter extends HTMLElement {
     const place = () => {
       const button = this.shadowRoot.querySelector('[part="button"]');
       const rect = button.getBoundingClientRect();
+      const left = Math.min(rect.right - panel.offsetWidth, window.innerWidth - panel.offsetWidth - 8);
       panel.style.top = `${Math.round(rect.bottom + 8)}px`;
-      panel.style.right = "1rem";
+      panel.style.left = `${Math.round(Math.max(8, left))}px`;
+      panel.style.right = "auto";
     };
     details.addEventListener("toggle", () => {
       if (details.open) place();

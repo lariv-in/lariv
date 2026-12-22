@@ -14,7 +14,9 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
+	"log"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -730,4 +732,208 @@ func writeFile(w *multipart.Writer, field, filename string, data []byte) error {
 	}
 	_, err = io.Copy(part, bytes.NewReader(data))
 	return err
+}
+
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	origOut := log.Writer()
+	origFlags := log.Flags()
+	log.SetOutput(&buf)
+	t.Cleanup(func() {
+		log.SetOutput(origOut)
+		log.SetFlags(origFlags)
+	})
+	return &buf
+}
+
+func TestMultipartLimitsAtLeast256MiB(t *testing.T) {
+	const minBytes = 256 << 20
+	if maxBinaryBytes < minBytes {
+		t.Fatalf("maxBinaryBytes = %d, want >= %d", maxBinaryBytes, minBytes)
+	}
+	if maxMultipartMemory != 0 {
+		t.Fatalf("maxMultipartMemory = %d, want 0", maxMultipartMemory)
+	}
+	if maxMultipartBodyBytes <= maxBinaryBytes+ed25519SignatureLimit {
+		t.Fatalf("maxMultipartBodyBytes = %d, want > %d", maxMultipartBodyBytes, maxBinaryBytes+ed25519SignatureLimit)
+	}
+}
+
+func TestUpdateHandlerLogsErrorsAndWarnings(t *testing.T) {
+	deps, priv1, _, _ := newTestDeployments(t)
+	handler := updateHandler(deps)
+	binary := []byte("new-app1-binary")
+	sig := ed25519.Sign(priv1, binary)
+
+	logs := captureLogs(t)
+
+	// Invalid multipart form logs underlying error.
+	postRaw(handler)
+	if !strings.Contains(logs.String(), "parse multipart form") || !strings.Contains(logs.String(), "Content-Type isn't multipart/form-data") {
+		t.Errorf("expected parse multipart form error in logs, got %q", logs.String())
+	}
+
+	// Missing deployment_name logs warning.
+	logs.Reset()
+	postUpdate(t, handler, "", binary, sig)
+	if !strings.Contains(logs.String(), "warning: missing deployment_name") {
+		t.Errorf("expected missing deployment_name warning in logs, got %q", logs.String())
+	}
+
+	// Unknown deployment logs warning.
+	logs.Reset()
+	postUpdate(t, handler, "missing-app", binary, sig)
+	if !strings.Contains(logs.String(), `warning: deployment "missing-app" not found`) {
+		t.Errorf("expected unknown deployment warning in logs, got %q", logs.String())
+	}
+
+	// Short signature logs warning with actual/expected length.
+	logs.Reset()
+	postUpdate(t, handler, "app1", binary, sig[:10])
+	if !strings.Contains(logs.String(), "signature verification failed") || !strings.Contains(logs.String(), "got 10 bytes, want 64") {
+		t.Errorf("expected signature length detail in logs, got %q", logs.String())
+	}
+
+	// Missing form file logs underlying error.
+	logs.Reset()
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	if err := writer.WriteField(fieldDeploymentName, "app1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/update", &body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("missing binary status = %d, want 400", rec.Code)
+	}
+	if !strings.Contains(logs.String(), "missing form file binary") || !strings.Contains(logs.String(), "no such file") {
+		t.Errorf("expected missing form file detail in logs, got %q", logs.String())
+	}
+}
+
+func TestStartAndWatchCommandLogsStderr(t *testing.T) {
+	dir := t.TempDir()
+	logs := captureLogs(t)
+
+	proc, err := startAndWatchCommand(DeploymentConfig{
+		Cwd:          dir,
+		StartCommand: "echo soft-warning >&2",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-proc.waitCh; err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.Contains(logs.String(), "warning:") || !strings.Contains(logs.String(), "soft-warning") {
+		t.Errorf("expected stderr warning in logs, got %q", logs.String())
+	}
+
+	logs.Reset()
+	proc2, err := startAndWatchCommand(DeploymentConfig{
+		Cwd:          dir,
+		StartCommand: "echo hard-error >&2; exit 7",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-proc2.waitCh; err == nil {
+		t.Fatal("expected non-nil error")
+	}
+	if !strings.Contains(logs.String(), "error:") || !strings.Contains(logs.String(), "hard-error") {
+		t.Errorf("expected stderr error in logs, got %q", logs.String())
+	}
+}
+
+func TestStreamSocketStatusLogsInvalidJSONAndFailure(t *testing.T) {
+	logs := captureLogs(t)
+	serverConn, clientConn := net.Pipe()
+	t.Cleanup(func() {
+		serverConn.Close()
+		clientConn.Close()
+	})
+
+	go func() {
+		_, _ = io.WriteString(clientConn, "not-json\n")
+		_, _ = io.WriteString(clientConn, `{"plugin":"p","phase":"ph","stage":"begin","status":"failed","total_phases":1,"phases_completed":0,"phases_remaining":1}`+"\n")
+		clientConn.Close()
+	}()
+
+	rec := httptest.NewRecorder()
+	waitCh := make(chan error)
+	stderrBuf := &boundedBuffer{limit: maxStderrBytes}
+	streamSocketStatus(context.Background(), rec, serverConn, waitCh, stderrBuf)
+
+	if !strings.Contains(logs.String(), "warning: invalid phase event JSON") || !strings.Contains(logs.String(), "not-json") {
+		t.Errorf("expected invalid JSON warning in logs, got %q", logs.String())
+	}
+	if !strings.Contains(logs.String(), `error: phase stream: phase "ph" (p) failed`) {
+		t.Errorf("expected phase failure error in logs, got %q", logs.String())
+	}
+}
+
+func assertNoMultipartTempFiles(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read temp dir %s: %v", dir, err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "multipart-") {
+			t.Fatalf("multipart temp file left behind: %s", entry.Name())
+		}
+	}
+}
+
+func TestUpdateHandlerDeletesMultipartTempFiles(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("TMPDIR", tmpDir)
+
+	deps, priv1, _, _ := newTestDeployments(t)
+	handler := updateHandler(deps)
+	binary := []byte("new-app1-binary")
+	sig := ed25519.Sign(priv1, binary)
+
+	stubDeploy(t, func(_ context.Context, w http.ResponseWriter, _ DeploymentConfig) error {
+		assertNoMultipartTempFiles(t, tmpDir)
+		w.WriteHeader(http.StatusOK)
+		return nil
+	})
+
+	rec := postUpdate(t, handler, "app1", binary, sig)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("valid update status = %d, body = %q", rec.Code, rec.Body)
+	}
+	assertNoMultipartTempFiles(t, tmpDir)
+
+	// A malformed query string makes ParseMultipartForm return an error after
+	// populating r.MultipartForm with temp files on disk.
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	if err := writer.WriteField(fieldDeploymentName, "app1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeFile(writer, fieldBinary, "binary", binary); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeFile(writer, fieldSignature, "sig", sig); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/update?%zz", &body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad query status = %d, want 400, body = %q", rec.Code, rec.Body)
+	}
+	assertNoMultipartTempFiles(t, tmpDir)
 }

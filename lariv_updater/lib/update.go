@@ -39,12 +39,18 @@ var socketWaitTimeout = 15 * time.Second
 // verifySignature reports whether sig is a valid Ed25519 signature of binary.
 func verifySignature(pub ed25519.PublicKey, binary, sig []byte) error {
 	if len(sig) != ed25519.SignatureSize {
-		return errBadSignatureSize
+		return fmt.Errorf("%w: got %d bytes, want %d", errBadSignatureSize, len(sig), ed25519.SignatureSize)
 	}
 	if !ed25519.Verify(pub, binary, sig) {
 		return errBadSignature
 	}
 	return nil
+}
+
+func removeStaging(path string) {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("lariv_updater: warning: remove staging binary %s: %v", path, err)
+	}
 }
 
 // replaceExecutable atomically overwrites the file at targetPath with data.
@@ -62,19 +68,22 @@ func replaceExecutable(targetPath string, data []byte) error {
 	_, writeErr := f.Write(data)
 	closeErr := f.Close()
 	if writeErr != nil {
-		os.Remove(staging)
+		if closeErr != nil {
+			log.Printf("lariv_updater: warning: close staging binary %s after write error: %v", staging, closeErr)
+		}
+		removeStaging(staging)
 		return fmt.Errorf("write staging binary: %w", writeErr)
 	}
 	if closeErr != nil {
-		os.Remove(staging)
+		removeStaging(staging)
 		return fmt.Errorf("close staging binary: %w", closeErr)
 	}
 	if err := os.Chmod(staging, 0o755); err != nil {
-		os.Remove(staging)
+		removeStaging(staging)
 		return fmt.Errorf("chmod staging binary: %w", err)
 	}
 	if err := os.Rename(staging, targetPath); err != nil {
-		os.Remove(staging)
+		removeStaging(staging)
 		return fmt.Errorf("replace binary: %w", err)
 	}
 	return nil
@@ -104,7 +113,11 @@ func defaultDeploy(ctx context.Context, w http.ResponseWriter, dep DeploymentCon
 	if err != nil {
 		return fmt.Errorf("connect to phase stream socket %s: %w", sockPath, err)
 	}
-	defer conn.Close()
+	defer func() {
+		if err := conn.Close(); err != nil {
+			log.Printf("lariv_updater: warning: close phase stream socket %s: %v", sockPath, err)
+		}
+	}()
 
 	streamSocketStatus(ctx, w, conn, proc.waitCh, proc.stderrBuf)
 	return nil
@@ -114,11 +127,15 @@ func runStopCommand(ctx context.Context, dep DeploymentConfig) error {
 	cmd := exec.CommandContext(ctx, "sh", "-c", dep.StopCommand)
 	cmd.Dir = dep.Cwd
 	out, err := cmd.CombinedOutput()
+	trimmed := strings.TrimSpace(string(out))
 	if err != nil {
-		if trimmed := strings.TrimSpace(string(out)); trimmed != "" {
+		if trimmed != "" {
 			return fmt.Errorf("%w (output: %s)", err, trimmed)
 		}
 		return err
+	}
+	if trimmed != "" {
+		log.Printf("lariv_updater: warning: stop command %q produced output (cwd=%s): %s", dep.StopCommand, dep.Cwd, trimmed)
 	}
 	return nil
 }
@@ -162,25 +179,46 @@ func startAndWatchCommand(dep DeploymentConfig) (*startedProcess, error) {
 		defer close(linesCh)
 		scanner := bufio.NewScanner(stdout)
 		scanner.Buffer(make([]byte, 0, 4096), 64*1024)
+		warnedDropped := false
 		for scanner.Scan() {
 			line := scanner.Text()
 			select {
 			case linesCh <- line:
 			default:
 				// Stop queuing once the consumer is no longer reading, but keep draining.
+				if !warnedDropped {
+					warnedDropped = true
+					log.Printf("lariv_updater: warning: stdout queue full for %q (cwd=%s), dropping queued lines while continuing to drain", dep.StartCommand, startDir)
+				}
 			}
+		}
+		if err := scanner.Err(); err != nil {
+			log.Printf("lariv_updater: error: read stdout for %q (cwd=%s): %v", dep.StartCommand, startDir, err)
 		}
 	}()
 
 	go func() {
 		defer pipesWG.Done()
-		_, _ = io.Copy(stderrBuf, stderr)
+		if _, err := io.Copy(stderrBuf, stderr); err != nil {
+			log.Printf("lariv_updater: error: read stderr for %q (cwd=%s): %v", dep.StartCommand, startDir, err)
+		}
 	}()
 
 	waitCh := make(chan error, 1)
 	go func() {
 		pipesWG.Wait()
-		waitCh <- cmd.Wait()
+		err := cmd.Wait()
+		stderrText := strings.TrimSpace(stderrBuf.String())
+		if err != nil {
+			if stderrText != "" {
+				log.Printf("lariv_updater: error: command %q exited (cwd=%s): %v (stderr: %s)", dep.StartCommand, startDir, err, stderrText)
+			} else {
+				log.Printf("lariv_updater: error: command %q exited (cwd=%s): %v", dep.StartCommand, startDir, err)
+			}
+		} else if stderrText != "" {
+			log.Printf("lariv_updater: warning: command %q exited 0 with stderr (cwd=%s): %s", dep.StartCommand, startDir, stderrText)
+		}
+		waitCh <- err
 		close(waitCh)
 	}()
 
@@ -231,6 +269,7 @@ func waitForSocketPath(ctx context.Context, linesCh <-chan string, waitCh <-chan
 				select {
 				case waitErr = <-waitCh:
 				case <-time.After(1 * time.Second):
+					log.Printf("lariv_updater: warning: stdout closed before phase stream socket path and process did not exit within 1s")
 				}
 				return "", formatProcessError("stdout closed before emitting phase stream socket path", waitErr, stderrBuf)
 			}
@@ -256,7 +295,12 @@ func streamSocketStatus(ctx context.Context, w http.ResponseWriter, conn net.Con
 	w.WriteHeader(http.StatusOK)
 
 	rc := http.NewResponseController(w)
-	_ = rc.Flush()
+	flush := func(label string) {
+		if err := rc.Flush(); err != nil {
+			log.Printf("lariv_updater: warning: flush phase stream (%s): %v", label, err)
+		}
+	}
+	flush("headers")
 
 	connLines := make(chan connLine, 16)
 	go func() {
@@ -275,19 +319,25 @@ func streamSocketStatus(ctx context.Context, w http.ResponseWriter, conn net.Con
 	}()
 
 	writeError := func(msg string) {
+		log.Printf("lariv_updater: error: phase stream: %s", msg)
 		payload, err := json.Marshal(struct {
 			Error string `json:"error"`
 		}{Error: msg})
 		if err != nil {
+			log.Printf("lariv_updater: error: marshal phase stream error payload: %v", err)
 			return
 		}
-		_, _ = w.Write(append(payload, '\n'))
-		_ = rc.Flush()
+		if _, err := w.Write(append(payload, '\n')); err != nil {
+			log.Printf("lariv_updater: error: write phase stream error payload: %v", err)
+			return
+		}
+		flush("error")
 	}
 
 	for {
 		select {
 		case <-ctx.Done():
+			log.Printf("lariv_updater: warning: phase stream request cancelled: %v", ctx.Err())
 			return
 		case err, ok := <-waitCh:
 			if !ok {
@@ -312,11 +362,19 @@ func streamSocketStatus(ctx context.Context, w http.ResponseWriter, conn net.Con
 				return
 			}
 
-			_, _ = w.Write(append(item.data, '\n'))
-			_ = rc.Flush()
+			if _, err := w.Write(append(item.data, '\n')); err != nil {
+				log.Printf("lariv_updater: error: write phase stream event: %v", err)
+				return
+			}
+			flush("event")
 
 			var ev core.PhaseEvent
 			if err := json.Unmarshal(item.data, &ev); err != nil {
+				snippet := string(item.data)
+				if len(snippet) > 512 {
+					snippet = snippet[:512] + "..."
+				}
+				log.Printf("lariv_updater: warning: invalid phase event JSON: %v (line: %q)", err, snippet)
 				continue
 			}
 			if ev.PhasesRemaining == 0 && ev.Status == "completed" {

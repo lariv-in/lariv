@@ -71,7 +71,7 @@ class LarivTableRow extends HTMLElement {
 ::slotted(*) { flex: 1 0 8rem; width: 8rem; min-width: 8rem; box-sizing: border-box; padding: 12px 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; }
 ::slotted([hidden]) { display: none !important; }
 ::slotted(a) { color: var(--lariv-primary, #422ad5); text-decoration: none; }
-:host-context([data-theme="dark"]) ::slotted(a) { color: var(--lariv-primary, #661ae6); }
+:host-context([data-theme="dark"]) ::slotted(a) { color: #a78bfa; }
 ::slotted(a:hover) { text-decoration: underline; }
 :host([data-selected]) ::slotted(a) { color: inherit; }
 :host([header]) ::slotted(*) { font-weight: 700; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }
@@ -80,7 +80,7 @@ class LarivTableRow extends HTMLElement {
 :host([header]):host-context([data-theme="dark"]) ::slotted(a) { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
 :host([card]) { display: block; max-width: min(100%, 24rem); overflow: hidden; border: 1px solid var(--lariv-base-300, #e5e6e6); border-radius: 0.5rem; background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #18181b); }
 :host([card]):host-context([data-theme="dark"]) { border-color: var(--lariv-base-300, #15191e); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
-:host([card]) [part="row"] { display: grid; gap: 0.5rem; padding: 1rem; }
+:host([card]) [part="row"] { display: grid; grid-template-columns: minmax(0, 1fr); box-sizing: border-box; gap: 0.5rem; padding: 1rem; }
 :host([card]) ::slotted(*) { flex: none; width: auto; min-width: 0; padding: 0; white-space: normal; }
 </style>
 <div part="row"><slot></slot></div>`;

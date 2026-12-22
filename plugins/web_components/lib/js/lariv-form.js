@@ -72,6 +72,11 @@ class LarivForm extends HTMLElement {
         this.shadowRoot.querySelector('[part="form"]')?.requestSubmit();
       });
     }
+    if (this.hasAttribute("submit-on-change")) {
+      this.addEventListener("change", () => {
+        this.shadowRoot.querySelector('[part="form"]')?.requestSubmit();
+      });
+    }
   }
 
   submitWith(submitter) {

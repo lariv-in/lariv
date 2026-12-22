@@ -86,11 +86,21 @@ class LarivLayoutTopbar extends HTMLElement {
       localStorage.setItem("lariv-right-sidebar-width", String(this.#width));
     });
 
-    if (localStorage.getItem("lariv-right-sidebar-open") === "true") {
-      this.setAttribute("data-show-right", "");
-    }
+    const panelsSlot = this.shadowRoot.querySelector('slot[name="panels"]');
+    const syncRight = () => {
+      const hasPanels = panelsSlot.assignedElements().length > 0;
+      const wantOpen = localStorage.getItem("lariv-right-sidebar-open") === "true";
+      this.toggleAttribute("data-show-right", hasPanels && wantOpen);
+    };
+    panelsSlot.addEventListener("slotchange", syncRight);
+    syncRight();
 
     this.toggleRight = () => {
+      const hasPanels = panelsSlot.assignedElements().length > 0;
+      if (!hasPanels) {
+        this.removeAttribute("data-show-right");
+        return false;
+      }
       const open = this.toggleAttribute("data-show-right");
       localStorage.setItem("lariv-right-sidebar-open", open ? "true" : "false");
       return open;
