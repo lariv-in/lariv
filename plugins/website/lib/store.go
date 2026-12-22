@@ -75,6 +75,10 @@ func NormalizeRouteSort(raw string) string {
 		return "CreatedAt ASC"
 	case "CreatedAt DESC":
 		return "CreatedAt DESC"
+	case "Type ASC", "RouteType ASC", "Type":
+		return "Type ASC"
+	case "Type DESC", "RouteType DESC":
+		return "Type DESC"
 	default:
 		return "Path ASC"
 	}
@@ -100,13 +104,17 @@ func routeSortColumnAndDir(sort string) (string, pgdb.Direction) {
 		return "created_at", pgdb.Asc
 	case "CreatedAt DESC":
 		return "created_at", pgdb.Desc
+	case "Type ASC":
+		return "route_type", pgdb.Asc
+	case "Type DESC":
+		return "route_type", pgdb.Desc
 	default:
 		return "path", pgdb.Asc
 	}
 }
 
 func routeColumns(m *pgdb.Model) ([]pgdb.ModelField, error) {
-	names := []string{"id", "created_at", "updated_at", "path", "page_id", "is_active", "theme", "grapes_project"}
+	names := []string{"id", "created_at", "updated_at", "path", "page_id", "is_active", "theme", "grapes_project", "route_type", "index_vnode_id", "spa_mode", "pretty_urls"}
 	cols := make([]pgdb.ModelField, 0, len(names))
 	for _, name := range names {
 		f, ok := m.Field(name)
@@ -129,7 +137,14 @@ func scanRoute(scanner pgx.Row) (DBRoute, error) {
 		&r.IsActive,
 		&r.Theme,
 		&r.GrapesProject,
+		&r.RouteType,
+		&r.IndexVNodeID,
+		&r.SPAMode,
+		&r.PrettyURLs,
 	)
+	if r.RouteType == "" {
+		r.RouteType = RouteTypePage
+	}
 	return r, err
 }
 
@@ -190,6 +205,7 @@ func listRoutes(ctx context.Context, app *core.App, filter ListRoutesFilter) (Li
 	}
 	bindings := []routeColBinding{
 		{"path", "path", func(r *DBRoute) any { return &r.Path }},
+		{"type", "route_type", func(r *DBRoute) any { return &r.RouteType }},
 		{"page", "page_id", func(r *DBRoute) any { return &r.PageID }},
 		{"status", "is_active", func(r *DBRoute) any { return &r.IsActive }},
 		{"theme", "theme", func(r *DBRoute) any { return &r.Theme }},
@@ -263,7 +279,7 @@ func listActiveRoutes(ctx context.Context, app *core.App) ([]DBRoute, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := pool.Query(ctx, `SELECT id, created_at, updated_at, path, page_id, is_active, theme, grapes_project
+	rows, err := pool.Query(ctx, `SELECT id, created_at, updated_at, path, page_id, is_active, theme, grapes_project, route_type, index_vnode_id, spa_mode, pretty_urls
 		FROM website.db_routes
 		WHERE is_active = true
 		ORDER BY id ASC`)
@@ -289,7 +305,7 @@ func listAllRoutes(ctx context.Context, app *core.App) ([]DBRoute, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := pool.Query(ctx, `SELECT id, created_at, updated_at, path, page_id, is_active, theme, grapes_project
+	rows, err := pool.Query(ctx, `SELECT id, created_at, updated_at, path, page_id, is_active, theme, grapes_project, route_type, index_vnode_id, spa_mode, pretty_urls
 		FROM website.db_routes
 		ORDER BY path ASC, id ASC`)
 	if err != nil {
@@ -314,7 +330,7 @@ func getRoute(ctx context.Context, app *core.App, id int64) (DBRoute, error) {
 	if err != nil {
 		return DBRoute{}, err
 	}
-	r, err := scanRoute(pool.QueryRow(ctx, `SELECT id, created_at, updated_at, path, page_id, is_active, theme, grapes_project
+	r, err := scanRoute(pool.QueryRow(ctx, `SELECT id, created_at, updated_at, path, page_id, is_active, theme, grapes_project, route_type, index_vnode_id, spa_mode, pretty_urls
 		FROM website.db_routes
 		WHERE id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -399,11 +415,32 @@ func mapUniquePathErr(err error) error {
 	return err
 }
 
+// RouteOptions holds route-type and directory-serving settings for createRoute / updateRoute.
+type RouteOptions struct {
+	RouteType    string
+	IndexVNodeID *int64
+	SPAMode      bool
+	PrettyURLs   bool
+}
+
+func defaultRouteOptions() RouteOptions {
+	return RouteOptions{
+		RouteType:  RouteTypePage,
+		PrettyURLs: true,
+	}
+}
+
 // createRoute inserts a DBRoute and its reference links inside a transaction and updates RouteCache.
-func createRoute(ctx context.Context, app *core.App, path string, pageID int64, isActive bool, theme string, refIDs []int64) (DBRoute, error) {
+func createRoute(ctx context.Context, app *core.App, path string, pageID int64, isActive bool, theme string, refIDs []int64, opts ...RouteOptions) (DBRoute, error) {
 	pool, err := dbPool(app)
 	if err != nil {
 		return DBRoute{}, err
+	}
+	opt := defaultRouteOptions()
+	if len(opts) > 0 {
+		opt = opts[0]
+		opt.RouteType = NormalizeRouteType(opt.RouteType)
+		opt.IndexVNodeID = cleanOptID(opt.IndexVNodeID)
 	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -411,10 +448,10 @@ func createRoute(ctx context.Context, app *core.App, path string, pageID int64, 
 	}
 	defer tx.Rollback(ctx)
 
-	route, err := scanRoute(tx.QueryRow(ctx, `INSERT INTO website.db_routes (path, page_id, is_active, theme)
-		VALUES ($1, $2, $3, $4)
-		RETURNING id, created_at, updated_at, path, page_id, is_active, theme, grapes_project`,
-		path, pageID, isActive, theme))
+	route, err := scanRoute(tx.QueryRow(ctx, `INSERT INTO website.db_routes (path, page_id, is_active, theme, route_type, index_vnode_id, spa_mode, pretty_urls)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		RETURNING id, created_at, updated_at, path, page_id, is_active, theme, grapes_project, route_type, index_vnode_id, spa_mode, pretty_urls`,
+		path, pageID, isActive, theme, opt.RouteType, opt.IndexVNodeID, opt.SPAMode, opt.PrettyURLs))
 	if err != nil {
 		return DBRoute{}, mapUniquePathErr(err)
 	}
@@ -435,10 +472,16 @@ func createRoute(ctx context.Context, app *core.App, path string, pageID int64, 
 }
 
 // updateRoute updates an existing DBRoute and replaces its reference links, then refreshes RouteCache.
-func updateRoute(ctx context.Context, app *core.App, id int64, path string, pageID int64, isActive bool, theme string, refIDs []int64) (DBRoute, error) {
+func updateRoute(ctx context.Context, app *core.App, id int64, path string, pageID int64, isActive bool, theme string, refIDs []int64, opts ...RouteOptions) (DBRoute, error) {
 	pool, err := dbPool(app)
 	if err != nil {
 		return DBRoute{}, err
+	}
+	opt := defaultRouteOptions()
+	if len(opts) > 0 {
+		opt = opts[0]
+		opt.RouteType = NormalizeRouteType(opt.RouteType)
+		opt.IndexVNodeID = cleanOptID(opt.IndexVNodeID)
 	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -447,10 +490,10 @@ func updateRoute(ctx context.Context, app *core.App, id int64, path string, page
 	defer tx.Rollback(ctx)
 
 	route, err := scanRoute(tx.QueryRow(ctx, `UPDATE website.db_routes
-		SET path = $2, page_id = $3, is_active = $4, theme = $5, updated_at = now()
+		SET path = $2, page_id = $3, is_active = $4, theme = $5, route_type = $6, index_vnode_id = $7, spa_mode = $8, pretty_urls = $9, updated_at = now()
 		WHERE id = $1
-		RETURNING id, created_at, updated_at, path, page_id, is_active, theme, grapes_project`,
-		id, path, pageID, isActive, theme))
+		RETURNING id, created_at, updated_at, path, page_id, is_active, theme, grapes_project, route_type, index_vnode_id, spa_mode, pretty_urls`,
+		id, path, pageID, isActive, theme, opt.RouteType, opt.IndexVNodeID, opt.SPAMode, opt.PrettyURLs))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return DBRoute{}, ErrNotFound
@@ -485,7 +528,7 @@ func updateRouteProject(ctx context.Context, app *core.App, id int64, projectJSO
 	route, err := scanRoute(pool.QueryRow(ctx, `UPDATE website.db_routes
 		SET grapes_project = $2, updated_at = now()
 		WHERE id = $1
-		RETURNING id, created_at, updated_at, path, page_id, is_active, theme, grapes_project`,
+		RETURNING id, created_at, updated_at, path, page_id, is_active, theme, grapes_project, route_type, index_vnode_id, spa_mode, pretty_urls`,
 		id, projectJSON))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return DBRoute{}, ErrNotFound
@@ -509,7 +552,7 @@ func updateRouteTheme(ctx context.Context, app *core.App, id int64, theme string
 	route, err := scanRoute(pool.QueryRow(ctx, `UPDATE website.db_routes
 		SET theme = $2, updated_at = now()
 		WHERE id = $1
-		RETURNING id, created_at, updated_at, path, page_id, is_active, theme, grapes_project`,
+		RETURNING id, created_at, updated_at, path, page_id, is_active, theme, grapes_project, route_type, index_vnode_id, spa_mode, pretty_urls`,
 		id, theme))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return DBRoute{}, ErrNotFound

@@ -94,7 +94,7 @@ Plugin dependencies (`GetPlugin().Dependencies`):
 | `models.filesystem.node` | `*pgdb.Model` | Read | Optional `ManyToOne` constraints for `page_id` and custom theme CSS/JS VNodes |
 | `models.website.db_route` | `*pgdb.Model` | Write / Read | `website.db_routes` (default search: `path`; `LuceneExclude: ["grapes_project"]`) |
 | `models.website.website_preferences` | `*pgdb.Model` | Write / Read | `website.website_preferences` (singleton `id = 1`) |
-| `filesystem.services.{get_node,get_by_path,open_node,replace_content,create_file_at}` | `filesystem` service funcs | Read | VNode lookups, template reads, media streaming, builder saves, and uploads |
+| `filesystem.services.{get_node,get_by_path,open_node,replace_content,create_file_at,list_descendants}` | `filesystem` service funcs | Read | VNode lookups, directory scanning, template reads, media streaming, builder saves, and uploads |
 | `filesystem.on_change.lariv.website` | `filesystem.OnNodeChangeFunc` | Write | Triggers `RouteCache.HandleNodeChange` on VNode mutations |
 | `users.guards.auth` | `func(*core.App, http.Handler) http.Handler` | Read | Base auth middleware wrapped by `requireAdmin` |
 | `users.guards.optional_auth` | `func(*core.App, http.Handler) http.Handler` | Read | Wraps `GET /{$}` so fallback redirect distinguishes signed-in vs anonymous |
@@ -144,6 +144,7 @@ Schema migration registered under `"website"`:
 | Version | Name | Summary |
 | --- | --- | --- |
 | 1 | `create_website` | Enables `public.ltree` and `public.pg_trgm`; creates immutable `website.path_to_ltree(text)` (`SET search_path = public`, returns `'root'` on empty/error); creates `db_routes` (with stored generated `ltree_path`, B-tree and GiST indexes on `ltree_path`, GIN trigram index on `path`, B-tree on `page_id`, FK to `filesystem.filesystem_nodes(id) ON DELETE RESTRICT`), `route_references` (composite PK `(db_route_id, v_node_id)`, `ON DELETE CASCADE` on both FKs, index on `v_node_id`), and `website_preferences` (seeds singleton row `id = 1`, `ON DELETE SET NULL` FKs for custom theme CSS/JS). |
+| 2 | `add_directory_routes` | Adds `route_type` (`'page'`/`'directory'`, default `'page'`), nullable `index_vnode_id` FK (`ON DELETE SET NULL`, partial index), `spa_mode` (default `false`), and `pretty_urls` (default `true`) to `db_routes`. |
 
 Go structs: `DBRoute`, `RouteReference`, `WebsitePreferences`.
 
@@ -157,7 +158,7 @@ Typed input/output structs: `RouteInfo`, `CreateRouteInput`, `UpdateRouteInput`.
 
 | Bus Key | Type | Notes |
 | --- | --- | --- |
-| `create_route` | `CreateRouteFunc` | Validates non-empty `Path`, positive file `PageID`, and positive `ReferenceIDs`; `IsActive` defaults to `true`; updates `RouteCache`. |
+| `create_route` | `CreateRouteFunc` | Validates non-empty `Path`, positive `PageID` (file for `'page'`, directory for `'directory'`), optional file `IndexVNodeID`, and positive `ReferenceIDs`; `IsActive` and `PrettyURLs` default to `true`; `RouteType` defaults to `'page'`; updates `RouteCache`. |
 | `update_route` | `UpdateRouteFunc` | Partial update (nil pointers preserve existing values); replaces all references when `ReferenceIDs != nil`; updates `RouteCache`. |
 | `get_route` | `GetRouteFunc` | Loads `RouteInfo` including sorted `ReferenceIDs`. |
 | `search_routes` | `SearchRoutesFunc` | Lucene search sorted by `Path ASC`; `limit <= 0` defaults to `20`, capped at `100`. Omits `ReferenceIDs`. |
@@ -167,6 +168,7 @@ Typed input/output structs: `RouteInfo`, `CreateRouteInput`, `UpdateRouteInput`.
 
 - **Theme keys**: `""` (None), `RawFileTheme` (`"raw"` — bypasses `html/template` and streams VNode bytes), `CustomThemeID` (`"p_website.custom"` — resolved from `website_preferences` CSS/JS VNodes and cached in `RouteCache`), or any theme ID registered on `lariv.grapejs`.
 - **Template extensions treated as renderable**: `.html`, `.tmpl`, `.htm`, `.js`, `.css`, `.txt`, `.md`, `.json`, `.yaml`, `.yml`. Other extensions set `CachedRoute.RawFile = true`.
+- **Directory routes** (`directory_route.go`): When `RouteType == "directory"`, `PageID` points to a directory VNode and descendants are indexed via `filesystem.services.list_descendants`. Matching resolves exact files (skipping literal `$param` files), base-path index (`index_vnode_id` or `index.html`) and subdirectory `index.html`, pretty URLs (`<path>.html` and `<path>/index.html`, enabled by default), dynamic `$<param>.html` (and `$<param>` directory segments) with extracted values passed under `path_params` in the template context, and optional SPA fallback (`spa_mode`). Non-HTML assets always stream raw with inferred `Content-Type` (`.mjs`, `.wasm`, `.webp`, `.avif`, `.ico`, `.ttf`, `.otf`, `.woff`, `.woff2`, `.svg`, `.lottie`, `.map`, `.webmanifest`, plus `mime.TypeByExtension`). `RouteCache.MatchRequest` prioritizes exact page routes → `ltree` page routes → directory routes (longest prefix, segment boundary) → wildcard page routes.
 - **Visual builder editability**: `IsEditableHTMLName` permits `.html`, `.htm`, and `.tmpl`. Creating a route with `page_source=create_new` writes `BlankPageStarterHTML` under `Config(app).NewPageRootSegments()` (appending `.html` when no extension is given).
 - **Header/footer partial workflow** (`builder_refs.go`):
   - `loadRouteRefParts` classifies linked reference files whose lowercase name contains `"header"` or `"footer"`.
@@ -185,7 +187,7 @@ Typed input/output structs: `RouteInfo`, `CreateRouteInput`, `UpdateRouteInput`.
 
 Embedded custom element registered during `Provide` via `lariv.web_components`:
 
-- `lariv-website-page-source` (`lib/js/lariv-website-page-source.js`) — form-associated mode switcher toggling between `"existing"` (`slot="existing"`) and `"create_new"` (`slot="create"`), disabling controls in the inactive slot so only the active input submits.
+- `lariv-website-page-source` (`lib/js/lariv-website-page-source.js`) — form-associated mode switcher toggling between `"existing"` (`slot="existing"`), `"create_new"` (`slot="create"`), and `"directory"` (`slot="directory"`), disabling controls in inactive slots so only the active input submits.
 
 HTML fragments registered in `lariv.http_server` (from package `plugins/website/lib/fragments`):
 

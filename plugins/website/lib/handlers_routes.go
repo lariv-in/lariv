@@ -118,10 +118,25 @@ func validRouteTheme(app *core.App, themeID string) bool {
 
 var routeColumnSpecs = []webcomponents.ColumnSpec{
 	{Key: "path", Label: "Path", Default: true},
+	{Key: "type", Label: "Type", Default: true},
 	{Key: "page", Label: "Page", Default: true},
 	{Key: "status", Label: "Status", Default: true},
 	{Key: "theme", Label: "Theme", Default: true},
 	{Key: "updated", Label: "Updated"},
+}
+
+func routeTypeLabel(routeType string) string {
+	if NormalizeRouteType(routeType) == RouteTypeDirectory {
+		return "Directory"
+	}
+	return "Page"
+}
+
+func boolEnabledLabel(v bool) string {
+	if v {
+		return "Enabled"
+	}
+	return "Disabled"
 }
 
 func sortHeader(baseHref, query, currentSort, label, ascKey, descKey, columns string, pageSize int) fragments.SortHeader {
@@ -215,6 +230,7 @@ func handleRoutesList(app *core.App, w http.ResponseWriter, r *http.Request) {
 		schemaJSON, _ = m.LuceneSchema()
 	}
 
+	wantType := colEnabled["type"]
 	wantPage := colEnabled["page"]
 	wantStatus := colEnabled["status"]
 	wantTheme := colEnabled["theme"]
@@ -226,7 +242,10 @@ func handleRoutesList(app *core.App, w http.ResponseWriter, r *http.Request) {
 		detailHref, _ := httplib.Path(app, routeOwner, nameRoutesDetail, idStr)
 		editHref, _ := httplib.Path(app, routeOwner, nameRoutesEditGet, idStr)
 		deleteHref, _ := httplib.Path(app, routeOwner, nameRoutesDeleteGet, idStr)
-		var pageName, pageHref, activeLabel, themeLabel, updatedAt string
+		var typeLabel, pageName, pageHref, activeLabel, themeLabel, updatedAt string
+		if wantType {
+			typeLabel = routeTypeLabel(rt.RouteType)
+		}
 		if wantPage {
 			pageIDStr := strconv.FormatInt(rt.PageID, 10)
 			pageHref, _ = httplib.Path(app, "filesystem", "node", pageIDStr)
@@ -252,16 +271,17 @@ func handleRoutesList(app *core.App, w http.ResponseWriter, r *http.Request) {
 			updatedAt = formatTS(rt.UpdatedAt, usersLib.Location(app, r.Context()))
 		}
 		rows = append(rows, fragments.RouteRow{
-			IDText:      idStr,
-			Path:        rt.Path,
-			DetailHref:  detailHref,
-			PageName:    pageName,
-			PageHref:    pageHref,
-			ActiveLabel: activeLabel,
-			ThemeLabel:  themeLabel,
-			UpdatedAt:   updatedAt,
-			EditHref:    editHref,
-			DeleteHref:  deleteHref,
+			IDText:         idStr,
+			Path:           rt.Path,
+			DetailHref:     detailHref,
+			RouteTypeLabel: typeLabel,
+			PageName:       pageName,
+			PageHref:       pageHref,
+			ActiveLabel:    activeLabel,
+			ThemeLabel:     themeLabel,
+			UpdatedAt:      updatedAt,
+			EditHref:       editHref,
+			DeleteHref:     deleteHref,
 		})
 	}
 
@@ -283,6 +303,7 @@ func handleRoutesList(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Columns:      colOpts,
 		Enabled:      colEnabled,
 		SortPath:     sortHeader(listHref, queryText, res.Sort, "Path", "Path ASC", "Path DESC", colEncoded, pageSize),
+		SortType:     sortHeader(listHref, queryText, res.Sort, "Type", "Type ASC", "Type DESC", colEncoded, pageSize),
 		SortActive:   sortHeader(listHref, queryText, res.Sort, "Status", "IsActive DESC", "IsActive ASC", colEncoded, pageSize),
 		SortTheme:    sortHeader(listHref, queryText, res.Sort, "Theme", "Theme ASC", "Theme DESC", colEncoded, pageSize),
 		SortUpdated:  sortHeader(listHref, queryText, res.Sort, "Updated", "UpdatedAt DESC", "UpdatedAt ASC", colEncoded, pageSize),
@@ -376,23 +397,45 @@ func handleRouteDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		liveHref = route.Path
 	}
 
+	isDir := NormalizeRouteType(route.RouteType) == RouteTypeDirectory
+	indexName := "index.html (default)"
+	indexHref := ""
+	if isDir && route.IndexVNodeID != nil && *route.IndexVNodeID > 0 {
+		idxIDStr := strconv.FormatInt(*route.IndexVNodeID, 10)
+		indexHref, _ = httplib.Path(app, "filesystem", "node", idxIDStr)
+		indexName = "#" + idxIDStr
+		if idxNode, nErr := fsGetNode(r.Context(), app, *route.IndexVNodeID); nErr == nil {
+			if idxNode.SlashPath != "" {
+				indexName = idxNode.SlashPath
+			} else {
+				indexName = idxNode.Name
+			}
+		}
+	}
+
 	refsTable, _ := httplib.Path(app, "filesystem", "file_selected")
 	view := fragments.RouteDetailView{
-		IDText:        idStr,
-		Path:          route.Path,
-		LiveHref:      liveHref,
-		BuilderHref:   builderHref,
-		EditHref:      editHref,
-		DeleteHref:    deleteHref,
-		PageName:      pageName,
-		PageHref:      pageHref,
-		ActiveLabel:   activeLabel,
-		ThemeLabel:    routeThemeLabel(app, route.Theme),
-		UpdatedAt:     formatTS(route.UpdatedAt, usersLib.Location(app, r.Context())),
-		CreatedAt:     formatTS(route.CreatedAt, usersLib.Location(app, r.Context())),
-		References:    refs,
-		RefsTableHref: refsTable,
-		RefsJSON:      refItemsJSON(r.Context(), app, refIDs),
+		IDText:          idStr,
+		Path:            route.Path,
+		LiveHref:        liveHref,
+		BuilderHref:     builderHref,
+		EditHref:        editHref,
+		DeleteHref:      deleteHref,
+		IsDirectory:     isDir,
+		RouteTypeLabel:  routeTypeLabel(route.RouteType),
+		PageName:        pageName,
+		PageHref:        pageHref,
+		IndexName:       indexName,
+		IndexHref:       indexHref,
+		SPAModeLabel:    boolEnabledLabel(route.SPAMode),
+		PrettyURLsLabel: boolEnabledLabel(route.PrettyURLs),
+		ActiveLabel:     activeLabel,
+		ThemeLabel:      routeThemeLabel(app, route.Theme),
+		UpdatedAt:       formatTS(route.UpdatedAt, usersLib.Location(app, r.Context())),
+		CreatedAt:       formatTS(route.CreatedAt, usersLib.Location(app, r.Context())),
+		References:      refs,
+		RefsTableHref:   refsTable,
+		RefsJSON:        refItemsJSON(r.Context(), app, refIDs),
 	}
 
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
@@ -427,21 +470,43 @@ func refItemsJSON(ctx context.Context, app *core.App, refIDs []int64) string {
 	return string(raw)
 }
 
-func buildRouteFormView(ctx context.Context, app *core.App, route *DBRoute, pathVal, pageSource, newPageName string, pageID *int64, refIDs []int64, isActive bool, theme, errMsg string) fragments.RouteFormView {
+type routeFormInput struct {
+	pathVal     string
+	routeType   string
+	pageSource  string
+	newPageName string
+	pageID      *int64
+	dirID       *int64
+	indexID     *int64
+	spaMode     bool
+	prettyURLs  bool
+	refIDs      []int64
+	isActive    bool
+	theme       string
+	errMsg      string
+}
+
+func buildRouteFormView(ctx context.Context, app *core.App, route *DBRoute, in routeFormInput) fragments.RouteFormView {
 	pickerBase, _ := httplib.Path(app, "filesystem", "file_select")
+	dirPickerBase, _ := httplib.Path(app, "filesystem", "select")
 	pagePicker := ""
+	indexPicker := ""
 	refsPicker := ""
+	dirPicker := ""
 	if pickerBase != "" {
 		pagePicker = pickerBase + "?for=page"
+		indexPicker = pickerBase + "?for=index-file"
 		refsPicker = pickerBase + "?for=references&multi=1"
+	}
+	if dirPickerBase != "" {
+		dirPicker = dirPickerBase + "?for=directory"
 	}
 	refsTable, _ := httplib.Path(app, "filesystem", "file_selected")
 	refsCreate, _ := httplib.Path(app, "filesystem", "upload")
 	listHref, _ := httplib.Path(app, routeOwner, nameRoutesList)
 
 	var action, title, cancelHref, deleteHref string
-	isEdit := route != nil
-	if isEdit {
+	if route != nil {
 		idStr := strconv.FormatInt(route.ID, 10)
 		action, _ = httplib.Path(app, routeOwner, nameRoutesEditPost, idStr)
 		cancelHref, _ = httplib.Path(app, routeOwner, nameRoutesDetail, idStr)
@@ -452,62 +517,69 @@ func buildRouteFormView(ctx context.Context, app *core.App, route *DBRoute, path
 		cancelHref = listHref
 		title = "Create Route"
 	}
-	if pageSource != "create_new" {
+	pageSource := in.pageSource
+	if pageSource != "create_new" && pageSource != "directory" {
 		pageSource = "existing"
 	}
+	routeType := NormalizeRouteType(in.routeType)
 
 	return fragments.RouteFormView{
-		IsEdit:        isEdit,
-		Title:         title,
-		Action:        action,
-		CancelHref:    cancelHref,
-		DeleteHref:    deleteHref,
-		Error:         errMsg,
-		Path:          pathVal,
-		PageSource:    pageSource,
-		Page:          resolveNodeFK(ctx, app, pageID, pagePicker),
-		NewPageName:   newPageName,
+		Title:          title,
+		Action:         action,
+		CancelHref:     cancelHref,
+		DeleteHref:     deleteHref,
+		Error:          in.errMsg,
+		Path:           in.pathVal,
+		RouteType:      routeType,
+		PageSource:     pageSource,
+		Page:           resolveNodeFK(ctx, app, in.pageID, pagePicker),
+		NewPageName:    in.newPageName,
+		Directory:      resolveNodeFK(ctx, app, in.dirID, dirPicker),
+		IndexFile:      resolveNodeFK(ctx, app, in.indexID, indexPicker),
+		SPAMode:        in.spaMode,
+		PrettyURLs:     in.prettyURLs,
 		RefsHref:       refsPicker,
 		RefsCreateHref: refsCreate,
 		RefsTableHref:  refsTable,
-		RefsJSON:      refItemsJSON(ctx, app, refIDs),
-		IsActive:      isActive,
-		Theme:         theme,
-		ThemeOptions:  routeThemeOptions(app, theme),
+		RefsJSON:       refItemsJSON(ctx, app, in.refIDs),
+		IsActive:       in.isActive,
+		Theme:          in.theme,
+		ThemeOptions:   routeThemeOptions(app, in.theme),
 	}
 }
 
-func handleRouteCreateGet(app *core.App, w http.ResponseWriter, r *http.Request) {
-	view := buildRouteFormView(r.Context(), app, nil, "", "existing", "", nil, nil, true, "", "")
-	renderPage(app, w, r, http.StatusOK, fragments.Page{
-		Title:   view.Title,
-		Modal:   true,
-		Crumbs:  routeFormCrumbs(app, "Create"),
-		Sidebar: websiteAdminSidebar(app, "routes"),
-		Main:    fragments.RouteForm(view),
-	})
+type parsedRouteForm struct {
+	input          routeFormInput
+	normPath       string
+	resolvedPageID int64
 }
 
-func handleRouteCreatePost(app *core.App, w http.ResponseWriter, r *http.Request) {
-	if err := parseRequestForm(r); err != nil {
-		view := buildRouteFormView(r.Context(), app, nil, "", "existing", "", nil, nil, true, "", "invalid form submission")
-		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
-			Title:   view.Title,
-			Crumbs:  routeFormCrumbs(app, "Create"),
-			Sidebar: websiteAdminSidebar(app, "routes"),
-			Main:    fragments.RouteForm(view),
-		})
-		return
-	}
-
+// parseAndValidateRouteForm parses and validates the unified Create/Edit route form.
+// It supports page_source values "existing", "create_new", and "directory".
+func parseAndValidateRouteForm(ctx context.Context, app *core.App, r *http.Request) parsedRouteForm {
 	rawPath := r.FormValue("path")
 	normPath := NormalizeRoutePath(rawPath)
 	pageSource := strings.TrimSpace(r.FormValue("page_source"))
-	if pageSource != "create_new" {
+	if pageSource != "create_new" && pageSource != "directory" {
 		pageSource = "existing"
+	}
+	routeType := RouteTypePage
+	if pageSource == "directory" {
+		routeType = RouteTypeDirectory
 	}
 	newPageName := strings.TrimSpace(r.FormValue("new_page_name"))
 	pageIDOpt, pageIDErr := parseOptPositiveID(r.FormValue("page_id"))
+	dirIDOpt, dirIDErr := parseOptPositiveID(r.FormValue("directory_id"))
+	indexIDOpt, indexIDErr := parseOptPositiveID(r.FormValue("index_vnode_id"))
+	spaMode := false
+	prettyURLs := true
+	if pageSource == "directory" {
+		spaMode = parseCheckbox(r.Form["spa_mode"])
+		prettyURLs = parseCheckbox(r.Form["pretty_urls"])
+	} else {
+		indexIDOpt = nil
+		indexIDErr = nil
+	}
 	refIDs := parseRefIDs(r.Form["references"])
 	isActive := parseCheckbox(r.Form["is_active"])
 	theme := strings.TrimSpace(r.FormValue("theme"))
@@ -521,7 +593,8 @@ func handleRouteCreatePost(app *core.App, w http.ResponseWriter, r *http.Request
 
 	var resolvedPageID int64
 	if errMsg == "" {
-		if pageSource == "create_new" {
+		switch pageSource {
+		case "create_new":
 			if newPageName == "" || strings.ContainsAny(newPageName, `/\`) {
 				errMsg = "Enter a valid file name without slashes"
 			} else {
@@ -529,7 +602,7 @@ func handleRouteCreatePost(app *core.App, w http.ResponseWriter, r *http.Request
 					newPageName += ".html"
 				}
 				cfg := Config(app)
-				createdNode, err := fsCreateFileAt(r.Context(), app, cfg.NewPageRootSegments(), newPageName, strings.NewReader(BlankPageStarterHTML))
+				createdNode, err := fsCreateFileAt(ctx, app, cfg.NewPageRootSegments(), newPageName, strings.NewReader(BlankPageStarterHTML))
 				if err != nil {
 					errMsg = "Failed to create HTML file: " + err.Error()
 				} else {
@@ -537,11 +610,32 @@ func handleRouteCreatePost(app *core.App, w http.ResponseWriter, r *http.Request
 					pageIDOpt = &createdNode.ID
 				}
 			}
-		} else {
+		case "directory":
+			if dirIDErr != nil || dirIDOpt == nil {
+				errMsg = "Directory is required"
+			} else {
+				node, err := fsGetNode(ctx, app, *dirIDOpt)
+				if err != nil || !node.IsDirectory {
+					errMsg = "Directory must be a valid folder"
+				} else {
+					resolvedPageID = node.ID
+				}
+			}
+			if errMsg == "" {
+				if indexIDErr != nil {
+					errMsg = "Index File must be a valid file"
+				} else if indexIDOpt != nil {
+					idxNode, err := fsGetNode(ctx, app, *indexIDOpt)
+					if err != nil || idxNode.IsDirectory {
+						errMsg = "Index File must be a valid file"
+					}
+				}
+			}
+		default:
 			if pageIDErr != nil || pageIDOpt == nil {
 				errMsg = "Template Page is required"
 			} else {
-				node, err := fsGetNode(r.Context(), app, *pageIDOpt)
+				node, err := fsGetNode(ctx, app, *pageIDOpt)
 				if err != nil || node.IsDirectory {
 					errMsg = "Template Page must be a valid file"
 				} else {
@@ -553,7 +647,7 @@ func handleRouteCreatePost(app *core.App, w http.ResponseWriter, r *http.Request
 
 	if errMsg == "" {
 		for _, refID := range refIDs {
-			node, err := fsGetNode(r.Context(), app, refID)
+			node, err := fsGetNode(ctx, app, refID)
 			if err != nil || node.IsDirectory {
 				errMsg = "All reference entries must be files"
 				break
@@ -561,8 +655,52 @@ func handleRouteCreatePost(app *core.App, w http.ResponseWriter, r *http.Request
 		}
 	}
 
-	if errMsg != "" {
-		view := buildRouteFormView(r.Context(), app, nil, rawPath, pageSource, newPageName, pageIDOpt, refIDs, isActive, theme, errMsg)
+	return parsedRouteForm{
+		normPath:       normPath,
+		resolvedPageID: resolvedPageID,
+		input: routeFormInput{
+			pathVal:     rawPath,
+			routeType:   routeType,
+			pageSource:  pageSource,
+			newPageName: newPageName,
+			pageID:      pageIDOpt,
+			dirID:       dirIDOpt,
+			indexID:     indexIDOpt,
+			spaMode:     spaMode,
+			prettyURLs:  prettyURLs,
+			refIDs:      refIDs,
+			isActive:    isActive,
+			theme:       theme,
+			errMsg:      errMsg,
+		},
+	}
+}
+
+func handleRouteCreateGet(app *core.App, w http.ResponseWriter, r *http.Request) {
+	view := buildRouteFormView(r.Context(), app, nil, routeFormInput{
+		routeType:  RouteTypePage,
+		pageSource: "existing",
+		prettyURLs: true,
+		isActive:   true,
+	})
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title:   view.Title,
+		Modal:   true,
+		Crumbs:  routeFormCrumbs(app, "Create"),
+		Sidebar: websiteAdminSidebar(app, "routes"),
+		Main:    fragments.RouteForm(view),
+	})
+}
+
+func handleRouteCreatePost(app *core.App, w http.ResponseWriter, r *http.Request) {
+	if err := parseRequestForm(r); err != nil {
+		view := buildRouteFormView(r.Context(), app, nil, routeFormInput{
+			routeType:  RouteTypePage,
+			pageSource: "existing",
+			prettyURLs: true,
+			isActive:   true,
+			errMsg:     "invalid form submission",
+		})
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title:   view.Title,
 			Crumbs:  routeFormCrumbs(app, "Create"),
@@ -572,9 +710,28 @@ func handleRouteCreatePost(app *core.App, w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	route, err := createRoute(r.Context(), app, normPath, resolvedPageID, isActive, theme, refIDs)
+	parsed := parseAndValidateRouteForm(r.Context(), app, r)
+	if parsed.input.errMsg != "" {
+		view := buildRouteFormView(r.Context(), app, nil, parsed.input)
+		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
+			Title:   view.Title,
+			Crumbs:  routeFormCrumbs(app, "Create"),
+			Sidebar: websiteAdminSidebar(app, "routes"),
+			Main:    fragments.RouteForm(view),
+		})
+		return
+	}
+
+	route, err := createRoute(r.Context(), app, parsed.normPath, parsed.resolvedPageID, parsed.input.isActive, parsed.input.theme, parsed.input.refIDs, RouteOptions{
+		RouteType:    parsed.input.routeType,
+		IndexVNodeID: parsed.input.indexID,
+		SPAMode:      parsed.input.spaMode,
+		PrettyURLs:   parsed.input.prettyURLs,
+	})
 	if errors.Is(err, ErrDuplicatePath) {
-		view := buildRouteFormView(r.Context(), app, nil, normPath, pageSource, newPageName, pageIDOpt, refIDs, isActive, theme, "A route with this path already exists")
+		parsed.input.pathVal = parsed.normPath
+		parsed.input.errMsg = "A route with this path already exists"
+		view := buildRouteFormView(r.Context(), app, nil, parsed.input)
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title:   view.Title,
 			Crumbs:  routeFormCrumbs(app, "Create"),
@@ -613,7 +770,25 @@ func handleRouteEditGet(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	view := buildRouteFormView(r.Context(), app, &route, route.Path, "existing", "", &route.PageID, refIDs, route.IsActive, route.Theme, "")
+	rt := NormalizeRouteType(route.RouteType)
+	in := routeFormInput{
+		pathVal:    route.Path,
+		routeType:  rt,
+		pageSource: "existing",
+		refIDs:     refIDs,
+		isActive:   route.IsActive,
+		theme:      route.Theme,
+		spaMode:    route.SPAMode,
+		prettyURLs: route.PrettyURLs,
+		indexID:    route.IndexVNodeID,
+	}
+	if rt == RouteTypeDirectory {
+		in.pageSource = "directory"
+		in.dirID = &route.PageID
+	} else {
+		in.pageID = &route.PageID
+	}
+	view := buildRouteFormView(r.Context(), app, &route, in)
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   view.Title,
 		Modal:   true,
@@ -639,8 +814,26 @@ func handleRouteEditPost(app *core.App, w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	existingType := NormalizeRouteType(route.RouteType)
 	if err := parseRequestForm(r); err != nil {
-		view := buildRouteFormView(r.Context(), app, &route, route.Path, "existing", "", &route.PageID, nil, route.IsActive, route.Theme, "invalid form submission")
+		in := routeFormInput{
+			pathVal:    route.Path,
+			routeType:  existingType,
+			pageSource: "existing",
+			isActive:   route.IsActive,
+			theme:      route.Theme,
+			spaMode:    route.SPAMode,
+			prettyURLs: route.PrettyURLs,
+			indexID:    route.IndexVNodeID,
+			errMsg:     "invalid form submission",
+		}
+		if existingType == RouteTypeDirectory {
+			in.pageSource = "directory"
+			in.dirID = &route.PageID
+		} else {
+			in.pageID = &route.PageID
+		}
+		view := buildRouteFormView(r.Context(), app, &route, in)
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title:   view.Title,
 			Crumbs:  routeDetailCrumbs(app, route),
@@ -650,39 +843,9 @@ func handleRouteEditPost(app *core.App, w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	rawPath := r.FormValue("path")
-	normPath := NormalizeRoutePath(rawPath)
-	pageIDOpt, pageIDErr := parseOptPositiveID(r.FormValue("page_id"))
-	refIDs := parseRefIDs(r.Form["references"])
-	isActive := parseCheckbox(r.Form["is_active"])
-	theme := strings.TrimSpace(r.FormValue("theme"))
-
-	var errMsg string
-	if strings.TrimSpace(rawPath) == "" {
-		errMsg = "Path is required"
-	} else if !validRouteTheme(app, theme) {
-		errMsg = "Unknown theme selected"
-	} else if pageIDErr != nil || pageIDOpt == nil {
-		errMsg = "Template Page is required"
-	} else {
-		node, err := fsGetNode(r.Context(), app, *pageIDOpt)
-		if err != nil || node.IsDirectory {
-			errMsg = "Template Page must be a valid file"
-		}
-	}
-
-	if errMsg == "" {
-		for _, refID := range refIDs {
-			node, err := fsGetNode(r.Context(), app, refID)
-			if err != nil || node.IsDirectory {
-				errMsg = "All reference entries must be files"
-				break
-			}
-		}
-	}
-
-	if errMsg != "" {
-		view := buildRouteFormView(r.Context(), app, &route, rawPath, "existing", "", pageIDOpt, refIDs, isActive, theme, errMsg)
+	parsed := parseAndValidateRouteForm(r.Context(), app, r)
+	if parsed.input.errMsg != "" {
+		view := buildRouteFormView(r.Context(), app, &route, parsed.input)
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title:   view.Title,
 			Crumbs:  routeDetailCrumbs(app, route),
@@ -692,9 +855,16 @@ func handleRouteEditPost(app *core.App, w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	updated, err := updateRoute(r.Context(), app, route.ID, normPath, *pageIDOpt, isActive, theme, refIDs)
+	updated, err := updateRoute(r.Context(), app, route.ID, parsed.normPath, parsed.resolvedPageID, parsed.input.isActive, parsed.input.theme, parsed.input.refIDs, RouteOptions{
+		RouteType:    parsed.input.routeType,
+		IndexVNodeID: parsed.input.indexID,
+		SPAMode:      parsed.input.spaMode,
+		PrettyURLs:   parsed.input.prettyURLs,
+	})
 	if errors.Is(err, ErrDuplicatePath) {
-		view := buildRouteFormView(r.Context(), app, &route, normPath, "existing", "", pageIDOpt, refIDs, isActive, theme, "A route with this path already exists")
+		parsed.input.pathVal = parsed.normPath
+		parsed.input.errMsg = "A route with this path already exists"
+		view := buildRouteFormView(r.Context(), app, &route, parsed.input)
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title:   view.Title,
 			Crumbs:  routeDetailCrumbs(app, route),

@@ -7,8 +7,9 @@ templ RouteForm(v RouteFormView) {
 				<lariv-container-error message={ v.Error }></lariv-container-error>
 			}
 			<lariv-input-text name="path" label="Path" value={ v.Path } required></lariv-input-text>
-			if v.IsEdit {
+			<lariv-website-page-source name="page_source" value={ v.PageSource }>
 				<lariv-input-foreign-key
+					slot="existing"
 					id="page"
 					name="page_id"
 					label="Template Page"
@@ -18,28 +19,38 @@ templ RouteForm(v RouteFormView) {
 					choices={ v.Page.Choices }
 					placeholder="Select a page file..."
 				></lariv-input-foreign-key>
-			} else {
-				<lariv-website-page-source name="page_source" value={ v.PageSource }>
+				<lariv-input-text
+					slot="create"
+					name="new_page_name"
+					label="New HTML File Name"
+					value={ v.NewPageName }
+					placeholder="e.g. about.html"
+				></lariv-input-text>
+				<lariv-container-column slot="directory">
 					<lariv-input-foreign-key
-						slot="existing"
-						id="page"
-						name="page_id"
-						label="Template Page"
-						value={ v.Page.Value() }
-						display={ v.Page.Display }
-						href={ v.Page.Href }
-						choices={ v.Page.Choices }
-						placeholder="Select a page file..."
+						id="directory"
+						name="directory_id"
+						label="Directory"
+						value={ v.Directory.Value() }
+						display={ v.Directory.Display }
+						href={ v.Directory.Href }
+						choices={ v.Directory.Choices }
+						placeholder="Select a directory..."
 					></lariv-input-foreign-key>
-					<lariv-input-text
-						slot="create"
-						name="new_page_name"
-						label="New HTML File Name"
-						value={ v.NewPageName }
-						placeholder="e.g. about.html"
-					></lariv-input-text>
-				</lariv-website-page-source>
-			}
+					<lariv-input-foreign-key
+						id="index-file"
+						name="index_vnode_id"
+						label="Index File (optional)"
+						value={ v.IndexFile.Value() }
+						display={ v.IndexFile.Display }
+						href={ v.IndexFile.Href }
+						choices={ v.IndexFile.Choices }
+						placeholder="Defaults to index.html"
+					></lariv-input-foreign-key>
+					<lariv-input-checkbox name="spa_mode" label="SPA Mode" checked?={ v.SPAMode }></lariv-input-checkbox>
+					<lariv-input-checkbox name="pretty_urls" label="Pretty URLs" checked?={ v.PrettyURLs }></lariv-input-checkbox>
+				</lariv-container-column>
+			</lariv-website-page-source>
 			<lariv-input-many-to-many
 				id="references"
 				name="references"

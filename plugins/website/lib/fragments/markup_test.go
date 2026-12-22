@@ -155,4 +155,71 @@ func TestShellAndBodyMarkupCompliance(t *testing.T) {
 	if !strings.Contains(prefsHTML, "Website cache refreshed.") {
 		t.Fatalf("expected refreshed subtitle in PreferencesPage: %s", prefsHTML)
 	}
+
+	// Directory RouteDetailPage renders directory-specific fields
+	var dirDetailBuf bytes.Buffer
+	dirDetailView := fragments.RouteDetailView{
+		IDText:          "2",
+		Path:            "/docs",
+		IsDirectory:     true,
+		RouteTypeLabel:  "Directory",
+		PageName:        "/sites/docs",
+		PageHref:        "/dashboard/filesystem/10",
+		IndexName:       "index.html (default)",
+		SPAModeLabel:    "Enabled",
+		PrettyURLsLabel: "Enabled",
+		ActiveLabel:     "Active",
+		ThemeLabel:      "None",
+		EditHref:        "/dashboard/website/2/edit",
+	}
+	if err := fragments.RouteDetailPage(dirDetailView).Render(ctx, &dirDetailBuf); err != nil {
+		t.Fatalf("render directory RouteDetailPage: %v", err)
+	}
+	dirDetailHTML := dirDetailBuf.String()
+	for _, want := range []string{`label="Type"`, `Directory`, `label="Directory"`, `label="Index File"`, `label="SPA Mode"`, `label="Pretty URLs"`} {
+		if !strings.Contains(dirDetailHTML, want) {
+			t.Fatalf("expected %q in directory RouteDetailPage: %s", want, dirDetailHTML)
+		}
+	}
+
+	// RouteForm renders identical page-source tabs for both Create and Edit
+	createView := fragments.RouteFormView{
+		Title:      "Create Route",
+		Action:     "/dashboard/website/create",
+		PageSource: "existing",
+		PrettyURLs: true,
+	}
+	editView := fragments.RouteFormView{
+		Title:      "Edit Route",
+		Action:     "/dashboard/website/2/edit",
+		DeleteHref: "/dashboard/website/2/delete",
+		PageSource: "directory",
+		PrettyURLs: true,
+	}
+	for name, rv := range map[string]fragments.RouteFormView{"create": createView, "edit": editView} {
+		var buf bytes.Buffer
+		if err := fragments.RouteForm(rv).Render(ctx, &buf); err != nil {
+			t.Fatalf("render RouteForm (%s): %v", name, err)
+		}
+		out := buf.String()
+		for _, want := range []string{
+			`<lariv-website-page-source name="page_source" value="` + rv.PageSource + `"`,
+			`slot="existing"`,
+			`slot="create"`,
+			`slot="directory"`,
+			`name="page_id"`,
+			`name="new_page_name"`,
+			`name="directory_id"`,
+			`name="index_vnode_id"`,
+			`name="spa_mode"`,
+			`name="pretty_urls"`,
+		} {
+			if !strings.Contains(out, want) {
+				t.Fatalf("expected %q in %s RouteForm: %s", want, name, out)
+			}
+		}
+		if strings.Contains(out, `name="route_type"`) {
+			t.Fatalf("unexpected hidden route_type input in %s RouteForm", name)
+		}
+	}
 }

@@ -161,7 +161,9 @@ templ DetailPage(v DetailView) {
 		</lariv-container-column>
 	</lariv-detail>
 	for _, extra := range v.Extras {
-		@extra
+		if extra != nil {
+			@extra
+		}
 	}
 	if v.IsDirectory {
 		if v.Contents != nil {

@@ -15,7 +15,12 @@ class LarivWebsitePageSource extends HTMLElement {
   }
 
   set value(v) {
-    this.#setMode(v === "create_new" ? "create_new" : "existing");
+    this.#setMode(this.#normalizeMode(v));
+  }
+
+  #normalizeMode(v) {
+    if (v === "create_new" || v === "directory") return v;
+    return "existing";
   }
 
   connectedCallback() {
@@ -24,8 +29,7 @@ class LarivWebsitePageSource extends HTMLElement {
       return;
     }
 
-    const initial = this.getAttribute("value") || "existing";
-    this.#mode = initial === "create_new" ? "create_new" : "existing";
+    this.#mode = this.#normalizeMode(this.getAttribute("value") || "existing");
 
     this.shadowRoot.innerHTML = `<style>
 :host { display: block; font: inherit; color: var(--lariv-base-content, #1f2937); }
@@ -62,12 +66,16 @@ button[part="tab"][aria-pressed="true"] {
 <div part="tabs" class="tabs" role="group" aria-label="Page source">
   <button part="tab" type="button" data-mode="existing">Template Page</button>
   <button part="tab" type="button" data-mode="create_new">Create new HTML file</button>
+  <button part="tab" type="button" data-mode="directory">Directory</button>
 </div>
 <div part="panel-existing" class="panel">
   <slot name="existing"></slot>
 </div>
 <div part="panel-create" class="panel">
   <slot name="create"></slot>
+</div>
+<div part="panel-directory" class="panel">
+  <slot name="directory"></slot>
 </div>`;
 
     this.shadowRoot.querySelectorAll('button[part="tab"]').forEach((btn) => {
@@ -80,7 +88,7 @@ button[part="tab"][aria-pressed="true"] {
   }
 
   #setMode(mode) {
-    this.#mode = mode === "create_new" ? "create_new" : "existing";
+    this.#mode = this.#normalizeMode(mode);
     this.setAttribute("value", this.#mode);
     this.#sync();
   }
@@ -95,17 +103,22 @@ button[part="tab"][aria-pressed="true"] {
 
     const existingPanel = this.shadowRoot.querySelector('[part="panel-existing"]');
     const createPanel = this.shadowRoot.querySelector('[part="panel-create"]');
+    const directoryPanel = this.shadowRoot.querySelector('[part="panel-directory"]');
     if (existingPanel) existingPanel.hidden = this.#mode !== "existing";
     if (createPanel) createPanel.hidden = this.#mode !== "create_new";
+    if (directoryPanel) directoryPanel.hidden = this.#mode !== "directory";
 
-    this.querySelectorAll('[slot="existing"], [slot="create"]').forEach((el) => {
+    this.querySelectorAll('[slot="existing"], [slot="create"], [slot="directory"]').forEach((el) => {
       const slotName = el.getAttribute("slot");
-      const active = (slotName === "existing" && this.#mode === "existing") || (slotName === "create" && this.#mode === "create_new");
-      el.querySelectorAll("input, select, textarea, lariv-input-text, lariv-input-foreign-key").forEach((ctrl) => {
+      const active =
+        (slotName === "existing" && this.#mode === "existing") ||
+        (slotName === "create" && this.#mode === "create_new") ||
+        (slotName === "directory" && this.#mode === "directory");
+      el.querySelectorAll("input, select, textarea, lariv-input-text, lariv-input-foreign-key, lariv-input-checkbox").forEach((ctrl) => {
         if (active) ctrl.removeAttribute("disabled");
         else ctrl.setAttribute("disabled", "");
       });
-      if (el.matches("input, select, textarea, lariv-input-text, lariv-input-foreign-key")) {
+      if (el.matches("input, select, textarea, lariv-input-text, lariv-input-foreign-key, lariv-input-checkbox")) {
         if (active) el.removeAttribute("disabled");
         else el.setAttribute("disabled", "");
       }

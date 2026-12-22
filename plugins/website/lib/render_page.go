@@ -44,10 +44,30 @@ func contentTypeForFilename(name string) string {
 	switch ext {
 	case ".lottie":
 		return "application/zip"
+	case ".woff":
+		return "font/woff"
 	case ".woff2":
 		return "font/woff2"
+	case ".ttf":
+		return "font/ttf"
+	case ".otf":
+		return "font/otf"
 	case ".svg":
 		return "image/svg+xml"
+	case ".webp":
+		return "image/webp"
+	case ".avif":
+		return "image/avif"
+	case ".ico":
+		return "image/x-icon"
+	case ".mjs", ".cjs":
+		return "text/javascript; charset=utf-8"
+	case ".wasm":
+		return "application/wasm"
+	case ".map":
+		return "application/json"
+	case ".webmanifest":
+		return "application/manifest+json"
 	default:
 		return "application/octet-stream"
 	}
@@ -100,7 +120,11 @@ func renderCachedRoute(ctx context.Context, app *core.App, cr *CachedRoute, w ht
 }
 
 func executeCachedTemplate(ctx context.Context, app *core.App, cr *CachedRoute, r *http.Request) (string, error) {
-	cloned, err := cr.BaseTmpl.Clone()
+	return executeTemplateWithParams(ctx, app, cr.BaseTmpl, cr.MainName, r, nil)
+}
+
+func executeTemplateWithParams(ctx context.Context, app *core.App, baseTmpl *template.Template, mainName string, r *http.Request, pathParams map[string]string) (string, error) {
+	cloned, err := baseTmpl.Clone()
 	if err != nil {
 		return "", err
 	}
@@ -112,6 +136,9 @@ func executeCachedTemplate(ctx context.Context, app *core.App, cr *CachedRoute, 
 	funcs := requestTemplateFuncs(ctx, app, pool, reqPath, r.URL.Query(), extraTemplateFuncs(app))
 	cloned = cloned.Funcs(funcs)
 
+	if pathParams == nil {
+		pathParams = map[string]string{}
+	}
 	chrome := resolveTemplateChrome(app, reqPath)
 	data := map[string]any{
 		"Path":            reqPath,
@@ -119,10 +146,11 @@ func executeCachedTemplate(ctx context.Context, app *core.App, cr *CachedRoute, 
 		"Title":           chrome.Title,
 		"AppManifestPath": chrome.AppManifestPath,
 		"FaviconPath":     chrome.FaviconPath,
+		"path_params":     pathParams,
 	}
 
 	var buf bytes.Buffer
-	if err := executeNamedOrRoot(cloned, &buf, cr.MainName, data); err != nil {
+	if err := executeNamedOrRoot(cloned, &buf, mainName, data); err != nil {
 		return "", err
 	}
 	return buf.String(), nil

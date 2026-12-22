@@ -405,7 +405,9 @@ func (d deps) detailView(r *http.Request, n Node) (fragments.DetailView, error) 
 	}
 	for _, action := range DetailActions(d.app) {
 		if action.Render != nil {
-			view.Extras = append(view.Extras, action.Render(d.app, ctx, n, canWrite))
+			if comp := action.Render(d.app, ctx, n, canWrite); comp != nil {
+				view.Extras = append(view.Extras, comp)
+			}
 		}
 	}
 	return view, nil

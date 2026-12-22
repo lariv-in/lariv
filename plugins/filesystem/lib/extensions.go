@@ -21,7 +21,7 @@ type SidebarItem struct {
 }
 
 // DetailAction is an addon button in the header of a node's detail page. Render gets the
-// node and whether the viewer can change it.
+// node and whether the viewer can change it, and may return nil when the action does not apply.
 type DetailAction struct {
 	Key    string
 	Order  uint16

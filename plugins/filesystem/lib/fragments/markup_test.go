@@ -109,6 +109,7 @@ func TestFragmentsRenderWithoutRawHTML(t *testing.T) {
 		"folder detail": DetailPage(DetailView{
 			Name: "docs", Kind: "Directory", IsDirectory: true, DownloadHref: "/fs/1/download",
 			UserPermissions: "Read, Write and Execute", RolePermissions: "Read and Execute", OtherPermissions: "Read and Execute", AllPermissions: "No Permissions Granted",
+			Extras: []templ.Component{nil},
 		}),
 		"node form": NodeForm(FormView{
 			Title: "New folder or file", Action: "/fs/create", Submit: "Create", Error: "name taken", Cancel: "/fs",
@@ -151,7 +152,7 @@ func TestFragmentsRenderWithoutRawHTML(t *testing.T) {
 		"pdf preview":    PDFPage(PDFView{Title: "a.typ", Source: "= Hello", Back: "/fs/3", Args: "{}"}),
 		"error page":     ErrorPage("Could not complete that", "Something went wrong. Try again."),
 		"sidebar": Sidebar(SidebarView{Sections: []SidebarSection{
-			{Title: "docs", Items: []MenuEntry{{Href: "/fs/1/upload", Title: "Upload files", Modal: true}, {Href: "/fs/1/permissions", Title: "Permissions", Active: true}}},
+			{Title: "docs", Items: []MenuEntry{{Href: "/fs/1/upload", Title: "Upload files", Modal: true}, {Href: "/fs/1/permissions", Title: "Permissions", Active: true}}, Extras: []templ.Component{nil}},
 			{Title: "Filesystem", Items: []MenuEntry{{Href: "/fs/permissions", Title: "Permissions"}}},
 		}}),
 	}

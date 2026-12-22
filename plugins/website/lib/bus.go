@@ -20,9 +20,10 @@
 //	filesystem.services.get_node        fsLib.GetNodeFunc
 //	filesystem.services.get_by_path     fsLib.GetNodeByPathFunc
 //	filesystem.services.open_node       fsLib.OpenNodeFunc
-//	filesystem.services.replace_content fsLib.ReplaceContentFunc
-//	filesystem.services.create_file_at  fsLib.CreateFileAtFunc
-//	filesystem.on_change                map[string]any of fsLib.OnNodeChangeFunc.
+//	filesystem.services.replace_content  fsLib.ReplaceContentFunc
+//	filesystem.services.create_file_at   fsLib.CreateFileAtFunc
+//	filesystem.services.list_descendants fsLib.ListDescendantsFunc
+//	filesystem.on_change                 map[string]any of fsLib.OnNodeChangeFunc.
 //	users.guards.auth                   RequireAuth middleware.
 //	users.guards.optional_auth          OptionalAuth middleware.
 //	users.current_user                  currentUserFunc returning (id, role, superuser, ok).
@@ -39,7 +40,7 @@
 //	                                    "lariv.website.body", "lariv.website.builder_document".
 //	web_components                      "lariv-website-page-source".
 //	dashboard.apps["lariv.website"]     Website launchpad tile (Admin / Superuser).
-//	migrations["website"]               schema migration v1 (db_routes, route_references, website_preferences).
+//	migrations["website"]               schema migrations v1-v2 (db_routes, route_references, website_preferences).
 //	models.website.db_route             *pgdb.Model for website.db_routes.
 //	models.website.website_preferences  *pgdb.Model for website.website_preferences.
 //	config.website                      *WebsiteConfig defaults for [website].
@@ -220,6 +221,15 @@ func fsCreateFileAt(ctx context.Context, app *core.App, pathSegs []string, filen
 		return fsLib.NodeInfo{}, err
 	}
 	return fn(ctx, pathSegs, filename, data, nil, nil)
+}
+
+// fsListDescendants invokes filesystem.services.list_descendants.
+func fsListDescendants(ctx context.Context, app *core.App, folderID int64) ([]fsLib.NodeInfo, error) {
+	fn, ok := app.GetItem[fsLib.ListDescendantsFunc]("filesystem", "services", "list_descendants")
+	if !ok || fn == nil {
+		return nil, errors.New("filesystem.services.list_descendants not found")
+	}
+	return fn(ctx, folderID)
 }
 
 // installFSChangeHook registers website's RouteCache invalidation listener on filesystem.on_change.

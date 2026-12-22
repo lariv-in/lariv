@@ -164,6 +164,45 @@ func TestPostgresRouteCRUDLucenePreferencesAndFSCacheInvalidation(t *testing.T) 
 	if _, err := updateRouteProject(ctx, app, created.ID, &proj); err != nil {
 		t.Fatalf("updateRouteProject: %v", err)
 	}
+
+	// Verify directory route CRUD, list_descendants, and live serving via Postgres.
+	dirIndexNode, err := fsCreateFileAt(ctx, app, []string{"pg-site"}, "index.html", strings.NewReader("<h1>PG Dir Index</h1>"))
+	if err != nil {
+		t.Fatalf("fsCreateFileAt pg-site/index.html: %v", err)
+	}
+	if _, err := fsCreateFileAt(ctx, app, []string{"pg-site"}, "$slug.html", strings.NewReader("<h1>PG Param: {{ .path_params.slug }}</h1>")); err != nil {
+		t.Fatalf("fsCreateFileAt pg-site/$slug.html: %v", err)
+	}
+	dirNode, err := fsGetByPath(ctx, app, "/pg-site")
+	if err != nil || !dirNode.IsDirectory {
+		t.Fatalf("fsGetByPath(/pg-site) = (%+v, %v)", dirNode, err)
+	}
+	desc, err := fsListDescendants(ctx, app, dirNode.ID)
+	if err != nil || len(desc) < 2 {
+		t.Fatalf("fsListDescendants(/pg-site) = (%+v, %v)", desc, err)
+	}
+	dirRoute, err := createRoute(ctx, app, "/pg-site", dirNode.ID, true, "", nil, RouteOptions{
+		RouteType:    RouteTypeDirectory,
+		IndexVNodeID: &dirIndexNode.ID,
+		SPAMode:      true,
+		PrettyURLs:   true,
+	})
+	if err != nil {
+		t.Fatalf("createRoute directory: %v", err)
+	}
+	loadedDir, err := getRoute(ctx, app, dirRoute.ID)
+	if err != nil || loadedDir.RouteType != RouteTypeDirectory || !loadedDir.SPAMode || !loadedDir.PrettyURLs || loadedDir.IndexVNodeID == nil || *loadedDir.IndexVNodeID != dirIndexNode.ID {
+		t.Fatalf("getRoute directory = (%+v, %v)", loadedDir, err)
+	}
+	recDirParam := httptest.NewRecorder()
+	buildTestMux(t, app).ServeHTTP(recDirParam, httptest.NewRequest(http.MethodGet, "/pg-site/hello", nil))
+	if recDirParam.Code != http.StatusOK || !strings.Contains(recDirParam.Body.String(), "PG Param: hello") {
+		t.Fatalf("GET /pg-site/hello = (%d, %s)", recDirParam.Code, recDirParam.Body.String())
+	}
+	if err := deleteRoute(ctx, app, dirRoute.ID); err != nil {
+		t.Fatalf("deleteRoute directory: %v", err)
+	}
+
 	if err := deleteRoute(ctx, app, created.ID); err != nil {
 		t.Fatalf("deleteRoute: %v", err)
 	}

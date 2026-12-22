@@ -27,6 +27,9 @@ templ RoutesListPage(v RouteListView) {
 						if colEnabled(v.Enabled, "path") {
 							@sortLink(v.SortPath)
 						}
+						if colEnabled(v.Enabled, "type") {
+							@sortLink(v.SortType)
+						}
 						if colEnabled(v.Enabled, "page") {
 							<span>Page</span>
 						}
@@ -44,6 +47,9 @@ templ RoutesListPage(v RouteListView) {
 						<lariv-table-row href={ row.DetailHref }>
 							if colEnabled(v.Enabled, "path") {
 								<a href={ row.DetailHref }>{ row.Path }</a>
+							}
+							if colEnabled(v.Enabled, "type") {
+								<span>{ row.RouteTypeLabel }</span>
 							}
 							if colEnabled(v.Enabled, "page") {
 								<span>{ row.PageName }</span>
@@ -95,6 +101,7 @@ templ routeColumnPicker(columns []webcomponents.ColumnOption) {
 	<lariv-table-enabled-columns slot="actions">
 		if len(columns) == 0 {
 			<label><input type="checkbox" data-column="path" checked/> Path</label>
+			<label><input type="checkbox" data-column="type" checked/> Type</label>
 			<label><input type="checkbox" data-column="page" checked/> Page</label>
 			<label><input type="checkbox" data-column="status" checked/> Status</label>
 			<label><input type="checkbox" data-column="theme" checked/> Theme</label>
@@ -121,7 +128,23 @@ templ RouteDetailPage(v RouteDetailView) {
 	<lariv-detail>
 		<lariv-container-column>
 			<lariv-field-text label="Path">{ v.Path }</lariv-field-text>
-			if v.PageHref != "" {
+			if v.RouteTypeLabel != "" {
+				<lariv-field-text label="Type">{ v.RouteTypeLabel }</lariv-field-text>
+			}
+			if v.IsDirectory {
+				if v.PageHref != "" {
+					<lariv-field-link label="Directory" href={ v.PageHref }>{ v.PageName }</lariv-field-link>
+				} else {
+					<lariv-field-text label="Directory">{ v.PageName }</lariv-field-text>
+				}
+				if v.IndexHref != "" {
+					<lariv-field-link label="Index File" href={ v.IndexHref }>{ v.IndexName }</lariv-field-link>
+				} else {
+					<lariv-field-text label="Index File">{ v.IndexName }</lariv-field-text>
+				}
+				<lariv-field-text label="SPA Mode">{ v.SPAModeLabel }</lariv-field-text>
+				<lariv-field-text label="Pretty URLs">{ v.PrettyURLsLabel }</lariv-field-text>
+			} else if v.PageHref != "" {
 				<lariv-field-link label="Page" href={ v.PageHref }>{ v.PageName }</lariv-field-link>
 			} else {
 				<lariv-field-text label="Page">{ v.PageName }</lariv-field-text>

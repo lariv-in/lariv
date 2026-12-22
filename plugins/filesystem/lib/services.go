@@ -47,6 +47,9 @@ type CreateFileAtFunc = func(ctx context.Context, dirSegments []string, name str
 // remains (the root has no NodeInfo) and with a conflict when a segment names a file.
 type EnsureDirectoryFunc = func(ctx context.Context, segments []string, ownerID *int64, role *string) (NodeInfo, error)
 
+// ListDescendantsFunc returns every descendant NodeInfo below folderID ordered by path.
+type ListDescendantsFunc = func(ctx context.Context, folderID int64) ([]NodeInfo, error)
+
 // CrumbInfo is a breadcrumb segment exposed over core.App services.
 type CrumbInfo struct {
 	Label string
@@ -88,6 +91,7 @@ func installServices(app *core.App) {
 	app.SetItem(replaceContentService(app), busNamespace, "services", "replace_content")
 	app.SetItem(createFileAtService(app), busNamespace, "services", "create_file_at")
 	app.SetItem(ensureDirectoryService(app), busNamespace, "services", "ensure_directory")
+	app.SetItem(listDescendantsService(app), busNamespace, "services", "list_descendants")
 	app.SetItem(GetStoreFunc(func() (Filestore, error) { return StoreFromBus(app) }), busNamespace, "services", "get_store")
 	app.SetItem(NotifyChangeFunc(func(ctx context.Context, ev NodeChangeEvent) { notifyNodeChange(app, ctx, ev) }), busNamespace, "services", "notify_change")
 	app.SetItem(EncodeLabelFunc(EncodeLabel), busNamespace, "services", "encode_label")
@@ -326,6 +330,35 @@ func ensureDirectoryService(app *core.App) EnsureDirectoryFunc {
 			return NodeInfo{}, validationf("at least one directory segment is required")
 		}
 		return nodeInfoOf(*dir), nil
+	}
+}
+
+func listDescendantsService(app *core.App) ListDescendantsFunc {
+	return func(ctx context.Context, folderID int64) ([]NodeInfo, error) {
+		pool, err := servicePool(app)
+		if err != nil {
+			return nil, err
+		}
+		m, err := Model(app)
+		if err != nil {
+			return nil, err
+		}
+		n, ok, err := GetNode(ctx, m, pool, folderID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok || !n.IsDirectory {
+			return nil, errNotFound
+		}
+		nodes, err := Descendants(ctx, m, pool, n)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]NodeInfo, len(nodes))
+		for i, node := range nodes {
+			out[i] = nodeInfoOf(node)
+		}
+		return out, nil
 	}
 }
 

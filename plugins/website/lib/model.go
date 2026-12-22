@@ -10,7 +10,22 @@ import (
 
 const preferencesSingletonID int64 = 1
 
-// DBRoute represents a database-backed URL route mapped to a filesystem HTML/template VNode.
+// RouteType values stored in website.db_routes.route_type.
+const (
+	RouteTypePage      = "page"
+	RouteTypeDirectory = "directory"
+)
+
+// NormalizeRouteType maps empty/unknown input to RouteTypePage unless explicitly RouteTypeDirectory.
+func NormalizeRouteType(raw string) string {
+	if raw == RouteTypeDirectory {
+		return RouteTypeDirectory
+	}
+	return RouteTypePage
+}
+
+// DBRoute represents a database-backed URL route mapped to a filesystem HTML/template VNode
+// or a filesystem directory VNode.
 type DBRoute struct {
 	ID        int64
 	CreatedAt time.Time
@@ -23,6 +38,14 @@ type DBRoute struct {
 	Theme string
 	// GrapesProject holds the serialized GrapesJS project JSON, when saved via the visual builder.
 	GrapesProject *string
+	// RouteType is RouteTypePage ("page") or RouteTypeDirectory ("directory").
+	RouteType string
+	// IndexVNodeID optionally points to a file VNode treated as index.html for directory routes.
+	IndexVNodeID *int64
+	// SPAMode serves the resolved index file for all non-existing paths under a directory route.
+	SPAMode bool
+	// PrettyURLs resolves extensionless paths under a directory route to <path>.html or <path>/index.html.
+	PrettyURLs bool
 }
 
 // RouteReference links a DBRoute to a referenced filesystem VNode (e.g. header/footer partial).
@@ -68,11 +91,20 @@ func installModel(app *core.App) {
 	isActive := &pgdb.Field[bool]{Column: "is_active", HasDef: true}
 	theme := &pgdb.Field[string]{Column: "theme", HasDef: true}
 	grapesProject := &pgdb.Field[*string]{Column: "grapes_project"}
+	routeType := &pgdb.Field[string]{Column: "route_type", HasDef: true}
+	indexVNodeID := &pgdb.Field[*int64]{Column: "index_vnode_id"}
+	spaMode := &pgdb.Field[bool]{Column: "spa_mode", HasDef: true}
+	prettyURLs := &pgdb.Field[bool]{Column: "pretty_urls", HasDef: true}
 
 	if nodeModel, ok := app.GetItem[*pgdb.Model]("models", "filesystem", "node"); ok && nodeModel != nil {
 		if nodeIDField, ok := nodeModel.Field("id"); ok && nodeIDField != nil {
 			pageID.WithConstraints(pgdb.ManyToOne{
 				ConstraintName: "page",
+				Remote:         nodeModel,
+				RemoteField:    nodeIDField,
+			})
+			indexVNodeID.WithConstraints(pgdb.ManyToOne{
+				ConstraintName: "index_page",
 				Remote:         nodeModel,
 				RemoteField:    nodeIDField,
 			})
@@ -94,6 +126,10 @@ func installModel(app *core.App) {
 			isActive,
 			theme,
 			grapesProject,
+			routeType,
+			indexVNodeID,
+			spaMode,
+			prettyURLs,
 		},
 	}, "models", "website", "db_route")
 

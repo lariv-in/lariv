@@ -55,6 +55,7 @@ import (
 //	filesystem.services.ensure_directory   EnsureDirectoryFunc: ensure a directory path exists (creating missing
 //	                                       folders with the given owner and role) and return the deepest NodeInfo.
 //	                                       Idempotent; existing folders are not modified.
+//	filesystem.services.list_descendants   ListDescendantsFunc: list every descendant NodeInfo below folderID.
 //	filesystem.services.get_store          GetStoreFunc: resolve the configured Filestore.
 //	filesystem.services.notify_change      NotifyChangeFunc: trigger filesystem.on_change listeners.
 //	filesystem.services.encode_label       EncodeLabelFunc: encode a node name to an ltree label.

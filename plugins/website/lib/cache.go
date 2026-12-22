@@ -14,9 +14,14 @@ import (
 	grapejs "github.com/lariv-in/lariv/plugins/lariv_grapejs/lib"
 )
 
-// CachedRoute stores an active DBRoute along with its pre-parsed template tree and asset metadata.
+// CachedRoute stores an active DBRoute along with its pre-parsed template tree,
+// optional directory route index, and asset metadata.
 type CachedRoute struct {
-	Route    DBRoute
+	Route DBRoute
+	// ExplicitRefIDs holds the route_references VNode IDs configured on the route.
+	ExplicitRefIDs []int64
+	// RefIDs holds all VNode IDs linked for cache invalidation (explicit refs, transitive includes,
+	// and for directory routes, the index VNode and all descendants).
 	RefIDs   []int64
 	PageName string
 	// RawFile is true when Theme is RawFileTheme or the page extension is not in templateExts.
@@ -25,6 +30,8 @@ type CachedRoute struct {
 	MainName string
 	// BaseTmpl holds the pre-parsed template tree bound to stub funcs; cloned per request.
 	BaseTmpl *template.Template
+	// DirIndex holds the scanned file/pattern index for RouteTypeDirectory routes.
+	DirIndex *dirRouteIndex
 	// ParseErr records any VNode read or template parse failure so rendering returns HTTP 500.
 	ParseErr error
 }
@@ -45,6 +52,7 @@ type RouteCache struct {
 
 	byExact      map[string]*CachedRoute
 	byLtree      map[string]*CachedRoute
+	dirRoutes    []*CachedRoute
 	wildcards    []*CachedRoute
 	byID         map[int64]*CachedRoute
 	nodeToRoutes map[int64]map[int64]struct{}
@@ -61,6 +69,7 @@ func NewRouteCache(app *core.App) *RouteCache {
 func (c *RouteCache) resetLocked() {
 	c.byExact = map[string]*CachedRoute{}
 	c.byLtree = map[string]*CachedRoute{}
+	c.dirRoutes = nil
 	c.wildcards = nil
 	c.byID = map[int64]*CachedRoute{}
 	c.nodeToRoutes = map[int64]map[int64]struct{}{}
@@ -96,29 +105,44 @@ func (c *RouteCache) SeedTestRoutes(entries ...*CachedRoute) {
 	}
 }
 
-// Match returns the active CachedRoute matching reqPath using exact, ltree, or wildcard resolution.
+// Match returns the active CachedRoute matching reqPath using exact, ltree, directory prefix,
+// or wildcard resolution.
 func (c *RouteCache) Match(ctx context.Context, reqPath string) (*CachedRoute, bool) {
+	cr, _, ok := c.MatchRequest(ctx, reqPath)
+	return cr, ok
+}
+
+// MatchRequest resolves reqPath using precedence: exact page route, ltree page route,
+// directory route (longest matching prefix), wildcard page route (ascending ID).
+// For directory routes, relPath is the URL suffix below the route base path.
+func (c *RouteCache) MatchRequest(ctx context.Context, reqPath string) (*CachedRoute, string, bool) {
 	if err := c.ensureLoaded(ctx); err != nil {
-		return nil, false
+		return nil, "", false
 	}
 	norm := NormalizeRoutePath(reqPath)
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
 	if cr, ok := c.byExact[norm]; ok {
-		return cr, true
+		return cr, "", true
 	}
 	if !strings.Contains(norm, "*") && ValidLtreePath(norm) {
 		if cr, ok := c.byLtree[PathToLtree(norm)]; ok {
-			return cr, true
+			return cr, "", true
+		}
+	}
+	for _, cr := range c.dirRoutes {
+		base := NormalizeRoutePath(cr.Route.Path)
+		if matchesDirPrefix(base, norm) {
+			return cr, dirRelativePath(base, reqPath), true
 		}
 	}
 	for _, cr := range c.wildcards {
 		if MatchWildcard(cr.Route.Path, norm) {
-			return cr, true
+			return cr, "", true
 		}
 	}
-	return nil, false
+	return nil, "", false
 }
 
 // GetCached returns a cached route entry by ID without hitting DB if already loaded.
@@ -214,7 +238,7 @@ func (c *RouteCache) ReloadRoute(ctx context.Context, routeID int64) error {
 		existing, ok := c.byID[routeID]
 		c.mu.RUnlock()
 		if ok && existing != nil {
-			c.UpsertRoute(ctx, existing.Route, existing.RefIDs)
+			c.UpsertRoute(ctx, existing.Route, existing.ExplicitRefIDs)
 		}
 		return nil
 	}
@@ -291,7 +315,33 @@ func (c *RouteCache) HandleNodeChange(ctx context.Context, ev fsLib.NodeChangeEv
 			routeIDs = append(routeIDs, id)
 		}
 	}
+	type dirRoot struct {
+		routeID int64
+		root    string
+	}
+	var dirRoots []dirRoot
+	if len(routeIDs) == 0 && len(c.dirRoutes) > 0 {
+		dirRoots = make([]dirRoot, 0, len(c.dirRoutes))
+		for _, dr := range c.dirRoutes {
+			if dr.DirIndex != nil {
+				dirRoots = append(dirRoots, dirRoot{routeID: dr.Route.ID, root: dr.DirIndex.rootSlashPath})
+			}
+		}
+	}
 	c.mu.RUnlock()
+
+	// Newly created files inside a directory route emit Subtree: false with a node ID not yet in
+	// nodeToRoutes; check whether the node sits under any active directory route root.
+	if len(dirRoots) > 0 && c.app != nil {
+		if node, err := fsGetNode(ctx, c.app, ev.NodeID); err == nil {
+			nodeSlash := "/" + strings.Trim(strings.TrimSpace(node.SlashPath), "/")
+			for _, dr := range dirRoots {
+				if dr.root == "/" || nodeSlash == dr.root || strings.HasPrefix(nodeSlash, dr.root+"/") {
+					routeIDs = append(routeIDs, dr.routeID)
+				}
+			}
+		}
+	}
 
 	for _, id := range routeIDs {
 		_ = c.ReloadRoute(ctx, id)
@@ -308,12 +358,51 @@ func (c *RouteCache) ensureLoaded(ctx context.Context) error {
 	return c.ReloadAll(ctx)
 }
 
+func (c *RouteCache) linkRouteNodes(routeID int64, nodeIDs []int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	entry, ok := c.byID[routeID]
+	if !ok || entry == nil {
+		return
+	}
+	for _, nid := range nodeIDs {
+		if nid <= 0 {
+			continue
+		}
+		if !slices.Contains(entry.RefIDs, nid) {
+			entry.RefIDs = append(entry.RefIDs, nid)
+		}
+		c.linkNodeLocked(nid, routeID)
+	}
+}
+
 func (c *RouteCache) insertLocked(entry *CachedRoute) {
 	route := entry.Route
 	c.byID[route.ID] = entry
 	norm := NormalizeRoutePath(route.Path)
 
-	if strings.ContainsAny(norm, "*{") {
+	if NormalizeRouteType(route.RouteType) == RouteTypeDirectory {
+		c.dirRoutes = append(c.dirRoutes, entry)
+		slices.SortFunc(c.dirRoutes, func(a, b *CachedRoute) int {
+			na := NormalizeRoutePath(a.Route.Path)
+			nb := NormalizeRoutePath(b.Route.Path)
+			sa := dirPathSegmentCount(na)
+			sb := dirPathSegmentCount(nb)
+			if sa != sb {
+				return sb - sa
+			}
+			if len(na) != len(nb) {
+				return len(nb) - len(na)
+			}
+			if a.Route.ID < b.Route.ID {
+				return -1
+			}
+			if a.Route.ID > b.Route.ID {
+				return 1
+			}
+			return 0
+		})
+	} else if strings.ContainsAny(norm, "*{") {
 		c.wildcards = append(c.wildcards, entry)
 		slices.SortFunc(c.wildcards, func(a, b *CachedRoute) int {
 			if a.Route.ID < b.Route.ID {
@@ -332,6 +421,9 @@ func (c *RouteCache) insertLocked(entry *CachedRoute) {
 	}
 
 	c.linkNodeLocked(route.PageID, route.ID)
+	if route.IndexVNodeID != nil && *route.IndexVNodeID > 0 {
+		c.linkNodeLocked(*route.IndexVNodeID, route.ID)
+	}
 	for _, refID := range entry.RefIDs {
 		c.linkNodeLocked(refID, route.ID)
 	}
@@ -354,11 +446,17 @@ func (c *RouteCache) removeLocked(routeID int64) {
 			delete(c.byLtree, lt)
 		}
 	}
+	c.dirRoutes = slices.DeleteFunc(c.dirRoutes, func(item *CachedRoute) bool {
+		return item.Route.ID == routeID
+	})
 	c.wildcards = slices.DeleteFunc(c.wildcards, func(item *CachedRoute) bool {
 		return item.Route.ID == routeID
 	})
 
 	c.unlinkNodeLocked(old.Route.PageID, routeID)
+	if old.Route.IndexVNodeID != nil && *old.Route.IndexVNodeID > 0 {
+		c.unlinkNodeLocked(*old.Route.IndexVNodeID, routeID)
+	}
 	for _, refID := range old.RefIDs {
 		c.unlinkNodeLocked(refID, routeID)
 	}
@@ -391,15 +489,39 @@ func (c *RouteCache) unlinkNodeLocked(nodeID, routeID int64) {
 // Discovered VFS includes are appended to entry.RefIDs so future filesystem mutations
 // invalidate this route.
 func (c *RouteCache) compileRoute(ctx context.Context, route DBRoute, refIDs []int64) *CachedRoute {
+	route.RouteType = NormalizeRouteType(route.RouteType)
 	entry := &CachedRoute{
-		Route:  route,
-		RefIDs: slices.Clone(refIDs),
+		Route:          route,
+		ExplicitRefIDs: slices.Clone(refIDs),
+		RefIDs:         slices.Clone(refIDs),
 	}
 	if c.app == nil {
 		return entry
 	}
 	pageNode, err := fsGetNode(ctx, c.app, route.PageID)
-	if err != nil || pageNode.IsDirectory {
+	if err != nil {
+		entry.ParseErr = err
+		return entry
+	}
+	if route.RouteType == RouteTypeDirectory {
+		if !pageNode.IsDirectory {
+			return entry
+		}
+		entry.PageName = pageNode.Name
+		dirIdx, trackedIDs, err := buildDirRouteIndex(ctx, c.app, route, pageNode)
+		if err != nil {
+			entry.ParseErr = err
+			return entry
+		}
+		entry.DirIndex = dirIdx
+		for _, id := range trackedIDs {
+			if id > 0 && !slices.Contains(entry.RefIDs, id) {
+				entry.RefIDs = append(entry.RefIDs, id)
+			}
+		}
+		return entry
+	}
+	if pageNode.IsDirectory {
 		entry.ParseErr = err
 		return entry
 	}
@@ -409,19 +531,36 @@ func (c *RouteCache) compileRoute(ctx context.Context, route DBRoute, refIDs []i
 		return entry
 	}
 
-	mainName := strings.TrimPrefix(strings.TrimSpace(pageNode.SlashPath), "/")
-	if mainName == "" {
-		mainName = pageNode.Name
-	}
+	mainName, rootTmpl, discoveredIDs, err := compileTemplateNode(ctx, c.app, pageNode, refIDs)
 	entry.MainName = mainName
-
-	pageSrc, err := readVNodeText(ctx, c.app, pageNode.ID)
 	if err != nil {
 		entry.ParseErr = err
 		return entry
 	}
+	for _, id := range discoveredIDs {
+		if id > 0 && !slices.Contains(entry.RefIDs, id) {
+			entry.RefIDs = append(entry.RefIDs, id)
+		}
+	}
+	entry.BaseTmpl = rootTmpl
+	return entry
+}
 
-	rootTmpl := template.New(mainName).Funcs(templateStubFuncs(extraTemplateFuncs(c.app)))
+// compileTemplateNode reads pageNode and its explicit reference partials, rewrites legacy
+// `{% include %}` directives, and resolves up to 16 passes of transitive VFS includes.
+// Returns the root template name, compiled tree, and any newly discovered VFS include node IDs.
+func compileTemplateNode(ctx context.Context, app *core.App, pageNode fsLib.NodeInfo, refIDs []int64) (string, *template.Template, []int64, error) {
+	mainName := strings.TrimPrefix(strings.TrimSpace(pageNode.SlashPath), "/")
+	if mainName == "" {
+		mainName = pageNode.Name
+	}
+
+	pageSrc, err := readVNodeText(ctx, app, pageNode.ID)
+	if err != nil {
+		return mainName, nil, nil, err
+	}
+
+	rootTmpl := template.New(mainName).Funcs(templateStubFuncs(extraTemplateFuncs(app)))
 	type refTemplate struct {
 		id   int64
 		rel  string
@@ -430,7 +569,7 @@ func (c *RouteCache) compileRoute(ctx context.Context, route DBRoute, refIDs []i
 	}
 	var refs []refTemplate
 	for _, refID := range refIDs {
-		refNode, err := fsGetNode(ctx, c.app, refID)
+		refNode, err := fsGetNode(ctx, app, refID)
 		if err != nil || refNode.IsDirectory {
 			continue
 		}
@@ -441,14 +580,13 @@ func (c *RouteCache) compileRoute(ctx context.Context, route DBRoute, refIDs []i
 		if rel == "" || rel == mainName {
 			continue
 		}
-		refSrc, err := readVNodeText(ctx, c.app, refNode.ID)
+		refSrc, err := readVNodeText(ctx, app, refNode.ID)
 		if err != nil {
 			continue
 		}
 		rewrittenRef := rewriteLegacyIncludes(refSrc)
 		if _, err := rootTmpl.New(rel).Parse(rewrittenRef); err != nil {
-			entry.ParseErr = err
-			return entry
+			return mainName, nil, nil, err
 		}
 		refs = append(refs, refTemplate{
 			id:   refNode.ID,
@@ -459,8 +597,7 @@ func (c *RouteCache) compileRoute(ctx context.Context, route DBRoute, refIDs []i
 	}
 
 	if _, err := rootTmpl.Parse(rewriteLegacyIncludes(pageSrc)); err != nil {
-		entry.ParseErr = err
-		return entry
+		return mainName, nil, nil, err
 	}
 
 	matchRef := func(target string) (refTemplate, bool) {
@@ -499,6 +636,7 @@ func (c *RouteCache) compileRoute(ctx context.Context, route DBRoute, refIDs []i
 		return refTemplate{}, false
 	}
 
+	var discovered []int64
 	for range 16 {
 		invoked := collectTemplateInvocations(rootTmpl)
 		resolvedAny := false
@@ -508,20 +646,18 @@ func (c *RouteCache) compileRoute(ctx context.Context, route DBRoute, refIDs []i
 			}
 			if ref, ok := matchRef(target); ok {
 				if _, err := rootTmpl.New(target).Parse(ref.src); err != nil {
-					entry.ParseErr = err
-					return entry
+					return mainName, nil, discovered, err
 				}
 				resolvedAny = true
 				continue
 			}
-			if nodeID, incSrc, ok := resolveVFSInclude(ctx, c.app, pageNode.SlashPath, target); ok {
+			if nodeID, incSrc, ok := resolveVFSInclude(ctx, app, pageNode.SlashPath, target); ok {
 				rewrittenInc := rewriteLegacyIncludes(incSrc)
 				if _, err := rootTmpl.New(target).Parse(rewrittenInc); err != nil {
-					entry.ParseErr = err
-					return entry
+					return mainName, nil, discovered, err
 				}
-				if !slices.Contains(entry.RefIDs, nodeID) {
-					entry.RefIDs = append(entry.RefIDs, nodeID)
+				if !slices.Contains(discovered, nodeID) {
+					discovered = append(discovered, nodeID)
 				}
 				resolvedAny = true
 			}
@@ -531,8 +667,7 @@ func (c *RouteCache) compileRoute(ctx context.Context, route DBRoute, refIDs []i
 		}
 	}
 
-	entry.BaseTmpl = rootTmpl
-	return entry
+	return mainName, rootTmpl, discovered, nil
 }
 
 func collectTemplateInvocations(root *template.Template) []string {

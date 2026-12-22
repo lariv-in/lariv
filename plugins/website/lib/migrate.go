@@ -20,6 +20,12 @@ func installMigration(app *core.App) error {
 		Up:      createWebsiteUp,
 		Down:    createWebsiteDown,
 	})
+	registry.Add("website", migration.Migration{
+		Name:    "add_directory_routes",
+		Version: 2,
+		Up:      addDirectoryRoutesUp,
+		Down:    addDirectoryRoutesDown,
+	})
 	return nil
 }
 
@@ -96,6 +102,42 @@ func createWebsiteDown(ctx context.Context, tx pgx.Tx) error {
 		`DROP TABLE IF EXISTS route_references`,
 		`DROP TABLE IF EXISTS db_routes`,
 		`DROP FUNCTION IF EXISTS path_to_ltree(text)`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addDirectoryRoutesUp(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`ALTER TABLE db_routes
+			ADD COLUMN route_type varchar(32) NOT NULL DEFAULT 'page'
+				CHECK (route_type IN ('page', 'directory')),
+			ADD COLUMN index_vnode_id bigint
+				REFERENCES filesystem.filesystem_nodes(id) ON DELETE SET NULL,
+			ADD COLUMN spa_mode boolean NOT NULL DEFAULT false,
+			ADD COLUMN pretty_urls boolean NOT NULL DEFAULT true`,
+		`CREATE INDEX db_routes_index_vnode_id ON db_routes (index_vnode_id) WHERE index_vnode_id IS NOT NULL`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addDirectoryRoutesDown(ctx context.Context, tx pgx.Tx) error {
+	statements := []string{
+		`DROP INDEX IF EXISTS db_routes_index_vnode_id`,
+		`ALTER TABLE db_routes
+			DROP COLUMN IF EXISTS pretty_urls,
+			DROP COLUMN IF EXISTS spa_mode,
+			DROP COLUMN IF EXISTS index_vnode_id,
+			DROP COLUMN IF EXISTS route_type`,
 	}
 	for _, stmt := range statements {
 		if _, err := tx.Exec(ctx, stmt); err != nil {

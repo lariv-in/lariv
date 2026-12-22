@@ -153,12 +153,32 @@ func newFakeFS(app *core.App) *fakeFS {
 		f.emitChange(ctx, fsLib.NodeChangeEvent{NodeID: info.ID})
 		return info, nil
 	}
+	var listDescendants fsLib.ListDescendantsFunc = func(_ context.Context, folderID int64) ([]fsLib.NodeInfo, error) {
+		f.mu.RLock()
+		defer f.mu.RUnlock()
+		root, ok := f.nodes[folderID]
+		if !ok || !root.info.IsDirectory {
+			return nil, errors.New("directory not found")
+		}
+		prefix := strings.TrimSuffix(root.info.SlashPath, "/") + "/"
+		var out []fsLib.NodeInfo
+		for _, n := range f.nodes {
+			if n.info.ID == folderID {
+				continue
+			}
+			if strings.HasPrefix(n.info.SlashPath, prefix) {
+				out = append(out, n.info)
+			}
+		}
+		return out, nil
+	}
 
 	app.SetItem(getNode, "filesystem", "services", "get_node")
 	app.SetItem(getByPath, "filesystem", "services", "get_by_path")
 	app.SetItem(openNode, "filesystem", "services", "open_node")
 	app.SetItem(replaceContent, "filesystem", "services", "replace_content")
 	app.SetItem(createFileAt, "filesystem", "services", "create_file_at")
+	app.SetItem(listDescendants, "filesystem", "services", "list_descendants")
 	return f
 }
 
@@ -270,6 +290,11 @@ func newTestApp(t *testing.T) (*core.App, *fakeFS) {
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }), nil
 	}); err != nil {
 		t.Fatalf("mount filesystem.file_select: %v", err)
+	}
+	if _, err := httplib.Mount(app, "filesystem", "select", http.MethodGet, "/dashboard/filesystem/select", func(_ *core.App) (http.Handler, error) {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }), nil
+	}); err != nil {
+		t.Fatalf("mount filesystem.select: %v", err)
 	}
 	_ = httplib.Register(app, "lariv.users.topbar", httplib.HTMLFragFunc(func(_ *core.App, _ context.Context) templ.Component {
 		return templ.ComponentFunc(func(context.Context, io.Writer) error { return nil })

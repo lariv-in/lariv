@@ -53,16 +53,17 @@ type SortHeader struct {
 
 // RouteRow is one row in the Routes list table.
 type RouteRow struct {
-	IDText      string
-	Path        string
-	DetailHref  string
-	PageName    string
-	PageHref    string
-	ActiveLabel string
-	ThemeLabel  string
-	UpdatedAt   string
-	EditHref    string
-	DeleteHref  string
+	IDText         string
+	Path           string
+	DetailHref     string
+	RouteTypeLabel string
+	PageName       string
+	PageHref       string
+	ActiveLabel    string
+	ThemeLabel     string
+	UpdatedAt      string
+	EditHref       string
+	DeleteHref     string
 }
 
 // RouteListView holds state for RoutesListPage.
@@ -76,6 +77,7 @@ type RouteListView struct {
 	Columns      []webcomponents.ColumnOption
 	Enabled      map[string]bool
 	SortPath     SortHeader
+	SortType     SortHeader
 	SortActive   SortHeader
 	SortTheme    SortHeader
 	SortUpdated  SortHeader
@@ -97,21 +99,27 @@ type RefNodeItem struct {
 
 // RouteDetailView holds state for RouteDetailPage.
 type RouteDetailView struct {
-	IDText      string
-	Path        string
-	LiveHref    string
-	BuilderHref string
-	EditHref    string
-	DeleteHref  string
-	PageName    string
-	PageHref    string
-	ActiveLabel string
-	ThemeLabel  string
-	UpdatedAt   string
-	CreatedAt     string
-	References    []RefNodeItem
-	RefsTableHref string
-	RefsJSON      string
+	IDText          string
+	Path            string
+	LiveHref        string
+	BuilderHref     string
+	EditHref        string
+	DeleteHref      string
+	IsDirectory     bool
+	RouteTypeLabel  string
+	PageName        string
+	PageHref        string
+	IndexName       string
+	IndexHref       string
+	SPAModeLabel    string
+	PrettyURLsLabel string
+	ActiveLabel     string
+	ThemeLabel      string
+	UpdatedAt       string
+	CreatedAt       string
+	References      []RefNodeItem
+	RefsTableHref   string
+	RefsJSON        string
 }
 
 // FKValue represents a foreign-key selector field value and picker URL.
@@ -139,17 +147,21 @@ type ThemeOption struct {
 
 // RouteFormView holds state for RouteForm (both create and edit modes).
 type RouteFormView struct {
-	IsEdit      bool
-	Title       string
-	Action      string
-	CancelHref  string
-	DeleteHref  string
-	Error       string
-	Path        string
-	PageSource  string
-	Page        FKValue
-	NewPageName string
-	RefsHref    string
+	Title          string
+	Action         string
+	CancelHref     string
+	DeleteHref     string
+	Error          string
+	Path           string
+	RouteType      string
+	PageSource     string
+	Page           FKValue
+	NewPageName    string
+	Directory      FKValue
+	IndexFile      FKValue
+	SPAMode        bool
+	PrettyURLs     bool
+	RefsHref       string
 	RefsCreateHref string
 	// RefsTableHref renders the selected reference files as a table.
 	RefsTableHref string

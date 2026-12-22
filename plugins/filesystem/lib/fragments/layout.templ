@@ -81,7 +81,9 @@ templ Sidebar(v SidebarView) {
 				}
 			}
 			for _, extra := range section.Extras {
-				@extra
+				if extra != nil {
+					@extra
+				}
 			}
 		</lariv-sidebar-menu>
 	}

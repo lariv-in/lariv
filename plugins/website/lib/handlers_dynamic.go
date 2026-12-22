@@ -12,7 +12,11 @@ import (
 // dashboard.launchpad or anonymous users to users.login.
 func handleHome(app *core.App, fallback http.Handler, w http.ResponseWriter, r *http.Request) {
 	if cache := CacheFromApp(app); cache != nil {
-		if cr, ok := cache.Match(r.Context(), "/"); ok {
+		if cr, relPath, ok := cache.MatchRequest(r.Context(), "/"); ok {
+			if NormalizeRouteType(cr.Route.RouteType) == RouteTypeDirectory {
+				renderDirectoryRoute(r.Context(), app, cr, relPath, w, r)
+				return
+			}
 			renderCachedRoute(r.Context(), app, cr, w, r)
 			return
 		}
@@ -42,7 +46,11 @@ func handleCatchAll(app *core.App, w http.ResponseWriter, r *http.Request) {
 		reqPath = "/"
 	}
 	if cache := CacheFromApp(app); cache != nil {
-		if cr, ok := cache.Match(r.Context(), reqPath); ok {
+		if cr, relPath, ok := cache.MatchRequest(r.Context(), reqPath); ok {
+			if NormalizeRouteType(cr.Route.RouteType) == RouteTypeDirectory {
+				renderDirectoryRoute(r.Context(), app, cr, relPath, w, r)
+				return
+			}
 			renderCachedRoute(r.Context(), app, cr, w, r)
 			return
 		}

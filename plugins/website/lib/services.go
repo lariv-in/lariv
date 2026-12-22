@@ -16,6 +16,10 @@ type RouteInfo struct {
 	PageID       int64   `json:"page_id"`
 	IsActive     bool    `json:"is_active"`
 	Theme        string  `json:"theme"`
+	RouteType    string  `json:"route_type,omitempty"`
+	IndexVNodeID *int64  `json:"index_vnode_id,omitempty"`
+	SPAMode      bool    `json:"spa_mode,omitempty"`
+	PrettyURLs   bool    `json:"pretty_urls"`
 	ReferenceIDs []int64 `json:"reference_ids,omitempty"`
 }
 
@@ -24,19 +28,29 @@ type CreateRouteInput struct {
 	Path   string
 	PageID int64
 	// IsActive defaults to true when nil.
-	IsActive     *bool
-	Theme        string
+	IsActive *bool
+	Theme    string
+	// RouteType defaults to RouteTypePage when empty.
+	RouteType    string
+	IndexVNodeID *int64
+	SPAMode      bool
+	// PrettyURLs defaults to true when nil.
+	PrettyURLs   *bool
 	ReferenceIDs []int64
 }
 
 // UpdateRouteInput configures website.services.update_route.
 // Nil pointer fields leave the existing route column unchanged.
 type UpdateRouteInput struct {
-	ID       int64
-	Path     *string
-	PageID   *int64
-	IsActive *bool
-	Theme    *string
+	ID           int64
+	Path         *string
+	PageID       *int64
+	IsActive     *bool
+	Theme        *string
+	RouteType    *string
+	IndexVNodeID *int64
+	SPAMode      *bool
+	PrettyURLs   *bool
 	// ReferenceIDs replaces all linked reference VNodes when non-nil.
 	ReferenceIDs *[]int64
 }
@@ -65,9 +79,23 @@ func installServices(app *core.App) {
 		if in.PageID <= 0 {
 			return 0, errors.New("page_id must be a positive integer")
 		}
+		routeType := NormalizeRouteType(strings.TrimSpace(in.RouteType))
 		node, err := fsGetNode(ctx, app, in.PageID)
-		if err != nil || node.IsDirectory {
+		if routeType == RouteTypeDirectory {
+			if err != nil || !node.IsDirectory {
+				return 0, fmt.Errorf("page_id %d is not a valid directory VNode", in.PageID)
+			}
+		} else if err != nil || node.IsDirectory {
 			return 0, fmt.Errorf("page_id %d is not a valid file VNode", in.PageID)
+		}
+		var indexID *int64
+		if in.IndexVNodeID != nil && *in.IndexVNodeID > 0 {
+			idxNode, err := fsGetNode(ctx, app, *in.IndexVNodeID)
+			if err != nil || idxNode.IsDirectory {
+				return 0, fmt.Errorf("index_vnode_id %d is not a valid file VNode", *in.IndexVNodeID)
+			}
+			v := *in.IndexVNodeID
+			indexID = &v
 		}
 		for _, rid := range in.ReferenceIDs {
 			if rid <= 0 {
@@ -78,7 +106,16 @@ func installServices(app *core.App) {
 		if in.IsActive != nil {
 			active = *in.IsActive
 		}
-		route, err := createRoute(ctx, app, p, in.PageID, active, strings.TrimSpace(in.Theme), in.ReferenceIDs)
+		prettyURLs := true
+		if in.PrettyURLs != nil {
+			prettyURLs = *in.PrettyURLs
+		}
+		route, err := createRoute(ctx, app, p, in.PageID, active, strings.TrimSpace(in.Theme), in.ReferenceIDs, RouteOptions{
+			RouteType:    routeType,
+			IndexVNodeID: indexID,
+			SPAMode:      in.SPAMode,
+			PrettyURLs:   prettyURLs,
+		})
 		if err != nil {
 			return 0, err
 		}
@@ -104,16 +141,45 @@ func installServices(app *core.App) {
 				return 0, errors.New("path cannot be empty")
 			}
 		}
+		routeType := NormalizeRouteType(existing.RouteType)
+		if in.RouteType != nil {
+			routeType = NormalizeRouteType(strings.TrimSpace(*in.RouteType))
+		}
 		pageID := existing.PageID
 		if in.PageID != nil {
 			if *in.PageID <= 0 {
 				return 0, errors.New("page_id must be a positive integer")
 			}
-			node, err := fsGetNode(ctx, app, *in.PageID)
-			if err != nil || node.IsDirectory {
-				return 0, fmt.Errorf("page_id %d is not a valid file VNode", *in.PageID)
-			}
 			pageID = *in.PageID
+		}
+		node, err := fsGetNode(ctx, app, pageID)
+		if routeType == RouteTypeDirectory {
+			if err != nil || !node.IsDirectory {
+				return 0, fmt.Errorf("page_id %d is not a valid directory VNode", pageID)
+			}
+		} else if err != nil || node.IsDirectory {
+			return 0, fmt.Errorf("page_id %d is not a valid file VNode", pageID)
+		}
+		indexID := existing.IndexVNodeID
+		if in.IndexVNodeID != nil {
+			if *in.IndexVNodeID <= 0 {
+				indexID = nil
+			} else {
+				idxNode, err := fsGetNode(ctx, app, *in.IndexVNodeID)
+				if err != nil || idxNode.IsDirectory {
+					return 0, fmt.Errorf("index_vnode_id %d is not a valid file VNode", *in.IndexVNodeID)
+				}
+				v := *in.IndexVNodeID
+				indexID = &v
+			}
+		}
+		spaMode := existing.SPAMode
+		if in.SPAMode != nil {
+			spaMode = *in.SPAMode
+		}
+		prettyURLs := existing.PrettyURLs
+		if in.PrettyURLs != nil {
+			prettyURLs = *in.PrettyURLs
 		}
 		active := existing.IsActive
 		if in.IsActive != nil {
@@ -131,7 +197,12 @@ func installServices(app *core.App) {
 			}
 			refs = *in.ReferenceIDs
 		}
-		route, err := updateRoute(ctx, app, in.ID, p, pageID, active, theme, refs)
+		route, err := updateRoute(ctx, app, in.ID, p, pageID, active, theme, refs, RouteOptions{
+			RouteType:    routeType,
+			IndexVNodeID: indexID,
+			SPAMode:      spaMode,
+			PrettyURLs:   prettyURLs,
+		})
 		if err != nil {
 			return 0, err
 		}
@@ -156,6 +227,10 @@ func installServices(app *core.App) {
 			PageID:       r.PageID,
 			IsActive:     r.IsActive,
 			Theme:        r.Theme,
+			RouteType:    NormalizeRouteType(r.RouteType),
+			IndexVNodeID: r.IndexVNodeID,
+			SPAMode:      r.SPAMode,
+			PrettyURLs:   r.PrettyURLs,
 			ReferenceIDs: refs,
 		}, nil
 	}), busNamespace, "services", "get_route")
@@ -183,11 +258,15 @@ func installServices(app *core.App) {
 		out := make([]RouteInfo, 0, len(res.Routes))
 		for _, r := range res.Routes {
 			out = append(out, RouteInfo{
-				ID:       r.ID,
-				Path:     r.Path,
-				PageID:   r.PageID,
-				IsActive: r.IsActive,
-				Theme:    r.Theme,
+				ID:           r.ID,
+				Path:         r.Path,
+				PageID:       r.PageID,
+				IsActive:     r.IsActive,
+				Theme:        r.Theme,
+				RouteType:    NormalizeRouteType(r.RouteType),
+				IndexVNodeID: r.IndexVNodeID,
+				SPAMode:      r.SPAMode,
+				PrettyURLs:   r.PrettyURLs,
 			})
 		}
 		return out, nil
