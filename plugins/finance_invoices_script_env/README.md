@@ -17,7 +17,7 @@ flowchart TD
     HT -.->|"plugin dep"| R
 
     R --> S1["script_env: search_invoices, get_invoice,<br/>get_quotation, get_draft_invoice,<br/>get_posted_invoice, get_cancelled_invoice"]
-    R --> H1["script_env HITL: delete_draft_invoice,<br/>post_draft_invoice, confirm_reset_posted_invoice_to_draft"]
+    R --> H1["script_env HITL: delete_quotation, delete_draft_invoice,<br/>post_draft_invoice, confirm_reset_posted_invoice_to_draft"]
 ```
 
 - **Plugin dependencies**: `lariv.html_template` (`69594f49-91ea-45f2-8a28-a11051d81810`), `lariv.finance_invoices` (`0c5955d2-1cdc-471b-a94a-8f8c704d72c6`), `lariv.script_env` (`78e58945-58c0-41e5-936b-2f3415654750`).
@@ -31,9 +31,10 @@ The plugin publishes no bus keys of its own. All keys below are read from `core.
 | Bus Key | Go Type | Stage | Purpose |
 | --- | --- | --- | --- |
 | `script_env.services.register_contextual` | `scriptenv.RegisterContextualFunc` | Register (read) | Registers the 6 invoice script bindings (skipped if absent or nil) |
-| `script_env.services.register_hitl` | `scriptenv.RegisterHITLFunc` | Register (read) | Registers the 3 HITL bindings (skipped if absent or nil) |
+| `script_env.services.register_hitl` | `scriptenv.RegisterHITLFunc` | Register (read) | Registers the 4 HITL bindings (skipped if absent or nil) |
 | `finance_invoices.services.search_invoices` | `financeinvoices.SearchInvoicesFunc` | Call-time read | Lists invoice summaries for a tab/query/limit |
 | `finance_invoices.services.get_invoice` | `financeinvoices.GetInvoiceFunc` | Call-time read | Loads full invoice detail by `DetailKind` and ID |
+| `finance_invoices.services.delete_quotation` | `financeinvoices.DeleteQuotationFunc` | Call-time read | Deletes a quotation after human approval |
 | `finance_invoices.services.delete_draft` | `financeinvoices.DeleteDraftInvoiceFunc` | Call-time read | Deletes a draft invoice after human approval |
 | `finance_invoices.services.post_draft` | `financeinvoices.PostDraftInvoiceFunc` | Call-time read | Posts a draft invoice and returns `posted_id` |
 | `finance_invoices.services.reset_posted_to_draft` | `financeinvoices.ResetPostedInvoiceFunc` | Call-time read | Resets a posted invoice to draft and returns `draft_id` |
@@ -67,6 +68,7 @@ Return shapes:
 
 | Binding | Doc / Signature | Behavior |
 | --- | --- | --- |
+| `delete_quotation` | `delete_quotation({ id }) -> { deleted, id } // requires human approval` | Calls `finance_invoices.services.delete_quotation` and returns `{ deleted: true, id }`. |
 | `delete_draft_invoice` | `delete_draft_invoice({ id }) -> { deleted, id } // requires human approval` | Calls `finance_invoices.services.delete_draft` and returns `{ deleted: true, id }`. |
 | `post_draft_invoice` | `post_draft_invoice({ id }) -> { posted_id } // requires human approval` | Calls `finance_invoices.services.post_draft` and returns `{ posted_id }`. |
 | `confirm_reset_posted_invoice_to_draft` | `confirm_reset_posted_invoice_to_draft({ id }) -> { draft_id } // requires human approval` | Calls `finance_invoices.services.reset_posted_to_draft` and returns `{ draft_id }`. |

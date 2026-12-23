@@ -11,6 +11,7 @@
 //
 //	finance_invoices.services.search_invoices        financeinvoices.SearchInvoicesFunc      (from lariv.finance_invoices)
 //	finance_invoices.services.get_invoice            financeinvoices.GetInvoiceFunc          (from lariv.finance_invoices)
+//	finance_invoices.services.delete_quotation       financeinvoices.DeleteQuotationFunc     (from lariv.finance_invoices)
 //	finance_invoices.services.delete_draft           financeinvoices.DeleteDraftInvoiceFunc  (from lariv.finance_invoices)
 //	finance_invoices.services.post_draft             financeinvoices.PostDraftInvoiceFunc    (from lariv.finance_invoices)
 //	finance_invoices.services.reset_posted_to_draft  financeinvoices.ResetPostedInvoiceFunc  (from lariv.finance_invoices)

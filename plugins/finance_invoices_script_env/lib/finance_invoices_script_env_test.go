@@ -211,17 +211,43 @@ func TestFinanceInvoicesScriptEnvAndHITLRegistration(t *testing.T) {
 		t.Fatalf("got kind=%q id=%d, want quotation 9", gotKind, gotID)
 	}
 
+	var deletedQuotationID int64
+	app.SetItem(financeinvoices.DeleteQuotationFunc(func(_ context.Context, id int64) error {
+		deletedQuotationID = id
+		return nil
+	}), "finance_invoices", "services", "delete_quotation")
+
 	hitls := scriptenv.ListHITLBindings(app)
-	for _, want := range []string{"delete_draft_invoice", "post_draft_invoice", "confirm_reset_posted_invoice_to_draft"} {
+	var delQuotationBinding *scriptenv.HITLBinding
+	for _, want := range []string{"delete_quotation", "delete_draft_invoice", "post_draft_invoice", "confirm_reset_posted_invoice_to_draft"} {
 		found := false
-		for _, h := range hitls {
-			if h.Name == want {
+		for i := range hitls {
+			if hitls[i].Name == want {
 				found = true
+				if want == "delete_quotation" {
+					delQuotationBinding = &hitls[i]
+				}
 				break
 			}
 		}
 		if !found {
 			t.Errorf("expected HITL binding %s", want)
+		}
+	}
+	if delQuotationBinding != nil {
+		out, err := delQuotationBinding.Run(context.Background(), app, nil, []any{map[string]any{"id": int64(17)}})
+		if err != nil {
+			t.Fatalf("delete_quotation Run: %v", err)
+		}
+		if deletedQuotationID != 17 {
+			t.Fatalf("deleted quotation id = %d, want 17", deletedQuotationID)
+		}
+		outMap, ok := out.(map[string]any)
+		if !ok || outMap["deleted"] != true || outMap["id"] != int64(17) {
+			t.Fatalf("unexpected delete_quotation output: %#v", out)
+		}
+		if _, err := delQuotationBinding.Run(context.Background(), app, nil, nil); err == nil || !strings.Contains(err.Error(), "requires { id }") {
+			t.Fatalf("delete_quotation missing args err = %v, want requires { id }", err)
 		}
 	}
 }

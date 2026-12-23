@@ -15,7 +15,7 @@ import (
 )
 
 // Install registers the six read-only invoice Lua bindings in script_env and
-// the three HITL-gated invoice mutation bindings in script_env. Missing
+// the four HITL-gated invoice mutation bindings in script_env. Missing
 // registrar services are silently skipped; a nil app returns an error.
 func Install(app *core.App) error {
 	if app == nil {
@@ -112,13 +112,32 @@ func installScriptBindings(app *core.App) {
 	registerGetInvoice("get_cancelled_invoice", `get_cancelled_invoice({ id }) -> `+detailDocShape+` // `+detailStatusStateDoc, financeinvoices.KindCancelled)
 }
 
-// installHITLBindings registers delete_draft_invoice, post_draft_invoice, and
-// confirm_reset_posted_invoice_to_draft when script_env.services.register_hitl is present.
+// installHITLBindings registers delete_quotation, delete_draft_invoice,
+// post_draft_invoice, and confirm_reset_posted_invoice_to_draft when
+// script_env.services.register_hitl is present.
 func installHITLBindings(app *core.App) {
 	regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl")
 	if !ok || regHITL == nil {
 		return
 	}
+	regHITL(scriptenv.HITLBinding{
+		Name: "delete_quotation",
+		Doc:  "delete_quotation({ id }) -> { deleted, id } // requires human approval",
+		Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
+			id, err := requirePositiveID("delete_quotation", args)
+			if err != nil {
+				return nil, err
+			}
+			fn, ok := a.GetItem[financeinvoices.DeleteQuotationFunc]("finance_invoices", "services", "delete_quotation")
+			if !ok || fn == nil {
+				return nil, errors.New("finance_invoices.services.delete_quotation not available")
+			}
+			if err := fn(ctx, id); err != nil {
+				return nil, err
+			}
+			return map[string]any{"deleted": true, "id": id}, nil
+		},
+	})
 	regHITL(scriptenv.HITLBinding{
 		Name: "delete_draft_invoice",
 		Doc:  "delete_draft_invoice({ id }) -> { deleted, id } // requires human approval",
