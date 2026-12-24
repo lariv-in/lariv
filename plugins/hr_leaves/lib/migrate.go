@@ -26,6 +26,12 @@ func installMigration(app *core.App) error {
 		Up:      hrLeavesDropTypesUp,
 		Down:    func(ctx context.Context, tx pgx.Tx) error { return nil },
 	})
+	registry.Add("hr_leaves", migration.Migration{
+		Name:    "add_employee_leave_allocations",
+		Version: 3,
+		Up:      hrLeavesAllocationsUp,
+		Down:    hrLeavesAllocationsDown,
+	})
 	return nil
 }
 
@@ -215,6 +221,53 @@ func hrLeavesDropTypesUp(ctx context.Context, tx pgx.Tx) error {
 		`CREATE UNIQUE INDEX IF NOT EXISTS uix_hr_leaves_att_uses_user_type_date ON hr_leaves.hr_leave_attendance_uses (user_id, leave_type, attendance_date)`,
 
 		`DROP TABLE IF EXISTS hr_leaves.hr_leave_types`,
+	}
+	for _, s := range stmts {
+		if _, err := tx.Exec(ctx, s); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func hrLeavesAllocationsUp(ctx context.Context, tx pgx.Tx) error {
+	stmts := []string{
+		`CREATE TABLE IF NOT EXISTS hr_leaves.hr_employee_leave_allocations (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz,
+			updated_at timestamptz,
+			user_id bigint NOT NULL REFERENCES users.users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+			leave_type text NOT NULL,
+			enabled boolean,
+			accrual_amount numeric(6,2),
+			schedule_kind text,
+			schedule_month int,
+			schedule_day text,
+			consecutive_required bigint,
+			max_balance numeric(6,2)
+		)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS uix_hr_leaves_emp_alloc_user_type ON hr_leaves.hr_employee_leave_allocations (user_id, leave_type)`,
+		`CREATE TABLE IF NOT EXISTS hr_leaves.hr_leave_employee_accrual_runs (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz,
+			user_id bigint NOT NULL REFERENCES users.users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+			leave_type text NOT NULL,
+			period_key text NOT NULL
+		)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS uix_hr_leaves_emp_accrual_runs_user_type_period ON hr_leaves.hr_leave_employee_accrual_runs (user_id, leave_type, period_key)`,
+	}
+	for _, s := range stmts {
+		if _, err := tx.Exec(ctx, s); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func hrLeavesAllocationsDown(ctx context.Context, tx pgx.Tx) error {
+	stmts := []string{
+		`DROP TABLE IF EXISTS hr_leaves.hr_leave_employee_accrual_runs`,
+		`DROP TABLE IF EXISTS hr_leaves.hr_employee_leave_allocations`,
 	}
 	for _, s := range stmts {
 		if _, err := tx.Exec(ctx, s); err != nil {

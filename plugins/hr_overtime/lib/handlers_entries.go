@@ -158,6 +158,7 @@ func overtimePayouts(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payoutRows []fragments.OvertimePayoutRow
+	var totUnpaidDays float64
 	for _, s := range payoutSums {
 		baseStr := "-"
 		if s.BaseSalary > 0 {
@@ -167,24 +168,27 @@ func overtimePayouts(app *core.App, w http.ResponseWriter, r *http.Request) {
 		if s.HourlyRate > 0 {
 			rateStr = FormatINR(s.HourlyRate)
 		}
+		totUnpaidDays += s.UnpaidLeaveDays
 		payoutRows = append(payoutRows, fragments.OvertimePayoutRow{
-			EmployeeName:   s.EmployeeName,
-			BaseSalary:     baseStr,
-			HourlyRate:     rateStr,
-			ApprovedOT:     formatSignedDuration(s.ApprovedOT),
-			ApprovedPayout: FormatINR(s.ApprovedPayout),
-			PendingOT:      formatSignedDuration(s.PendingOT),
-			PendingPayout:  FormatINR(s.PendingPayout),
+			EmployeeName:    s.EmployeeName,
+			BaseSalary:      baseStr,
+			HourlyRate:      rateStr,
+			ApprovedOT:      formatSignedDuration(s.ApprovedOT),
+			ApprovedPayout:  FormatINR(s.ApprovedPayout),
+			PendingOT:       formatSignedDuration(s.PendingOT),
+			PendingPayout:   FormatINR(s.PendingPayout),
+			UnpaidLeaveDays: formatLeaveFloat(s.UnpaidLeaveDays),
 		})
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "Overtime Payouts",
 		Menu:  "overtime_payouts",
 		Main: fragments.OvertimePayouts(fragments.OvertimePayoutsView{
-			Title:               "Overtime Payout Summary (from Base Salary)",
-			Rows:                payoutRows,
-			TotalApprovedPayout: FormatINR(totApprovedPay),
-			TotalPendingPayout:  FormatINR(totPendingPay),
+			Title:                "Overtime Payout Summary (from Base Salary)",
+			Rows:                 payoutRows,
+			TotalApprovedPayout:  FormatINR(totApprovedPay),
+			TotalPendingPayout:   FormatINR(totPendingPay),
+			TotalUnpaidLeaveDays: formatLeaveFloat(totUnpaidDays),
 		}),
 	})
 }

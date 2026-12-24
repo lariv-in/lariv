@@ -47,12 +47,13 @@ func ExampleInstall() {
 	_, hasCredit := app.GetItem[hrleaves.CreditJournalFunc]("hr_leaves", "services", "credit_journal")
 	_, hasDelete := app.GetItem[hrleaves.DeleteJournalEntryFunc]("hr_leaves", "services", "delete_journal_entry")
 	_, hasBalances := app.GetItem[hrleaves.LeaveBalancesFunc]("hr_leaves", "services", "leave_balances")
+	_, hasUnpaid := app.GetItem[hrleaves.UnpaidLeaveDaysFunc]("hr_leaves", "services", "unpaid_leave_days")
 
 	fmt.Println("err:", err)
 	fmt.Println("routes:", len(*routes))
 	fmt.Println("fragments:", len(*frags))
 	fmt.Println("tile:", tile.Key, tile.VerboseName, tile.Icon, tile.Route)
-	fmt.Println("services:", hasCredit, hasDelete, hasBalances)
+	fmt.Println("services:", hasCredit, hasDelete, hasBalances, hasUnpaid)
 	fmt.Println("view admin/superuser:",
 		userslib.Allowed(app, hrleaves.AllowView, userslib.RoleAdmin),
 		userslib.Allowed(app, hrleaves.AllowView, userslib.RoleSuperuser))
@@ -62,26 +63,27 @@ func ExampleInstall() {
 
 	// Output:
 	// err: <nil>
-	// routes: 46
+	// routes: 54
 	// fragments: 3
 	// tile: p_hr_leaves Leaves calendar GET /dashboard/hr/leaves/applications
-	// services: true true true
+	// services: true true true true
 	// view admin/superuser: false true
 	// mutate admin/superuser: false true
 }
 
 func ExampleGetLeaveType() {
-	for _, code := range []string{"casual", "sick", "privilege", "co", "unknown"} {
+	for _, code := range []string{"casual", "sick", "privilege", "co", "lwp", "unknown"} {
 		lt, ok := hrleaves.GetLeaveType(code)
-		fmt.Printf("%s: ok=%t name=%s mode=%s\n", code, ok, hrleaves.LeaveTypeName(code), lt.AccrualMode)
+		fmt.Printf("%s: ok=%t name=%s mode=%s paid=%t\n", code, ok, hrleaves.LeaveTypeName(code), lt.AccrualMode, lt.IsPaid)
 	}
 
 	// Output:
-	// casual: ok=true name=Casual mode=periodic
-	// sick: ok=true name=Sick mode=periodic
-	// privilege: ok=true name=Privilege mode=attendance_streak
-	// co: ok=true name=Comp-Off (CO) mode=comp_off
-	// unknown: ok=false name=unknown mode=
+	// casual: ok=true name=Casual mode=periodic paid=true
+	// sick: ok=true name=Sick mode=periodic paid=true
+	// privilege: ok=true name=Privilege mode=attendance_streak paid=true
+	// co: ok=true name=Comp-Off (CO) mode=comp_off paid=true
+	// lwp: ok=true name=Leave Without Pay (LWP) mode=none paid=false
+	// unknown: ok=false name=unknown mode= paid=false
 }
 
 func ExampleComputeWorkingDays() {

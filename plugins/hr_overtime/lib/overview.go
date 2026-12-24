@@ -65,13 +65,19 @@ func employeeOverview(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	var leaveRows []fragments.LeaveSummaryRow
 	for _, b := range balances {
+		payType := "Paid"
+		if !b.IsPaid {
+			payType = "Unpaid (LWP)"
+		}
 		leaveRows = append(leaveRows, fragments.LeaveSummaryRow{
 			LeaveType: b.Name,
+			PayType:   payType,
 			Earned:    formatLeaveFloat(b.Earned),
 			Used:      formatLeaveFloat(b.Used),
 			Balance:   formatLeaveFloat(b.Balance),
 		})
 	}
+	unpaidDays := loadUnpaidLeaveDays(ctx, app, pool, emp.UserID)
 
 	var approvedNanos, pendingNanos, undertimeNanos int64
 	_ = pool.QueryRow(ctx, `
@@ -107,6 +113,7 @@ func employeeOverview(app *core.App, w http.ResponseWriter, r *http.Request) {
 			HourlyOTRate:    rateStr,
 			ApprovedPayout:  FormatINR(computePayout(approvedOT, hourlyRate)),
 			PendingPayout:   FormatINR(computePayout(pendingOT, hourlyRate)),
+			UnpaidLeaveDays: formatLeaveFloat(unpaidDays),
 		}),
 	})
 }

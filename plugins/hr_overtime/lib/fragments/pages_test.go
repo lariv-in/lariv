@@ -192,3 +192,38 @@ func TestOvertimeQueueTableActionsAndNoActionsColumn(t *testing.T) {
 		}
 	}
 }
+
+func TestOvertimePayoutsRendersUnpaidLeaveColumn(t *testing.T) {
+	var buf bytes.Buffer
+	err := OvertimePayouts(OvertimePayoutsView{
+		Title:                "Overtime Payout Summary (from Base Salary)",
+		TotalApprovedPayout:  "₹1,000.00",
+		TotalPendingPayout:   "₹500.00",
+		TotalUnpaidLeaveDays: "2.5",
+		Rows: []OvertimePayoutRow{
+			{
+				EmployeeName:    "Alice",
+				BaseSalary:      "₹21,000.00",
+				HourlyRate:      "₹100.96",
+				ApprovedOT:      "10h",
+				ApprovedPayout:  "₹1,000.00",
+				PendingOT:       "5h",
+				PendingPayout:   "₹500.00",
+				UnpaidLeaveDays: "2.5",
+			},
+		},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`<span>LWP / Unpaid Days</span>`,
+		`<span>2.5</span>`,
+		`<span><strong>2.5</strong></span>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing %q in %s", want, html)
+		}
+	}
+}

@@ -1,6 +1,6 @@
 # `lariv.hr_leaves`
 
-`lariv.hr_leaves` (`v0.0.1`, fingerprint `550b5ca1-4378-428d-be64-9d3ea47fa47b`) provides leave application workflows, balance tracking via `hr_leaves.hr_leave_journal`, hardcoded leave categories (`casual`, `sick`, `privilege`, `co`), working-day calculation backed by `hr_holidays`, accrual evaluation routines, PostgreSQL migrations (including legacy `hr.*` table migration), guarded HTTP routes, HTML fragments, and bus services consumed by sibling HR plugins such as `lariv.hr_overtime`.
+`lariv.hr_leaves` (`v0.0.1`, fingerprint `550b5ca1-4378-428d-be64-9d3ea47fa47b`) provides leave application workflows, balance tracking via `hr_leaves.hr_leave_journal`, hardcoded leave categories (`casual`, `sick`, `privilege`, `co`, `lwp`), probation gating for privilege leave, working-day calculation backed by `hr_holidays`, automatic per-employee configurable accrual evaluation, PostgreSQL migrations (including legacy `hr.*` table migration), guarded HTTP routes, HTML fragments, and bus services consumed by sibling HR plugins such as `lariv.hr_overtime`.
 
 ## Lifecycle & Dependencies
 
@@ -23,11 +23,11 @@ flowchart LR
     end
 
     subgraph Installed["Installed on core.App"]
-        MIG["hr_leaves migrations<br/>(v1, v2)"]
-        SVC["hr_leaves.services.*<br/>(3 bus funcs)"]
+        MIG["hr_leaves migrations<br/>(v1, v2, v3)"]
+        SVC["hr_leaves.services.*<br/>(4 bus funcs)"]
         FR["3 HTML fragments<br/>(document, nav, body)"]
-        RT["46 routes<br/>(21 specs + _partial, _nav)"]
-        UI["AllowView / AllowMutate,<br/>3 HR sidebar items,<br/>p_hr_leaves tile"]
+        RT["54 routes<br/>(25 specs + _partial, _nav)"]
+        UI["AllowView / AllowMutate,<br/>3 HR sidebar items,<br/>Leave Allocation detail link,<br/>p_hr_leaves tile"]
         WK["ServeStartup hook<br/>(hourly EvaluateAccruals)"]
     end
 
@@ -64,14 +64,16 @@ Plugin dependencies (`GetPlugin().Dependencies`):
 | --- | --- | --- | --- |
 | `hr_leaves.services.credit_journal` | `CreditJournalFunc` | Written (Register) | Appends a leave journal entry by leave type code via `CreditJournalByCode`. |
 | `hr_leaves.services.delete_journal_entry` | `DeleteJournalEntryFunc` | Written (Register) | Deletes a row from `hr_leaves.hr_leave_journal` by ID. |
-| `hr_leaves.services.leave_balances` | `LeaveBalancesFunc` | Written (Register) | Aggregates earned, used, and net balances per active leave type via `LoadLeaveBalances`. |
+| `hr_leaves.services.leave_balances` | `LeaveBalancesFunc` | Written (Register) | Aggregates earned, used, net balances, and `IsPaid` per active leave type via `LoadLeaveBalances`. |
+| `hr_leaves.services.unpaid_leave_days` | `UnpaidLeaveDaysFunc` | Written (Register) | Sums approved unpaid (e.g. `lwp`) leave days (all-time when bounds are zero, or clipped to `[from, to]`). |
 | `hr.sidebar_items.leave_applications` | `hr.SidebarItem` | Written (Register) | Sidebar link (`section: "leaves"`, `order: 50`, `icon: "calendar"`, `allow: AllowView`). |
 | `hr.sidebar_items.leaves_approved` | `hr.SidebarItem` | Written (Register) | Sidebar link (`section: "leaves"`, `order: 51`, `icon: "check"`, `allow: AllowView`). |
 | `hr.sidebar_items.leaves_rejected` | `hr.SidebarItem` | Written (Register) | Sidebar link (`section: "leaves"`, `order: 52`, `icon: "x"`, `allow: AllowView`). |
+| `hr.employee_detail_links.leave_allocations` | `hr.EmployeeDetailLink` | Written (Register) | Employee detail sidebar link (`title: "Leave Allocation"`, `order: 20`) pointing to `/dashboard/hr/leaves/employees/{id}/allocations`. |
 | `dashboard.apps.p_hr_leaves` | `dashboard.AppTile` | Written (Register) | Addon tile (`Key: "p_hr_leaves"`, `VerboseName: "Leaves"`, `Icon: "calendar"`, `Type: PluginTypeAddon`, `Route: "GET /dashboard/hr/leaves/applications"`). |
 | `users.allowlists` | `*allowlists` (via `users.SetAllowlist`) | Mutated (Register) | Initializes `AllowView` (`"hr_leaves.view"`) and `AllowMutate` (`"hr_leaves.mutate"`) to empty slices (superuser-only until granted). |
-| `migrations` | `*migration.Registry` | Mutated (Register) | Adds `hr_leaves` migrations v1 (`create_hr_leaves_configurable`) and v2 (`drop_hr_leave_types_entity`). |
-| `routes` / `html_frags` | Registry maps | Mutated (Register) | Mounts 46 routes and registers 3 HTML fragments. |
+| `migrations` | `*migration.Registry` | Mutated (Register) | Adds `hr_leaves` migrations v1 (`create_hr_leaves_configurable`), v2 (`drop_hr_leave_types_entity`), and v3 (`add_employee_leave_allocations`). |
+| `routes` / `html_frags` | Registry maps | Mutated (Register) | Mounts 54 routes and registers 3 HTML fragments. |
 | `db.pg` | `*pgxpool.Pool` | Read (request/service/startup time) | Shared PostgreSQL pool for queries, transactions, and the accrual startup hook. |
 | `users.guards.auth` | `func(*core.App, http.Handler) http.Handler` | Read (route build) | Auth wrapper applied to every mounted route; falls back to pass-through if absent. |
 | `users.current_user` | `func(context.Context) (int64, string, bool, bool)` | Read (request time) | Resolves the current actor via `hr.CurrentActor`. |
@@ -81,7 +83,7 @@ Plugin dependencies (`GetPlugin().Dependencies`):
 
 ### HTTP Routes (`routeOwner = "hr_leaves"`)
 
-`install` mounts **21 route specs** (**46 total routes**: 11 `GET` × 3 including `_partial`/`_nav`, 3 `QUERY` × 2 including `_partial`, and 7 `POST`):
+`install` mounts **25 route specs** (**54 total routes**: 13 `GET` × 3 including `_partial`/`_nav`, 3 `QUERY` × 2 including `_partial`, and 9 `POST`):
 
 | Route Name | Method | Path | Allowlist |
 | --- | --- | --- | --- |
@@ -89,6 +91,7 @@ Plugin dependencies (`GetPlugin().Dependencies`):
 | `approved` / `approved_query` | `GET` / `QUERY` | `/dashboard/hr/leaves/approved` | `hr_leaves.view` |
 | `rejected` / `rejected_query` | `GET` / `QUERY` | `/dashboard/hr/leaves/rejected` | `hr_leaves.view` |
 | `create` / `create_submit` | `GET` / `POST` | `/dashboard/hr/leaves/create` | `hr_leaves.view` |
+| `eligible_types` | `GET` | `/dashboard/hr/leaves/eligible-types` | `hr_leaves.view` |
 | `detail` | `GET` | `/dashboard/hr/leaves/{id}` | `hr_leaves.view` |
 | `edit` / `edit_submit` | `GET` / `POST` | `/dashboard/hr/leaves/{id}/edit` | `hr_leaves.view` |
 | `delete` / `delete_submit` | `GET` / `POST` | `/dashboard/hr/leaves/{id}/delete` | `hr_leaves.view` |
@@ -96,6 +99,9 @@ Plugin dependencies (`GetPlugin().Dependencies`):
 | `reject` / `reject_submit` | `GET` / `POST` | `/dashboard/hr/leaves/{id}/reject` | `hr_leaves.mutate` |
 | `revoke_rejection` / `revoke_rejection_submit` | `GET` / `POST` | `/dashboard/hr/leaves/{id}/revoke-rejection` | `hr_leaves.mutate` |
 | `revoke_approval` / `revoke_approval_submit` | `GET` / `POST` | `/dashboard/hr/leaves/{id}/revoke-approval` | `hr_leaves.mutate` |
+| `employee_allocations` | `GET` | `/dashboard/hr/leaves/employees/{id}/allocations` | `hr_leaves.view` |
+| `employee_allocations_submit` | `POST` | `/dashboard/hr/leaves/employees/{id}/allocations` | `hr_leaves.mutate` |
+| `employee_allocations_run` | `POST` | `/dashboard/hr/leaves/employees/{id}/allocations/run` | `hr_leaves.mutate` |
 
 ### Migrations & Schema (`hr_leaves`)
 
@@ -103,6 +109,7 @@ Plugin dependencies (`GetPlugin().Dependencies`):
 | --- | --- | --- |
 | 1 | `create_hr_leaves_configurable` | Creates schema `hr_leaves` and 4 tables (`hr_leave_applications`, `hr_leave_journal`, `hr_leave_accrual_runs`, `hr_leave_attendance_uses`) with indexes; idempotently migrates existing rows from legacy `hr.*` tables when target tables are empty and advances sequences. `Down` drops all 4 tables. |
 | 2 | `drop_hr_leave_types_entity` | If `hr_leaves.hr_leave_types` exists, backfills `text` `leave_type` code columns on all 4 tables, rebuilds affected indexes, drops `leave_type_id`, and drops `hr_leaves.hr_leave_types`. `Down` is a no-op. |
+| 3 | `add_employee_leave_allocations` | Creates `hr_leaves.hr_employee_leave_allocations` (nullable per-employee overrides for `enabled`, `accrual_amount`, `schedule_kind`, `schedule_month`, `schedule_day`, `consecutive_required`, `max_balance`) and `hr_leaves.hr_leave_employee_accrual_runs` (unique per `(user_id, leave_type, period_key)`). `Down` drops both tables. |
 
 ### Services, Types & Constants
 
@@ -110,9 +117,9 @@ Plugin dependencies (`GetPlugin().Dependencies`):
 - **Statuses**: `StatusPending` (`"pending"`), `StatusApproved` (`"approved"`), `StatusRejected` (`"rejected"`).
 - **Day parts**: `DayPartFull` (`"full"`), `DayPartFirstHalf` (`"first_half"`), `DayPartSecondHalf` (`"second_half"`).
 - **Accrual modes**: `AccrualNone`, `AccrualPeriodic`, `AccrualAttendanceStreak`, `AccrualCompOff`.
-- **Hardcoded catalog**: `LeaveTypes` (`casual`, `sick`, `privilege`, `co`), `LeaveType`, `GetLeaveType`, `LeaveTypeName`.
-- **Balances & journal services**: `LeaveBalanceSummary`, `CreditJournalFunc`, `DeleteJournalEntryFunc`, `LeaveBalancesFunc`, `CreditJournalByCode`, `LoadLeaveBalances`.
-- **Calculation & accrual**: `ComputeWorkingDays`, `EvaluateAccruals`.
+- **Hardcoded catalog**: `LeaveTypes` (`casual`, `sick`, `privilege`, `co`, `lwp`), `LeaveType`, `GetLeaveType`, `LeaveTypeName`, `AllocatableLeaveTypes`.
+- **Balances & journal services**: `LeaveBalanceSummary`, `CreditJournalFunc`, `DeleteJournalEntryFunc`, `LeaveBalancesFunc`, `UnpaidLeaveDaysFunc`, `CreditJournalByCode`, `LoadLeaveBalances`, `ComputeUnpaidLeaveDays`.
+- **Probation, calculation & accrual**: `IsPrivilegeLeaveEligible`, `EmployeeLeaveAllocation`, `EffectiveAccrualConfig`, `ResolveEffectiveAccrualConfig`, `LoadEmployeeLeaveAllocations`, `LoadAllEmployeeLeaveAllocations`, `SaveEmployeeLeaveAllocation`, `ComputeWorkingDays`, `EvaluateAccruals`.
 - **Lifecycle**: `GetPlugin`, `RegisterPhaseMeta`, `RegisterPhase`, `Install`.
 
 ### HTML Fragments (`plugins/hr_leaves/lib/fragments`)
@@ -248,7 +255,7 @@ half_day: 0.5
 
 ## Key Design Decisions
 
-- **Hardcoded leave type catalog**: Migration v2 collapsed `hr_leaves.hr_leave_types` into `text` `leave_type` codes across all four tables. All four built-in entries in `LeaveTypes` (`casual`, `sick`, `privilege`, `co`) are active and paid with `AllowNegativeBalance: true`, `AllowHalfDay: true`, `SandwichWeekendsHolidays: false`, `AccrualAmount: 0`, and `MaxBalance: nil`.
+- **Hardcoded leave type catalog**: Migration v2 collapsed `hr_leaves.hr_leave_types` into `text` `leave_type` codes across all four tables. Paid built-in entries (`casual`, `sick`, `privilege`, `co`) have `AllowNegativeBalance: false`; `lwp` is unpaid (`IsPaid: false`, `AllowNegativeBalance: true`, `AccrualMode: AccrualNone`). All five support half-day requests. Leave-type dropdowns are refreshed dynamically by `<lariv-leave-type-sync>` via `GET /dashboard/hr/leaves/eligible-types`, hiding disabled overrides, privilege leave during probation, and types whose balance cannot cover the requested working days. Only superadmins see or can submit `applied_by_id`.
 - **Accrual worker currently skips zero-rate types**: `Install` registers a `ServeStartup` goroutine that invokes `EvaluateAccruals` immediately and then sleeps until the next UTC hour (`hr.DurationUntilNextHour`). Both periodic and attendance-streak evaluators compute civil dates in `Asia/Kolkata`, and `EvaluateAccruals` skips any leave type whose `AccrualAmount <= 0` (all four built-in types currently have `AccrualAmount: 0`).
 - **Working-day resolution fallback chain**: `ComputeWorkingDays` checks `hr_holidays.services.resolve_range` on the bus first, falls back to `hrholidays.ResolveRange(ctx, pool, ...)` when `pool != nil`, and falls back to inclusive calendar-day counting if neither returns days. Half-day requests spanning multiple dates are rejected.
 - **Transactional state transitions**: `approveLeave` and `rejectLeave` lock the application row with `FOR UPDATE` and require `status == "pending"`. `approveLeave` checks balances with a `-1e-9` tolerance only when `!lt.AllowNegativeBalance`, and writes a `-workingDays` debit linked by `application_id`. `revokeLeaveDecision` deletes journal rows matching `application_id` and resets the application to `pending`.

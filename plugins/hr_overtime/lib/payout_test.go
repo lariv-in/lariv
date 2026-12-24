@@ -2,6 +2,7 @@ package lib
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 )
@@ -21,5 +22,22 @@ func TestComputeHourlyRateFromBaseAndFormatINR(t *testing.T) {
 	}
 	if got := FormatINR(60930.33); got != "₹60,930.33" {
 		t.Fatalf("FormatINR = %q, want ₹60,930.33", got)
+	}
+}
+
+func TestOvertimePayoutSummaryQueryUsesUsersFK(t *testing.T) {
+	q, args := buildOvertimePayoutSummaryQuery(42)
+	if len(args) != 1 || args[0] != int64(42) {
+		t.Fatalf("unexpected args: %v", args)
+	}
+	for _, forbidden := range []string{"emp.name", "emp.email", "emp.mobile"} {
+		if strings.Contains(q, forbidden) {
+			t.Fatalf("payout query still references dropped column %q:\n%s", forbidden, q)
+		}
+	}
+	for _, want := range []string{"u.name", "u.email", "LEFT JOIN users.users u ON u.id = e.user_id"} {
+		if !strings.Contains(q, want) {
+			t.Fatalf("payout query missing %q:\n%s", want, q)
+		}
 	}
 }

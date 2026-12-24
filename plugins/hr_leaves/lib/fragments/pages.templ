@@ -81,11 +81,6 @@ templ Body(page Page) {
 	}
 }
 
-type UserOption struct {
-	ID    string
-	Label string
-}
-
 type TabLink struct {
 	Label  string
 	Href   string
@@ -173,6 +168,7 @@ type LeaveDetailView struct {
 	WorkingDays         string
 	DayPart             string
 	LeaveType           string
+	PaidLabel           string
 	Reason              string
 	Status              string
 	RejectionReason     string
@@ -214,6 +210,9 @@ templ LeaveDetail(v LeaveDetailView) {
 				<lariv-field-text label="Day Part">{ v.DayPart }</lariv-field-text>
 			}
 			<lariv-field-text label="Leave Type">{ v.LeaveType }</lariv-field-text>
+			if v.PaidLabel != "" {
+				<lariv-field-text label="Pay Status">{ v.PaidLabel }</lariv-field-text>
+			}
 			if v.Reason != "" {
 				<lariv-field-text label="Reason">{ v.Reason }</lariv-field-text>
 			}
@@ -225,23 +224,27 @@ templ LeaveDetail(v LeaveDetailView) {
 }
 
 type LeaveTypeOption struct {
-	Code  string
-	Label string
+	Code  string `json:"code"`
+	Label string `json:"label"`
 }
 
 type LeaveFormView struct {
-	Title      string
-	Action     string
-	DeleteHref string
-	UserID     string
-	StartDate  string
-	EndDate    string
-	DayPart    string
-	LeaveType  string
-	Reason     string
-	Users      []UserOption
-	LeaveTypes []LeaveTypeOption
-	Error      string
+	Title             string
+	Action            string
+	DeleteHref        string
+	CanSelectUser     bool
+	UserID            string
+	UserDisplay       string
+	StartDate         string
+	EndDate           string
+	DayPart           string
+	WorkingDays       string
+	LeaveType         string
+	Reason            string
+	UserHref          string
+	LeaveTypes        []LeaveTypeOption
+	EligibleTypesHref string
+	Error             string
 }
 
 templ LeaveForm(v LeaveFormView) {
@@ -250,12 +253,11 @@ templ LeaveForm(v LeaveFormView) {
 			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
 		}
 		<lariv-field-title slot="inputs" label={ v.Title }></lariv-field-title>
-		<lariv-input-select slot="inputs" name="applied_by_id" label="User" value={ v.UserID } required>
-			<option value="">-</option>
-			for _, u := range v.Users {
-				<option value={ u.ID }>{ u.Label }</option>
-			}
-		</lariv-input-select>
+		if v.CanSelectUser {
+			<lariv-input-foreign-key slot="inputs" id="applied_by_id" name="applied_by_id" label="User" value={ v.UserID } display={ v.UserDisplay } href={ v.UserHref } placeholder="Select user…" required></lariv-input-foreign-key>
+		} else {
+			<lariv-input-text slot="inputs" name="user_display" label="User" value={ v.UserDisplay } disabled></lariv-input-text>
+		}
 		<lariv-input-date slot="inputs" name="start_date" label="Start Date" value={ v.StartDate } required></lariv-input-date>
 		<lariv-input-date slot="inputs" name="end_date" label="End Date (optional, defaults to Start Date)" value={ v.EndDate }></lariv-input-date>
 		<lariv-input-select slot="inputs" name="day_part" label="Day Part (single day)" value={ v.DayPart }>
@@ -263,12 +265,22 @@ templ LeaveForm(v LeaveFormView) {
 			<option value="first_half">First Half (0.5 day)</option>
 			<option value="second_half">Second Half (0.5 day)</option>
 		</lariv-input-select>
+		<lariv-field-text slot="inputs" label="Days consumed" data-leave-working-days>
+			if v.WorkingDays != "" {
+				{ v.WorkingDays }
+			} else {
+				-
+			}
+		</lariv-field-text>
 		<lariv-input-select slot="inputs" name="leave_type" label="Leave Type" value={ v.LeaveType } required>
 			<option value="">-</option>
 			for _, lt := range v.LeaveTypes {
 				<option value={ lt.Code }>{ lt.Label }</option>
 			}
 		</lariv-input-select>
+		if v.EligibleTypesHref != "" {
+			<lariv-leave-type-sync slot="inputs" endpoint={ v.EligibleTypesHref } hidden></lariv-leave-type-sync>
+		}
 		<lariv-input-textarea slot="inputs" name="reason" label="Reason" value={ v.Reason }></lariv-input-textarea>
 		<lariv-button-submit slot="actions">Save</lariv-button-submit>
 		if v.DeleteHref != "" {
@@ -297,4 +309,111 @@ templ ConfirmAction(title string, action string, message string, submitLabel str
 		<p slot="inputs">{ message }</p>
 		<lariv-button-submit slot="actions">{ submitLabel }</lariv-button-submit>
 	</lariv-form>
+}
+
+type LeaveBalanceRowView struct {
+	Name    string
+	PayType string
+	Earned  string
+	Used    string
+	Balance string
+}
+
+type LeaveAllocationItemView struct {
+	Code                string
+	Name                string
+	AccrualMode         string
+	Enabled             string
+	AccrualAmount       string
+	ScheduleKind        string
+	ScheduleMonth       string
+	ScheduleDay         string
+	ConsecutiveRequired string
+	MaxBalance          string
+	DefaultEnabled      string
+	DefaultAmount       string
+	DefaultScheduleKind string
+	DefaultMonth        string
+	DefaultDay          string
+	DefaultConsecutive  string
+	EffectiveSummary    string
+}
+
+type EmployeeLeaveAllocationsView struct {
+	Title           string
+	EmployeeName    string
+	ProbationStatus string
+	Action          string
+	RunAction       string
+	CanMutate       bool
+	Notice          string
+	Error           string
+	Balances        []LeaveBalanceRowView
+	Items           []LeaveAllocationItemView
+}
+
+templ EmployeeLeaveAllocations(v EmployeeLeaveAllocationsView) {
+	<lariv-container-column>
+		<lariv-detail-header title={ v.Title }>
+			if v.CanMutate && v.RunAction != "" {
+				<lariv-button-post href={ v.RunAction } label="Run Accrual Now" icon="refresh" variant="primary"></lariv-button-post>
+			}
+		</lariv-detail-header>
+		if v.Notice != "" {
+			<div style="padding:.6rem .9rem;border-radius:.375rem;background:color-mix(in srgb, var(--lariv-primary,#2563eb) 12%, transparent);border:1px solid var(--lariv-primary,#2563eb);font-size:.875rem;">{ v.Notice }</div>
+		}
+		<lariv-detail>
+			<lariv-container-column>
+				<lariv-field-text label="Employee">{ v.EmployeeName }</lariv-field-text>
+				<lariv-field-text label="Probation">{ v.ProbationStatus }</lariv-field-text>
+			</lariv-container-column>
+		</lariv-detail>
+		<lariv-table title="Current Leave Balances" views="list" view="list" storage-key="hr-employee-leave-balances">
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						<span>Leave Type</span><span>Pay</span><span>Earned</span><span>Used</span><span>Balance</span>
+					</lariv-table-row>
+					for _, b := range v.Balances {
+						<lariv-table-row static>
+							<span>{ b.Name }</span>
+							<span>{ b.PayType }</span>
+							<span>{ b.Earned }</span>
+							<span>{ b.Used }</span>
+							<span>{ b.Balance }</span>
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+			</div>
+		</lariv-table>
+		<lariv-form method="POST" action={ v.Action }>
+			if v.Error != "" {
+				<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+			}
+			<lariv-field-title slot="inputs" label="Per-Employee Allocation Overrides"></lariv-field-title>
+			<p slot="inputs">Leave any field blank to inherit the global default from HR Preferences.</p>
+			for _, item := range v.Items {
+				<lariv-label-newline slot="inputs" title={ item.Name + " (" + item.EffectiveSummary + ")" }>
+					<lariv-input-select name={ item.Code + "_enabled" } label="Enabled" value={ item.Enabled } disabled?={ !v.CanMutate }>
+						<option value="">{ "Inherit (" + item.DefaultEnabled + ")" }</option>
+						<option value="true">Enabled</option>
+						<option value="false">Disabled</option>
+					</lariv-input-select>
+					<lariv-input-text name={ item.Code + "_accrual_amount" } label="Accrual amount" value={ item.AccrualAmount } placeholder={ "Default: " + item.DefaultAmount } disabled?={ !v.CanMutate }></lariv-input-text>
+					<lariv-input-select name={ item.Code + "_schedule_kind" } label="Schedule" value={ item.ScheduleKind } disabled?={ !v.CanMutate }>
+						<option value="">{ "Inherit (" + item.DefaultScheduleKind + ")" }</option>
+						<option value="monthly">Monthly</option>
+						<option value="yearly">Yearly</option>
+					</lariv-input-select>
+					<lariv-input-text name={ item.Code + "_schedule_month" } label="Month (1-12, yearly)" value={ item.ScheduleMonth } placeholder={ "Default: " + item.DefaultMonth } disabled?={ !v.CanMutate }></lariv-input-text>
+					<lariv-input-text name={ item.Code + "_schedule_day" } label="Day (1-31 or last)" value={ item.ScheduleDay } placeholder={ "Default: " + item.DefaultDay } disabled?={ !v.CanMutate }></lariv-input-text>
+					<lariv-input-text name={ item.Code + "_consecutive_required" } label="Consecutive days required" value={ item.ConsecutiveRequired } placeholder={ "Default: " + item.DefaultConsecutive } disabled?={ !v.CanMutate }></lariv-input-text>
+					<lariv-input-text name={ item.Code + "_max_balance" } label="Max balance cap" value={ item.MaxBalance } placeholder="No limit" disabled?={ !v.CanMutate }></lariv-input-text>
+				</lariv-label-newline>
+			}
+			if v.CanMutate {
+				<lariv-button-submit slot="actions">Save Overrides</lariv-button-submit>
+			}
+		</lariv-form>
+	</lariv-container-column>
 }

@@ -2,7 +2,9 @@ package lib
 
 import (
 	"context"
+	_ "embed"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"time"
@@ -13,7 +15,11 @@ import (
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
+
+//go:embed js/lariv-leave-type-sync.js
+var leaveTypeSyncComponentSource string
 
 const (
 	// AllowView is the users.allowlists key gating leave list, create, detail,
@@ -37,6 +43,7 @@ var routes = []struct {
 	{"rejected_query", httplib.MethodQuery, "/dashboard/hr/leaves/rejected", rejected, "hr_leaves.view"},
 	{"create", http.MethodGet, "/dashboard/hr/leaves/create", createForm, "hr_leaves.view"},
 	{"create_submit", http.MethodPost, "/dashboard/hr/leaves/create", createSubmit, "hr_leaves.view"},
+	{"eligible_types", http.MethodGet, "/dashboard/hr/leaves/eligible-types", eligibleTypes, "hr_leaves.view"},
 	{"detail", http.MethodGet, "/dashboard/hr/leaves/{id}", detail, "hr_leaves.view"},
 	{"edit", http.MethodGet, "/dashboard/hr/leaves/{id}/edit", editForm, "hr_leaves.view"},
 	{"edit_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/edit", editSubmit, "hr_leaves.view"},
@@ -50,6 +57,9 @@ var routes = []struct {
 	{"revoke_rejection_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/revoke-rejection", revokeRejection, "hr_leaves.mutate"},
 	{"revoke_approval", http.MethodGet, "/dashboard/hr/leaves/{id}/revoke-approval", revokeApprovalForm, "hr_leaves.mutate"},
 	{"revoke_approval_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/revoke-approval", revokeApprovalSubmit, "hr_leaves.mutate"},
+	{"employee_allocations", http.MethodGet, "/dashboard/hr/leaves/employees/{id}/allocations", employeeAllocationsForm, "hr_leaves.view"},
+	{"employee_allocations_submit", http.MethodPost, "/dashboard/hr/leaves/employees/{id}/allocations", employeeAllocationsSubmit, "hr_leaves.mutate"},
+	{"employee_allocations_run", http.MethodPost, "/dashboard/hr/leaves/employees/{id}/allocations/run", employeeAllocationsRun, "hr_leaves.mutate"},
 }
 
 // Install registers lariv.hr_leaves migrations, bus services, HTML fragments,
@@ -63,6 +73,14 @@ func Install(app *core.App) error {
 	installServices(app)
 	if err := installFragments(app); err != nil {
 		return err
+	}
+	if _, ok := app.GetItem[*map[string]webcomponents.Component]("web_components"); ok {
+		if err := webcomponents.Register(app, webcomponents.Component{
+			Tag:    "lariv-leave-type-sync",
+			Source: leaveTypeSyncComponentSource,
+		}); err != nil {
+			return err
+		}
 	}
 	for _, spec := range routes {
 		factory := func(a *core.App) (http.Handler, error) {
@@ -110,6 +128,14 @@ func Install(app *core.App) error {
 	app.SetItem(hr.SidebarItem{
 		Key: "leaves_rejected", Section: "leaves", Label: "Leaves Rejected", URL: routePath(app, "rejected"), Order: 52, Icon: "x", Allow: AllowView,
 	}, "hr", "sidebar_items", "leaves_rejected")
+	hr.RegisterEmployeeDetailLink(app, hr.EmployeeDetailLink{
+		Key:   "leave_allocations",
+		Title: "Leave Allocation",
+		Order: 20,
+		URL: func(app *core.App, ctx context.Context, id int64) (string, error) {
+			return httplib.Path(app, routeOwner, "employee_allocations", fmt.Sprint(id))
+		},
+	})
 	apps, ok := app.GetItem[*map[string]any]("dashboard", "apps")
 	if ok && apps != nil {
 		k, _ := httplib.Key(app, routeOwner, "applications")

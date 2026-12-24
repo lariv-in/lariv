@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	hrholidays "github.com/lariv-in/lariv/plugins/hr_holidays/lib"
+	hrleaves "github.com/lariv-in/lariv/plugins/hr_leaves/lib"
 )
 
 const standardWorkingDaysPerMonth = 26.0
@@ -79,17 +80,34 @@ func FormatINR(v float64) string {
 	return fmt.Sprintf("%s%s.%02d", prefix, s, frac)
 }
 
-// EmployeePayoutSummary holds aggregated overtime hours and INR payout totals
-// for a single employee.
+// EmployeePayoutSummary holds aggregated overtime hours, INR payout totals, and
+// unpaid (LWP) leave days for a single employee.
 type EmployeePayoutSummary struct {
-	UserID         int64
-	EmployeeName   string
-	BaseSalary     float64
-	HourlyRate     float64
-	ApprovedOT     time.Duration
-	ApprovedPayout float64
-	PendingOT      time.Duration
-	PendingPayout  float64
+	UserID          int64
+	EmployeeName    string
+	BaseSalary      float64
+	HourlyRate      float64
+	ApprovedOT      time.Duration
+	ApprovedPayout  float64
+	PendingOT       time.Duration
+	PendingPayout   float64
+	UnpaidLeaveDays float64
+}
+
+func loadUnpaidLeaveDays(ctx context.Context, app *core.App, pool *pgxpool.Pool, userID int64) float64 {
+	if app != nil {
+		if fn, ok := app.GetItem[hrleaves.UnpaidLeaveDaysFunc]("hr_leaves", "services", "unpaid_leave_days"); ok && fn != nil {
+			if days, err := fn(ctx, userID, time.Time{}, time.Time{}); err == nil {
+				return days
+			}
+		}
+	}
+	if pool != nil {
+		if days, err := hrleaves.ComputeUnpaidLeaveDays(ctx, app, pool, userID, time.Time{}, time.Time{}); err == nil {
+			return days
+		}
+	}
+	return 0
 }
 
 func resolveExpectedHoursForUser(ctx context.Context, app *core.App, pool *pgxpool.Pool, userID int64) time.Duration {
@@ -119,11 +137,10 @@ func loadUserHourlyRate(ctx context.Context, app *core.App, pool *pgxpool.Pool, 
 	return ComputeHourlyRateFromBase(baseStr, hourlyStr, expHours)
 }
 
-// LoadOvertimePayoutSummaries aggregates approved and pending overtime payouts per employee.
-func LoadOvertimePayoutSummaries(ctx context.Context, app *core.App, pool *pgxpool.Pool, filterUserID int64) ([]EmployeePayoutSummary, float64, float64, error) {
+func buildOvertimePayoutSummaryQuery(filterUserID int64) (string, []any) {
 	query := `
 		SELECT e.user_id,
-		       COALESCE(NULLIF(emp.name,''), NULLIF(u.name,''), u.email, 'User #' || e.user_id::text),
+		       COALESCE(NULLIF(u.name,''), u.email, 'User #' || e.user_id::text),
 		       emp.base_salary::text,
 		       emp.hourly_wage::text,
 		       COALESCE(SUM(CASE WHEN e.status = 'approved' THEN e.weighted_overtime ELSE 0 END), 0),
@@ -137,8 +154,15 @@ func LoadOvertimePayoutSummaries(ctx context.Context, app *core.App, pool *pgxpo
 		args = append(args, filterUserID)
 	}
 	query += `
-		GROUP BY e.user_id, emp.name, u.name, u.email, emp.base_salary, emp.hourly_wage
+		GROUP BY e.user_id, u.name, u.email, emp.base_salary, emp.hourly_wage
 		ORDER BY 2 ASC`
+	return query, args
+}
+
+// LoadOvertimePayoutSummaries aggregates approved and pending overtime payouts
+// and unpaid (LWP) leave days per employee.
+func LoadOvertimePayoutSummaries(ctx context.Context, app *core.App, pool *pgxpool.Pool, filterUserID int64) ([]EmployeePayoutSummary, float64, float64, error) {
+	query, args := buildOvertimePayoutSummaryQuery(filterUserID)
 
 	rs, err := pool.Query(ctx, query, args...)
 	if err != nil {
@@ -174,5 +198,11 @@ func LoadOvertimePayoutSummaries(ctx context.Context, app *core.App, pool *pgxpo
 			PendingPayout:  pendPay,
 		})
 	}
-	return out, totalApproved, totalPending, rs.Err()
+	if err := rs.Err(); err != nil {
+		return nil, 0, 0, err
+	}
+	for i := range out {
+		out[i].UnpaidLeaveDays = loadUnpaidLeaveDays(ctx, app, pool, out[i].UserID)
+	}
+	return out, totalApproved, totalPending, nil
 }

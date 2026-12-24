@@ -3,6 +3,7 @@ package lib
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
 	"github.com/lariv-in/lariv/plugins/hr_leaves/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 const routeOwner = "hr_leaves"
@@ -257,34 +259,123 @@ func renderLeavesList(app *core.App, w http.ResponseWriter, r *http.Request, mod
 	})
 }
 
-func loadUsers(ctx context.Context, pool *pgxpool.Pool) []fragments.UserOption {
-	rs, err := pool.Query(ctx, `SELECT id, COALESCE(NULLIF(name,''), email, 'User #' || id::text) FROM users.users ORDER BY id`)
-	if err != nil {
-		return nil
+func userPickerPath(app *core.App, forID string) string {
+	if app == nil {
+		return ""
 	}
-	defer rs.Close()
-	var out []fragments.UserOption
-	for rs.Next() {
-		var id int64
-		var label string
-		if err := rs.Scan(&id, &label); err == nil {
-			out = append(out, fragments.UserOption{ID: strconv.FormatInt(id, 10), Label: label})
-		}
+	p, err := httplib.Path(app, "users", "select")
+	if err != nil {
+		return ""
+	}
+	return webcomponents.AppendQuery(p, "for", forID)
+}
+
+func loadUserDisplayLabel(ctx context.Context, pool *pgxpool.Pool, uid int64) string {
+	if pool == nil || uid <= 0 {
+		return ""
+	}
+	var label string
+	if err := pool.QueryRow(ctx, `SELECT COALESCE(NULLIF(name,''), email, 'User #' || id::text) FROM users.users WHERE id = $1`, uid).Scan(&label); err != nil {
+		return fmt.Sprintf("User #%d", uid)
+	}
+	return label
+}
+
+func formatLeaveTypeLabel(lt LeaveType, balances map[string]float64) string {
+	if lt.AllowNegativeBalance {
+		return fmt.Sprintf("%s (unlimited)", lt.Name)
+	}
+	return fmt.Sprintf("%s (%s available)", lt.Name, formatDays(balances[lt.Code]))
+}
+
+func leaveTypeOptionsFromTypes(types []LeaveType, balances map[string]float64) []fragments.LeaveTypeOption {
+	out := make([]fragments.LeaveTypeOption, 0, len(types))
+	for _, lt := range types {
+		out = append(out, fragments.LeaveTypeOption{
+			Code:  lt.Code,
+			Label: formatLeaveTypeLabel(lt, balances),
+		})
 	}
 	return out
 }
 
-func loadLeaveTypeOptions() []fragments.LeaveTypeOption {
-	var out []fragments.LeaveTypeOption
-	for _, lt := range LeaveTypes {
-		if lt.IsActive {
-			out = append(out, fragments.LeaveTypeOption{
-				Code:  lt.Code,
-				Label: lt.Name,
-			})
-		}
+// resolveLeaveTargetUser returns the applicant user ID for a create, edit, or
+// eligible-types request. Only superusers read applied_by_id via getParam; for
+// every other actor, getParam is never called and fallbackUID is returned.
+func resolveLeaveTargetUser(isSuper bool, fallbackUID int64, getParam func(string) string) (int64, string, error) {
+	if !isSuper {
+		return fallbackUID, strconv.FormatInt(fallbackUID, 10), nil
 	}
-	return out
+	uidStr := strings.TrimSpace(getParam("applied_by_id"))
+	uid, err := strconv.ParseInt(uidStr, 10, 64)
+	if err != nil || uid <= 0 {
+		return 0, uidStr, errors.New("user is required")
+	}
+	return uid, uidStr, nil
+}
+
+func buildLeaveFormView(
+	ctx context.Context,
+	app *core.App,
+	pool *pgxpool.Pool,
+	isSuper bool,
+	title, action, deleteHref string,
+	targetUID int64,
+	userIDStr, startStr, endStr, dayPart, ltCode, reason, errMsg string,
+) fragments.LeaveFormView {
+	types, balances, workingDays, _ := computeEligibleLeaveTypes(ctx, app, pool, targetUID, startStr, endStr, dayPart)
+	workingDaysStr := ""
+	if targetUID > 0 && strings.TrimSpace(startStr) != "" {
+		workingDaysStr = formatDays(workingDays)
+	}
+	v := fragments.LeaveFormView{
+		Title:             title,
+		Action:            action,
+		DeleteHref:        deleteHref,
+		CanSelectUser:     isSuper,
+		UserID:            userIDStr,
+		UserDisplay:       loadUserDisplayLabel(ctx, pool, targetUID),
+		StartDate:         startStr,
+		EndDate:           endStr,
+		DayPart:           dayPart,
+		WorkingDays:       workingDaysStr,
+		LeaveType:         ltCode,
+		Reason:            reason,
+		LeaveTypes:        leaveTypeOptionsFromTypes(types, balances),
+		EligibleTypesHref: path(app, "eligible_types", 0),
+		Error:             errMsg,
+	}
+	if isSuper {
+		v.UserHref = userPickerPath(app, "applied_by_id")
+	}
+	return v
+}
+
+func eligibleTypes(app *core.App, w http.ResponseWriter, r *http.Request) {
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	actorID, isSuper := actorInfo(app, r)
+	targetUID, _, _ := resolveLeaveTargetUser(isSuper, actorID, r.URL.Query().Get)
+	startStr := strings.TrimSpace(r.URL.Query().Get("start_date"))
+	endStr := strings.TrimSpace(r.URL.Query().Get("end_date"))
+	dayPart := strings.TrimSpace(r.URL.Query().Get("day_part"))
+
+	types, balances, workingDays, err := computeEligibleLeaveTypes(r.Context(), app, pool, targetUID, startStr, endStr, dayPart)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(struct {
+		WorkingDays float64                     `json:"working_days"`
+		Options     []fragments.LeaveTypeOption `json:"options"`
+	}{
+		WorkingDays: workingDays,
+		Options:     leaveTypeOptionsFromTypes(types, balances),
+	})
 }
 
 func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -293,21 +384,19 @@ func createForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
+	actorID, isSuper := actorInfo(app, r)
 	defaultUID := ""
-	if uid := userID(app, r); uid > 0 {
-		defaultUID = strconv.FormatInt(uid, 10)
+	if actorID > 0 {
+		defaultUID = strconv.FormatInt(actorID, 10)
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "New leave application",
 		Modal: true,
-		Main: fragments.LeaveForm(fragments.LeaveFormView{
-			Title:      "New leave application",
-			Action:     path(app, "create_submit", 0),
-			UserID:     defaultUID,
-			DayPart:    DayPartFull,
-			Users:      loadUsers(r.Context(), pool),
-			LeaveTypes: loadLeaveTypeOptions(),
-		}),
+		Main: fragments.LeaveForm(buildLeaveFormView(
+			r.Context(), app, pool, isSuper,
+			"New leave application", path(app, "create_submit", 0), "",
+			actorID, defaultUID, "", "", DayPartFull, "", "", "",
+		)),
 	})
 }
 
@@ -328,7 +417,8 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 400)
 		return
 	}
-	uidStr := strings.TrimSpace(r.PostForm.Get("applied_by_id"))
+	actorID, isSuper := actorInfo(app, r)
+	uid, uidStr, uidErr := resolveLeaveTargetUser(isSuper, actorID, r.PostForm.Get)
 	startStr := strings.TrimSpace(r.PostForm.Get("start_date"))
 	endStr := strings.TrimSpace(r.PostForm.Get("end_date"))
 	if endStr == "" {
@@ -344,24 +434,15 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderErr := func(msg string) {
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title: "New leave application",
-			Main: fragments.LeaveForm(fragments.LeaveFormView{
-				Title:      "New leave application",
-				Action:     path(app, "create_submit", 0),
-				UserID:     uidStr,
-				StartDate:  startStr,
-				EndDate:    endStr,
-				DayPart:    dayPart,
-				LeaveType:  ltCode,
-				Reason:     reason,
-				Users:      loadUsers(r.Context(), pool),
-				LeaveTypes: loadLeaveTypeOptions(),
-				Error:      msg,
-			}),
+			Main: fragments.LeaveForm(buildLeaveFormView(
+				r.Context(), app, pool, isSuper,
+				"New leave application", path(app, "create_submit", 0), "",
+				uid, uidStr, startStr, endStr, dayPart, ltCode, reason, msg,
+			)),
 		})
 	}
 
-	uid, err := strconv.ParseInt(uidStr, 10, 64)
-	if err != nil || uid <= 0 {
+	if uidErr != nil || uid <= 0 {
 		renderErr("user is required")
 		return
 	}
@@ -395,6 +476,13 @@ func createSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	if workingDays <= 0 {
 		renderErr("selected dates have 0 working days")
+		return
+	}
+	if msg, verr := validateLeaveEligibility(r.Context(), app, pool, uid, lt, workingDays); verr != nil {
+		renderErr(verr.Error())
+		return
+	} else if msg != "" {
+		renderErr(msg)
 		return
 	}
 
@@ -445,6 +533,10 @@ func detail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	paidLabel := "Paid"
+	if lt, ok := GetLeaveType(ltCode); ok && !lt.IsPaid {
+		paidLabel = "Unpaid (LWP)"
+	}
 	v := fragments.LeaveDetailView{
 		Title:           "Leave #" + strconv.FormatInt(id, 10),
 		UserName:        uname,
@@ -452,6 +544,7 @@ func detail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		WorkingDays:     formatDays(workingDays),
 		DayPart:         dayPart,
 		LeaveType:       LeaveTypeName(ltCode),
+		PaidLabel:       paidLabel,
 		Reason:          reason,
 		Status:          status,
 		RejectionReason: rejReason,
@@ -504,19 +597,11 @@ func editForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "Edit leave application",
 		Modal: true,
-		Main: fragments.LeaveForm(fragments.LeaveFormView{
-			Title:      "Edit leave application",
-			Action:     path(app, "edit_submit", id),
-			DeleteHref: path(app, "delete", id),
-			UserID:     strconv.FormatInt(uid, 10),
-			StartDate:  sd,
-			EndDate:    ed,
-			DayPart:    dayPart,
-			LeaveType:  ltCode,
-			Reason:     reason,
-			Users:      loadUsers(r.Context(), pool),
-			LeaveTypes: loadLeaveTypeOptions(),
-		}),
+		Main: fragments.LeaveForm(buildLeaveFormView(
+			r.Context(), app, pool, isSuper,
+			"Edit leave application", path(app, "edit_submit", id), path(app, "delete", id),
+			uid, strconv.FormatInt(uid, 10), sd, ed, dayPart, ltCode, reason, "",
+		)),
 	})
 }
 
@@ -546,7 +631,7 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 400)
 		return
 	}
-	uidStr := strings.TrimSpace(r.PostForm.Get("applied_by_id"))
+	uid, uidStr, uidErr := resolveLeaveTargetUser(isSuper, existingUID, r.PostForm.Get)
 	startStr := strings.TrimSpace(r.PostForm.Get("start_date"))
 	endStr := strings.TrimSpace(r.PostForm.Get("end_date"))
 	if endStr == "" {
@@ -562,25 +647,15 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderErr := func(msg string) {
 		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
 			Title: "Edit leave application",
-			Main: fragments.LeaveForm(fragments.LeaveFormView{
-				Title:      "Edit leave application",
-				Action:     path(app, "edit_submit", id),
-				DeleteHref: path(app, "delete", id),
-				UserID:     uidStr,
-				StartDate:  startStr,
-				EndDate:    endStr,
-				DayPart:    dayPart,
-				LeaveType:  ltCode,
-				Reason:     reason,
-				Users:      loadUsers(r.Context(), pool),
-				LeaveTypes: loadLeaveTypeOptions(),
-				Error:      msg,
-			}),
+			Main: fragments.LeaveForm(buildLeaveFormView(
+				r.Context(), app, pool, isSuper,
+				"Edit leave application", path(app, "edit_submit", id), path(app, "delete", id),
+				uid, uidStr, startStr, endStr, dayPart, ltCode, reason, msg,
+			)),
 		})
 	}
 
-	uid, err := strconv.ParseInt(uidStr, 10, 64)
-	if err != nil || uid <= 0 {
+	if uidErr != nil || uid <= 0 {
 		renderErr("user is required")
 		return
 	}
@@ -614,6 +689,13 @@ func editSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	if workingDays <= 0 {
 		renderErr("selected dates have 0 working days")
+		return
+	}
+	if msg, verr := validateLeaveEligibility(r.Context(), app, pool, uid, lt, workingDays); verr != nil {
+		renderErr(verr.Error())
+		return
+	} else if msg != "" {
+		renderErr(msg)
 		return
 	}
 
@@ -804,4 +886,425 @@ func path(app *core.App, name string, id int64, extra ...string) string {
 	}
 	p, _ := httplib.Path(app, routeOwner, name, args...)
 	return p
+}
+
+func loadEmployeeForAllocations(ctx context.Context, app *core.App, pool *pgxpool.Pool, empID int64) (hr.Employee, bool, error) {
+	if app != nil {
+		if getEmp, ok := app.GetItem[hr.GetEmployeeFunc]("hr", "services", "get_employee"); ok && getEmp != nil {
+			return getEmp(ctx, empID)
+		}
+	}
+	var e hr.Employee
+	err := pool.QueryRow(ctx, `
+		SELECT e.id, e.user_id, e.probation_end_date, COALESCE(u.name, ''), u.email
+		FROM hr.hr_employees e
+		LEFT JOIN users.users u ON u.id = e.user_id
+		WHERE e.id = $1`, empID).Scan(&e.ID, &e.UserID, &e.ProbationEndDate, &e.User.Name, &e.User.Email)
+	if err != nil {
+		return hr.Employee{}, false, nil
+	}
+	return e, true, nil
+}
+
+func actorCanMutateLeaves(app *core.App, r *http.Request) bool {
+	actor, ok := hr.CurrentActor(app, r.Context())
+	if !ok {
+		return false
+	}
+	return actor.Superuser || hr.Allowed(app, AllowMutate, actor.Role)
+}
+
+func formatProbationStatus(probEnd *time.Time, now time.Time, loc *time.Location) string {
+	if probEnd == nil {
+		return "Not set (privilege leave disallowed)"
+	}
+	dateStr := probEnd.Format("2006-01-02")
+	if IsPrivilegeLeaveEligible(probEnd, now, loc) {
+		return fmt.Sprintf("Completed on %s (privilege leave available)", dateStr)
+	}
+	return fmt.Sprintf("In probation until %s (privilege leave unavailable)", dateStr)
+}
+
+func buildAllocationItemViews(globalPrefs map[string]*hr.LeaveCalcPreference, overrides map[string]EmployeeLeaveAllocation) []fragments.LeaveAllocationItemView {
+	var items []fragments.LeaveAllocationItemView
+	for _, lt := range AllocatableLeaveTypes() {
+		gp := globalPrefs[lt.Code]
+		var ov *EmployeeLeaveAllocation
+		if found, ok := overrides[lt.Code]; ok {
+			cp := found
+			ov = &cp
+		}
+		eff := ResolveEffectiveAccrualConfig(lt, gp, ov)
+
+		defaultEnabled := "Enabled"
+		if !lt.IsActive {
+			defaultEnabled = "Disabled"
+		}
+		defaultAmount := "0"
+		defaultSchedule := lt.ScheduleKind
+		defaultMonth := "1"
+		defaultDay := lt.ScheduleDay
+		defaultConsec := strconv.FormatInt(lt.ConsecutiveRequired, 10)
+		if gp != nil {
+			defaultAmount = strconv.FormatInt(gp.LeaveAllocated, 10)
+			if strings.TrimSpace(gp.ScheduleKind) != "" {
+				defaultSchedule = strings.TrimSpace(gp.ScheduleKind)
+			}
+			if gp.Month != nil {
+				defaultMonth = strconv.Itoa(*gp.Month)
+			}
+			if strings.TrimSpace(gp.DaySpec) != "" {
+				defaultDay = strings.TrimSpace(gp.DaySpec)
+			}
+			defaultConsec = strconv.FormatInt(gp.ConsecutiveRequired, 10)
+		}
+
+		item := fragments.LeaveAllocationItemView{
+			Code:                lt.Code,
+			Name:                lt.Name,
+			AccrualMode:         lt.AccrualMode,
+			DefaultEnabled:      defaultEnabled,
+			DefaultAmount:       defaultAmount,
+			DefaultScheduleKind: defaultSchedule,
+			DefaultMonth:        defaultMonth,
+			DefaultDay:          defaultDay,
+			DefaultConsecutive:  defaultConsec,
+			EffectiveSummary:    formatEffectiveSummary(eff),
+		}
+		if ov != nil {
+			if ov.Enabled != nil {
+				if *ov.Enabled {
+					item.Enabled = "true"
+				} else {
+					item.Enabled = "false"
+				}
+			}
+			if ov.AccrualAmount != nil {
+				item.AccrualAmount = formatDays(*ov.AccrualAmount)
+			}
+			if ov.ScheduleKind != nil {
+				item.ScheduleKind = *ov.ScheduleKind
+			}
+			if ov.ScheduleMonth != nil {
+				item.ScheduleMonth = strconv.Itoa(*ov.ScheduleMonth)
+			}
+			if ov.ScheduleDay != nil {
+				item.ScheduleDay = *ov.ScheduleDay
+			}
+			if ov.ConsecutiveRequired != nil {
+				item.ConsecutiveRequired = strconv.FormatInt(*ov.ConsecutiveRequired, 10)
+			}
+			if ov.MaxBalance != nil {
+				item.MaxBalance = formatDays(*ov.MaxBalance)
+			}
+		}
+		items = append(items, item)
+	}
+	return items
+}
+
+func formatEffectiveSummary(eff EffectiveAccrualConfig) string {
+	if !eff.Enabled || eff.AccrualAmount <= 0 {
+		return "Disabled (0)"
+	}
+	capStr := ""
+	if eff.MaxBalance != nil {
+		capStr = fmt.Sprintf(", max %s", formatDays(*eff.MaxBalance))
+	}
+	if eff.LeaveType.AccrualMode == AccrualAttendanceStreak {
+		return fmt.Sprintf("%s per %d consecutive working days%s", formatDays(eff.AccrualAmount), eff.ConsecutiveRequired, capStr)
+	}
+	if eff.ScheduleKind == hr.ScheduleYearly {
+		m := 1
+		if eff.ScheduleMonth != nil {
+			m = *eff.ScheduleMonth
+		}
+		return fmt.Sprintf("%s yearly (month %d, day %s)%s", formatDays(eff.AccrualAmount), m, eff.ScheduleDay, capStr)
+	}
+	return fmt.Sprintf("%s monthly (day %s)%s", formatDays(eff.AccrualAmount), eff.ScheduleDay, capStr)
+}
+
+func renderEmployeeAllocationsPage(
+	app *core.App,
+	w http.ResponseWriter,
+	r *http.Request,
+	status int,
+	emp hr.Employee,
+	items []fragments.LeaveAllocationItemView,
+	balances []LeaveBalanceSummary,
+	errMsg string,
+	notice string,
+) {
+	ctx := r.Context()
+	pool, _ := poolOf(app)
+	empName := emp.DisplayName()
+	if empName == "" {
+		empName = fmt.Sprintf("Employee #%d", emp.ID)
+	}
+	loc := employeeLocation(ctx, app, pool, emp.UserID)
+	var balRows []fragments.LeaveBalanceRowView
+	for _, b := range balances {
+		pay := "Paid"
+		if !b.IsPaid {
+			pay = "Unpaid (LWP)"
+		}
+		balRows = append(balRows, fragments.LeaveBalanceRowView{
+			Name:    b.Name,
+			PayType: pay,
+			Earned:  formatDays(b.Earned),
+			Used:    formatDays(b.Used),
+			Balance: formatDays(b.Balance),
+		})
+	}
+	canMutate := actorCanMutateLeaves(app, r)
+	renderPage(app, w, r, status, fragments.Page{
+		Title:   empName + " - Leave Allocation",
+		Sidebar: hr.EmployeeMenu(app, ctx, emp.ID, emp.DisplayName(), "leave_allocations"),
+		Main: fragments.EmployeeLeaveAllocations(fragments.EmployeeLeaveAllocationsView{
+			Title:           "Leave Allocation",
+			EmployeeName:    empName,
+			ProbationStatus: formatProbationStatus(emp.ProbationEndDate, time.Now(), loc),
+			Action:          path(app, "employee_allocations_submit", emp.ID),
+			RunAction:       path(app, "employee_allocations_run", emp.ID),
+			CanMutate:       canMutate,
+			Notice:          notice,
+			Error:           errMsg,
+			Balances:        balRows,
+			Items:           items,
+		}),
+	})
+}
+
+func employeeAllocationsForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	empID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || empID <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	emp, found, err := loadEmployeeForAllocations(ctx, app, pool, empID)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	actor, ok := hr.CurrentActor(app, ctx)
+	if !ok {
+		http.Error(w, "unauthenticated", http.StatusUnauthorized)
+		return
+	}
+	if !actor.Superuser && !hr.Allowed(app, hr.AllowHrPeopleView, actor.Role) && emp.UserID != actor.UserID {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+
+	globalPrefs := loadGlobalLeavePrefsByCode(ctx, pool)
+	overrides, err := LoadEmployeeLeaveAllocations(ctx, pool, emp.UserID)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	balances, _ := LoadLeaveBalances(ctx, pool, emp.UserID)
+	notice := ""
+	if strings.TrimSpace(r.URL.Query().Get("ran")) == "1" {
+		notice = "Leave accrual evaluation completed."
+	} else if strings.TrimSpace(r.URL.Query().Get("saved")) == "1" {
+		notice = "Leave allocation overrides saved."
+	}
+	renderEmployeeAllocationsPage(app, w, r, http.StatusOK, emp, buildAllocationItemViews(globalPrefs, overrides), balances, "", notice)
+}
+
+func parseAllocationFormItem(prefix string, userID int64, lt LeaveType, gp *hr.LeaveCalcPreference, form func(string) string) (EmployeeLeaveAllocation, fragments.LeaveAllocationItemView, error) {
+	rawEnabled := strings.TrimSpace(form(prefix + "_enabled"))
+	rawAmount := strings.TrimSpace(form(prefix + "_accrual_amount"))
+	rawKind := strings.TrimSpace(form(prefix + "_schedule_kind"))
+	rawMonth := strings.TrimSpace(form(prefix + "_schedule_month"))
+	rawDay := strings.TrimSpace(form(prefix + "_schedule_day"))
+	rawConsec := strings.TrimSpace(form(prefix + "_consecutive_required"))
+	rawMax := strings.TrimSpace(form(prefix + "_max_balance"))
+
+	view := fragments.LeaveAllocationItemView{
+		Code:                lt.Code,
+		Name:                lt.Name,
+		AccrualMode:         lt.AccrualMode,
+		Enabled:             rawEnabled,
+		AccrualAmount:       rawAmount,
+		ScheduleKind:        rawKind,
+		ScheduleMonth:       rawMonth,
+		ScheduleDay:         rawDay,
+		ConsecutiveRequired: rawConsec,
+		MaxBalance:          rawMax,
+	}
+	alloc := EmployeeLeaveAllocation{UserID: userID, LeaveType: lt.Code}
+	switch rawEnabled {
+	case "":
+	case "true":
+		b := true
+		alloc.Enabled = &b
+	case "false":
+		b := false
+		alloc.Enabled = &b
+	default:
+		return alloc, view, fmt.Errorf("%s: invalid enabled value", lt.Name)
+	}
+	if rawAmount != "" {
+		v, err := strconv.ParseFloat(rawAmount, 64)
+		if err != nil || v < 0 {
+			return alloc, view, fmt.Errorf("%s: accrual amount must be a non-negative number", lt.Name)
+		}
+		alloc.AccrualAmount = &v
+	}
+	if rawKind != "" {
+		if _, err := hr.ParseScheduleKind(rawKind); err != nil {
+			return alloc, view, fmt.Errorf("%s: %s", lt.Name, err.Error())
+		}
+		alloc.ScheduleKind = &rawKind
+	}
+	if rawMonth != "" {
+		m, err := hr.ParseMonth(rawMonth)
+		if err != nil {
+			return alloc, view, fmt.Errorf("%s: %s", lt.Name, err.Error())
+		}
+		mi := int(m)
+		alloc.ScheduleMonth = &mi
+	}
+	if rawDay != "" {
+		if _, err := hr.ParseDaySpec(rawDay); err != nil {
+			return alloc, view, fmt.Errorf("%s: %s", lt.Name, err.Error())
+		}
+		alloc.ScheduleDay = &rawDay
+	}
+	if rawConsec != "" {
+		c, err := strconv.ParseInt(rawConsec, 10, 64)
+		if err != nil || c < 0 {
+			return alloc, view, fmt.Errorf("%s: consecutive days must be a non-negative integer", lt.Name)
+		}
+		alloc.ConsecutiveRequired = &c
+	}
+	if rawMax != "" {
+		mb, err := strconv.ParseFloat(rawMax, 64)
+		if err != nil || mb < 0 {
+			return alloc, view, fmt.Errorf("%s: max balance must be a non-negative number", lt.Name)
+		}
+		alloc.MaxBalance = &mb
+	}
+
+	// Validate combined effective schedule if any schedule field is overridden.
+	if alloc.ScheduleKind != nil || alloc.ScheduleMonth != nil || alloc.ScheduleDay != nil {
+		eff := ResolveEffectiveAccrualConfig(lt, gp, &alloc)
+		m := 1
+		if eff.ScheduleMonth != nil {
+			m = *eff.ScheduleMonth
+		}
+		if _, err := hr.ScheduleFromRow(eff.ScheduleKind, &m, eff.ScheduleDay); err != nil {
+			return alloc, view, fmt.Errorf("%s: %s", lt.Name, err.Error())
+		}
+	}
+	return alloc, view, nil
+}
+
+func employeeAllocationsSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	empID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || empID <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	emp, found, err := loadEmployeeForAllocations(ctx, app, pool, empID)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	if err := parseMultipartOrForm(r); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+
+	globalPrefs := loadGlobalLeavePrefsByCode(ctx, pool)
+	var parsed []EmployeeLeaveAllocation
+	var items []fragments.LeaveAllocationItemView
+	var parseErr error
+	for _, lt := range AllocatableLeaveTypes() {
+		a, v, err := parseAllocationFormItem(lt.Code, emp.UserID, lt, globalPrefs[lt.Code], r.PostForm.Get)
+		defaults := buildAllocationItemViews(globalPrefs, map[string]EmployeeLeaveAllocation{lt.Code: a})
+		if len(defaults) > 0 {
+			for _, d := range defaults {
+				if d.Code == lt.Code {
+					v.DefaultEnabled = d.DefaultEnabled
+					v.DefaultAmount = d.DefaultAmount
+					v.DefaultScheduleKind = d.DefaultScheduleKind
+					v.DefaultMonth = d.DefaultMonth
+					v.DefaultDay = d.DefaultDay
+					v.DefaultConsecutive = d.DefaultConsecutive
+					v.EffectiveSummary = d.EffectiveSummary
+				}
+			}
+		}
+		items = append(items, v)
+		if err != nil && parseErr == nil {
+			parseErr = err
+		}
+		parsed = append(parsed, a)
+	}
+	if parseErr != nil {
+		balances, _ := LoadLeaveBalances(ctx, pool, emp.UserID)
+		renderEmployeeAllocationsPage(app, w, r, http.StatusUnprocessableEntity, emp, items, balances, parseErr.Error(), "")
+		return
+	}
+	for _, a := range parsed {
+		if err := SaveEmployeeLeaveAllocation(ctx, pool, a); err != nil {
+			balances, _ := LoadLeaveBalances(ctx, pool, emp.UserID)
+			renderEmployeeAllocationsPage(app, w, r, http.StatusUnprocessableEntity, emp, items, balances, err.Error(), "")
+			return
+		}
+	}
+	http.Redirect(w, r, path(app, "employee_allocations", emp.ID)+"?saved=1", http.StatusSeeOther)
+}
+
+func employeeAllocationsRun(app *core.App, w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	empID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || empID <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	emp, found, err := loadEmployeeForAllocations(ctx, app, pool, empID)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	if err := EvaluateAccruals(ctx, app, pool, time.Now().UTC()); err != nil {
+		globalPrefs := loadGlobalLeavePrefsByCode(ctx, pool)
+		overrides, _ := LoadEmployeeLeaveAllocations(ctx, pool, emp.UserID)
+		balances, _ := LoadLeaveBalances(ctx, pool, emp.UserID)
+		renderEmployeeAllocationsPage(app, w, r, http.StatusInternalServerError, emp, buildAllocationItemViews(globalPrefs, overrides), balances, err.Error(), "")
+		return
+	}
+	http.Redirect(w, r, path(app, "employee_allocations", emp.ID)+"?ran=1", http.StatusSeeOther)
 }
