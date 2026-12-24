@@ -6,6 +6,8 @@ import (
 	"github.com/lariv-in/lariv/core"
 )
 
+// Topbar renders the topbar account control (login link for guests, or theme
+// toggle, account menu, logout form, and optional impersonation switcher).
 templ Topbar(app *core.App, ctx context.Context, v TopbarView) {
 	if !v.LoggedIn {
 		<a href={ v.LoginPath }>Log in</a>
@@ -42,6 +44,7 @@ templ Sidebar(app *core.App, ctx context.Context, v SidebarView) {
 	}
 }
 
+// MiniForm renders a single-button <lariv-form>.
 templ MiniForm(form Mini) {
 	<lariv-form
 		if form.Slot != "" {
@@ -54,6 +57,7 @@ templ MiniForm(form Mini) {
 	</lariv-form>
 }
 
+// EffectiveSwitcher renders the superuser impersonation foreign-key selector form.
 templ EffectiveSwitcher(userID string, name string, action string) {
 	<lariv-form method="POST" action={ action } submit-on-selection>
 		<div slot="inputs">
@@ -62,10 +66,12 @@ templ EffectiveSwitcher(userID string, name string, action string) {
 	</lariv-form>
 }
 
+// MenuItemLink renders one <lariv-sidebar-menu-item> link.
 templ MenuItemLink(item MenuItemData) {
 	<lariv-sidebar-menu-item href={ item.Href } active?={ item.Active }>{ item.Title }</lariv-sidebar-menu-item>
 }
 
+// DetailNav renders the sidebar navigation menu for a user detail page.
 templ DetailNav(app *core.App, ctx context.Context, title string, items []MenuItemData) {
 	<lariv-sidebar-menu title={ title }>
 		for _, item := range items {
@@ -74,6 +80,7 @@ templ DetailNav(app *core.App, ctx context.Context, title string, items []MenuIt
 	</lariv-sidebar-menu>
 }
 
+// SelfNav renders the sidebar navigation menu for the signed-in user's profile page.
 templ SelfNav(app *core.App, ctx context.Context, items []MenuItemData) {
 	<lariv-sidebar-menu title="Account">
 		for _, item := range items {

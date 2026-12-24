@@ -7,6 +7,7 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
+// Breadcrumbs renders the breadcrumb trail, marking the final item as current.
 templ Breadcrumbs(crumbs []Crumb) {
 	<lariv-breadcrumbs>
 		for i, crumb := range crumbs {
@@ -19,6 +20,7 @@ templ Breadcrumbs(crumbs []Crumb) {
 	</lariv-breadcrumbs>
 }
 
+// DocumentPage renders the full HTML document shell with topbar buttons and NavPage.
 templ DocumentPage(app *core.App, ctx context.Context, title string, crumbs []Crumb, main string) {
 	<!DOCTYPE html>
 	<html>
@@ -34,6 +36,7 @@ templ DocumentPage(app *core.App, ctx context.Context, title string, crumbs []Cr
 	</html>
 }
 
+// NavPage renders the sidebar layout fragment used for both full documents and /nav swaps.
 templ NavPage(app *core.App, ctx context.Context, title string, crumbs []Crumb, main string) {
 	<lariv-layout-sidebar slot="main" data-lariv-title={ title }>
 		<div slot="sidebar">
@@ -48,6 +51,7 @@ templ NavPage(app *core.App, ctx context.Context, title string, crumbs []Crumb, 
 	</lariv-layout-sidebar>
 }
 
+// CardPage renders a centered card HTML document shell (used for the login page).
 templ CardPage(app *core.App, ctx context.Context, title string, main string) {
 	<!DOCTYPE html>
 	<html>
@@ -60,18 +64,22 @@ templ CardPage(app *core.App, ctx context.Context, title string, main string) {
 	</html>
 }
 
+// Modal wraps the named fragment inner inside a <lariv-modal> element.
 templ Modal(app *core.App, ctx context.Context, inner string) {
 	<lariv-modal>
 		@Child(app, ctx, inner)
 	</lariv-modal>
 }
 
+// PickerShell wraps FragListForm inside a <lariv-modal> element for user selection.
 templ PickerShell(app *core.App, ctx context.Context) {
 	<lariv-modal>
 		@Child(app, ctx, FragListForm)
 	</lariv-modal>
 }
 
+// UnauthorizedPage renders the 401 access-denied view, offering a "Switch back"
+// action when an actual superuser is impersonating another user.
 templ UnauthorizedPage(app *core.App, ctx context.Context, superuser bool, effectivePath, homeHref string) {
 	<p>You do not have access to this page.</p>
 	<p><a href={ homeHref }>Home</a></p>
@@ -80,6 +88,7 @@ templ UnauthorizedPage(app *core.App, ctx context.Context, superuser bool, effec
 	}
 }
 
+// UnauthenticatedPage renders a sign-in prompt linking to loginPath.
 templ UnauthenticatedPage(loginPath string) {
 	<p>You need to log in.</p>
 	<p><a href={ loginPath }>Log in</a></p>

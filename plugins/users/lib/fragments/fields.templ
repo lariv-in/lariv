@@ -6,12 +6,15 @@ import (
 	"github.com/lariv-in/lariv/core"
 )
 
+// ErrorText renders a <lariv-container-error> element when msg is non-empty.
 templ ErrorText(msg string) {
 	if msg != "" {
 		<lariv-container-error message={ msg }></lariv-container-error>
 	}
 }
 
+// FieldInput renders one supported lariv-input-* custom element described by field,
+// returning an error component for unknown tags.
 templ FieldInput(field Field) {
 	switch field.Tag {
 		case "lariv-input-text":
@@ -73,6 +76,7 @@ templ FieldInput(field Field) {
 	}
 }
 
+// HiddenInput renders a hidden <lariv-input-text> element.
 templ HiddenInput(field Hidden) {
 	<lariv-input-text
 		if field.Slot != "" {
@@ -84,6 +88,7 @@ templ HiddenInput(field Hidden) {
 	></lariv-input-text>
 }
 
+// OptionItem renders one <option> element inside a searchable select.
 templ OptionItem(option Option) {
 	<option
 		value={ option.Value }
@@ -94,6 +99,7 @@ templ OptionItem(option Option) {
 	>{ option.Label }</option>
 }
 
+// RoleSelect renders the searchable role dropdown and its validation error.
 templ RoleSelect(app *core.App, ctx context.Context, selected string, options []Option, err string) {
 	<lariv-input-searchable-select name="role" label="Role" value={ selected } required>
 		for _, option := range options {
@@ -103,6 +109,7 @@ templ RoleSelect(app *core.App, ctx context.Context, selected string, options []
 	@Child(app, WithError(ctx, err), FragErrorText)
 }
 
+// TimezoneSelect renders the searchable timezone dropdown and its validation error.
 templ TimezoneSelect(app *core.App, ctx context.Context, selected string, options []Option, err string) {
 	<lariv-input-searchable-select name="timezone" label="Timezone" value={ selected } required>
 		for _, option := range options {
@@ -112,6 +119,8 @@ templ TimezoneSelect(app *core.App, ctx context.Context, selected string, option
 	@Child(app, WithError(ctx, err), FragErrorText)
 }
 
+// DisplayItem renders one read-only lariv-field-* custom element described by field,
+// returning an error component for unknown tags.
 templ DisplayItem(field Display) {
 	switch field.Tag {
 		case "lariv-field-phone":
@@ -125,6 +134,7 @@ templ DisplayItem(field Display) {
 	}
 }
 
+// UserFields renders the name, email, phone, timezone, and (when not editing self) role inputs.
 templ UserFields(app *core.App, ctx context.Context, form UserFormView) {
 	@Child(app, WithError(ctx, form.FormError), FragErrorText)
 	@Child(app, WithField(ctx, form.Name), FragField)
@@ -139,6 +149,7 @@ templ UserFields(app *core.App, ctx context.Context, form UserFormView) {
 	}
 }
 
+// UserForm wraps FragUserFields in a <lariv-form> with submit and optional delete actions.
 templ UserForm(app *core.App, ctx context.Context, method string, action string, title string, submit string, deleteAction string) {
 	<lariv-form method={ method } action={ action } title={ title }>
 		<div slot="inputs">
@@ -173,6 +184,7 @@ templ LoginForm(app *core.App, ctx context.Context, action string, email string,
 	</lariv-form>
 }
 
+// PasswordForm renders the PUT password-change form with new and confirmation inputs.
 templ PasswordForm(app *core.App, ctx context.Context, action string, username string, formError string, passwordError string, confirmError string) {
 	<lariv-form method="PUT" action={ action } title="Change password" aria-label="Change password">
 		<div slot="inputs">

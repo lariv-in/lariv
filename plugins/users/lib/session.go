@@ -96,6 +96,8 @@ func withSession(ctx context.Context, session Session) context.Context {
 
 // WithActor attaches an Actor as a Session on ctx when no session is already present,
 // so background turns and Lua scripts carry the acting user into DB audit hooks.
+// It is a no-op when actor.UserID <= 0 or ctx already holds a session. The fallback
+// timezone written to CtxTZ is defaultTimezone ("Asia/Kolkata").
 func WithActor(ctx context.Context, actor Actor) context.Context {
 	if actor.UserID <= 0 {
 		return ctx
@@ -218,7 +220,8 @@ func canChangePassword(app *core.App, session Session, target int64) bool {
 	return IsSuperuser(app, session.Effective.Role) || session.Effective.ID == target
 }
 
-// RequireAuth redirects anonymous requests to the login page.
+// RequireAuth redirects anonymous requests (HTTP 303) to the login page and
+// attaches the resolved Session and context keys for authenticated requests.
 func RequireAuth(app *core.App, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		session, err := readSession(app, r)
@@ -250,8 +253,9 @@ func OptionalAuth(app *core.App, next http.Handler) http.Handler {
 	})
 }
 
-// RequireRole allows a superuser, or a role named in the allowlist for the route name. An empty
-// allowlist allows only a superuser. The check runs at request time.
+// RequireRole wraps RequireAuth and allows a superuser, or a role named in the
+// allowlist for the route name. An empty allowlist allows only a superuser.
+// Unauthorized authenticated requests receive HTTP 401. The check runs at request time.
 func RequireRole(app *core.App, name string, next http.Handler) http.Handler {
 	return RequireAuth(app, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		session, ok := sessionFrom(r.Context())

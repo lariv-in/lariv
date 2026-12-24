@@ -6,6 +6,8 @@ import (
 	"github.com/lariv-in/lariv/core"
 )
 
+// UserDetail renders the user detail header (edit and password modal buttons)
+// and read-only user fields.
 templ UserDetail(app *core.App, ctx context.Context, detail Detail) {
 	<lariv-detail-header title={ detail.Name }>
 		<lariv-button-modal href={ detail.EditHref } icon="pencil" aria-label="Edit" shape="square" variant="plain"></lariv-button-modal>

@@ -23,7 +23,9 @@ const (
 )
 
 // Config is the [users] TOML table. Empty SigningKey or JwtIssuer values are
-// replaced with random 64-byte ephemeral keys for the lifetime of the process.
+// replaced with random 64-byte ephemeral keys for the lifetime of the process;
+// non-empty values that fail base64 decoding or are not exactly 64 bytes cause
+// token signing and verification to return an error on first use.
 type Config struct {
 	SigningKey      string `toml:"signingKey"`      // Base64-encoded 64-byte HS512 signing key.
 	JwtIssuer       string `toml:"jwtIssuer"`       // Base64-encoded 64-byte secret folded into the JWT aud claim.

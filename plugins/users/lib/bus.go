@@ -34,6 +34,9 @@ import (
 )
 
 // Actor identifies the effective signed-in user for a request or background task.
+// Superuser is carried for callers that construct an Actor directly; WithActor
+// stores only UserID and Role, and bus services always derive superuser status
+// from the role catalog via IsSuperuser.
 type Actor struct {
 	UserID    int64
 	Role      string
