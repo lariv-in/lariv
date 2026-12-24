@@ -34,7 +34,7 @@ var maplibreBundle = loadMaplibre()
 func loadMaplibre() map[string]maplibreAsset {
 	out := make(map[string]maplibreAsset, len(maplibreAssets))
 	for name, contentType := range maplibreAssets {
-		body, err := maplibreFS.ReadFile("vendor/maplibre/" + name)
+		body, err := maplibreFS.ReadFile("vendor/maplibre/" + name + ".br")
 		if err != nil {
 			panic("web_components: embedded maplibre asset missing: " + name)
 		}
@@ -66,6 +66,7 @@ func MaplibreHandler() http.Handler {
 		}
 		etag := `"` + asset.version + `"`
 		w.Header().Set("Content-Type", asset.contentType)
+		w.Header().Set("Content-Encoding", "br")
 		w.Header().Set("ETag", etag)
 		if r.URL.Query().Get("v") == MaplibreVersion() {
 			w.Header().Set("Cache-Control", cacheControlImmutable)

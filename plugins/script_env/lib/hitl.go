@@ -12,10 +12,12 @@ import (
 )
 
 // HITLBinding describes a script_env function that pauses for human approval before running.
+// Name, Format, and Run are all required.
 type HITLBinding struct {
-	Name string
-	Doc  string
-	Run  func(ctx context.Context, app *core.App, sessionID *int64, args []any) (any, error)
+	Name   string
+	Doc    string
+	Format HITLFormatterFunc
+	Run    func(ctx context.Context, app *core.App, sessionID *int64, args []any) (any, error)
 }
 
 // HITLDecision is sent by a human reviewer to approve or deny a pending HITL request.
@@ -30,6 +32,7 @@ type HITLEvent struct {
 	SessionID   int64
 	UserID      int64
 	BindingName string
+	HTML        string
 	Args        []any
 	Approved    bool
 }
@@ -40,6 +43,7 @@ type HITLRequest struct {
 	SessionID   int64
 	UserID      int64
 	BindingName string
+	HTML        string
 	Args        []any
 	Status      string // "pending", "approved", "denied", "expired"
 }
@@ -87,9 +91,19 @@ func (h *HITLHub) SetHooks(hooks HITLHooks) {
 
 // Register stores b in registration order and immediately registers/replaces its
 // approval-gated contextual wrapper on reg (if non-nil).
-func (h *HITLHub) Register(reg *Registry, b HITLBinding) {
-	if h == nil || b.Name == "" || b.Run == nil {
-		return
+// Returns an error if b.Name, b.Run, or b.Format is missing.
+func (h *HITLHub) Register(reg *Registry, b HITLBinding) error {
+	if h == nil {
+		return errors.New("HITL hub is nil")
+	}
+	if b.Name == "" {
+		return errors.New("HITL binding name is required")
+	}
+	if b.Run == nil {
+		return fmt.Errorf("HITL binding %q requires Run", b.Name)
+	}
+	if b.Format == nil {
+		return fmt.Errorf("HITL binding %q requires Format", b.Name)
 	}
 	h.mu.Lock()
 	if h.bindings == nil {
@@ -102,7 +116,7 @@ func (h *HITLHub) Register(reg *Registry, b HITLBinding) {
 	h.mu.Unlock()
 
 	if reg == nil {
-		return
+		return nil
 	}
 	binding := b
 	doc := hitlDoc(binding.Name, binding.Doc)
@@ -111,6 +125,10 @@ func (h *HITLHub) Register(reg *Registry, b HITLBinding) {
 			if c.SessionID == nil || *c.SessionID <= 0 {
 				return nil, errors.New("HITL bindings require an interactive chat session")
 			}
+			renderedHTML, err := renderHITLHTML(c.Context, c.App, binding, args)
+			if err != nil {
+				return nil, err
+			}
 			h.mu.Lock()
 			extractUser := h.hooks.ExtractUserID
 			h.mu.Unlock()
@@ -118,7 +136,7 @@ func (h *HITLHub) Register(reg *Registry, b HITLBinding) {
 			if extractUser != nil {
 				userID = extractUser(c.Context)
 			}
-			approved, err := h.RequestApproval(c.Context, *c.SessionID, userID, binding.Name, args)
+			approved, err := h.RequestApproval(c.Context, *c.SessionID, userID, binding.Name, renderedHTML, args)
 			if err != nil {
 				return nil, err
 			}
@@ -128,6 +146,22 @@ func (h *HITLHub) Register(reg *Registry, b HITLBinding) {
 			return binding.Run(c.Context, c.App, c.SessionID, args)
 		})
 	})
+	return nil
+}
+
+func renderHITLHTML(ctx context.Context, app *core.App, b HITLBinding, args []any) (string, error) {
+	comp, err := b.Format(ctx, app, args)
+	if err != nil {
+		return "", fmt.Errorf("format HITL %s: %w", b.Name, err)
+	}
+	if comp == nil {
+		return "", fmt.Errorf("format HITL %s returned nil component", b.Name)
+	}
+	var buf strings.Builder
+	if err := comp.Render(ctx, &buf); err != nil {
+		return "", fmt.Errorf("render HITL %s: %w", b.Name, err)
+	}
+	return buf.String(), nil
 }
 
 func hitlDoc(name, doc string) string {
@@ -158,7 +192,7 @@ func (h *HITLHub) List() []HITLBinding {
 
 // RequestApproval creates a pending HITL request, emits hitl_request via hooks.OnEvent,
 // and blocks until ResolveApproval delivers a decision or ctx is cancelled.
-func (h *HITLHub) RequestApproval(ctx context.Context, sessionID, userID int64, bindingName string, args []any) (bool, error) {
+func (h *HITLHub) RequestApproval(ctx context.Context, sessionID, userID int64, bindingName, html string, args []any) (bool, error) {
 	if h == nil {
 		return false, errors.New("HITL requires an active interactive turn")
 	}
@@ -175,6 +209,7 @@ func (h *HITLHub) RequestApproval(ctx context.Context, sessionID, userID int64, 
 		SessionID:   sessionID,
 		UserID:      userID,
 		BindingName: bindingName,
+		HTML:        html,
 		Args:        args,
 		Status:      "pending",
 	}
@@ -203,6 +238,7 @@ func (h *HITLHub) RequestApproval(ctx context.Context, sessionID, userID int64, 
 		SessionID:   sessionID,
 		UserID:      userID,
 		BindingName: bindingName,
+		HTML:        html,
 		Args:        args,
 	})
 
@@ -266,9 +302,9 @@ func GetHITLHub(app *core.App) *HITLHub {
 // RegisterHITL registers or replaces a HITL-gated script binding on the app's
 // HITLHub and Registry. If Install has not been called yet, it seeds the hub
 // (and leaves Registry wiring to direct callers using the hub).
-func RegisterHITL(app *core.App, b HITLBinding) {
-	if app == nil || b.Name == "" || b.Run == nil {
-		return
+func RegisterHITL(app *core.App, b HITLBinding) error {
+	if app == nil {
+		return errors.New("app is nil")
 	}
 	hub := GetHITLHub(app)
 	if hub == nil {
@@ -276,7 +312,7 @@ func RegisterHITL(app *core.App, b HITLBinding) {
 		app.SetItem(hub, busNamespace, busHITL)
 	}
 	reg, _ := app.GetItem[*Registry](busNamespace, busRegistry)
-	hub.Register(reg, b)
+	return hub.Register(reg, b)
 }
 
 // ListHITLBindings returns all registered HITL bindings from the app's HITLHub.

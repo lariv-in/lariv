@@ -160,6 +160,14 @@ func installServices(app *core.App) {
 		return err
 	}), busNamespace, "services", "delete_mutable_journal_entry")
 
+	app.SetItem(PreviewDeleteJournalEntryFunc(func(ctx context.Context, entryID int64) (JournalEntryDeletePreview, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return JournalEntryDeletePreview{}, err
+		}
+		return previewDeleteJournalEntry(ctx, app, pool, entryID)
+	}), busNamespace, "services", "preview_delete_journal_entry")
+
 	app.SetItem(DefaultCurrencyFormatFunc(func(ctx context.Context) (CurrencyFormat, error) {
 		pool, err := poolFromBus(app)
 		if err != nil {
@@ -739,6 +747,83 @@ func createAccount(ctx context.Context, pool *pgxpool.Pool, input AccountWrite) 
 		return out, nil
 	})
 	return acct, err
+}
+
+func previewDeleteJournalEntry(ctx context.Context, app *core.App, pool *pgxpool.Pool, entryID int64) (JournalEntryDeletePreview, error) {
+	if entryID <= 0 {
+		return JournalEntryDeletePreview{}, errors.New("journal entry id must be positive")
+	}
+	var out JournalEntryDeletePreview
+	err := pool.QueryRow(ctx, `
+		SELECT je.id, je.datetime, je.journal_id, j.name, j.is_mutable,
+		       je.source_doc_id, sd.source_doc_type, sd.source_doc_id
+		FROM finance_accounts.journal_entries je
+		JOIN finance_accounts.journals j ON j.id = je.journal_id
+		JOIN finance_accounts.source_docs sd ON sd.id = je.source_doc_id
+		WHERE je.id = $1`, entryID).Scan(
+		&out.ID, &out.Datetime, &out.JournalID, &out.JournalName, &out.JournalIsMutable,
+		&out.SourceDocRecordID, &out.SourceDocType, &out.SourceDocID,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return JournalEntryDeletePreview{}, fmt.Errorf("journal entry %d not found", entryID)
+	}
+	if err != nil {
+		return JournalEntryDeletePreview{}, err
+	}
+
+	rows, err := pool.Query(ctx, `
+		SELECT jei.id, a.id, a.code, a.name, jei.amount
+		FROM finance_accounts.journal_entry_items jei
+		JOIN finance_accounts.accounts a ON a.id = jei.account_id
+		WHERE jei.journal_entry_id = $1
+		ORDER BY jei.id ASC`, entryID)
+	if err != nil {
+		return JournalEntryDeletePreview{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ln JournalEntryLineInfo
+		if err := rows.Scan(&ln.ID, &ln.AccountID, &ln.AccountCode, &ln.AccountName, &ln.Amount); err != nil {
+			return JournalEntryDeletePreview{}, err
+		}
+		out.Lines = append(out.Lines, ln)
+	}
+	if err := rows.Err(); err != nil {
+		return JournalEntryDeletePreview{}, err
+	}
+
+	if err := populateSourceDocDeletePreview(ctx, app, &out); err != nil {
+		return JournalEntryDeletePreview{}, err
+	}
+	return out, nil
+}
+
+func populateSourceDocDeletePreview(ctx context.Context, app *core.App, out *JournalEntryDeletePreview) error {
+	h, ok := sourceDocHandlers(app)[out.SourceDocType]
+	if !ok {
+		return nil
+	}
+	out.SourceDisplayName = h.DisplayName
+	if out.SourceDocID <= 0 {
+		return nil
+	}
+	out.HasDeleteHandler = h.DeleteSourceDoc != nil
+	if h.LoadLabel != nil {
+		if lbl, err := h.LoadLabel(ctx, out.SourceDocID); err == nil {
+			out.SourceLabel = lbl
+		}
+	}
+	if h.DetailHref != nil {
+		out.SourceHref = h.DetailHref(app, out.SourceDocID)
+	}
+	if h.DependentDocs != nil {
+		deps, err := h.DependentDocs(ctx, out.SourceDocID)
+		if err != nil {
+			return fmt.Errorf("load dependent docs for %s #%d: %w", out.SourceDocType, out.SourceDocID, err)
+		}
+		out.DependentDocs = deps
+	}
+	return nil
 }
 
 func updateAccount(ctx context.Context, pool *pgxpool.Pool, id int64, input AccountWrite) (Account, error) {

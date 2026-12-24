@@ -366,6 +366,7 @@ type HITLRequest struct {
 	UserID      int64
 	BindingName string
 	ArgsJSON    json.RawMessage
+	HTML        string
 	Status      string
 }
 

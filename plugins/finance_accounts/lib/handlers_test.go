@@ -2,11 +2,13 @@ package lib
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
@@ -143,6 +145,59 @@ func TestBuildSourceDocDeleteFields(t *testing.T) {
 	fields = buildSourceDocDeleteFields(context.Background(), app, "p_finance_accounts.ManualEntry", 42)
 	if len(fields) != 1 || fields[0].Label != "Source Doc to Delete" || fields[0].Value != "p_finance_accounts.ManualEntry #42" || fields[0].Href != "" {
 		t.Fatalf("unexpected fallback fields: %+v", fields)
+	}
+}
+
+func TestPopulateSourceDocDeletePreview(t *testing.T) {
+	app := newTestApp(t)
+	app.SetItem(SourceDocHandler{
+		Type:        "p_finance_invoices.PostedInvoice",
+		DisplayName: "Posted Invoice",
+		DetailHref:  func(_ *core.App, id int64) string { return "/dashboard/finance-invoices/posted/3" },
+		LoadLabel:   func(context.Context, int64) (string, error) { return "INV/26-27/1", nil },
+		DeleteSourceDoc: func(context.Context, pgx.Tx, int64) error {
+			return nil
+		},
+		DependentDocs: func(context.Context, int64) ([]DependentDoc, error) {
+			return []DependentDoc{
+				{Label: "Cancelled Invoice (will be deleted)", Value: "INV/26-27/1 (#4)", Href: "/dashboard/finance-invoices/cancelled/4"},
+			}, nil
+		},
+	}, busNamespace, "source_docs", "p_finance_invoices.PostedInvoice")
+
+	preview := JournalEntryDeletePreview{
+		ID:            11,
+		SourceDocType: "p_finance_invoices.PostedInvoice",
+		SourceDocID:   3,
+	}
+	if err := populateSourceDocDeletePreview(context.Background(), app, &preview); err != nil {
+		t.Fatalf("populateSourceDocDeletePreview: %v", err)
+	}
+	if preview.SourceDisplayName != "Posted Invoice" || preview.SourceLabel != "INV/26-27/1" || preview.SourceHref != "/dashboard/finance-invoices/posted/3" || !preview.HasDeleteHandler {
+		t.Fatalf("unexpected preview source metadata: %+v", preview)
+	}
+	if len(preview.DependentDocs) != 1 || preview.DependentDocs[0].Label != "Cancelled Invoice (will be deleted)" {
+		t.Fatalf("unexpected dependent docs: %+v", preview.DependentDocs)
+	}
+
+	app.SetItem(SourceDocHandler{
+		Type:        "p_broken.Doc",
+		DisplayName: "Broken Doc",
+		DependentDocs: func(context.Context, int64) ([]DependentDoc, error) {
+			return nil, errors.New("boom")
+		},
+	}, busNamespace, "source_docs", "p_broken.Doc")
+	broken := JournalEntryDeletePreview{SourceDocType: "p_broken.Doc", SourceDocID: 5}
+	if err := populateSourceDocDeletePreview(context.Background(), app, &broken); err == nil {
+		t.Fatal("expected error from failing DependentDocs hook")
+	}
+
+	unregistered := JournalEntryDeletePreview{SourceDocType: "p_finance_accounts.ManualEntry", SourceDocID: 42}
+	if err := populateSourceDocDeletePreview(context.Background(), app, &unregistered); err != nil {
+		t.Fatalf("unexpected error for unregistered handler: %v", err)
+	}
+	if unregistered.HasDeleteHandler || unregistered.SourceDisplayName != "" || len(unregistered.DependentDocs) != 0 {
+		t.Fatalf("unexpected unregistered preview: %+v", unregistered)
 	}
 }
 

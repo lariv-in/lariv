@@ -21,7 +21,9 @@ func Install(app *core.App) error {
 		return errors.New("app is nil")
 	}
 	installScriptBindings(app)
-	installHITLBindings(app)
+	if err := installHITLBindings(app); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -390,15 +392,16 @@ func installScriptBindings(app *core.App) {
 	})
 }
 
-func installHITLBindings(app *core.App) {
+func installHITLBindings(app *core.App) error {
 	regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl")
 	if !ok || regHITL == nil {
-		return
+		return nil
 	}
 
-	regHITL(scriptenv.HITLBinding{
-		Name: "delete_employee",
-		Doc:  "delete_employee({ id }) -> { deleted, id }  // requires human approval. Permanently deletes an employee record.",
+	if err := regHITL(scriptenv.HITLBinding{
+		Name:   "delete_employee",
+		Doc:    "delete_employee({ id }) -> { deleted, id }  // requires human approval. Permanently deletes an employee record.",
+		Format: employeeHITLFormatter("delete_employee", "Delete employee", "Permanently deletes this employee record."),
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
 			id, err := parseIDArg("delete_employee", "employee", args)
 			if err != nil {
@@ -413,11 +416,14 @@ func installHITLBindings(app *core.App) {
 			}
 			return map[string]any{"deleted": true, "id": id}, nil
 		},
-	})
+	}); err != nil {
+		return err
+	}
 
-	regHITL(scriptenv.HITLBinding{
-		Name: "terminate_employee",
-		Doc:  "terminate_employee({ id }) -> { terminated, id }  // requires human approval. Moves an employee to ex-employees.",
+	return regHITL(scriptenv.HITLBinding{
+		Name:   "terminate_employee",
+		Doc:    "terminate_employee({ id }) -> { terminated, id }  // requires human approval. Moves an employee to ex-employees.",
+		Format: employeeHITLFormatter("terminate_employee", "Terminate employee", "Moves this employee to ex-employees."),
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
 			id, err := parseIDArg("terminate_employee", "employee", args)
 			if err != nil {

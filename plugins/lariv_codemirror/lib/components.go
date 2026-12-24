@@ -22,14 +22,14 @@ func RegisterComponents(app *core.App) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || !strings.HasSuffix(filePath, ".js") {
+		if d.IsDir() || (!strings.HasSuffix(filePath, ".js") && !strings.HasSuffix(filePath, ".js.br")) {
 			return nil
 		}
-		data, err := jsFS.ReadFile(filePath)
+		data, err := webcomponents.ReadAsset(jsFS, filePath)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", filePath, err)
 		}
-		tag := strings.TrimSuffix(path.Base(filePath), ".js")
+		tag := strings.TrimSuffix(strings.TrimSuffix(path.Base(filePath), ".br"), ".js")
 		if err := webcomponents.Register(app, webcomponents.Component{Tag: tag, Source: string(data)}); err != nil {
 			return fmt.Errorf("register %s: %w", tag, err)
 		}

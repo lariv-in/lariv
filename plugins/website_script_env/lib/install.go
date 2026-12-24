@@ -18,7 +18,9 @@ func Install(app *core.App) error {
 		return errors.New("app is nil")
 	}
 	installScriptBindings(app)
-	installHITLBindings(app)
+	if err := installHITLBindings(app); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -193,14 +195,15 @@ func installScriptBindings(app *core.App) {
 }
 
 // installHITLBindings registers delete_website_route when script_env.services.register_hitl is present.
-func installHITLBindings(app *core.App) {
+func installHITLBindings(app *core.App) error {
 	regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl")
 	if !ok || regHITL == nil {
-		return
+		return nil
 	}
-	regHITL(scriptenv.HITLBinding{
-		Name: "delete_website_route",
-		Doc:  "delete_website_route({ id }) -> { deleted, id }  // remove a website route URL mapping without deleting the page VNode",
+	return regHITL(scriptenv.HITLBinding{
+		Name:   "delete_website_route",
+		Doc:    "delete_website_route({ id }) -> { deleted, id }  // remove a website route URL mapping without deleting the page VNode",
+		Format: formatDeleteWebsiteRouteHITL,
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
 			obj, err := requireObjectArg("delete_website_route", args)
 			if err != nil {

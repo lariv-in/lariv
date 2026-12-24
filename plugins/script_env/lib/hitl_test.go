@@ -3,14 +3,36 @@ package lib
 import (
 	"context"
 	"errors"
+	"io"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
 )
+
+func testHITLFormat(htmlStr string) HITLFormatterFunc {
+	return func(context.Context, *core.App, []any) (templ.Component, error) {
+		return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
+			_, err := io.WriteString(w, htmlStr)
+			return err
+		}), nil
+	}
+}
+
+func TestHITLRegisterRequiresFormat(t *testing.T) {
+	app := &core.App{}
+	if err := Install(app); err != nil {
+		t.Fatal(err)
+	}
+	noop := func(context.Context, *core.App, *int64, []any) (any, error) { return "ok", nil }
+	if err := RegisterHITL(app, HITLBinding{Name: "missing_fmt", Run: noop}); err == nil || !strings.Contains(err.Error(), "Format") {
+		t.Fatalf("expected Format required error, got %v", err)
+	}
+}
 
 func TestHITLRegisterOrderAndDocDedup(t *testing.T) {
 	app := &core.App{}
@@ -23,10 +45,19 @@ func TestHITLRegisterOrderAndDocDedup(t *testing.T) {
 	}
 
 	noop := func(context.Context, *core.App, *int64, []any) (any, error) { return "ok", nil }
-	regHITL(HITLBinding{Name: "op_a", Doc: "op_a({ id }) // requires human approval", Run: noop})
-	regHITL(HITLBinding{Name: "op_b", Doc: "op_b({ id })", Run: noop})
-	regHITL(HITLBinding{Name: "op_c", Doc: "", Run: noop})
-	regHITL(HITLBinding{Name: "op_a", Doc: "op_a({ id }) // requires human approval (v2)", Run: noop})
+	fmtFn := testHITLFormat("<div>confirm</div>")
+	if err := regHITL(HITLBinding{Name: "op_a", Doc: "op_a({ id }) // requires human approval", Format: fmtFn, Run: noop}); err != nil {
+		t.Fatal(err)
+	}
+	if err := regHITL(HITLBinding{Name: "op_b", Doc: "op_b({ id })", Format: fmtFn, Run: noop}); err != nil {
+		t.Fatal(err)
+	}
+	if err := regHITL(HITLBinding{Name: "op_c", Doc: "", Format: fmtFn, Run: noop}); err != nil {
+		t.Fatal(err)
+	}
+	if err := regHITL(HITLBinding{Name: "op_a", Doc: "op_a({ id }) // requires human approval (v2)", Format: fmtFn, Run: noop}); err != nil {
+		t.Fatal(err)
+	}
 
 	hitls := ListHITLBindings(app)
 	var gotNames []string
@@ -59,11 +90,14 @@ func TestHITLSessionAndHandlerGuards(t *testing.T) {
 		t.Fatal(err)
 	}
 	runFn, _ := app.GetItem[RunFunc]("script_env", "services", "run")
-	RegisterHITL(app, HITLBinding{
-		Name: "danger",
-		Doc:  "danger()",
-		Run:  func(context.Context, *core.App, *int64, []any) (any, error) { return true, nil },
-	})
+	if err := RegisterHITL(app, HITLBinding{
+		Name:   "danger",
+		Doc:    "danger()",
+		Format: testHITLFormat("<div>danger</div>"),
+		Run:    func(context.Context, *core.App, *int64, []any) (any, error) { return true, nil },
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	if _, err := runFn(context.Background(), app, nil, `return lariv.danger()`); err == nil || !strings.Contains(err.Error(), "interactive chat session") {
 		t.Fatalf("expected interactive session error, got %v", err)
@@ -94,6 +128,7 @@ func TestHITLApproveDenyAndPersistFailClosed(t *testing.T) {
 	var mu sync.Mutex
 	var statuses []string
 	var createdUserID int64
+	var createdHTML string
 	var createErr error
 
 	setHooks(HITLHooks{
@@ -104,6 +139,7 @@ func TestHITLApproveDenyAndPersistFailClosed(t *testing.T) {
 		OnCreate: func(_ context.Context, req HITLRequest) error {
 			mu.Lock()
 			createdUserID = req.UserID
+			createdHTML = req.HTML
 			err := createErr
 			mu.Unlock()
 			return err
@@ -119,15 +155,33 @@ func TestHITLApproveDenyAndPersistFailClosed(t *testing.T) {
 	})
 
 	called := 0
-	RegisterHITL(app, HITLBinding{
-		Name: "delete_item",
-		Doc:  "delete_item({ id }) -> { deleted, id }",
+	if err := RegisterHITL(app, HITLBinding{
+		Name:   "delete_item",
+		Doc:    "delete_item({ id }) -> { deleted, id }",
+		Format: testHITLFormat("<div>Delete item</div>"),
 		Run: func(_ context.Context, _ *core.App, _ *int64, args []any) (any, error) {
 			called++
 			obj := args[0].(map[string]any)
 			return map[string]any{"deleted": true, "id": obj["id"]}, nil
 		},
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Formatter failure must fail closed without prompting or running.
+	if err := RegisterHITL(app, HITLBinding{
+		Name: "bad_fmt",
+		Doc:  "bad_fmt()",
+		Format: func(context.Context, *core.App, []any) (templ.Component, error) {
+			return nil, errors.New("bad preview")
+		},
+		Run: func(context.Context, *core.App, *int64, []any) (any, error) {
+			called++
+			return nil, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	sid := int64(42)
 	ctx := context.WithValue(context.Background(), ctxKey{}, int64(99))
@@ -142,7 +196,7 @@ func TestHITLApproveDenyAndPersistFailClosed(t *testing.T) {
 	}()
 
 	reqEv := <-events
-	if reqEv.Type != "hitl_request" || reqEv.BindingName != "delete_item" || reqEv.UserID != 99 || reqEv.SessionID != 42 {
+	if reqEv.Type != "hitl_request" || reqEv.BindingName != "delete_item" || reqEv.UserID != 99 || reqEv.SessionID != 42 || reqEv.HTML != "<div>Delete item</div>" {
 		t.Fatalf("unexpected hitl_request: %+v", reqEv)
 	}
 	if !resolveFn(reqEv.ID, true) {
@@ -162,9 +216,9 @@ func TestHITLApproveDenyAndPersistFailClosed(t *testing.T) {
 		t.Fatalf("expected binding called once, got %d", called)
 	}
 	mu.Lock()
-	if createdUserID != 99 || !reflect.DeepEqual(statuses, []string{"approved"}) {
+	if createdUserID != 99 || createdHTML != "<div>Delete item</div>" || !reflect.DeepEqual(statuses, []string{"approved"}) {
 		mu.Unlock()
-		t.Fatalf("userID=%d statuses=%v", createdUserID, statuses)
+		t.Fatalf("userID=%d html=%q statuses=%v", createdUserID, createdHTML, statuses)
 	}
 	mu.Unlock()
 
@@ -200,6 +254,14 @@ func TestHITLApproveDenyAndPersistFailClosed(t *testing.T) {
 	if called != 1 {
 		t.Fatalf("failed persist must not run binding, called=%d", called)
 	}
+
+	// 4. Format failure aborts (fail closed)
+	if _, err := runFn(ctx, app, &sid, `return lariv.bad_fmt()`); err == nil || !strings.Contains(err.Error(), "bad preview") {
+		t.Fatalf("expected format error, got %v", err)
+	}
+	if called != 1 {
+		t.Fatalf("failed format must not run binding, called=%d", called)
+	}
 }
 
 func TestHITLCancellationNotSwallowedByPCall(t *testing.T) {
@@ -228,11 +290,14 @@ func TestHITLCancellationNotSwallowedByPCall(t *testing.T) {
 			}
 		},
 	})
-	RegisterHITL(app, HITLBinding{
-		Name: "slow_op",
-		Doc:  "slow_op()",
-		Run:  func(context.Context, *core.App, *int64, []any) (any, error) { return "ran", nil },
-	})
+	if err := RegisterHITL(app, HITLBinding{
+		Name:   "slow_op",
+		Doc:    "slow_op()",
+		Format: testHITLFormat("<div>slow</div>"),
+		Run:    func(context.Context, *core.App, *int64, []any) (any, error) { return "ran", nil },
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	errCh := make(chan error, 1)
@@ -278,16 +343,19 @@ func TestHITLConcurrentAccess(t *testing.T) {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			RegisterHITL(app, HITLBinding{
-				Name: "op",
-				Doc:  "op()",
-				Run:  func(context.Context, *core.App, *int64, []any) (any, error) { return "ok", nil },
-			})
+			if err := RegisterHITL(app, HITLBinding{
+				Name:   "op",
+				Doc:    "op()",
+				Format: testHITLFormat("<div>op</div>"),
+				Run:    func(context.Context, *core.App, *int64, []any) (any, error) { return "ok", nil },
+			}); err != nil {
+				t.Errorf("RegisterHITL: %v", err)
+			}
 			_ = ListHITLBindings(app)
 		}()
 		go func() {
 			defer wg.Done()
-			approved, err := hub.RequestApproval(context.Background(), int64(i+1), 1, "op", nil)
+			approved, err := hub.RequestApproval(context.Background(), int64(i+1), 1, "op", "<div>op</div>", nil)
 			if err != nil || !approved {
 				t.Errorf("approved=%v err=%v", approved, err)
 			}

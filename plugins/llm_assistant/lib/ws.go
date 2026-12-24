@@ -54,12 +54,14 @@ func (c *SessionChat) Stream(ctx context.Context) iter.Seq2[webcomponents.ChatMe
 		emitHITLRequest := func(p map[string]any) bool {
 			id, _ := p["id"].(string)
 			bindingName, _ := p["binding_name"].(string)
+			html, _ := p["html"].(string)
 			return yield(webcomponents.ChatMessage{
 				Type: "hitl_request",
 				HITLRequest: &webcomponents.ChatHITLRequest{
 					ID:          id,
 					BindingName: bindingName,
 					Args:        p["args"],
+					HTML:        html,
 				},
 			}, nil)
 		}

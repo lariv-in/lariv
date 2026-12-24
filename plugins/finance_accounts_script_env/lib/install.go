@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/lariv-in/lariv/core"
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
 // Install registers contextual read-only finance account and preferences bindings
@@ -21,7 +23,9 @@ func Install(app *core.App) error {
 		return errors.New("app is nil")
 	}
 	installScriptBindings(app)
-	installHITLBindings(app)
+	if err := installHITLBindings(app); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -128,17 +132,36 @@ func installScriptBindings(app *core.App) {
 			return preferencesMap(prefs), nil
 		})
 	})
+
+	regCtx("preview_delete_journal_entry", `preview_delete_journal_entry({ id }) -> { id, datetime, journal_id, journal_name, journal_is_mutable, can_delete, source_doc: { record_id, type, doc_id, display_name, label, href, has_delete_handler }, lines: [{ id, account_id, account_code, account_name, amount }], dependent_docs: [{ label, value, href }] } // lists the journal entry, lines, source document, and dependent docs that deleting it will remove`, func(_ scriptenv.Ctx) scriptenv.Binding {
+		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
+			id, err := parseIDArg("preview_delete_journal_entry", args)
+			if err != nil {
+				return nil, err
+			}
+			fn, ok := c.App.GetItem[financeaccounts.PreviewDeleteJournalEntryFunc]("finance_accounts", "services", "preview_delete_journal_entry")
+			if !ok || fn == nil {
+				return nil, errors.New("finance_accounts.services.preview_delete_journal_entry not available")
+			}
+			preview, err := fn(c.Context, id)
+			if err != nil {
+				return nil, err
+			}
+			return journalEntryDeletePreviewMap(preview, usersLib.Location(c.App, c.Context)), nil
+		})
+	})
 }
 
-func installHITLBindings(app *core.App) {
+func installHITLBindings(app *core.App) error {
 	regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl")
 	if !ok || regHITL == nil {
-		return
+		return nil
 	}
 
-	regHITL(scriptenv.HITLBinding{
-		Name: "create_account",
-		Doc:  "create_account({ name, code, balance_type, is_group?, parent_id? }) -> { id, code, name, is_group, balance_type, parent_id } // requires human approval",
+	if err := regHITL(scriptenv.HITLBinding{
+		Name:   "create_account",
+		Doc:    "create_account({ name, code, balance_type, is_group?, parent_id? }) -> { id, code, name, is_group, balance_type, parent_id } // requires human approval",
+		Format: formatCreateAccountHITL,
 		Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
 			obj, err := requireObjectArg("create_account", args)
 			if err != nil {
@@ -158,11 +181,14 @@ func installHITLBindings(app *core.App) {
 			}
 			return accountMap(saved), nil
 		},
-	})
+	}); err != nil {
+		return err
+	}
 
-	regHITL(scriptenv.HITLBinding{
-		Name: "update_account",
-		Doc:  "update_account({ id, name, code, balance_type, is_group?, parent_id? }) -> { id, code, name, is_group, balance_type, parent_id } // requires human approval",
+	if err := regHITL(scriptenv.HITLBinding{
+		Name:   "update_account",
+		Doc:    "update_account({ id, name, code, balance_type, is_group?, parent_id? }) -> { id, code, name, is_group, balance_type, parent_id } // requires human approval",
+		Format: formatUpdateAccountHITL,
 		Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
 			obj, err := requireObjectArg("update_account", args)
 			if err != nil {
@@ -186,11 +212,14 @@ func installHITLBindings(app *core.App) {
 			}
 			return accountMap(saved), nil
 		},
-	})
+	}); err != nil {
+		return err
+	}
 
-	regHITL(scriptenv.HITLBinding{
-		Name: "delete_account",
-		Doc:  "delete_account({ id }) -> { deleted, id } // requires human approval",
+	if err := regHITL(scriptenv.HITLBinding{
+		Name:   "delete_account",
+		Doc:    "delete_account({ id }) -> { deleted, id } // requires human approval",
+		Format: formatDeleteAccountHITL,
 		Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
 			id, err := parseIDArg("delete_account", args)
 			if err != nil {
@@ -205,11 +234,14 @@ func installHITLBindings(app *core.App) {
 			}
 			return map[string]any{"deleted": true, "id": id}, nil
 		},
-	})
+	}); err != nil {
+		return err
+	}
 
-	regHITL(scriptenv.HITLBinding{
-		Name: "update_accounting_preferences",
-		Doc:  "update_accounting_preferences({ default_currency_id?, addons?: { <addon_id>: { ... } } }) -> { default_currency_id, default_currency_name, addons } // partial update; omitted keys keep current values; call get_accounting_preferences() to see addon IDs and fields; requires human approval",
+	if err := regHITL(scriptenv.HITLBinding{
+		Name:   "update_accounting_preferences",
+		Doc:    "update_accounting_preferences({ default_currency_id?, addons?: { <addon_id>: { ... } } }) -> { default_currency_id, default_currency_name, addons } // partial update; omitted keys keep current values; call get_accounting_preferences() to see addon IDs and fields; requires human approval",
+		Format: formatUpdateAccountingPreferencesHITL,
 		Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
 			var update financeaccounts.AccountingPreferencesUpdate
 			if len(args) > 0 && args[0] != nil {
@@ -254,15 +286,26 @@ func installHITLBindings(app *core.App) {
 			}
 			return preferencesMap(prefs), nil
 		},
-	})
+	}); err != nil {
+		return err
+	}
 
-	regHITL(scriptenv.HITLBinding{
-		Name: "confirm_delete_journal_entry",
-		Doc:  "confirm_delete_journal_entry({ id }) -> { deleted, id } // requires human approval",
+	return regHITL(scriptenv.HITLBinding{
+		Name:   "confirm_delete_journal_entry",
+		Doc:    "confirm_delete_journal_entry({ id }) -> { deleted, id, deleted_entry? } // deletes a mutable journal entry, its lines, source_doc, backing document, and dependent docs; to delete a source document, delete its relevant journal entry; call preview_delete_journal_entry({ id }) first so you and the user know what will be deleted; requires human approval",
+		Format: formatDeleteJournalEntryHITL,
 		Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
 			id, err := parseIDArg("confirm_delete_journal_entry", args)
 			if err != nil {
 				return nil, err
+			}
+			var preview *financeaccounts.JournalEntryDeletePreview
+			if previewFn, ok := a.GetItem[financeaccounts.PreviewDeleteJournalEntryFunc]("finance_accounts", "services", "preview_delete_journal_entry"); ok && previewFn != nil {
+				p, err := previewFn(ctx, id)
+				if err != nil {
+					return nil, err
+				}
+				preview = &p
 			}
 			fn, ok := a.GetItem[financeaccounts.DeleteMutableJournalEntryFunc]("finance_accounts", "services", "delete_mutable_journal_entry")
 			if !ok || fn == nil {
@@ -271,7 +314,11 @@ func installHITLBindings(app *core.App) {
 			if err := fn(ctx, id); err != nil {
 				return nil, err
 			}
-			return map[string]any{"deleted": true, "id": id}, nil
+			res := map[string]any{"deleted": true, "id": id}
+			if preview != nil {
+				res["deleted_entry"] = journalEntryDeletePreviewMap(*preview, usersLib.Location(a, ctx))
+			}
+			return res, nil
 		},
 	})
 }
@@ -339,6 +386,46 @@ func preferencesMap(p financeaccounts.AccountingPreferencesInfo) map[string]any 
 		"default_currency_id":   derefInt64(p.DefaultCurrencyID),
 		"default_currency_name": p.DefaultCurrencyName,
 		"addons":                addons,
+	}
+}
+
+func journalEntryDeletePreviewMap(p financeaccounts.JournalEntryDeletePreview, loc *time.Location) map[string]any {
+	lines := make([]map[string]any, 0, len(p.Lines))
+	for _, ln := range p.Lines {
+		lines = append(lines, map[string]any{
+			"id":           ln.ID,
+			"account_id":   ln.AccountID,
+			"account_code": int64(ln.AccountCode),
+			"account_name": ln.AccountName,
+			"amount":       ln.Amount.String(),
+		})
+	}
+	deps := make([]map[string]any, 0, len(p.DependentDocs))
+	for _, d := range p.DependentDocs {
+		deps = append(deps, map[string]any{
+			"label": d.Label,
+			"value": d.Value,
+			"href":  d.Href,
+		})
+	}
+	return map[string]any{
+		"id":                 p.ID,
+		"datetime":           p.Datetime.In(loc).Format(time.RFC3339),
+		"journal_id":         p.JournalID,
+		"journal_name":       p.JournalName,
+		"journal_is_mutable": p.JournalIsMutable,
+		"can_delete":         p.JournalIsMutable,
+		"source_doc": map[string]any{
+			"record_id":          p.SourceDocRecordID,
+			"type":               p.SourceDocType,
+			"doc_id":             p.SourceDocID,
+			"display_name":       p.SourceDisplayName,
+			"label":              p.SourceLabel,
+			"href":               p.SourceHref,
+			"has_delete_handler": p.HasDeleteHandler,
+		},
+		"lines":          lines,
+		"dependent_docs": deps,
 	}
 }
 

@@ -16,8 +16,9 @@ func ExampleInstall() {
 	app.SetItem(scriptenv.RegisterContextualFunc(func(name, _ string, _ func(scriptenv.Ctx) scriptenv.Binding) {
 		scriptNames = append(scriptNames, name)
 	}), "script_env", "services", "register_contextual")
-	app.SetItem(scriptenv.RegisterHITLFunc(func(b scriptenv.HITLBinding) {
+	app.SetItem(scriptenv.RegisterHITLFunc(func(b scriptenv.HITLBinding) error {
 		hitlNames = append(hitlNames, b.Name)
+		return nil
 	}), "script_env", "services", "register_hitl")
 
 	if err := hrscriptenv.Install(app); err != nil {

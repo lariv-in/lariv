@@ -16,14 +16,15 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 //go:embed js/* css/*
 var assetFS embed.FS
 
 const (
-	componentFile      = "js/lariv-milkdown.js"
-	crepeComponentFile = "js/lariv-milkdown-crepe.js"
+	componentFile      = "js/lariv-milkdown.js.br"
+	crepeComponentFile = "js/lariv-milkdown-crepe.js.br"
 	assetsPlaceholder  = `"__LARIV_MILKDOWN_ASSETS__"`
 	cacheImmutable     = "public, max-age=31536000, immutable"
 	cacheNoCache       = "no-cache"
@@ -50,8 +51,9 @@ var crepeCSSOrder = []string{
 
 // asset is one embedded file served under the asset route.
 type asset struct {
-	data        []byte
+	data        []byte // as stored; brotli-compressed when brotli is set
 	contentType string
+	brotli      bool   // data is a brotli stream, served with Content-Encoding: br
 	version     string // hex SHA-256 of data; used as the ?v= query and the ETag
 }
 
@@ -80,10 +82,16 @@ func buildIndex() (assetIndex, error) {
 		if err != nil {
 			return fmt.Errorf("read %s: %w", filePath, err)
 		}
+		key := filePath
+		isBrotli := path.Ext(key) == ".br"
+		if isBrotli {
+			key = strings.TrimSuffix(key, ".br")
+		}
 		sum := sha256.Sum256(data)
-		idx[filePath] = asset{
+		idx[key] = asset{
 			data:        data,
-			contentType: contentTypeFor(filePath),
+			contentType: contentTypeFor(key),
+			brotli:      isBrotli,
 			version:     hex.EncodeToString(sum[:]),
 		}
 		return nil
@@ -137,7 +145,7 @@ func CrepeComponentSource(app *core.App) (string, error) {
 }
 
 func componentSource(app *core.App, file string, cssKeys []string) (string, error) {
-	src, err := assetFS.ReadFile(file)
+	src, err := webcomponents.ReadAsset(assetFS, file)
 	if err != nil {
 		return "", fmt.Errorf("read %s: %w", file, err)
 	}
@@ -194,6 +202,9 @@ func AssetHandler() (http.Handler, error) {
 		}
 		w.Header().Set("Content-Type", a.contentType)
 		w.Header().Set("ETag", `"`+a.version+`"`)
+		if a.brotli {
+			w.Header().Set("Content-Encoding", "br")
+		}
 		// ServeContent handles If-None-Match, HEAD, and Range requests.
 		http.ServeContent(w, r, path.Base(name), time.Time{}, bytes.NewReader(a.data))
 	}), nil

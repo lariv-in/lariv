@@ -18,8 +18,10 @@
 //	finance_accounts.services.delete_account                 financeaccounts.DeleteAccountFunc               (from lariv.finance_accounts)
 //	finance_accounts.services.get_accounting_preferences     financeaccounts.GetAccountingPreferencesFunc    (from lariv.finance_accounts)
 //	finance_accounts.services.update_accounting_preferences  financeaccounts.UpdateAccountingPreferencesFunc (from lariv.finance_accounts)
+//	finance_accounts.services.preview_delete_journal_entry   financeaccounts.PreviewDeleteJournalEntryFunc   (from lariv.finance_accounts)
 //	finance_accounts.services.delete_mutable_journal_entry   financeaccounts.DeleteMutableJournalEntryFunc   (from lariv.finance_accounts)
 //
+// Timestamp formatting also resolves the user's timezone via usersLib.Location.
 // It publishes no bus keys of its own.
 package lib
 

@@ -17,13 +17,14 @@
 //	script_env.services.stdlib_names         func() []string
 //
 // Consumers import this package only for its types (Ctx, Binding, NativeFn,
-// Info, Kind, HITLBinding, HITLDecision, HITLEvent, HITLRequest, HITLHooks)
-// and reach runtime behavior through the bus services above.
+// Info, Kind, HITLBinding, HITLFormatterFunc, HITLDecision, HITLEvent,
+// HITLRequest, HITLHooks) and reach runtime behavior through the bus services above.
 package lib
 
 import (
 	"context"
 
+	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
 )
 
@@ -40,8 +41,12 @@ type (
 	RegisterStaticFunc = func(name, doc string, value any) error
 	// RegisterContextualFunc registers a per-run factory returning a value or function Binding.
 	RegisterContextualFunc = func(name, doc string, factory func(Ctx) Binding)
+	// HITLFormatterFunc renders a pending HITL request's arguments into an HTML
+	// component shown to the human reviewer before approving or denying.
+	HITLFormatterFunc = func(ctx context.Context, app *core.App, args []any) (templ.Component, error)
 	// RegisterHITLFunc registers or replaces a HITL-gated script binding.
-	RegisterHITLFunc = func(b HITLBinding)
+	// Returns an error if Name, Run, or Format is missing.
+	RegisterHITLFunc = func(b HITLBinding) error
 	// ResolveHITLFunc delivers an approve/deny decision to a pending HITL request.
 	ResolveHITLFunc = func(id string, approved bool) bool
 	// SetHITLHooksFunc installs host callbacks for HITL user extraction, persistence, and event delivery.

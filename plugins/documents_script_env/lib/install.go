@@ -20,7 +20,9 @@ func Install(app *core.App) error {
 		return errors.New("app is nil")
 	}
 	installScriptBindings(app)
-	installHITLBindings(app)
+	if err := installHITLBindings(app); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -333,14 +335,15 @@ func installScriptBindings(app *core.App) {
 
 // installHITLBindings registers delete_document, delete_document_tag, and
 // delete_document_template when script_env.services.register_hitl is present.
-func installHITLBindings(app *core.App) {
+func installHITLBindings(app *core.App) error {
 	regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl")
 	if !ok || regHITL == nil {
-		return
+		return nil
 	}
-	regHITL(scriptenv.HITLBinding{
-		Name: "delete_document",
-		Doc:  "delete_document({ id }) -> { deleted, id }  // requires human approval",
+	if err := regHITL(scriptenv.HITLBinding{
+		Name:   "delete_document",
+		Doc:    "delete_document({ id }) -> { deleted, id }  // requires human approval",
+		Format: formatDeleteDocumentHITL,
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
 			id, err := parseIDArg("delete_document", "document", args)
 			if err != nil {
@@ -355,11 +358,14 @@ func installHITLBindings(app *core.App) {
 			}
 			return map[string]any{"deleted": true, "id": id}, nil
 		},
-	})
+	}); err != nil {
+		return err
+	}
 
-	regHITL(scriptenv.HITLBinding{
-		Name: "delete_document_tag",
-		Doc:  "delete_document_tag({ id }) -> { deleted, id }  // requires human approval. Removes the tag from documents.",
+	if err := regHITL(scriptenv.HITLBinding{
+		Name:   "delete_document_tag",
+		Doc:    "delete_document_tag({ id }) -> { deleted, id }  // requires human approval. Removes the tag from documents.",
+		Format: formatDeleteDocumentTagHITL,
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
 			id, err := parseIDArg("delete_document_tag", "document tag", args)
 			if err != nil {
@@ -374,11 +380,14 @@ func installHITLBindings(app *core.App) {
 			}
 			return map[string]any{"deleted": true, "id": id}, nil
 		},
-	})
+	}); err != nil {
+		return err
+	}
 
-	regHITL(scriptenv.HITLBinding{
-		Name: "delete_document_template",
-		Doc:  "delete_document_template({ id }) -> { deleted, id }  // requires human approval",
+	return regHITL(scriptenv.HITLBinding{
+		Name:   "delete_document_template",
+		Doc:    "delete_document_template({ id }) -> { deleted, id }  // requires human approval",
+		Format: formatDeleteDocumentTemplateHITL,
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
 			id, err := parseIDArg("delete_document_template", "document template", args)
 			if err != nil {

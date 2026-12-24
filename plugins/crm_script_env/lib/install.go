@@ -21,7 +21,9 @@ func Install(app *core.App) error {
 		return errors.New("app is nil")
 	}
 	installScriptBindings(app)
-	installHITLBindings(app)
+	if err := installHITLBindings(app); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -366,15 +368,16 @@ func installScriptBindings(app *core.App) {
 
 // installHITLBindings registers delete_lead, delete_lead_update, and
 // delete_lead_tag when script_env.services.register_hitl is present.
-func installHITLBindings(app *core.App) {
+func installHITLBindings(app *core.App) error {
 	regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl")
 	if !ok || regHITL == nil {
-		return
+		return nil
 	}
 
-	regHITL(scriptenv.HITLBinding{
-		Name: "delete_lead",
-		Doc:  "delete_lead({ id }) -> { deleted, id }  // requires human approval. Converted and failed leads cannot be deleted.",
+	if err := regHITL(scriptenv.HITLBinding{
+		Name:   "delete_lead",
+		Doc:    "delete_lead({ id }) -> { deleted, id }  // requires human approval. Converted and failed leads cannot be deleted.",
+		Format: formatDeleteLeadHITL,
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
 			id, err := parseIDArg("delete_lead", "lead", args)
 			if err != nil {
@@ -389,11 +392,14 @@ func installHITLBindings(app *core.App) {
 			}
 			return map[string]any{"deleted": true, "id": id}, nil
 		},
-	})
+	}); err != nil {
+		return err
+	}
 
-	regHITL(scriptenv.HITLBinding{
-		Name: "delete_lead_update",
-		Doc:  "delete_lead_update({ id }) -> { deleted, id }  // requires human approval",
+	if err := regHITL(scriptenv.HITLBinding{
+		Name:   "delete_lead_update",
+		Doc:    "delete_lead_update({ id }) -> { deleted, id }  // requires human approval",
+		Format: formatDeleteLeadUpdateHITL,
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
 			id, err := parseIDArg("delete_lead_update", "lead update", args)
 			if err != nil {
@@ -408,11 +414,14 @@ func installHITLBindings(app *core.App) {
 			}
 			return map[string]any{"deleted": true, "id": id}, nil
 		},
-	})
+	}); err != nil {
+		return err
+	}
 
-	regHITL(scriptenv.HITLBinding{
-		Name: "delete_lead_tag",
-		Doc:  "delete_lead_tag({ id }) -> { deleted, id }  // requires human approval. Removes the tag from leads.",
+	return regHITL(scriptenv.HITLBinding{
+		Name:   "delete_lead_tag",
+		Doc:    "delete_lead_tag({ id }) -> { deleted, id }  // requires human approval. Removes the tag from leads.",
+		Format: formatDeleteLeadTagHITL,
 		Run: func(ctx context.Context, app *core.App, _ *int64, args []any) (any, error) {
 			id, err := parseIDArg("delete_lead_tag", "lead tag", args)
 			if err != nil {

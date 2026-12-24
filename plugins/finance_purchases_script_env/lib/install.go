@@ -3,7 +3,10 @@ package lib
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 
+	"github.com/a-h/templ"
 	"github.com/lariv-in/lariv/core"
 	financepurchases "github.com/lariv-in/lariv/plugins/finance_purchases/lib"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
@@ -53,9 +56,27 @@ func Install(app *core.App) error {
 		})
 	}
 	if regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl"); ok && regHITL != nil {
-		regHITL(scriptenv.HITLBinding{
+		if err := regHITL(scriptenv.HITLBinding{
 			Name: "delete_draft_purchase",
 			Doc:  "delete_draft_purchase({ id }) -> { deleted, id } // requires human approval",
+			Format: func(_ context.Context, _ *core.App, args []any) (templ.Component, error) {
+				if len(args) == 0 {
+					return nil, errors.New("delete_draft_purchase requires { id }")
+				}
+				obj, ok := args[0].(map[string]any)
+				if !ok {
+					return nil, errors.New("delete_draft_purchase requires an object argument")
+				}
+				id, ok := asInt64(obj["id"])
+				if !ok || id <= 0 {
+					return nil, errors.New("delete_draft_purchase requires a positive id")
+				}
+				content := fmt.Sprintf(`<div style="font-size:0.75rem;"><div style="font-weight:600;color:var(--lariv-error,#ef4444);">Delete draft purchase #%d</div><div><span style="opacity:0.7;">Draft purchase ID: </span><span>#%d</span></div></div>`, id, id)
+				return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
+					_, err := io.WriteString(w, content)
+					return err
+				}), nil
+			},
 			Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
 				if len(args) == 0 {
 					return nil, errors.New("delete_draft_purchase requires { id }")
@@ -77,7 +98,9 @@ func Install(app *core.App) error {
 				}
 				return map[string]any{"deleted": true, "id": id}, nil
 			},
-		})
+		}); err != nil {
+			return err
+		}
 	}
 	return nil
 }

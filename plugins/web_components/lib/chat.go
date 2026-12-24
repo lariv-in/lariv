@@ -44,6 +44,7 @@ type ChatHITLRequest struct {
 	ID          string `json:"id"`
 	BindingName string `json:"binding_name"`
 	Args        any    `json:"args,omitempty"`
+	HTML        string `json:"html,omitempty"`
 }
 
 // ChatHITLResolved describes the outcome of a human-in-the-loop approval prompt.

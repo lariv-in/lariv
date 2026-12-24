@@ -1,14 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/andybalholm/brotli"
 )
 
 // assetSpec pins one non-npm file. It is downloaded once and verified against SHA256.
@@ -53,8 +57,15 @@ func fetchAsset(root string, spec assetSpec, client *http.Client) error {
 	if err != nil {
 		return err
 	}
-	if existing, err := os.ReadFile(dest); err == nil && digestHex(existing) == spec.SHA256 {
-		return nil
+	compress := strings.HasSuffix(dest, ".br")
+	if existing, err := os.ReadFile(dest); err == nil {
+		if compress {
+			if dec, err := io.ReadAll(brotli.NewReader(bytes.NewReader(existing))); err == nil && digestHex(dec) == spec.SHA256 {
+				return nil
+			}
+		} else if digestHex(existing) == spec.SHA256 {
+			return nil
+		}
 	}
 	fmt.Fprintf(os.Stderr, "asset %s\n", spec.Path)
 	body, err := get(client, spec.URL, "")
@@ -63,6 +74,12 @@ func fetchAsset(root string, spec assetSpec, client *http.Client) error {
 	}
 	if got := digestHex(body); got != spec.SHA256 {
 		return fmt.Errorf("asset %s: sha256 mismatch: got %s, want %s", spec.Path, got, spec.SHA256)
+	}
+	if compress {
+		body, err = compressBrotli(body)
+		if err != nil {
+			return fmt.Errorf("brotli %s: %w", spec.Path, err)
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return err

@@ -34,6 +34,9 @@ func TestMaplibreServesEveryAssetBesideTheModule(t *testing.T) {
 		if got := rec.Header().Get("Content-Type"); !strings.HasPrefix(got, contentType) {
 			t.Fatalf("%s: content type %q", name, got)
 		}
+		if got := rec.Header().Get("Content-Encoding"); got != "br" {
+			t.Fatalf("%s: content encoding %q, want br", name, got)
+		}
 		if rec.Body.Len() < 1000 {
 			t.Fatalf("%s: body is %d bytes", name, rec.Body.Len())
 		}

@@ -24,14 +24,15 @@ func DefaultLanguages() (map[string]string, error) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || !strings.HasSuffix(filePath, ".js") {
+		if d.IsDir() || (!strings.HasSuffix(filePath, ".js") && !strings.HasSuffix(filePath, ".js.br")) {
 			return nil
 		}
-		data, err := languageFS.ReadFile(filePath)
+		data, err := webcomponents.ReadAsset(languageFS, filePath)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", filePath, err)
 		}
-		languages[strings.TrimSuffix(path.Base(filePath), ".js")] = string(data)
+		name := strings.TrimSuffix(strings.TrimSuffix(path.Base(filePath), ".br"), ".js")
+		languages[name] = string(data)
 		return nil
 	})
 	return languages, err

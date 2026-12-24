@@ -22,7 +22,9 @@ func Install(app *core.App) error {
 		return errors.New("app is nil")
 	}
 	installScriptBindings(app)
-	installHITLBindings(app)
+	if err := installHITLBindings(app); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -115,14 +117,15 @@ func installScriptBindings(app *core.App) {
 // installHITLBindings registers delete_quotation, delete_draft_invoice,
 // post_draft_invoice, and confirm_reset_posted_invoice_to_draft when
 // script_env.services.register_hitl is present.
-func installHITLBindings(app *core.App) {
+func installHITLBindings(app *core.App) error {
 	regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl")
 	if !ok || regHITL == nil {
-		return
+		return nil
 	}
-	regHITL(scriptenv.HITLBinding{
-		Name: "delete_quotation",
-		Doc:  "delete_quotation({ id }) -> { deleted, id } // requires human approval",
+	if err := regHITL(scriptenv.HITLBinding{
+		Name:   "delete_quotation",
+		Doc:    "delete_quotation({ id }) -> { deleted, id } // requires human approval",
+		Format: invoiceHITLFormatter("delete_quotation", "Delete quotation", "var(--lariv-error,#ef4444)", financeinvoices.KindQuotation),
 		Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
 			id, err := requirePositiveID("delete_quotation", args)
 			if err != nil {
@@ -137,10 +140,13 @@ func installHITLBindings(app *core.App) {
 			}
 			return map[string]any{"deleted": true, "id": id}, nil
 		},
-	})
-	regHITL(scriptenv.HITLBinding{
-		Name: "delete_draft_invoice",
-		Doc:  "delete_draft_invoice({ id }) -> { deleted, id } // requires human approval",
+	}); err != nil {
+		return err
+	}
+	if err := regHITL(scriptenv.HITLBinding{
+		Name:   "delete_draft_invoice",
+		Doc:    "delete_draft_invoice({ id }) -> { deleted, id } // requires human approval",
+		Format: invoiceHITLFormatter("delete_draft_invoice", "Delete draft invoice", "var(--lariv-error,#ef4444)", financeinvoices.KindDraft),
 		Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
 			id, err := requirePositiveID("delete_draft_invoice", args)
 			if err != nil {
@@ -155,10 +161,13 @@ func installHITLBindings(app *core.App) {
 			}
 			return map[string]any{"deleted": true, "id": id}, nil
 		},
-	})
-	regHITL(scriptenv.HITLBinding{
-		Name: "post_draft_invoice",
-		Doc:  "post_draft_invoice({ id }) -> { posted_id } // requires human approval",
+	}); err != nil {
+		return err
+	}
+	if err := regHITL(scriptenv.HITLBinding{
+		Name:   "post_draft_invoice",
+		Doc:    "post_draft_invoice({ id }) -> { posted_id } // requires human approval",
+		Format: invoiceHITLFormatter("post_draft_invoice", "Post draft invoice", "var(--lariv-primary,#422ad5)", financeinvoices.KindDraft),
 		Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
 			id, err := requirePositiveID("post_draft_invoice", args)
 			if err != nil {
@@ -174,10 +183,13 @@ func installHITLBindings(app *core.App) {
 			}
 			return map[string]any{"posted_id": postedID}, nil
 		},
-	})
-	regHITL(scriptenv.HITLBinding{
-		Name: "confirm_reset_posted_invoice_to_draft",
-		Doc:  "confirm_reset_posted_invoice_to_draft({ id }) -> { draft_id } // requires human approval",
+	}); err != nil {
+		return err
+	}
+	return regHITL(scriptenv.HITLBinding{
+		Name:   "confirm_reset_posted_invoice_to_draft",
+		Doc:    "confirm_reset_posted_invoice_to_draft({ id }) -> { draft_id } // requires human approval",
+		Format: invoiceHITLFormatter("confirm_reset_posted_invoice_to_draft", "Reset posted invoice to draft", "var(--lariv-warning,#d97706)", financeinvoices.KindPosted),
 		Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
 			id, err := requirePositiveID("confirm_reset_posted_invoice_to_draft", args)
 			if err != nil {

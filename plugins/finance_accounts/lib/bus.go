@@ -52,6 +52,7 @@ import (
 //	finance_accounts.services.update_source_doc_id           UpdateSourceDocIDFunc
 //	finance_accounts.services.create_reversing_journal_entry CreateReversingJournalEntryFunc
 //	finance_accounts.services.delete_mutable_journal_entry   DeleteMutableJournalEntryFunc
+//	finance_accounts.services.preview_delete_journal_entry   PreviewDeleteJournalEntryFunc
 //	finance_accounts.services.default_currency_format        DefaultCurrencyFormatFunc
 //	finance_accounts.services.ensure_leaf_accounts           EnsureLeafAccountsFunc
 //	finance_accounts.services.account_labels                 AccountLabelsFunc
@@ -236,8 +237,41 @@ type UpdateSourceDocIDFunc = func(ctx context.Context, tx pgx.Tx, sourceDocID, d
 // negating originalEntryID's items when overrideLines is empty. dt must be time.Time.
 type CreateReversingJournalEntryFunc = func(ctx context.Context, tx pgx.Tx, dt any, sourceDocID, originalEntryID int64, overrideLines []JournalLineSpec) (int64, error)
 
+// JournalEntryLineInfo describes one posting line of a journal entry.
+type JournalEntryLineInfo struct {
+	ID          int64
+	AccountID   int64
+	AccountCode int32
+	AccountName string
+	Amount      formula.Decimal
+}
+
+// JournalEntryDeletePreview describes a journal entry and all related records
+// that delete_mutable_journal_entry will remove.
+type JournalEntryDeletePreview struct {
+	ID                int64
+	Datetime          time.Time
+	JournalID         int64
+	JournalName       string
+	JournalIsMutable  bool
+	SourceDocRecordID int64
+	SourceDocType     string
+	SourceDocID       int64
+	SourceDisplayName string
+	SourceLabel       string
+	SourceHref        string
+	HasDeleteHandler  bool
+	Lines             []JournalEntryLineInfo
+	DependentDocs     []DependentDoc
+}
+
+// PreviewDeleteJournalEntryFunc loads a journal entry, its lines, its source document,
+// and any dependent documents that delete_mutable_journal_entry would remove.
+type PreviewDeleteJournalEntryFunc = func(ctx context.Context, entryID int64) (JournalEntryDeletePreview, error)
+
 // DeleteMutableJournalEntryFunc deletes a journal entry, its items, its source_doc, and
 // (when registered) its backing document if the owning journal has is_mutable = true.
+// To delete a source document, delete its relevant journal entry.
 type DeleteMutableJournalEntryFunc = func(ctx context.Context, entryID int64) error
 
 // DefaultCurrencyFormatFunc returns the configured default currency, falling back to

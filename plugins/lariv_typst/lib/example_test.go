@@ -64,6 +64,6 @@ func ExampleAssetHandler() {
 	// wasm cache: no-cache
 	// font status: 200
 	// font type: font/otf
-	// font encoding: ""
+	// font encoding: "br"
 	// stale status: 404
 }

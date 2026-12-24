@@ -264,13 +264,18 @@ func TestHITLIntegrationViaScriptEnvAndSessionChat(t *testing.T) {
 	if !ok || regHITL == nil {
 		t.Fatal("script_env.services.register_hitl missing")
 	}
-	regHITL(scriptenv.HITLBinding{
+	if err := regHITL(scriptenv.HITLBinding{
 		Name: "dangerous_op",
 		Doc:  "dangerous_op(x) -> string  // requires human approval",
+		Format: func(_ context.Context, _ *core.App, args []any) (templ.Component, error) {
+			return templ.Raw("<div>Run dangerous_op</div>"), nil
+		},
 		Run: func(_ context.Context, _ *core.App, _ *int64, args []any) (any, error) {
 			return "ran:" + args[0].(string), nil
 		},
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	listDef, _ := GetTool(app, "list_script_env")
 	listRes, err := listDef.Execute(context.Background(), app, ToolContext{}, nil)
@@ -318,8 +323,8 @@ func TestHITLIntegrationViaScriptEnvAndSessionChat(t *testing.T) {
 	}
 	payload := msg.Payload.(map[string]any)
 	id := payload["id"].(string)
-	if payload["binding_name"] != "dangerous_op" {
-		t.Fatalf("expected binding_name=dangerous_op, got %v", payload["binding_name"])
+	if payload["binding_name"] != "dangerous_op" || payload["html"] != "<div>Run dangerous_op</div>" {
+		t.Fatalf("expected binding_name=dangerous_op and html, got %v", payload)
 	}
 
 	chat := NewSessionChat(app, nil, hub, usersLib.Actor{UserID: 42, Role: "admin"}, 99)
@@ -356,13 +361,18 @@ func TestHITLReplayOnReconnectAndClearOnResolveOrExpire(t *testing.T) {
 	installBuiltinTools(app)
 
 	regHITL, _ := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl")
-	regHITL(scriptenv.HITLBinding{
+	if err := regHITL(scriptenv.HITLBinding{
 		Name: "delete_quotation",
 		Doc:  "delete_quotation({ id }) -> { deleted, id } // requires human approval",
+		Format: func(_ context.Context, _ *core.App, args []any) (templ.Component, error) {
+			return templ.Raw("<div>Delete quotation</div>"), nil
+		},
 		Run: func(_ context.Context, _ *core.App, _ *int64, args []any) (any, error) {
 			return map[string]any{"deleted": true, "id": args[0].(map[string]any)["id"]}, nil
 		},
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	const sessionID = int64(77)
 	initialCh, unsubInitial := hub.Subscribe(sessionID)
@@ -404,8 +414,8 @@ func TestHITLReplayOnReconnectAndClearOnResolveOrExpire(t *testing.T) {
 	if replayed.Type != "hitl_request" || replayed.HITLRequest == nil {
 		t.Fatalf("expected replayed hitl_request, got %+v", replayed)
 	}
-	if replayed.HITLRequest.BindingName != "delete_quotation" {
-		t.Fatalf("unexpected binding_name: %q", replayed.HITLRequest.BindingName)
+	if replayed.HITLRequest.BindingName != "delete_quotation" || replayed.HITLRequest.HTML != "<div>Delete quotation</div>" {
+		t.Fatalf("unexpected replayed HITLRequest: %+v", replayed.HITLRequest)
 	}
 
 	if err := chat.Send(context.Background(), webcomponents.ChatInput{

@@ -18,13 +18,14 @@ import (
 
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 //go:embed js/* wasm/* fonts/*
 var assetFS embed.FS
 
 const (
-	componentFile     = "js/lariv-typst.js"
+	componentFile     = "js/lariv-typst.js.br"
 	assetsPlaceholder = `"__LARIV_TYPST_ASSETS__"`
 	compilerKey       = "typst_ts_web_compiler_bg.wasm"
 	rendererKey       = "typst_ts_renderer_bg.wasm"
@@ -177,7 +178,7 @@ func assetURL(app *core.App, idx assetIndex, key string) (string, error) {
 // The asset route must already be registered on app. The version of the result is the SHA-256
 // of this string, so a changed asset changes the script URL.
 func ComponentSource(app *core.App) (string, error) {
-	src, err := assetFS.ReadFile(componentFile)
+	src, err := webcomponents.ReadAsset(assetFS, componentFile)
 	if err != nil {
 		return "", fmt.Errorf("read %s: %w", componentFile, err)
 	}

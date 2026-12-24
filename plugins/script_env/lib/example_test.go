@@ -97,7 +97,7 @@ func ExampleHITLHub_RequestApproval() {
 
 	done := make(chan bool, 1)
 	go func() {
-		approved, err := hub.RequestApproval(context.Background(), 42, 1, "send_email", []any{"ops@example.com"})
+		approved, err := hub.RequestApproval(context.Background(), 42, 1, "send_email", "<div>Send email</div>", []any{"ops@example.com"})
 		if err != nil {
 			done <- false
 			return

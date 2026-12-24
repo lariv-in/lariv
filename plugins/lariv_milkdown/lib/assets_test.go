@@ -113,6 +113,9 @@ func TestAssetHandler(t *testing.T) {
 			if tc.wantType != "" && rec.Header().Get("Content-Type") != tc.wantType {
 				t.Fatalf("Content-Type = %q, want %q", rec.Header().Get("Content-Type"), tc.wantType)
 			}
+			if tc.wantStatus == http.StatusOK && rec.Header().Get("Content-Encoding") != "br" {
+				t.Fatalf("Content-Encoding = %q, want br", rec.Header().Get("Content-Encoding"))
+			}
 			if tc.wantCache != "" && rec.Header().Get("Cache-Control") != tc.wantCache {
 				t.Fatalf("Cache-Control = %q, want %q", rec.Header().Get("Cache-Control"), tc.wantCache)
 			}

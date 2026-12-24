@@ -77,9 +77,9 @@ func installHITLHooks(app *core.App, hub *TurnHub) {
 			}
 			argsBytes, _ := json.Marshal(req.Args)
 			_, err = pool.Exec(ctx, `
-				INSERT INTO `+tableHITLRequests+` (id, session_id, user_id, binding_name, args_json, status)
-				VALUES ($1, $2, $3, $4, $5, $6)
-			`, req.ID, req.SessionID, req.UserID, req.BindingName, argsBytes, req.Status)
+				INSERT INTO `+tableHITLRequests+` (id, session_id, user_id, binding_name, args_json, html, status)
+				VALUES ($1, $2, $3, $4, $5, $6, $7)
+			`, req.ID, req.SessionID, req.UserID, req.BindingName, argsBytes, req.HTML, req.Status)
 			return err
 		},
 		OnStatus: func(ctx context.Context, req scriptenv.HITLRequest) {
@@ -106,6 +106,7 @@ func installHITLHooks(app *core.App, hub *TurnHub) {
 						"id":           ev.ID,
 						"session_id":   ev.SessionID,
 						"binding_name": ev.BindingName,
+						"html":         ev.HTML,
 						"args":         ev.Args,
 					},
 				})

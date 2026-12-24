@@ -208,7 +208,26 @@ func bundleEntry(root, spec string, shared bool) error {
 		}
 		return fmt.Errorf("bundle contains relative import %q which the component handler would rewrite", m)
 	}
+	if strings.HasSuffix(outPath, ".br") {
+		compressed, err := compressBrotli(data)
+		if err != nil {
+			return fmt.Errorf("brotli %s: %w", out, err)
+		}
+		return os.WriteFile(outPath, compressed, 0o644)
+	}
 	return nil
+}
+
+func compressBrotli(data []byte) ([]byte, error) {
+	var buf bytes.Buffer
+	w := brotli.NewWriterOptions(&buf, brotli.WriterOptions{Quality: brotli.BestCompression, LGWin: 24})
+	if _, err := w.Write(data); err != nil {
+		return nil, err
+	}
+	if err := w.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 // copyVendored copies one file from web/vendor/node_modules into the plugin.
@@ -232,6 +251,7 @@ func copyVendored(root, spec string, compress bool) error {
 	if err != nil {
 		return fmt.Errorf("copy %s: %w", src, err)
 	}
+	compress = compress || strings.HasSuffix(dstPath, ".br")
 	if existing, err := os.ReadFile(dstPath); err == nil {
 		if compress {
 			if dec, err := io.ReadAll(brotli.NewReader(bytes.NewReader(existing))); err == nil && bytes.Equal(dec, data) {
@@ -242,15 +262,11 @@ func copyVendored(root, spec string, compress bool) error {
 		}
 	}
 	if compress {
-		var buf bytes.Buffer
-		w := brotli.NewWriterOptions(&buf, brotli.WriterOptions{Quality: brotli.BestCompression, LGWin: 24})
-		if _, err := w.Write(data); err != nil {
+		var err error
+		data, err = compressBrotli(data)
+		if err != nil {
 			return fmt.Errorf("brotli %s: %w", src, err)
 		}
-		if err := w.Close(); err != nil {
-			return fmt.Errorf("brotli %s: %w", src, err)
-		}
-		data = buf.Bytes()
 	}
 	if err := os.MkdirAll(filepath.Dir(dstPath), 0o755); err != nil {
 		return err

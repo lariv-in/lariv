@@ -2,8 +2,11 @@ package lib_test
 
 import (
 	"context"
+	"errors"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/lariv-in/lariv/core"
 	financeaccounts "github.com/lariv-in/lariv/plugins/finance_accounts/lib"
@@ -101,7 +104,7 @@ func TestFinanceAccountsScriptEnvAndHITL(t *testing.T) {
 	}
 
 	// Read bindings must NOT be registered as HITL.
-	for _, readName := range []string{"account_balance", "get_account", "search_accounts", "get_accounting_preferences"} {
+	for _, readName := range []string{"account_balance", "get_account", "search_accounts", "get_accounting_preferences", "preview_delete_journal_entry"} {
 		if hitlByName(app, readName) != nil {
 			t.Fatalf("%s must not be a HITL binding", readName)
 		}
@@ -242,5 +245,169 @@ func TestFinanceAccountsScriptEnvAndHITL(t *testing.T) {
 		"name": "Bad", "code": 1, "balance_type": "Sideways",
 	}}); err == nil {
 		t.Fatal("expected error for invalid balance_type")
+	}
+}
+
+func TestJournalEntryDeletePreviewAndHITL(t *testing.T) {
+	app := &core.App{}
+	if err := scriptenv.Install(app); err != nil {
+		t.Fatalf("scriptenv.Install: %v", err)
+	}
+
+	ts := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	sample := financeaccounts.JournalEntryDeletePreview{
+		ID:                42,
+		Datetime:          ts,
+		JournalID:         3,
+		JournalName:       "Sales",
+		JournalIsMutable:  true,
+		SourceDocRecordID: 100,
+		SourceDocType:     "p_finance_invoices.PostedInvoice",
+		SourceDocID:       7,
+		SourceDisplayName: "Posted Invoice",
+		SourceLabel:       "INV/26-27/7",
+		SourceHref:        "/dashboard/finance-invoices/posted/7",
+		HasDeleteHandler:  true,
+		Lines: []financeaccounts.JournalEntryLineInfo{
+			{ID: 1, AccountID: 11, AccountCode: 10200, AccountName: "Accounts Receivable", Amount: formula.DecimalFromInt(1000)},
+			{ID: 2, AccountID: 21, AccountCode: 40100, AccountName: "Sales Revenue", Amount: formula.DecimalFromInt(-1000)},
+		},
+		DependentDocs: []financeaccounts.DependentDoc{
+			{Label: "Cancelled Invoice (will be deleted)", Value: "INV/26-27/7 (#8)", Href: "/dashboard/finance-invoices/cancelled/8"},
+		},
+	}
+
+	var deletedID int64
+	app.SetItem(financeaccounts.DeleteMutableJournalEntryFunc(func(_ context.Context, id int64) error {
+		deletedID = id
+		return nil
+	}), "finance_accounts", "services", "delete_mutable_journal_entry")
+
+	if err := financeaccountsenv.Install(app); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+
+	// Without preview service installed, confirm_delete_journal_entry still works and returns { deleted, id }.
+	delBinding := hitlByName(app, "confirm_delete_journal_entry")
+	if delBinding == nil {
+		t.Fatal("missing HITL binding confirm_delete_journal_entry")
+	}
+	out, err := delBinding.Run(context.Background(), app, nil, []any{map[string]any{"id": int64(42)}})
+	if err != nil {
+		t.Fatalf("confirm_delete_journal_entry without preview: %v", err)
+	}
+	if deletedID != 42 || !reflect.DeepEqual(out, map[string]any{"deleted": true, "id": int64(42)}) {
+		t.Fatalf("unexpected delete without preview: id=%d out=%#v", deletedID, out)
+	}
+
+	// Register preview service and verify preview_delete_journal_entry output.
+	var previewErr error
+	app.SetItem(financeaccounts.PreviewDeleteJournalEntryFunc(func(_ context.Context, id int64) (financeaccounts.JournalEntryDeletePreview, error) {
+		if previewErr != nil {
+			return financeaccounts.JournalEntryDeletePreview{}, previewErr
+		}
+		p := sample
+		p.ID = id
+		return p, nil
+	}), "finance_accounts", "services", "preview_delete_journal_entry")
+
+	reg, _ := app.GetItem[*scriptenv.Registry]("script_env", "registry")
+	ctx := scriptenv.Ctx{Context: context.Background(), App: app}
+
+	res, err := scriptenv.Run(ctx, reg, `return lariv.preview_delete_journal_entry({ id = 42 })`, scriptenv.DefaultLimits)
+	if err != nil {
+		t.Fatalf("preview_delete_journal_entry: %v", err)
+	}
+	wantPreview := map[string]any{
+		"id":                 int64(42),
+		"datetime":           ts.In(time.Local).Format(time.RFC3339),
+		"journal_id":         int64(3),
+		"journal_name":       "Sales",
+		"journal_is_mutable": true,
+		"can_delete":         true,
+		"source_doc": map[string]any{
+			"record_id":          int64(100),
+			"type":               "p_finance_invoices.PostedInvoice",
+			"doc_id":             int64(7),
+			"display_name":       "Posted Invoice",
+			"label":              "INV/26-27/7",
+			"href":               "/dashboard/finance-invoices/posted/7",
+			"has_delete_handler": true,
+		},
+		"lines": []any{
+			map[string]any{"id": int64(1), "account_id": int64(11), "account_code": int64(10200), "account_name": "Accounts Receivable", "amount": "1000"},
+			map[string]any{"id": int64(2), "account_id": int64(21), "account_code": int64(40100), "account_name": "Sales Revenue", "amount": "-1000"},
+		},
+		"dependent_docs": []any{
+			map[string]any{"label": "Cancelled Invoice (will be deleted)", "value": "INV/26-27/7 (#8)", "href": "/dashboard/finance-invoices/cancelled/8"},
+		},
+	}
+	if !reflect.DeepEqual(res, wantPreview) {
+		t.Fatalf("preview_delete_journal_entry = %#v\nwant %#v", res, wantPreview)
+	}
+
+	// confirm_delete_journal_entry includes deleted_entry when preview service is available.
+	deletedID = 0
+	out, err = delBinding.Run(context.Background(), app, nil, []any{map[string]any{"id": int64(42)}})
+	if err != nil {
+		t.Fatalf("confirm_delete_journal_entry with preview: %v", err)
+	}
+	outMap, ok := out.(map[string]any)
+	if !ok || deletedID != 42 || outMap["deleted"] != true || outMap["id"] != int64(42) {
+		t.Fatalf("unexpected delete with preview: id=%d out=%#v", deletedID, out)
+	}
+	deletedEntry, ok := outMap["deleted_entry"].(map[string]any)
+	if !ok || deletedEntry["journal_name"] != "Sales" || len(deletedEntry["lines"].([]map[string]any)) != 2 || len(deletedEntry["dependent_docs"].([]map[string]any)) != 1 {
+		t.Fatalf("unexpected deleted_entry: %#v", outMap["deleted_entry"])
+	}
+
+	// Verify confirm_delete_journal_entry.Format renders preview details with escaping.
+	comp, err := delBinding.Format(context.Background(), app, []any{map[string]any{"id": int64(42)}})
+	if err != nil {
+		t.Fatalf("confirm_delete_journal_entry.Format: %v", err)
+	}
+	var htmlBuf strings.Builder
+	if err := comp.Render(context.Background(), &htmlBuf); err != nil {
+		t.Fatalf("render confirm_delete_journal_entry HTML: %v", err)
+	}
+	rendered := htmlBuf.String()
+	for _, want := range []string{"Delete journal entry #42", "Sales", "Accounts Receivable", "1000", "INV/26-27/7", "Cancelled Invoice (will be deleted)"} {
+		if !strings.Contains(rendered, want) {
+			t.Fatalf("formatted HTML missing %q:\n%s", want, rendered)
+		}
+	}
+
+	// Immutable entry preview reports can_delete=false and empty slices (not nil).
+	sample.JournalIsMutable = false
+	sample.Lines = nil
+	sample.DependentDocs = nil
+	res, err = scriptenv.Run(ctx, reg, `return lariv.preview_delete_journal_entry({ id = 42 })`, scriptenv.DefaultLimits)
+	if err != nil {
+		t.Fatalf("preview immutable: %v", err)
+	}
+	immMap := res.(map[string]any)
+	if immMap["can_delete"] != false || immMap["journal_is_mutable"] != false {
+		t.Fatalf("expected can_delete=false, got %#v", immMap)
+	}
+	if lines, ok := immMap["lines"].([]any); !ok || len(lines) != 0 {
+		t.Fatalf("expected empty lines slice, got %#v", immMap["lines"])
+	}
+	if deps, ok := immMap["dependent_docs"].([]any); !ok || len(deps) != 0 {
+		t.Fatalf("expected empty dependent_docs slice, got %#v", immMap["dependent_docs"])
+	}
+
+	// If preview fails, confirm_delete_journal_entry fails closed without deleting.
+	deletedID = 0
+	previewErr = errors.New("journal entry 42 not found")
+	if _, err := delBinding.Run(context.Background(), app, nil, []any{map[string]any{"id": int64(42)}}); err == nil {
+		t.Fatal("expected error when preview fails")
+	}
+	if deletedID != 0 {
+		t.Fatalf("delete must not be called when preview fails, got id=%d", deletedID)
+	}
+
+	// Validation error on missing/invalid id.
+	if _, err := scriptenv.Run(ctx, reg, `return lariv.preview_delete_journal_entry({})`, scriptenv.DefaultLimits); err == nil {
+		t.Fatal("expected error for missing id")
 	}
 }

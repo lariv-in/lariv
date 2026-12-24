@@ -20,6 +20,18 @@ func installMigration(app *core.App) error {
 		Up:      createLLMAssistantUp,
 		Down:    createLLMAssistantDown,
 	})
+	registry.Add("llm_assistant", migration.Migration{
+		Name:    "add_hitl_requests_html",
+		Version: 2,
+		Up: func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `ALTER TABLE hitl_requests ADD COLUMN IF NOT EXISTS html text NOT NULL DEFAULT ''`)
+			return err
+		},
+		Down: func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `ALTER TABLE hitl_requests DROP COLUMN IF EXISTS html`)
+			return err
+		},
+	})
 	return nil
 }
 
