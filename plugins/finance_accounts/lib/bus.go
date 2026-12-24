@@ -47,6 +47,7 @@ import (
 //	finance_accounts.custom_doc_form_addons         *map[string]any of FormAddon.
 //	finance_accounts.template_form_addons           *map[string]any of FormAddon.
 //	finance_accounts.custom_doc_from_template_hooks *map[string]any of CustomDocFromTemplateHook.
+//	finance_accounts.custom_doc_preview_delete_hooks *map[string]any of PreviewDeleteCustomDocHook.
 //	finance_accounts.services.create_source_doc              CreateSourceDocFunc
 //	finance_accounts.services.insert_journal_entry           InsertJournalEntryFunc
 //	finance_accounts.services.update_source_doc_id           UpdateSourceDocIDFunc
@@ -170,6 +171,10 @@ type CustomDocFromTemplateHook struct {
 	Order       int
 	AfterCommit func(ctx context.Context, app *core.App, ev CustomDocFromTemplateEvent) error
 }
+
+// PreviewDeleteCustomDocHook returns extra documents or links that will be deleted
+// or removed when a custom_source_doc is deleted, for confirmation display.
+type PreviewDeleteCustomDocHook = func(ctx context.Context, customSourceDocID int64) ([]DependentDoc, error)
 
 // DependentDoc describes an extra record that will be deleted or unlinked
 // when a source document is deleted.
@@ -365,6 +370,7 @@ func SeedExtensions(app *core.App) {
 	app.SetItem(&map[string]any{}, busNamespace, "custom_doc_form_addons")
 	app.SetItem(&map[string]any{}, busNamespace, "template_form_addons")
 	app.SetItem(&map[string]any{}, busNamespace, "custom_doc_from_template_hooks")
+	app.SetItem(&map[string]any{}, busNamespace, "custom_doc_preview_delete_hooks")
 }
 
 func collectSidebarItems(app *core.App) []SidebarItem {
@@ -456,6 +462,25 @@ func collectCustomDocFromTemplateHooks(app *core.App) []CustomDocFromTemplateHoo
 		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.ID, b.ID))
 	})
 	return items
+}
+
+func collectPreviewDeleteCustomDocHooks(app *core.App) []PreviewDeleteCustomDocHook {
+	m, ok := app.GetItem[*map[string]any](busNamespace, "custom_doc_preview_delete_hooks")
+	if !ok || m == nil {
+		return nil
+	}
+	keys := make([]string, 0, len(*m))
+	for k := range *m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	hooks := make([]PreviewDeleteCustomDocHook, 0, len(keys))
+	for _, k := range keys {
+		if fn, ok := (*m)[k].(PreviewDeleteCustomDocHook); ok && fn != nil {
+			hooks = append(hooks, fn)
+		}
+	}
+	return hooks
 }
 
 func sourceDocHandlers(app *core.App) map[string]SourceDocHandler {

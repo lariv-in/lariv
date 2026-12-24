@@ -74,5 +74,16 @@ func installBaseExtensions(app *core.App) {
 			_, err := tx.Exec(ctx, `DELETE FROM finance_accounts.custom_source_docs WHERE id = $1`, id)
 			return err
 		},
+		DependentDocs: func(ctx context.Context, id int64) ([]DependentDoc, error) {
+			var out []DependentDoc
+			for _, hook := range collectPreviewDeleteCustomDocHooks(app) {
+				deps, err := hook(ctx, id)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, deps...)
+			}
+			return out, nil
+		},
 	}, busNamespace, "source_docs", CustomSourceDocType)
 }

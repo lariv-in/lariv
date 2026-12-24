@@ -25,9 +25,9 @@ type HITLDecision struct {
 	Approved bool
 }
 
-// HITLEvent describes a pending or resolved HITL approval broadcast to session listeners.
+// HITLEvent describes a pending, resolved, or completed HITL approval broadcast to session listeners.
 type HITLEvent struct {
-	Type        string // "hitl_request" or "hitl_resolved"
+	Type        string // "hitl_request", "hitl_resolved", or "hitl_result"
 	ID          string
 	SessionID   int64
 	UserID      int64
@@ -35,6 +35,8 @@ type HITLEvent struct {
 	HTML        string
 	Args        []any
 	Approved    bool
+	Result      any
+	Error       string
 }
 
 // HITLRequest is the persisted record payload passed to HITLHooks.
@@ -136,14 +138,16 @@ func (h *HITLHub) Register(reg *Registry, b HITLBinding) error {
 			if extractUser != nil {
 				userID = extractUser(c.Context)
 			}
-			approved, err := h.RequestApproval(c.Context, *c.SessionID, userID, binding.Name, renderedHTML, args)
+			reqID, approved, err := h.requestApproval(c.Context, *c.SessionID, userID, binding.Name, renderedHTML, args)
 			if err != nil {
 				return nil, err
 			}
 			if !approved {
 				return nil, errors.New("action denied by user")
 			}
-			return binding.Run(c.Context, c.App, c.SessionID, args)
+			res, runErr := binding.Run(c.Context, c.App, c.SessionID, args)
+			h.emitResult(reqID, *c.SessionID, userID, binding.Name, renderedHTML, args, res, runErr)
+			return res, runErr
 		})
 	})
 	return nil
@@ -193,14 +197,19 @@ func (h *HITLHub) List() []HITLBinding {
 // RequestApproval creates a pending HITL request, emits hitl_request via hooks.OnEvent,
 // and blocks until ResolveApproval delivers a decision or ctx is cancelled.
 func (h *HITLHub) RequestApproval(ctx context.Context, sessionID, userID int64, bindingName, html string, args []any) (bool, error) {
+	_, approved, err := h.requestApproval(ctx, sessionID, userID, bindingName, html, args)
+	return approved, err
+}
+
+func (h *HITLHub) requestApproval(ctx context.Context, sessionID, userID int64, bindingName, html string, args []any) (string, bool, error) {
 	if h == nil {
-		return false, errors.New("HITL requires an active interactive turn")
+		return "", false, errors.New("HITL requires an active interactive turn")
 	}
 	h.mu.Lock()
 	hooks := h.hooks
 	h.mu.Unlock()
 	if hooks.OnEvent == nil {
-		return false, errors.New("HITL requires an active interactive approval handler")
+		return "", false, errors.New("HITL requires an active interactive approval handler")
 	}
 
 	id := uuid.NewString()
@@ -215,7 +224,7 @@ func (h *HITLHub) RequestApproval(ctx context.Context, sessionID, userID int64, 
 	}
 	if hooks.OnCreate != nil {
 		if err := hooks.OnCreate(ctx, req); err != nil {
-			return false, fmt.Errorf("HITL request %s persist failed: %w", id, err)
+			return "", false, fmt.Errorf("HITL request %s persist failed: %w", id, err)
 		}
 	}
 
@@ -258,17 +267,47 @@ func (h *HITLHub) RequestApproval(ctx context.Context, sessionID, userID int64, 
 			SessionID:   sessionID,
 			UserID:      userID,
 			BindingName: bindingName,
+			HTML:        html,
+			Args:        args,
 			Approved:    dec.Approved,
 		})
-		return dec.Approved, nil
+		return id, dec.Approved, nil
 	case <-ctx.Done():
 		// Use a detached context so the expired status persists after ctx cancellation.
 		if hooks.OnStatus != nil {
 			req.Status = "expired"
 			hooks.OnStatus(context.Background(), req)
 		}
-		return false, fmt.Errorf("HITL request %s cancelled: %w", id, ctx.Err())
+		return "", false, fmt.Errorf("HITL request %s cancelled: %w", id, ctx.Err())
 	}
+}
+
+func (h *HITLHub) emitResult(id string, sessionID, userID int64, bindingName, html string, args []any, result any, runErr error) {
+	if h == nil {
+		return
+	}
+	h.mu.Lock()
+	onEvent := h.hooks.OnEvent
+	h.mu.Unlock()
+	if onEvent == nil {
+		return
+	}
+	var errMsg string
+	if runErr != nil {
+		errMsg = runErr.Error()
+	}
+	onEvent(HITLEvent{
+		Type:        "hitl_result",
+		ID:          id,
+		SessionID:   sessionID,
+		UserID:      userID,
+		BindingName: bindingName,
+		HTML:        html,
+		Args:        args,
+		Approved:    true,
+		Result:      result,
+		Error:       errMsg,
+	})
 }
 
 // ResolveApproval delivers a user's approval or denial to a waiting HITL request.

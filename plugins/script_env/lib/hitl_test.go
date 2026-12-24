@@ -203,8 +203,15 @@ func TestHITLApproveDenyAndPersistFailClosed(t *testing.T) {
 		t.Fatal("resolve_hitl returned false")
 	}
 	resEv := <-events
-	if resEv.Type != "hitl_resolved" || resEv.BindingName != "delete_item" || !resEv.Approved {
+	if resEv.Type != "hitl_resolved" || resEv.BindingName != "delete_item" || !resEv.Approved || resEv.HTML != "<div>Delete item</div>" || len(resEv.Args) != 1 {
 		t.Fatalf("unexpected hitl_resolved: %+v", resEv)
+	}
+	resultEv := <-events
+	if resultEv.Type != "hitl_result" || resultEv.ID != resEv.ID || resultEv.BindingName != "delete_item" || !resultEv.Approved || resultEv.Error != "" {
+		t.Fatalf("unexpected hitl_result: %+v", resultEv)
+	}
+	if rm, ok := resultEv.Result.(map[string]any); !ok || rm["deleted"] != true || rm["id"] != int64(5) {
+		t.Fatalf("unexpected hitl_result payload: %#v", resultEv.Result)
 	}
 	if err := <-errCh; err != nil {
 		t.Fatalf("unexpected run error: %v", err)

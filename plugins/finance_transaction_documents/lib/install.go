@@ -34,6 +34,26 @@ func Install(app *core.App) error {
 	}
 	registerModels(app)
 
+	app.SetItem(financeaccounts.PreviewDeleteCustomDocHook(func(ctx context.Context, txID int64) ([]financeaccounts.DependentDoc, error) {
+		pool, err := poolFromBus(app)
+		if err != nil {
+			return nil, err
+		}
+		docs, err := listDocumentsForTransaction(ctx, pool, txID)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]financeaccounts.DependentDoc, 0, len(docs))
+		for _, d := range docs {
+			out = append(out, financeaccounts.DependentDoc{
+				Label: "Linked Document (link will be removed)",
+				Value: d.Label,
+				Href:  d.Href,
+			})
+		}
+		return out, nil
+	}), "finance_accounts", "custom_doc_preview_delete_hooks", pluginKey)
+
 	// 1. Transaction detail addon: show linked Documents table.
 	app.SetItem(financeaccounts.DetailAddon{
 		ID:    pluginKey + ".documents",

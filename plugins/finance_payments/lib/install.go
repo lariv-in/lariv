@@ -100,6 +100,34 @@ func Install(app *core.App) error {
 		},
 		DependentDocs: func(ctx context.Context, id int64) ([]financeaccounts.DependentDoc, error) {
 			var out []financeaccounts.DependentDoc
+			pool, err := poolFromBus(app)
+			if err != nil {
+				return nil, err
+			}
+			rows, err := pool.Query(ctx, `
+				SELECT t.id, t.name
+				FROM finance_payments.payment_taxes pt
+				JOIN finance_taxes.taxes t ON t.id = pt.tax_id
+				WHERE pt.payment_id = $1
+				ORDER BY t.id ASC`, id)
+			if err != nil {
+				return nil, err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var taxID int64
+				var taxName string
+				if err := rows.Scan(&taxID, &taxName); err != nil {
+					return nil, err
+				}
+				out = append(out, financeaccounts.DependentDoc{
+					Label: "Payment Tax Link (will be deleted)",
+					Value: fmt.Sprintf("%s (#%d)", taxName, taxID),
+				})
+			}
+			if err := rows.Err(); err != nil {
+				return nil, err
+			}
 			for _, hook := range collectPreviewDeleteHooks(app) {
 				deps, err := hook(ctx, id)
 				if err != nil {

@@ -102,8 +102,13 @@ func Install(app *core.App) error {
 			return generatePostedInvoiceJournalEntryItems(ctx, app, tx, id)
 		},
 		DeleteSourceDoc: func(ctx context.Context, tx pgx.Tx, id int64) error {
-			var creditNoteID int64
-			err := tx.QueryRow(ctx, `SELECT credit_note_id FROM finance_invoices.cancelled_invoices WHERE posted_invoice_id = $1`, id).Scan(&creditNoteID)
+			var creditNoteID, cnJEID, cnSDID int64
+			err := tx.QueryRow(ctx, `
+				SELECT cn.id, cn.journal_entry_id, je.source_doc_id
+				FROM finance_invoices.cancelled_invoices ci
+				JOIN finance_creditnotes.credit_notes cn ON cn.id = ci.credit_note_id
+				JOIN finance_accounts.journal_entries je ON je.id = cn.journal_entry_id
+				WHERE ci.posted_invoice_id = $1`, id).Scan(&creditNoteID, &cnJEID, &cnSDID)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
@@ -113,6 +118,19 @@ func Install(app *core.App) error {
 			if err == nil && creditNoteID > 0 {
 				if _, err := tx.Exec(ctx, `DELETE FROM finance_creditnotes.credit_notes WHERE id = $1`, creditNoteID); err != nil {
 					return err
+				}
+				if cnJEID > 0 {
+					if _, err := tx.Exec(ctx, `DELETE FROM finance_accounts.journal_entry_items WHERE journal_entry_id = $1`, cnJEID); err != nil {
+						return err
+					}
+					if _, err := tx.Exec(ctx, `DELETE FROM finance_accounts.journal_entries WHERE id = $1`, cnJEID); err != nil {
+						return err
+					}
+				}
+				if cnSDID > 0 {
+					if _, err := tx.Exec(ctx, `DELETE FROM finance_accounts.source_docs WHERE id = $1`, cnSDID); err != nil {
+						return err
+					}
 				}
 			}
 			_, err = tx.Exec(ctx, `DELETE FROM finance_invoices.posted_invoices WHERE id = $1`, id)
@@ -124,13 +142,13 @@ func Install(app *core.App) error {
 				return nil, err
 			}
 			var out []financeaccounts.DependentDoc
-			var cid, cnID int64
+			var cid, cnID, cnJEID int64
 			var cNum, cnNum string
 			err = pool.QueryRow(ctx, `
-				SELECT ci.id, ci.number, cn.id, cn.credit_note_number
+				SELECT ci.id, ci.number, cn.id, cn.credit_note_number, cn.journal_entry_id
 				FROM finance_invoices.cancelled_invoices ci
 				JOIN finance_creditnotes.credit_notes cn ON cn.id = ci.credit_note_id
-				WHERE ci.posted_invoice_id = $1`, id).Scan(&cid, &cNum, &cnID, &cnNum)
+				WHERE ci.posted_invoice_id = $1`, id).Scan(&cid, &cNum, &cnID, &cnNum, &cnJEID)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return nil, err
 			}
@@ -145,6 +163,11 @@ func Install(app *core.App) error {
 						Label: "Credit Note (will be deleted)",
 						Value: fmt.Sprintf("%s (#%d)", cnNum, cnID),
 						Href:  sourceDocDetailHref(app, financecreditnotes.CreditNoteSourceDocType, cnID),
+					},
+					financeaccounts.DependentDoc{
+						Label: "Credit Note Journal Entry (will be deleted)",
+						Value: fmt.Sprintf("Journal Entry #%d", cnJEID),
+						Href:  fmt.Sprintf("/dashboard/finance/journal-entries/%d", cnJEID),
 					},
 				)
 			}

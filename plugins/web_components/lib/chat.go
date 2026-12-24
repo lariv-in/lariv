@@ -52,6 +52,11 @@ type ChatHITLResolved struct {
 	ID          string `json:"id"`
 	BindingName string `json:"binding_name"`
 	Approved    bool   `json:"approved"`
+	Pending     bool   `json:"pending,omitempty"`
+	Args        any    `json:"args,omitempty"`
+	HTML        string `json:"html,omitempty"`
+	Result      any    `json:"result,omitempty"`
+	Error       string `json:"error,omitempty"`
 }
 
 // ChatContextUsage describes token context consumption for the chat.

@@ -206,16 +206,24 @@ func (c *SessionChat) Stream(ctx context.Context) iter.Seq2[webcomponents.ChatMe
 					if !emitHITLRequest(p) {
 						return
 					}
-				case "hitl_resolved":
+				case "hitl_resolved", "hitl_result":
 					id, _ := p["id"].(string)
 					bindingName, _ := p["binding_name"].(string)
 					approved, _ := p["approved"].(bool)
+					pending, _ := p["pending"].(bool)
+					html, _ := p["html"].(string)
+					errMsg, _ := p["error"].(string)
 					if !yield(webcomponents.ChatMessage{
 						Type: "hitl_resolved",
 						HITLResolved: &webcomponents.ChatHITLResolved{
 							ID:          id,
 							BindingName: bindingName,
 							Approved:    approved,
+							Pending:     pending,
+							Args:        p["args"],
+							HTML:        html,
+							Result:      p["result"],
+							Error:       errMsg,
 						},
 					}, nil) {
 						return

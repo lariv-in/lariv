@@ -371,7 +371,7 @@ func TestJournalEntryDeletePreviewAndHITL(t *testing.T) {
 		t.Fatalf("render confirm_delete_journal_entry HTML: %v", err)
 	}
 	rendered := htmlBuf.String()
-	for _, want := range []string{"Delete journal entry #42", "Sales", "Accounts Receivable", "1000", "INV/26-27/7", "Cancelled Invoice (will be deleted)"} {
+	for _, want := range []string{"Delete journal entry #42", "Sales", "Source doc to delete", "source_docs #100", "Accounts Receivable", "1000", "INV/26-27/7", "Cancelled Invoice (will be deleted)"} {
 		if !strings.Contains(rendered, want) {
 			t.Fatalf("formatted HTML missing %q:\n%s", want, rendered)
 		}
@@ -379,8 +379,22 @@ func TestJournalEntryDeletePreviewAndHITL(t *testing.T) {
 
 	// Immutable entry preview reports can_delete=false and empty slices (not nil).
 	sample.JournalIsMutable = false
+	sample.HasDeleteHandler = false
 	sample.Lines = nil
 	sample.DependentDocs = nil
+	comp, err = delBinding.Format(context.Background(), app, []any{map[string]any{"id": int64(42)}})
+	if err != nil {
+		t.Fatalf("confirm_delete_journal_entry.Format (no handler/deps): %v", err)
+	}
+	htmlBuf.Reset()
+	if err := comp.Render(context.Background(), &htmlBuf); err != nil {
+		t.Fatalf("render confirm_delete_journal_entry HTML (no handler/deps): %v", err)
+	}
+	for _, want := range []string{"Source doc (no delete handler)", "Dependent items to delete", "None", "immutable"} {
+		if !strings.Contains(htmlBuf.String(), want) {
+			t.Fatalf("formatted HTML missing %q:\n%s", want, htmlBuf.String())
+		}
+	}
 	res, err = scriptenv.Run(ctx, reg, `return lariv.preview_delete_journal_entry({ id = 42 })`, scriptenv.DefaultLimits)
 	if err != nil {
 		t.Fatalf("preview immutable: %v", err)

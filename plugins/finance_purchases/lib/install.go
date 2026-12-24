@@ -90,10 +90,32 @@ func Install(app *core.App) error {
 			return generatePostedPurchaseJournalEntryItems(ctx, app, tx, id)
 		},
 		DeleteSourceDoc: func(ctx context.Context, tx pgx.Tx, id int64) error {
+			var revJEID, revSDID int64
+			err := tx.QueryRow(ctx, `
+				SELECT cp.reversed_journal_entry_id, je.source_doc_id
+				FROM finance_purchases.cancelled_purchases cp
+				JOIN finance_accounts.journal_entries je ON je.id = cp.reversed_journal_entry_id
+				WHERE cp.posted_purchase_id = $1`, id).Scan(&revJEID, &revSDID)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
 			if _, err := tx.Exec(ctx, `DELETE FROM finance_purchases.cancelled_purchases WHERE posted_purchase_id = $1`, id); err != nil {
 				return err
 			}
-			_, err := tx.Exec(ctx, `DELETE FROM finance_purchases.posted_purchases WHERE id = $1`, id)
+			if err == nil && revJEID > 0 {
+				if _, err := tx.Exec(ctx, `DELETE FROM finance_accounts.journal_entry_items WHERE journal_entry_id = $1`, revJEID); err != nil {
+					return err
+				}
+				if _, err := tx.Exec(ctx, `DELETE FROM finance_accounts.journal_entries WHERE id = $1`, revJEID); err != nil {
+					return err
+				}
+				if revSDID > 0 {
+					if _, err := tx.Exec(ctx, `DELETE FROM finance_accounts.source_docs WHERE id = $1`, revSDID); err != nil {
+						return err
+					}
+				}
+			}
+			_, err = tx.Exec(ctx, `DELETE FROM finance_purchases.posted_purchases WHERE id = $1`, id)
 			return err
 		},
 		DependentDocs: func(ctx context.Context, id int64) ([]financeaccounts.DependentDoc, error) {
@@ -101,20 +123,27 @@ func Install(app *core.App) error {
 			if err != nil {
 				return nil, err
 			}
-			var cid int64
+			var cid, revJEID int64
 			var cnum string
-			err = pool.QueryRow(ctx, `SELECT id, internal_number FROM finance_purchases.cancelled_purchases WHERE posted_purchase_id = $1`, id).Scan(&cid, &cnum)
+			err = pool.QueryRow(ctx, `SELECT id, internal_number, reversed_journal_entry_id FROM finance_purchases.cancelled_purchases WHERE posted_purchase_id = $1`, id).Scan(&cid, &cnum, &revJEID)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil, nil
 			}
 			if err != nil {
 				return nil, err
 			}
-			return []financeaccounts.DependentDoc{{
-				Label: "Cancelled Purchase (will be deleted)",
-				Value: fmt.Sprintf("%s (#%d)", cnum, cid),
-				Href:  routePath(app, nameCancelledDetail, "id", strconv.FormatInt(cid, 10)),
-			}}, nil
+			return []financeaccounts.DependentDoc{
+				{
+					Label: "Cancelled Purchase (will be deleted)",
+					Value: fmt.Sprintf("%s (#%d)", cnum, cid),
+					Href:  routePath(app, nameCancelledDetail, "id", strconv.FormatInt(cid, 10)),
+				},
+				{
+					Label: "Purchase Reversal Journal Entry (will be deleted)",
+					Value: fmt.Sprintf("Journal Entry #%d", revJEID),
+					Href:  fmt.Sprintf("/dashboard/finance/journal-entries/%d", revJEID),
+				},
+			}, nil
 		},
 	}, "finance_accounts", "source_docs", PostedPurchaseSourceDocType)
 

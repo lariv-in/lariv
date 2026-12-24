@@ -337,8 +337,17 @@ func TestHITLIntegrationViaScriptEnvAndSessionChat(t *testing.T) {
 		t.Fatalf("expected hitl_resolved, got %s", resolvedMsg.Type)
 	}
 	resPayload := resolvedMsg.Payload.(map[string]any)
-	if resPayload["binding_name"] != "dangerous_op" || resPayload["approved"] != true {
+	if resPayload["binding_name"] != "dangerous_op" || resPayload["approved"] != true || resPayload["pending"] != true || resPayload["html"] != "<div>Run dangerous_op</div>" {
 		t.Fatalf("unexpected hitl_resolved payload: %v", resPayload)
+	}
+
+	resultMsg := <-ch
+	if resultMsg.Type != "hitl_result" {
+		t.Fatalf("expected hitl_result, got %s", resultMsg.Type)
+	}
+	resultPayload := resultMsg.Payload.(map[string]any)
+	if resultPayload["binding_name"] != "dangerous_op" || resultPayload["pending"] != false || resultPayload["result"] != "ran:x" || resultPayload["html"] != "<div>Run dangerous_op</div>" {
+		t.Fatalf("unexpected hitl_result payload: %v", resultPayload)
 	}
 
 	if err := <-errCh; err != nil {
@@ -426,8 +435,15 @@ func TestHITLReplayOnReconnectAndClearOnResolveOrExpire(t *testing.T) {
 	}
 
 	resolved := <-got
-	if resolved.Type != "hitl_resolved" || resolved.HITLResolved == nil || !resolved.HITLResolved.Approved {
-		t.Fatalf("expected approved hitl_resolved, got %+v", resolved)
+	if resolved.Type != "hitl_resolved" || resolved.HITLResolved == nil || !resolved.HITLResolved.Approved || !resolved.HITLResolved.Pending {
+		t.Fatalf("expected pending approved hitl_resolved, got %+v", resolved)
+	}
+	completed := <-got
+	if completed.Type != "hitl_resolved" || completed.HITLResolved == nil || !completed.HITLResolved.Approved || completed.HITLResolved.Pending || completed.HITLResolved.HTML != "<div>Delete quotation</div>" {
+		t.Fatalf("expected completed hitl_resolved, got %+v", completed)
+	}
+	if rm, ok := completed.HITLResolved.Result.(map[string]any); !ok || rm["deleted"] != true || rm["id"] != int64(5) {
+		t.Fatalf("unexpected completed HITL result: %#v", completed.HITLResolved.Result)
 	}
 	if err := <-done; err != nil {
 		t.Fatalf("run_script error: %v", err)

@@ -117,6 +117,23 @@ func installHITLHooks(app *core.App, hub *TurnHub) {
 						"id":           ev.ID,
 						"binding_name": ev.BindingName,
 						"approved":     ev.Approved,
+						"pending":      ev.Approved,
+						"html":         ev.HTML,
+						"args":         ev.Args,
+					},
+				})
+			case "hitl_result":
+				hub.Broadcast(ev.SessionID, TurnStreamMsg{
+					Type: "hitl_result",
+					Payload: map[string]any{
+						"id":           ev.ID,
+						"binding_name": ev.BindingName,
+						"approved":     true,
+						"pending":      false,
+						"html":         ev.HTML,
+						"args":         ev.Args,
+						"result":       ev.Result,
+						"error":        ev.Error,
 					},
 				})
 			}

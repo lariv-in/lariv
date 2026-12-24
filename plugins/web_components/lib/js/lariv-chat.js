@@ -706,12 +706,102 @@ class LarivChat extends HTMLElement {
       if (this._hitlArea) this._hitlArea.innerHTML = "";
       return;
     }
-    const status = p.approved ? "ran" : "denied";
-    card.style.cssText = "border-radius:0.375rem;border:1px solid var(--lariv-base-300, #e5e7eb);padding:0.5rem;font-size:0.8125rem;";
-    card.innerHTML = "";
-    const code = document.createElement("code");
-    code.textContent = p.binding_name || "";
-    card.append(code, document.createTextNode(` — ${status}`));
+
+    const name = p.binding_name || "";
+    let stateLabel = "denied";
+    if (p.approved) {
+      if (p.pending) {
+        stateLabel = "running";
+      } else if (p.error) {
+        stateLabel = "failed";
+      } else {
+        stateLabel = "ran";
+      }
+    }
+
+    const det = document.createElement("details");
+    const sum = document.createElement("summary");
+    sum.style.cssText = "cursor:pointer;font-size:0.75rem;opacity:0.8;";
+    sum.textContent = name ? `HITL ${stateLabel}: ${name}` : `HITL ${stateLabel}`;
+
+    const body = document.createElement("div");
+    body.style.cssText = "padding:0.375rem 0 0 0.5rem;display:flex;flex-direction:column;gap:0.375rem;font-size:0.75rem;";
+
+    if (id) {
+      const idEl = document.createElement("div");
+      idEl.style.cssText = "font-size:0.7rem;opacity:0.65;";
+      idEl.textContent = "ID ";
+      const code = document.createElement("code");
+      code.textContent = id;
+      idEl.appendChild(code);
+      body.appendChild(idEl);
+    }
+
+    const argsSection = document.createElement("div");
+    argsSection.style.cssText = "display:flex;flex-direction:column;gap:0.25rem;";
+    const argsHeader = document.createElement("div");
+    argsHeader.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:0.5rem;";
+    const argsLabel = document.createElement("div");
+    argsLabel.style.cssText = "font-size:0.7rem;font-weight:600;opacity:0.75;";
+    argsLabel.textContent = "Arguments";
+    argsHeader.appendChild(argsLabel);
+
+    const hasHTML = typeof p.html === "string" && p.html !== "";
+    const argsPre = document.createElement("pre");
+    argsPre.style.cssText = "white-space:pre-wrap;word-break:break-word;margin:0;padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-base-300, #e5e7eb);font-size:0.75rem;overflow-x:auto;";
+    argsPre.textContent = this.formatPayload(p.args);
+
+    if (hasHTML) {
+      const htmlBox = document.createElement("div");
+      htmlBox.style.cssText = "padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-base-300, #e5e7eb);font-size:0.75rem;background:var(--lariv-base-100, #fff);";
+      fragmentFromResponse(200, p.html).then(({ nodes }) => {
+        htmlBox.replaceChildren(...nodes);
+      });
+      argsPre.hidden = true;
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.textContent = "Raw JSON";
+      toggle.style.cssText = "height:1.375rem;padding:0 0.5rem;border:1px solid var(--lariv-base-300, #e5e7eb);border-radius:0.25rem;background:transparent;color:inherit;font:inherit;font-size:0.6875rem;font-weight:500;cursor:pointer;flex:none;";
+      toggle.addEventListener("click", () => {
+        const showingRaw = !argsPre.hidden;
+        argsPre.hidden = showingRaw;
+        htmlBox.hidden = !showingRaw;
+        toggle.textContent = showingRaw ? "Raw JSON" : "Formatted";
+      });
+      argsHeader.appendChild(toggle);
+      argsSection.append(argsHeader, htmlBox, argsPre);
+      body.appendChild(argsSection);
+    } else if (argsPre.textContent) {
+      argsSection.append(argsHeader, argsPre);
+      body.appendChild(argsSection);
+    }
+
+    if (!p.pending) {
+      const respSection = document.createElement("div");
+      respSection.style.cssText = "display:flex;flex-direction:column;gap:0.25rem;";
+      const respLabel = document.createElement("div");
+      respLabel.style.cssText = "font-size:0.7rem;font-weight:600;opacity:0.75;";
+      respLabel.textContent = "Response";
+      respSection.appendChild(respLabel);
+
+      if (!p.approved || p.error) {
+        const errBox = document.createElement("div");
+        errBox.style.cssText = "padding:0.375rem 0.5rem;border-radius:0.25rem;border:1px solid color-mix(in srgb, var(--lariv-error, #ef4444) 45%, transparent);background:color-mix(in srgb, var(--lariv-error, #ef4444) 8%, transparent);color:var(--lariv-error, #ef4444);font-size:0.75rem;";
+        errBox.textContent = p.error || "action denied by user";
+        respSection.appendChild(errBox);
+      } else {
+        const resStr = this.formatPayload(p.result);
+        const resPre = document.createElement("pre");
+        resPre.style.cssText = "white-space:pre-wrap;word-break:break-word;margin:0;padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-base-300, #e5e7eb);font-size:0.75rem;overflow-x:auto;";
+        resPre.textContent = resStr || "null";
+        respSection.appendChild(resPre);
+      }
+      body.appendChild(respSection);
+    }
+
+    det.append(sum, body);
+    card.style.cssText = "border-radius:0.375rem;border:1px solid var(--lariv-base-300, #e5e7eb);padding:0.375rem 0.5rem;font-size:0.75rem;";
+    card.replaceChildren(det);
   }
 
   addAttachment(file) {

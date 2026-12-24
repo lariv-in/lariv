@@ -191,10 +191,15 @@ func formatDeleteJournalEntryHITL(ctx context.Context, a *core.App, args []any) 
 	} else if p.SourceDocID > 0 {
 		srcSummary = fmt.Sprintf("%s #%d", srcSummary, p.SourceDocID)
 	}
+	srcLabel := "Source doc (no delete handler)"
+	if p.HasDeleteHandler {
+		srcLabel = "Source doc to delete"
+	}
 	b.WriteString(renderKVRows([][2]string{
 		{"Journal", fmt.Sprintf("%s (#%d, mutable: %t)", p.JournalName, p.JournalID, p.JournalIsMutable)},
 		{"Date", p.Datetime.In(loc).Format(time.RFC3339)},
-		{"Source doc", srcSummary},
+		{srcLabel, srcSummary},
+		{"Source doc record (will be deleted)", fmt.Sprintf("source_docs #%d", p.SourceDocRecordID)},
 	}))
 	if len(p.Lines) > 0 {
 		b.WriteString(`<div style="font-weight:600;margin-top:0.125rem;">Lines to delete</div>`)
@@ -207,8 +212,9 @@ func formatDeleteJournalEntryHITL(ctx context.Context, a *core.App, args []any) 
 		}
 		b.WriteString(`</tbody></table>`)
 	}
+	b.WriteString(`<div style="font-weight:600;margin-top:0.125rem;">Dependent items to delete</div>`)
 	if len(p.DependentDocs) > 0 {
-		b.WriteString(`<div style="font-weight:600;margin-top:0.125rem;">Dependent items to delete</div><ul style="margin:0;padding-left:1.1rem;">`)
+		b.WriteString(`<ul style="margin:0;padding-left:1.1rem;">`)
 		for _, d := range p.DependentDocs {
 			if d.Href != "" {
 				fmt.Fprintf(&b, `<li>%s: <a href="%s" style="color:var(--lariv-primary,#422ad5);text-decoration:underline;">%s</a></li>`, html.EscapeString(d.Label), html.EscapeString(d.Href), html.EscapeString(d.Value))
@@ -217,6 +223,8 @@ func formatDeleteJournalEntryHITL(ctx context.Context, a *core.App, args []any) 
 			}
 		}
 		b.WriteString(`</ul>`)
+	} else {
+		b.WriteString(`<div style="opacity:0.7;">None</div>`)
 	}
 	b.WriteString(`</div>`)
 	return htmlComponent(b.String()), nil
