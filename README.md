@@ -2,45 +2,37 @@
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/lariv-in/lariv.svg)](https://pkg.go.dev/github.com/lariv-in/lariv)
 
-Lariv is a modular, plugin-based web application framework for Go. It features dynamic registry-based layouts, hot-reloadable plugin features, transactional views, and database schema migrations managed per plugin.
+Lariv is a modular, plugin-based web application framework for Go. Everything is wired on the `core.App` bus through dependency-sorted `Provide → Register → Run` phases—supporting static binaries, dynamically loaded `.so` plugins, PostgreSQL (`pgx`) with per-plugin migrations, Lucene-style search, named HTML fragments, and native web components.
 
-For a detailed bootstrapping guide, check out the [Lariv Quickstart Guide](https://pkg.go.dev/github.com/lariv-in/lariv/docs/quickstart).
+> Requires **Go 1.27+** (generic methods on `core.App`).
 
 ## Quickstart
 
+### 1. Database Setup (PostgreSQL)
 
-### Database Setup (PostgreSQL)
+Install and start PostgreSQL, then create a user and database:
 
-To use PostgreSQL with Lariv:
+```bash
+# Linux (Ubuntu/Debian)
+sudo apt update && sudo apt install postgresql postgresql-contrib
+sudo systemctl start postgresql
 
-1. **Install PostgreSQL**:
-   - **Linux (Ubuntu/Debian)**: Run `sudo apt update && sudo apt install postgresql postgresql-contrib`
-   - **macOS**: Run `brew install postgresql`
-   - **Windows**: Download and run the installer from the [PostgreSQL Official Downloads Page](https://www.postgresql.org/download/).
+# macOS
+brew install postgresql
+brew services start postgresql
+```
 
-2. **Start the PostgreSQL Service**:
-   - **Linux**: Run `sudo systemctl start postgresql`
-   - **macOS**: Run `brew services start postgresql`
+```bash
+sudo -u postgres psql
+```
 
-3. **Create a Database User and Database**:
-   Access the PostgreSQL prompt:
-   - **Linux/macOS**: Run:
-     ```bash
-     sudo -u postgres psql
-     ```
-   - **Windows**: Launch **SQL Shell (psql)** from the Start Menu, or open Command Prompt/PowerShell and run:
-     ```cmd
-     psql -U postgres
-     ```
-     *(If `psql` is not in your system PATH, run it from the installation directory, e.g., `"C:\Program Files\PostgreSQL\<version>\bin\psql.exe" -U postgres`)*
-   Run the following SQL commands to create a user and database:
-   ```sql
-   CREATE USER lariv_user WITH PASSWORD 'secure_password';
-   CREATE DATABASE lariv_db OWNER lariv_user;
-   \q
-   ```
+```sql
+CREATE USER lariv_user WITH PASSWORD 'secure_password';
+CREATE DATABASE lariv_db OWNER lariv_user;
+\q
+```
 
-Create a empty go project named lariv_test
+### 2. Create a Go Project
 
 ```bash
 mkdir lariv_test
@@ -49,50 +41,31 @@ go mod init lariv_test
 go get github.com/lariv-in/lariv@latest
 ```
 
-Create an empty main.go, and an empty config.toml file
-
-```bash
-touch main.go
-touch config.toml
-```
-
-In config.toml, put the following to connect with the postgres server configured above:
+### 3. Add `config.toml`
 
 ```toml
-Debug = true
-DBType = "Postgres"
-Address = ":42069"
+[pgdb]
+DSN = "postgres://lariv_user:secure_password@localhost:5432/lariv_db?sslmode=disable"
+defaultCountry = "IN"
 
-[PostgresConfig]
-  DSN = "host=localhost user=lariv_user password=secure_password dbname=lariv_db port=5432 sslmode=disable TimeZone=Asia/Kolkata"
+[http_server]
+Network = "tcp"
+Address = "0.0.0.0:42069"
 
-[plugins.p_pwa]
-  # If set, /serviceworker.js will serve this file. If empty, p_pwa serves a minimal default.
-  serviceWorkerPath = ""
+[web_components]
+defaultCountry = "IN"
 
-  # If set, /offline will render this view key. If empty, p_pwa serves a minimal offline HTML page.
-  offlineViewName = ""
-
-  staticDir = "./pwa_static/"
-
-  PWA_APP_NAME = "Lariv Test"
-  PWA_APP_DESCRIPTION = "Test app for lariv"
-  PWA_APP_THEME_COLOR = "#0A0302"
-  PWA_APP_BACKGROUND_COLOR = "#ffffff"
-  PWA_APP_DISPLAY = "standalone"
-  PWA_APP_SCOPE = "/"
-  PWA_APP_ORIENTATION = "any"
-  PWA_APP_START_URL = "/"
-  PWA_APP_STATUS_BAR_COLOR = "default"
-  PWA_APP_DIR = "ltr"
-  PWA_APP_LANG = "en-US"
-
-[plugins.p_users]
-adminEmail = "superadmin@test.com"
-adminPassword = "SuperadminPassword1234"
+[users]
+# Optional: leave empty to generate ephemeral keys per process in dev.
+# For production, provide base64-encoded 64-byte keys.
+signingKey = ""
+jwtIssuer = ""
+defaultTimezone = "Asia/Kolkata"
 ```
 
-To initialize a Lariv application by registering active plugins, loading configuration values from a TOML file, and executing the CLI entrypoint, put the following in main.go
+### 4. Add `main.go`
+
+Plugins and phases are topologically sorted automatically from their declared dependencies, so the order passed to `core.Run` does not matter:
 
 ```go
 package main
@@ -100,53 +73,74 @@ package main
 import (
 	"log"
 
-	"github.com/lariv-in/lariv"
-	"github.com/lariv-in/lariv/plugins/p_dashboard"
-	"github.com/lariv-in/lariv/plugins/p_users"
-	"github.com/lariv-in/lariv/registry"
+	"github.com/lariv-in/lariv/core"
+	commands "github.com/lariv-in/lariv/plugins/commands/lib"
+	config "github.com/lariv-in/lariv/plugins/config/lib"
+	dashboard "github.com/lariv-in/lariv/plugins/dashboard/lib"
+	html_template "github.com/lariv-in/lariv/plugins/html_template/lib"
+	http_server "github.com/lariv-in/lariv/plugins/http_server/lib"
+	lariv_codemirror "github.com/lariv-in/lariv/plugins/lariv_codemirror/lib"
+	migration "github.com/lariv-in/lariv/plugins/migration/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
+	users "github.com/lariv-in/lariv/plugins/users/lib"
+	web_components "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 func main() {
-	// 1. Register the list of active plugins to load into the application kernel.
-	plugins := []registry.Pair[string, lariv.Plugin]{
-		p_dashboard.GetPlugin(),
-		p_users.GetPlugin(),
-	}
-	// Load database settings, server addresses, and plugin parameters from config.toml.
-	app, err := lariv.NewBuilder().AddPlugins(plugins).LoadConfigFromFile("config.toml")
+	err := core.Run(
+		html_template.GetPlugin(),
+		config.GetPlugin(),
+		commands.GetPlugin(),
+		pgdb.GetPlugin(),
+		migration.GetPlugin(),
+		http_server.GetPlugin(),
+		web_components.GetPlugin(),
+		lariv_codemirror.GetPlugin(),
+		users.GetPlugin(),
+		dashboard.GetPlugin(),
+	)
 	if err != nil {
-		log.Fatalf("failed loading configuration file: %v", err)
-	}
-
-	// 2. Run the Cobra CLI bootstrapper.
-	if err := app.Start(); err != nil {
-		log.Fatalf("failed executing application entry: %v", err)
+		log.Fatal(err)
 	}
 }
 ```
 
-To run, 
+### 5. Run Migrations, Create a Superuser, and Serve
 
 ```bash
 go mod tidy
-go run main.go generate
-go run main.go
+go run . createsuperuser \
+  --name "Admin" \
+  --email "superadmin@test.com" \
+  --phone "+919000000000" \
+  --password "SuperadminPassword1234"
+go run . serve
 ```
 
-You can now login using the following credentials:
+Open `http://localhost:42069` and sign in with the credentials you created.
 
-Email: superadmin@test.com
-Password: SuperadminPassword1234
+> For a minimal stack with **no database required**, see Example 1 in [`core/README.md`](./core/README.md) (`config`, `commands`, and `http_server` only).
 
+## Architecture
 
-## Features
+- **`core` Runtime** ([`core/README.md`](./core/README.md)): Validates plugin and phase UUID fingerprints, topologically sorts plugins and phases (`Provide → Register → Run`), executes `Begin`, and unwinds `End` in LIFO order over a shared `*core.App` bus.
+- **Infrastructure Plugins**: `config`, `commands`, `pgdb`, `migration`, `http_server`, `html_template`, `web_components`, `dashboard`, `net_rpc`, `phase_stream`, and `script_env`.
+- **Feature & Suite Plugins** ([`plugins/README.md`](./plugins/README.md)): 74 modular plugins spanning authentication (`users`, `otp`), content & storage (`filesystem`, `website`, `documents`, `blog`, `mdbook`), AI (`llm_assistant`), CRM, inventory, HR, and finance suites, plus `*_script_env` Lua adapters.
 
-- **Plugin Registries**: Package database models, pages, API routes, and configs inside modular plugin boundaries.
-- **Transactional View Layers**: Compose request pipelines with built-in or custom middleware layers to handle detail loading, form updates, and deletions.
-- **Goose Migrations**: Keep SQL database migrations decoupled and isolated inside plugin subdirectory systems.
+## Documentation
 
-## Next Steps & Documentation
+- [Core Runtime & Phases](https://pkg.go.dev/github.com/lariv-in/lariv/core) (`./core/README.md`)
+- [Plugin Index](https://pkg.go.dev/github.com/lariv-in/lariv/plugins) (`./plugins/README.md`)
+- [HTTP Server & Fragments](https://pkg.go.dev/github.com/lariv-in/lariv/plugins/http_server)
+- [Database & Lucene Search](https://pkg.go.dev/github.com/lariv-in/lariv/plugins/pgdb)
+- [Schema Migrations](https://pkg.go.dev/github.com/lariv-in/lariv/plugins/migration)
+- [Users & Auth](https://pkg.go.dev/github.com/lariv-in/lariv/plugins/users)
+- [Website & GrapesJS](https://pkg.go.dev/github.com/lariv-in/lariv/plugins/website)
+- [Filesystem](https://pkg.go.dev/github.com/lariv-in/lariv/plugins/filesystem)
+- [Dashboard](https://pkg.go.dev/github.com/lariv-in/lariv/plugins/dashboard)
+- [LLM Assistant](https://pkg.go.dev/github.com/lariv-in/lariv/plugins/llm_assistant)
+- [OTP](https://pkg.go.dev/github.com/lariv-in/lariv/plugins/otp)
 
-For detailed package documentation and guides, check out:
-- [Lariv Quickstart Guide](https://pkg.go.dev/github.com/lariv-in/lariv/docs/quickstart): Detailed guide on bootstrapping and building modular plugins.
-- [Lariv Documentation Package](https://pkg.go.dev/github.com/lariv-in/lariv/docs): Explains the application directory structure, standard plugin files (`app.go`, `config.go`, `pages.go`, `migrations.go`, `routes.go`, `models.go`, `views.go`, `commands.go`), and architectural concepts (`layers.go`, `components.go`, `querypatchers.go`).
+## License
+
+MIT — see [LICENSE](./LICENSE).

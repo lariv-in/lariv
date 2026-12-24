@@ -431,6 +431,7 @@ class LarivChat extends HTMLElement {
         }
         break;
       case "hitl_request":
+        this.setState("running");
         if (msg.hitl_request) this.renderHITL(msg.hitl_request);
         break;
       case "hitl_resolved":
@@ -623,6 +624,9 @@ class LarivChat extends HTMLElement {
   }
 
   renderHITL(p) {
+    if (p.id && this.shadowRoot.querySelector(`[data-hitl-card="${CSS.escape(p.id)}"]`)) {
+      return;
+    }
     const container = this.ensureWorkGroup() || this._hitlArea;
     const box = document.createElement("div");
     box.setAttribute("data-hitl-card", p.id || "");

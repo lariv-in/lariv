@@ -345,6 +345,120 @@ func TestHITLIntegrationViaScriptEnvAndSessionChat(t *testing.T) {
 	}
 }
 
+func TestHITLReplayOnReconnectAndClearOnResolveOrExpire(t *testing.T) {
+	app := &core.App{}
+	if err := scriptenv.Install(app); err != nil {
+		t.Fatal(err)
+	}
+	hub := NewTurnHub()
+	app.SetItem(hub, busNamespace, busTurnHub)
+	installHITLHooks(app, hub)
+	installBuiltinTools(app)
+
+	regHITL, _ := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl")
+	regHITL(scriptenv.HITLBinding{
+		Name: "delete_quotation",
+		Doc:  "delete_quotation({ id }) -> { deleted, id } // requires human approval",
+		Run: func(_ context.Context, _ *core.App, _ *int64, args []any) (any, error) {
+			return map[string]any{"deleted": true, "id": args[0].(map[string]any)["id"]}, nil
+		},
+	})
+
+	const sessionID = int64(77)
+	initialCh, unsubInitial := hub.Subscribe(sessionID)
+
+	runDef, _ := GetTool(app, "run_script")
+	done := make(chan error, 1)
+	go func() {
+		_, err := runDef.Execute(context.Background(), app, ToolContext{
+			SessionID: sessionID,
+			UserID:    1,
+			Role:      "admin",
+		}, json.RawMessage(`{"source":"return lariv.delete_quotation({ id = 5 })"}`))
+		done <- err
+	}()
+
+	reqMsg := <-initialCh
+	if reqMsg.Type != "hitl_request" {
+		t.Fatalf("expected hitl_request, got %s", reqMsg.Type)
+	}
+	unsubInitial() // Simulate page refresh closing the original WebSocket.
+
+	// Reconnecting client should immediately receive the pending hitl_request.
+	chat := NewSessionChat(app, nil, hub, usersLib.Actor{UserID: 1, Role: "admin"}, sessionID)
+	streamCtx, cancelStream := context.WithCancel(context.Background())
+	defer cancelStream()
+
+	got := make(chan webcomponents.ChatMessage, 4)
+	go func() {
+		for msg, err := range chat.Stream(streamCtx) {
+			if err != nil {
+				t.Errorf("Stream error: %v", err)
+				return
+			}
+			got <- msg
+		}
+	}()
+
+	replayed := <-got
+	if replayed.Type != "hitl_request" || replayed.HITLRequest == nil {
+		t.Fatalf("expected replayed hitl_request, got %+v", replayed)
+	}
+	if replayed.HITLRequest.BindingName != "delete_quotation" {
+		t.Fatalf("unexpected binding_name: %q", replayed.HITLRequest.BindingName)
+	}
+
+	if err := chat.Send(context.Background(), webcomponents.ChatInput{
+		HITLID:      replayed.HITLRequest.ID,
+		HITLApprove: true,
+	}); err != nil {
+		t.Fatalf("Send approve: %v", err)
+	}
+
+	resolved := <-got
+	if resolved.Type != "hitl_resolved" || resolved.HITLResolved == nil || !resolved.HITLResolved.Approved {
+		t.Fatalf("expected approved hitl_resolved, got %+v", resolved)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("run_script error: %v", err)
+	}
+	cancelStream()
+
+	// After resolution, a fresh subscribe should see no pending HITL requests.
+	_, pendingAfterResolve, unsubAfter := hub.SubscribeWithPending(sessionID)
+	unsubAfter()
+	if len(pendingAfterResolve) != 0 {
+		t.Fatalf("expected 0 pending HITL after resolve, got %d", len(pendingAfterResolve))
+	}
+
+	// Cancelling a pending HITL request should clear it via OnStatus("expired").
+	expireCtx, cancelExpire := context.WithCancel(context.Background())
+	waitCh, unsubWait := hub.Subscribe(sessionID)
+	expireDone := make(chan error, 1)
+	go func() {
+		_, err := runDef.Execute(expireCtx, app, ToolContext{
+			SessionID: sessionID,
+			UserID:    1,
+			Role:      "admin",
+		}, json.RawMessage(`{"source":"return lariv.delete_quotation({ id = 9 })"}`))
+		expireDone <- err
+	}()
+	if msg := <-waitCh; msg.Type != "hitl_request" {
+		t.Fatalf("expected hitl_request before expire, got %s", msg.Type)
+	}
+	unsubWait()
+	cancelExpire()
+	if err := <-expireDone; err == nil {
+		t.Fatal("expected error from canceled HITL request")
+	}
+
+	_, pendingAfterExpire, unsubExpire := hub.SubscribeWithPending(sessionID)
+	unsubExpire()
+	if len(pendingAfterExpire) != 0 {
+		t.Fatalf("expected 0 pending HITL after expire, got %d", len(pendingAfterExpire))
+	}
+}
+
 func TestToChatMessageViewsMarkdownAndSkipHTML(t *testing.T) {
 	raw := []MessageWithParts{
 		{

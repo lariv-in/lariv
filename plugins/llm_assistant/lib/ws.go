@@ -48,8 +48,29 @@ func (c *SessionChat) Stream(ctx context.Context) iter.Seq2[webcomponents.ChatMe
 			yield(webcomponents.ChatMessage{}, errors.New("turn hub not initialized"))
 			return
 		}
-		ch, cancelSub := c.hub.Subscribe(c.sessionID)
+		ch, pending, cancelSub := c.hub.SubscribeWithPending(c.sessionID)
 		defer cancelSub()
+
+		emitHITLRequest := func(p map[string]any) bool {
+			id, _ := p["id"].(string)
+			bindingName, _ := p["binding_name"].(string)
+			return yield(webcomponents.ChatMessage{
+				Type: "hitl_request",
+				HITLRequest: &webcomponents.ChatHITLRequest{
+					ID:          id,
+					BindingName: bindingName,
+					Args:        p["args"],
+				},
+			}, nil)
+		}
+
+		for _, m := range pending {
+			if p, _ := m.Payload.(map[string]any); p != nil {
+				if !emitHITLRequest(p) {
+					return
+				}
+			}
+		}
 
 		var thoughtBuf strings.Builder
 		var textBuf strings.Builder
@@ -180,16 +201,7 @@ func (c *SessionChat) Stream(ctx context.Context) iter.Seq2[webcomponents.ChatMe
 						return
 					}
 				case "hitl_request":
-					id, _ := p["id"].(string)
-					bindingName, _ := p["binding_name"].(string)
-					if !yield(webcomponents.ChatMessage{
-						Type: "hitl_request",
-						HITLRequest: &webcomponents.ChatHITLRequest{
-							ID:          id,
-							BindingName: bindingName,
-							Args:        p["args"],
-						},
-					}, nil) {
+					if !emitHITLRequest(p) {
 						return
 					}
 				case "hitl_resolved":

@@ -9,11 +9,12 @@ import (
 	imodels "google.golang.org/genai/interactions/models/interactions"
 )
 
-// TurnHub coordinates active turns, cancellation, WebSocket subscribers, and cached turn setup.
+// TurnHub coordinates active turns, cancellation, WebSocket subscribers, pending HITL requests, and cached turn setup.
 type TurnHub struct {
-	mu      sync.Mutex
-	cancels map[int64]context.CancelFunc
-	subs    map[int64]map[chan TurnStreamMsg]struct{}
+	mu          sync.Mutex
+	cancels     map[int64]context.CancelFunc
+	subs        map[int64]map[chan TurnStreamMsg]struct{}
+	pendingHITL map[int64][]TurnStreamMsg
 
 	cacheMu      sync.RWMutex
 	cachedPrefs  *Preferences
@@ -34,6 +35,7 @@ func NewTurnHub() *TurnHub {
 	return &TurnHub{
 		cancels:      map[int64]context.CancelFunc{},
 		subs:         map[int64]map[chan TurnStreamMsg]struct{}{},
+		pendingHITL:  map[int64][]TurnStreamMsg{},
 		cachedLimits: map[string]uint32{},
 	}
 }
@@ -160,14 +162,26 @@ func GetTurnHub(app *core.App) *TurnHub {
 // Subscribe registers a buffered event channel (size 64) for sessionID and
 // returns a cleanup callback that removes it when the subscriber disconnects.
 func (h *TurnHub) Subscribe(sessionID int64) (chan TurnStreamMsg, func()) {
+	ch, _, cancel := h.SubscribeWithPending(sessionID)
+	return ch, cancel
+}
+
+// SubscribeWithPending registers a buffered event channel (size 64) for
+// sessionID and atomically snapshots any currently pending hitl_request events.
+func (h *TurnHub) SubscribeWithPending(sessionID int64) (chan TurnStreamMsg, []TurnStreamMsg, func()) {
 	ch := make(chan TurnStreamMsg, 64)
 	h.mu.Lock()
 	if h.subs[sessionID] == nil {
 		h.subs[sessionID] = map[chan TurnStreamMsg]struct{}{}
 	}
 	h.subs[sessionID][ch] = struct{}{}
+	var pending []TurnStreamMsg
+	if list := h.pendingHITL[sessionID]; len(list) > 0 {
+		pending = make([]TurnStreamMsg, len(list))
+		copy(pending, list)
+	}
 	h.mu.Unlock()
-	return ch, func() {
+	return ch, pending, func() {
 		h.mu.Lock()
 		if m, ok := h.subs[sessionID]; ok {
 			delete(m, ch)
@@ -179,11 +193,61 @@ func (h *TurnHub) Subscribe(sessionID int64) (chan TurnStreamMsg, func()) {
 	}
 }
 
+// ClearPendingHITL removes a pending HITL request by id for sessionID.
+func (h *TurnHub) ClearPendingHITL(sessionID int64, id string) {
+	if h == nil || id == "" {
+		return
+	}
+	h.mu.Lock()
+	h.removePendingHITLLocked(sessionID, id)
+	h.mu.Unlock()
+}
+
+func (h *TurnHub) removePendingHITLLocked(sessionID int64, id string) {
+	list := h.pendingHITL[sessionID]
+	if len(list) == 0 {
+		return
+	}
+	out := list[:0]
+	for _, m := range list {
+		p, _ := m.Payload.(map[string]any)
+		if mid, _ := p["id"].(string); mid == id {
+			continue
+		}
+		out = append(out, m)
+	}
+	if len(out) == 0 {
+		delete(h.pendingHITL, sessionID)
+		return
+	}
+	h.pendingHITL[sessionID] = out
+}
+
 // Broadcast delivers msg to every active subscriber of sessionID without blocking;
-// slow subscribers drop messages once their 64-event buffer fills.
+// slow subscribers drop messages once their 64-event buffer fills. Pending
+// hitl_request events are retained until resolved, expired, or the turn ends.
 func (h *TurnHub) Broadcast(sessionID int64, msg TurnStreamMsg) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	switch msg.Type {
+	case "hitl_request":
+		if h.pendingHITL == nil {
+			h.pendingHITL = map[int64][]TurnStreamMsg{}
+		}
+		p, _ := msg.Payload.(map[string]any)
+		id, _ := p["id"].(string)
+		if id != "" {
+			h.removePendingHITLLocked(sessionID, id)
+		}
+		h.pendingHITL[sessionID] = append(h.pendingHITL[sessionID], msg)
+	case "hitl_resolved":
+		p, _ := msg.Payload.(map[string]any)
+		if id, _ := p["id"].(string); id != "" {
+			h.removePendingHITLLocked(sessionID, id)
+		}
+	case "turn_done", "error":
+		delete(h.pendingHITL, sessionID)
+	}
 	for ch := range h.subs[sessionID] {
 		select {
 		case ch <- msg:

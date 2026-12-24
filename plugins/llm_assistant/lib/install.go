@@ -83,6 +83,9 @@ func installHITLHooks(app *core.App, hub *TurnHub) {
 			return err
 		},
 		OnStatus: func(ctx context.Context, req scriptenv.HITLRequest) {
+			if hub != nil && req.Status != "pending" {
+				hub.ClearPendingHITL(req.SessionID, req.ID)
+			}
 			pool, err := dbPool(app)
 			if err != nil || pool == nil {
 				return

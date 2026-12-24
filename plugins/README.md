@@ -1,15 +1,15 @@
 # `plugins/`
 
-Index of all 70 Lariv plugins, grouped by dependency tier. Every plugin follows the documentation standard established in [`core/README.md`](../core/README.md): a local `README.md` (with Mermaid lifecycle/dependency diagram, bus keys, surface area, examples, and key design decisions), idiomatic GoDoc comments across `lib`, `main.go`, and `lib/fragments` (where present), and runnable `lib/example_test.go` examples.
+Index of all 74 Lariv plugins, grouped by dependency tier. Most plugins follow the documentation standard established in [`core/README.md`](../core/README.md): a local `README.md` (with Mermaid lifecycle/dependency diagram, bus keys, surface area, examples, and key design decisions), idiomatic GoDoc comments across `lib`, `main.go`, and `lib/fragments` (where present), and runnable `lib/example_test.go` examples.
 
 ## Suite Dependency Graph
 
 ```mermaid
 flowchart TD
-    I["Infrastructure (11)"] --> W["Web & Utility Libraries (9)"]
-    I --> P["Platform Services (12)"]
+    I["Infrastructure (11)"] --> W["Web & Utility Libraries (10)"]
+    I --> P["Platform Services (13)"]
     W --> P
-    P --> B["Business Entities & Apps (9)"]
+    P --> B["Business Entities & Apps (11)"]
     B --> F["Finance Suite (11)"]
     P --> H["HR Suite (6)"]
     B --> S["Script-Env Adapters (12)"]
@@ -33,7 +33,7 @@ flowchart TD
 | `lariv.pgdb` | [pgdb](./pgdb/README.md) |
 | `lariv.web_components` | [web_components](./web_components/README.md) |
 
-## Web & Utility Libraries (9)
+## Web & Utility Libraries (10)
 
 | Plugin | Directory |
 | :--- | :--- |
@@ -46,8 +46,9 @@ flowchart TD
 | `lariv.typst` | [lariv_typst](./lariv_typst/README.md) |
 | `lariv.codemirror` | [lariv_codemirror](./lariv_codemirror/README.md) |
 | `lariv.grapejs` | [lariv_grapejs](./lariv_grapejs/README.md) |
+| `lariv.mdbook_builder` | [lariv_mdbook](./lariv_mdbook) |
 
-## Platform Services (12)
+## Platform Services (13)
 
 | Plugin | Directory |
 | :--- | :--- |
@@ -56,6 +57,7 @@ flowchart TD
 | `lariv.documents_filesystem` | [documents_filesystem](./documents_filesystem/README.md) |
 | `lariv.filesystem_sync` | [filesystem_sync](./filesystem_sync/README.md) |
 | `lariv.filesystem_sync_archive` | [filesystem_sync_archive](./filesystem_sync_archive/README.md) |
+| `lariv.filesystem_sync_git` | [filesystem_sync_git](./filesystem_sync_git) |
 | `lariv.pwa` | [pwa](./pwa/README.md) |
 | `lariv.logging` | [logging](./logging/README.md) |
 | `lariv.otp` | [otp](./otp/README.md) |
@@ -64,7 +66,7 @@ flowchart TD
 | `lariv.llm_assistant` | [llm_assistant](./llm_assistant/README.md) |
 | `lariv.filesystem` | [filesystem](./filesystem/README.md) |
 
-## Business Entities & Productivity Apps (9)
+## Business Entities & Productivity Apps (11)
 
 | Plugin | Directory |
 | :--- | :--- |
@@ -77,6 +79,8 @@ flowchart TD
 | `lariv.inventory` | [inventory](./inventory/README.md) |
 | `lariv.tasks` | [tasks](./tasks/README.md) |
 | `lariv.website` | [website](./website/README.md) |
+| `lariv.blog` | [blog](./blog) |
+| `lariv.mdbook` | [mdbook](./mdbook) |
 
 ## Finance Suite (11)
 
