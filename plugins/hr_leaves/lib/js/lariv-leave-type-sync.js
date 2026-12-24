@@ -82,6 +82,7 @@ export class LarivLeaveTypeSync extends HTMLElement {
       const el = document.createElement("option");
       el.value = String(opt.code ?? "");
       el.textContent = String(opt.label ?? opt.code ?? "");
+      if (opt.description) el.setAttribute("description", String(opt.description));
       if (el.value === current && current !== "") matched = el;
       nodes.push(el);
     }

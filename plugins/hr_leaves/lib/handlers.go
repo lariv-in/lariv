@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
 	"github.com/lariv-in/lariv/plugins/hr_leaves/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -281,19 +283,20 @@ func loadUserDisplayLabel(ctx context.Context, pool *pgxpool.Pool, uid int64) st
 	return label
 }
 
-func formatLeaveTypeLabel(lt LeaveType, balances map[string]float64) string {
+func formatLeaveTypeDescription(lt LeaveType, balances map[string]float64) string {
 	if lt.AllowNegativeBalance {
-		return fmt.Sprintf("%s (unlimited)", lt.Name)
+		return "Unlimited"
 	}
-	return fmt.Sprintf("%s (%s available)", lt.Name, formatDays(balances[lt.Code]))
+	return fmt.Sprintf("%s available", formatDays(balances[lt.Code]))
 }
 
 func leaveTypeOptionsFromTypes(types []LeaveType, balances map[string]float64) []fragments.LeaveTypeOption {
 	out := make([]fragments.LeaveTypeOption, 0, len(types))
 	for _, lt := range types {
 		out = append(out, fragments.LeaveTypeOption{
-			Code:  lt.Code,
-			Label: formatLeaveTypeLabel(lt, balances),
+			Code:        lt.Code,
+			Label:       lt.Name,
+			Description: formatLeaveTypeDescription(lt, balances),
 		})
 	}
 	return out
@@ -876,6 +879,9 @@ func leaveMenu(path string) string {
 	if strings.Contains(path, "/rejected") {
 		return "leaves_rejected"
 	}
+	if strings.Contains(path, "/journal") {
+		return "leave_journal"
+	}
 	return "leave_applications"
 }
 
@@ -1019,7 +1025,7 @@ func formatEffectiveSummary(eff EffectiveAccrualConfig) string {
 		if eff.ScheduleMonth != nil {
 			m = *eff.ScheduleMonth
 		}
-		return fmt.Sprintf("%s yearly (month %d, day %s)%s", formatDays(eff.AccrualAmount), m, eff.ScheduleDay, capStr)
+		return fmt.Sprintf("%s/yr (%s/mo, month %d, day %s)%s", formatDays(eff.AccrualAmount), formatDays(MonthlyAccrualRate(eff)), m, eff.ScheduleDay, capStr)
 	}
 	return fmt.Sprintf("%s monthly (day %s)%s", formatDays(eff.AccrualAmount), eff.ScheduleDay, capStr)
 }
@@ -1307,4 +1313,494 @@ func employeeAllocationsRun(app *core.App, w http.ResponseWriter, r *http.Reques
 		return
 	}
 	http.Redirect(w, r, path(app, "employee_allocations", emp.ID)+"?ran=1", http.StatusSeeOther)
+}
+
+func leaveJournalSearchModel() *pgdb.Model {
+	return &pgdb.Model{
+		Schema:             "hr_leaves",
+		Table:              "hr_leave_journal",
+		DefaultSearchField: "note",
+		Fields: []pgdb.ModelField{
+			&pgdb.Field[int64]{Column: "id", Required: true, HasDef: true},
+			&pgdb.Field[*time.Time]{Column: "created_at"},
+			&pgdb.Field[int64]{Column: "user_id", Required: true},
+			&pgdb.Field[string]{Column: "leave_type", Required: true},
+			&pgdb.Field[*int64]{Column: "application_id"},
+			&pgdb.Field[time.Time]{Column: "datetime", Required: true},
+			&pgdb.Field[float64]{Column: "amount", Required: true},
+			&pgdb.Field[string]{Column: "note", Required: true},
+		},
+	}
+}
+
+func formatSignedDays(v float64) string {
+	if v > 1e-9 {
+		return "+" + formatDays(v)
+	}
+	if v < -1e-9 {
+		return "-" + formatDays(-v)
+	}
+	return "0"
+}
+
+func journalList(app *core.App, w http.ResponseWriter, r *http.Request) {
+	actor, ok := hr.CurrentActor(app, r.Context())
+	if !ok {
+		http.Error(w, "unauthenticated", http.StatusUnauthorized)
+		return
+	}
+	var scopeUserID *int64
+	if !actor.Superuser && !hr.Allowed(app, hr.AllowHrPeopleView, actor.Role) {
+		uid := actor.UserID
+		scopeUserID = &uid
+	}
+	renderLeaveJournal(app, w, r, "Leave Journal", "hr-leave-journal", path(app, "journal", 0), nil, scopeUserID)
+}
+
+func employeeJournal(app *core.App, w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	empID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || empID <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	emp, found, err := loadEmployeeForAllocations(ctx, app, pool, empID)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	actor, ok := hr.CurrentActor(app, ctx)
+	if !ok {
+		http.Error(w, "unauthenticated", http.StatusUnauthorized)
+		return
+	}
+	if !actor.Superuser && !hr.Allowed(app, hr.AllowHrPeopleView, actor.Role) && emp.UserID != actor.UserID {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	uid := emp.UserID
+	renderLeaveJournal(app, w, r, "Leave Journal", "hr-employee-leave-journal", path(app, "employee_journal", emp.ID), &emp, &uid)
+}
+
+func renderLeaveJournal(
+	app *core.App,
+	w http.ResponseWriter,
+	r *http.Request,
+	title, storageKey, action string,
+	emp *hr.Employee,
+	scopeUserID *int64,
+) {
+	ctx := r.Context()
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	vals := requestValues(r)
+	q := trimQ(vals)
+
+	from := `
+		FROM hr_leaves.hr_leave_journal j
+		LEFT JOIN users.users u ON u.id = j.user_id
+		WHERE 1=1`
+	var args []any
+	if scopeUserID != nil {
+		args = append(args, *scopeUserID)
+		from += fmt.Sprintf(` AND j.user_id = $%d`, len(args))
+	}
+
+	search, err := hr.NewListSearch(ctx, pool, leaveJournalSearchModel(), q)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	cond, args := search.Condition("j", args, func(n int) string {
+		if emp != nil {
+			return ""
+		}
+		return fmt.Sprintf("LOWER(COALESCE(u.name, '')) LIKE $%d", n)
+	})
+	if cond != "" {
+		from += " AND " + cond
+	}
+	argIdx := len(args) + 1
+
+	var total int64
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*)`+from, args...).Scan(&total); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	pg := newPaging(action, vals, total)
+	sql := `SELECT j.id, j.datetime, COALESCE(u.name, 'User #' || j.user_id::text), j.leave_type, j.amount::double precision, COALESCE(j.note, ''), j.application_id` +
+		from +
+		fmt.Sprintf(` ORDER BY j.datetime DESC, j.id DESC LIMIT $%d OFFSET $%d`, argIdx, argIdx+1)
+	args = append(args, pg.PageSize, pg.Offset())
+
+	rs, err := pool.Query(ctx, sql, args...)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	defer rs.Close()
+
+	locUserID := int64(0)
+	if emp != nil {
+		locUserID = emp.UserID
+	}
+	loc := employeeLocation(ctx, app, pool, locUserID)
+	canMutate := actorCanMutateLeaves(app, r)
+
+	var rows []fragments.LeaveJournalRow
+	for rs.Next() {
+		var id int64
+		var dt time.Time
+		var uname, lt, note string
+		var amt float64
+		var appID *int64
+		if err := rs.Scan(&id, &dt, &uname, &lt, &amt, &note, &appID); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		row := fragments.LeaveJournalRow{
+			ID:              id,
+			DateTime:        dt.In(loc).Format("2006-01-02 15:04"),
+			UserName:        uname,
+			LeaveType:       LeaveTypeName(lt),
+			Amount:          formatSignedDays(amt),
+			Note:            note,
+			ApplicationText: "-",
+		}
+		if appID != nil && *appID > 0 {
+			row.ApplicationText = "#" + strconv.FormatInt(*appID, 10)
+			row.Href = path(app, "detail", *appID)
+		}
+		if canMutate {
+			row.EditHref = webcomponents.AppendQuery(path(app, "journal_edit", id), "next", action)
+			row.DeleteHref = webcomponents.AppendQuery(path(app, "journal_delete", id), "next", action)
+		}
+		rows = append(rows, row)
+	}
+	if err := rs.Err(); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+
+	notice := ""
+	if strings.TrimSpace(vals.Get("recalculated")) == "1" {
+		notice = "Leave journal recalculated."
+	}
+	recalcAction := ""
+	if canMutate {
+		if emp != nil {
+			recalcAction = path(app, "employee_journal_recalculate", emp.ID)
+		} else {
+			recalcAction = path(app, "journal_recalculate", 0)
+		}
+	}
+
+	view := fragments.LeaveJournalListView{
+		Title:             title,
+		StorageKey:        storageKey,
+		ShowUser:          emp == nil,
+		CanMutate:         canMutate,
+		RecalculateAction: recalcAction,
+		Notice:            notice,
+		Rows:              rows,
+		Query:             q,
+		Schema:            search.Schema,
+		Error:             search.Error,
+		Action:            action,
+		Page:              pg.Page,
+		Pages:             pg.Pages,
+		PageSize:          pg.PageSize,
+		PrevHref:          pg.PrevHref,
+		NextHref:          pg.NextHref,
+	}
+	page := fragments.Page{
+		Title: title,
+		Main:  fragments.LeaveJournalList(view),
+	}
+	if emp != nil {
+		empName := emp.DisplayName()
+		if empName == "" {
+			empName = fmt.Sprintf("Employee #%d", emp.ID)
+		}
+		view.EmployeeName = empName
+		page.Title = empName + " - Leave Journal"
+		page.Sidebar = hr.EmployeeMenu(app, ctx, emp.ID, emp.DisplayName(), "leave_journal")
+		page.Main = fragments.LeaveJournalList(view)
+	}
+	renderPage(app, w, r, http.StatusOK, page)
+}
+
+func safeJournalRedirect(app *core.App, raw string) string {
+	s := strings.TrimSpace(raw)
+	if strings.HasPrefix(s, "/dashboard/hr/leaves/") && !strings.HasPrefix(s, "//") {
+		return s
+	}
+	if app != nil {
+		if p := path(app, "journal", 0); p != "" {
+			return p
+		}
+	}
+	return "/dashboard/hr/leaves/journal"
+}
+
+func journalLeaveTypeOptions() []fragments.LeaveTypeOption {
+	out := make([]fragments.LeaveTypeOption, 0, len(LeaveTypes))
+	for _, lt := range LeaveTypes {
+		if !lt.IsActive {
+			continue
+		}
+		out = append(out, fragments.LeaveTypeOption{Code: lt.Code, Label: lt.Name})
+	}
+	return out
+}
+
+func parseJournalAmount(raw string) (float64, error) {
+	v, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, errors.New("amount must be a valid number")
+	}
+	if v < -9999.99 || v > 9999.99 {
+		return 0, errors.New("amount must be between -9999.99 and 9999.99")
+	}
+	return roundTo2(v), nil
+}
+
+type journalEntryRow struct {
+	ID        int64
+	UserID    int64
+	UserName  string
+	LeaveType string
+	DateTime  time.Time
+	Amount    float64
+	Note      string
+}
+
+func loadJournalEntry(ctx context.Context, pool *pgxpool.Pool, id int64) (journalEntryRow, bool, error) {
+	var e journalEntryRow
+	err := pool.QueryRow(ctx, `
+		SELECT j.id, j.user_id, COALESCE(u.name, 'User #' || j.user_id::text), j.leave_type, j.datetime, j.amount::double precision, COALESCE(j.note, '')
+		FROM hr_leaves.hr_leave_journal j
+		LEFT JOIN users.users u ON u.id = j.user_id
+		WHERE j.id = $1`, id).Scan(&e.ID, &e.UserID, &e.UserName, &e.LeaveType, &e.DateTime, &e.Amount, &e.Note)
+	if err != nil {
+		if strings.Contains(err.Error(), "no rows") {
+			return journalEntryRow{}, false, nil
+		}
+		return journalEntryRow{}, false, err
+	}
+	return e, true, nil
+}
+
+func journalEditForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	entry, found, err := loadJournalEntry(r.Context(), pool, id)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	next := safeJournalRedirect(app, r.URL.Query().Get("next"))
+	loc := employeeLocation(r.Context(), app, pool, entry.UserID)
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title: "Edit journal entry",
+		Modal: true,
+		Main: fragments.LeaveJournalEditForm(fragments.LeaveJournalEditView{
+			Title:       "Edit journal entry #" + strconv.FormatInt(id, 10),
+			Action:      path(app, "journal_edit_submit", id),
+			DeleteHref:  webcomponents.AppendQuery(path(app, "journal_delete", id), "next", next),
+			Next:        next,
+			UserDisplay: entry.UserName,
+			DateTime:    entry.DateTime.In(loc).Format("2006-01-02 15:04"),
+			LeaveType:   entry.LeaveType,
+			Amount:      formatDays(entry.Amount),
+			Note:        entry.Note,
+			LeaveTypes:  journalLeaveTypeOptions(),
+		}),
+	})
+}
+
+func journalEditSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	entry, found, err := loadJournalEntry(r.Context(), pool, id)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	if err := parseMultipartOrForm(r); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	next := safeJournalRedirect(app, r.PostForm.Get("next"))
+	ltCode := strings.TrimSpace(r.PostForm.Get("leave_type"))
+	amtRaw := strings.TrimSpace(r.PostForm.Get("amount"))
+	note := strings.TrimSpace(r.PostForm.Get("note"))
+	loc := employeeLocation(r.Context(), app, pool, entry.UserID)
+
+	renderErr := func(msg string) {
+		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
+			Title: "Edit journal entry",
+			Main: fragments.LeaveJournalEditForm(fragments.LeaveJournalEditView{
+				Title:       "Edit journal entry #" + strconv.FormatInt(id, 10),
+				Action:      path(app, "journal_edit_submit", id),
+				DeleteHref:  webcomponents.AppendQuery(path(app, "journal_delete", id), "next", next),
+				Next:        next,
+				UserDisplay: entry.UserName,
+				DateTime:    entry.DateTime.In(loc).Format("2006-01-02 15:04"),
+				LeaveType:   ltCode,
+				Amount:      amtRaw,
+				Note:        note,
+				LeaveTypes:  journalLeaveTypeOptions(),
+				Error:       msg,
+			}),
+		})
+	}
+
+	lt, ok := GetLeaveType(ltCode)
+	if !ok || !lt.IsActive {
+		renderErr("invalid leave type")
+		return
+	}
+	amt, err := parseJournalAmount(amtRaw)
+	if err != nil {
+		renderErr(err.Error())
+		return
+	}
+	if _, err := pool.Exec(r.Context(),
+		`UPDATE hr_leaves.hr_leave_journal SET leave_type = $2, amount = $3, note = $4 WHERE id = $1`,
+		id, lt.Code, amt, note); err != nil {
+		renderErr(err.Error())
+		return
+	}
+	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+func journalDeleteForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	entry, found, err := loadJournalEntry(r.Context(), pool, id)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	next := safeJournalRedirect(app, r.URL.Query().Get("next"))
+	msg := fmt.Sprintf("Delete journal entry #%d (%s %s for %s)? This immediately affects their leave balance.",
+		entry.ID, LeaveTypeName(entry.LeaveType), formatSignedDays(entry.Amount), entry.UserName)
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title: "Delete journal entry",
+		Modal: true,
+		Main:  fragments.ConfirmAction("Delete journal entry", webcomponents.AppendQuery(path(app, "journal_delete_submit", id), "next", next), msg, "Delete", ""),
+	})
+}
+
+func journalDeleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	next := safeJournalRedirect(app, r.URL.Query().Get("next"))
+	if _, err := pool.Exec(r.Context(), `DELETE FROM hr_leaves.hr_leave_journal WHERE id = $1`, id); err != nil {
+		renderPage(app, w, r, http.StatusUnprocessableEntity, fragments.Page{
+			Title: "Delete journal entry",
+			Main:  fragments.ConfirmAction("Delete journal entry", webcomponents.AppendQuery(path(app, "journal_delete_submit", id), "next", next), "Delete this leave journal entry?", "Delete", err.Error()),
+		})
+		return
+	}
+	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+func journalRecalculate(app *core.App, w http.ResponseWriter, r *http.Request) {
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if err := RecalculateLeaveJournal(r.Context(), app, pool, nil, time.Now().UTC()); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	http.Redirect(w, r, path(app, "journal", 0)+"?recalculated=1", http.StatusSeeOther)
+}
+
+func employeeJournalRecalculate(app *core.App, w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	empID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || empID <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	emp, found, err := loadEmployeeForAllocations(ctx, app, pool, empID)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+	uid := emp.UserID
+	if err := RecalculateLeaveJournal(ctx, app, pool, &uid, time.Now().UTC()); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	http.Redirect(w, r, path(app, "employee_journal", emp.ID)+"?recalculated=1", http.StatusSeeOther)
 }

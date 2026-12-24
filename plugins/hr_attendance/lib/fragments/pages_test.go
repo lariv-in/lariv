@@ -251,3 +251,98 @@ func TestAttendanceTableColumnControlsAndDefaults(t *testing.T) {
 		t.Fatalf("unchecked User column should not render in %s", html)
 	}
 }
+
+func TestEmployeeCalendarRender(t *testing.T) {
+	var buf bytes.Buffer
+	err := EmployeeCalendar(EmployeeCalendarView{
+		Title:         "Calendar",
+		EmployeeName:  "Alice",
+		ScheduleName:  "Standard",
+		DateOfJoining: "2026-01-15",
+		Month:         "2026-12",
+		Today:         "2026-12-06",
+		MonthLabel:    "December 2026",
+		PrevMonthHref: "/dashboard/hr/attendances/employees/1/calendar?month=2026-11",
+		NextMonthHref: "/dashboard/hr/attendances/employees/1/calendar?month=2027-01",
+		CreateHref:    "/dashboard/hr/attendances/create",
+		Summary: CalendarSummaryView{
+			PresentDays:    "3",
+			AbsentDays:     "1",
+			LeaveDays:      "1.5",
+			HolidayOffDays: "5",
+			TotalWorked:    "24h 30m",
+		},
+		Weeks: [][]CalendarDayView{{
+			{InMonth: false},
+			{InMonth: true, Day: 1, DateKey: "2026-12-01", Status: "present", Hours: "8h", PrimaryHref: "/dashboard/hr/attendances/1", Badges: []CalendarBadgeView{{Label: "09:00–17:00", Kind: "present", Href: "/dashboard/hr/attendances/1"}}},
+			{InMonth: true, Day: 2, DateKey: "2026-12-02", Status: "leave", Badges: []CalendarBadgeView{{Label: "Casual", Kind: "leave", Href: "/dashboard/hr/leaves/9"}}},
+			{InMonth: true, Day: 3, DateKey: "2026-12-03", Status: "holiday", Badges: []CalendarBadgeView{{Label: "Holiday", Kind: "holiday"}}},
+			{InMonth: true, Day: 4, DateKey: "2026-12-04", Status: "absent", Badges: []CalendarBadgeView{{Label: "Absent", Kind: "absent"}}},
+			{InMonth: true, Day: 5, DateKey: "2026-12-05", Status: "weekend", Badges: []CalendarBadgeView{{Label: "Weekly off", Kind: "weekend"}}},
+			{InMonth: true, Day: 6, DateKey: "2026-12-06", Status: "upcoming", IsToday: true},
+		}},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`title="Calendar"`,
+		`Alice`,
+		`<lariv-calendar`,
+		`month="2026-12"`,
+		`today="2026-12-06"`,
+		`month=2026-11`,
+		`month=2027-01`,
+		`slot="summary"`,
+		`24h 30m`,
+		`2026-12-01`,
+		`09:00–17:00`,
+		`/dashboard/hr/leaves/9`,
+		`legend=`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing %q in %s", want, html)
+		}
+	}
+	if strings.Contains(html, `<lariv-table`) {
+		t.Fatalf("calendar page should not embed the attendance table: %s", html)
+	}
+}
+
+func TestEmployeeAttendanceRender(t *testing.T) {
+	var buf bytes.Buffer
+	err := EmployeeAttendance(EmployeeAttendanceView{
+		Title:        "Attendance",
+		EmployeeName: "Alice",
+		ScheduleName: "Standard",
+		Action:       "/dashboard/hr/attendances/employees/1/list",
+		CreateHref:   "/dashboard/hr/attendances/create",
+		Page:         1,
+		Pages:        1,
+		PageSize:     25,
+		Rows: []EmployeeCalendarAttendanceRow{
+			{ID: 1, Date: "2026-12-01", StartedAt: "09:00", EndedAt: "2026-12-01 17:00", Duration: "8h", Href: "/dashboard/hr/attendances/1", EditHref: "/dashboard/hr/attendances/1/edit", DeleteHref: "/dashboard/hr/attendances/1/delete"},
+		},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`title="Attendance"`,
+		`Alice`,
+		`Standard`,
+		`action="/dashboard/hr/attendances/employees/1/list"`,
+		`href="/dashboard/hr/attendances/1"`,
+		`href="/dashboard/hr/attendances/1/edit"`,
+		`8h`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing %q in %s", want, html)
+		}
+	}
+	if strings.Contains(html, `hr-cal-grid`) {
+		t.Fatalf("attendance page should not embed the calendar grid: %s", html)
+	}
+}

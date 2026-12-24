@@ -2,6 +2,7 @@ package fragments
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/lariv-in/lariv/core"
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
@@ -17,10 +18,11 @@ const (
 type pageCtxKey struct{}
 
 type Page struct {
-	Title string
-	Menu  string
-	Main  templ.Component
-	Modal bool
+	Title   string
+	Menu    string
+	Sidebar templ.Component
+	Main    templ.Component
+	Modal   bool
 }
 
 func WithPage(ctx context.Context, p Page) context.Context {
@@ -54,7 +56,11 @@ templ Shell(app *core.App, ctx context.Context, page Page) {
 templ Nav(app *core.App, page Page) {
 	<lariv-layout-sidebar slot="main" data-lariv-title={ page.Title + " - Lariv" }>
 		<div slot="sidebar">
-			@hr.Menu(app, page.Menu)
+			if page.Sidebar != nil {
+				@page.Sidebar
+			} else {
+				@hr.Menu(app, page.Menu)
+			}
 		</div>
 		<div slot="main">
 			if page.Main != nil {
@@ -428,4 +434,250 @@ templ DeleteConfirm(action string, label string) {
 		<p slot="inputs">Delete { label }?</p>
 		<lariv-button-submit slot="actions" variant="error">Delete</lariv-button-submit>
 	</lariv-form>
+}
+
+type CalendarSummaryView struct {
+	PresentDays    string
+	AbsentDays     string
+	LeaveDays      string
+	HolidayOffDays string
+	TotalWorked    string
+}
+
+type CalendarBadgeView struct {
+	Label string `json:"label"`
+	Kind  string `json:"kind"` // present | open | leave | holiday | off_day | weekend | absent | upcoming | pre_joining
+	Href  string `json:"href,omitempty"`
+}
+
+type CalendarDayView struct {
+	InMonth     bool
+	Day         int
+	DateKey     string
+	IsToday     bool
+	Status      string // present | open | leave | holiday | off_day | weekend | absent | today | upcoming | pre_joining
+	PrimaryHref string
+	Hours       string
+	Badges      []CalendarBadgeView
+}
+
+type calendarEventJSON struct {
+	Date   string              `json:"date"`
+	Status string              `json:"status,omitempty"`
+	Hours  string              `json:"hours,omitempty"`
+	Href   string              `json:"href,omitempty"`
+	Badges []CalendarBadgeView `json:"badges,omitempty"`
+}
+
+func calendarEventsJSON(weeks [][]CalendarDayView) string {
+	var events []calendarEventJSON
+	for _, week := range weeks {
+		for _, day := range week {
+			if !day.InMonth {
+				continue
+			}
+			events = append(events, calendarEventJSON{
+				Date:   day.DateKey,
+				Status: day.Status,
+				Hours:  day.Hours,
+				Href:   day.PrimaryHref,
+				Badges: day.Badges,
+			})
+		}
+	}
+	data, err := json.Marshal(events)
+	if err != nil {
+		return "[]"
+	}
+	return string(data)
+}
+
+const calendarLegendJSON = `[{"label":"Present","kind":"present"},{"label":"In progress","kind":"open"},{"label":"Approved leave","kind":"leave"},{"label":"Holiday / Off day","kind":"holiday"},{"label":"Weekly off","kind":"weekend"},{"label":"Absent","kind":"absent"}]`
+
+type EmployeeCalendarAttendanceRow struct {
+	ID            int64
+	Date          string
+	StartedAt     string
+	EndedAt       string
+	Duration      string
+	EntryLocation string
+	ExitLocation  string
+	Href          string
+	EditHref      string
+	DeleteHref    string
+}
+
+type EmployeeCalendarView struct {
+	Title         string
+	EmployeeName  string
+	ScheduleName  string
+	DateOfJoining string
+	Month         string // YYYY-MM
+	Today         string // YYYY-MM-DD
+	MonthLabel    string
+	PrevMonthHref string
+	NextMonthHref string
+	CreateHref    string
+	Summary       CalendarSummaryView
+	Weeks         [][]CalendarDayView
+}
+
+type EmployeeAttendanceView struct {
+	Title        string
+	EmployeeName string
+	ScheduleName string
+	Query        string
+	Schema       string
+	Error        string
+	Action       string
+	CreateHref   string
+	Rows         []EmployeeCalendarAttendanceRow
+	Page         int
+	Pages        int
+	PageSize     int
+	PrevHref     string
+	NextHref     string
+}
+
+templ EmployeeCalendar(v EmployeeCalendarView) {
+	<lariv-container-column>
+		<style>
+			.hr-cal-summary {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+				gap: 0.75rem;
+			}
+			.hr-cal-stat {
+				padding: 0.75rem 0.9rem;
+				border-radius: 0.5rem;
+				border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+				background: color-mix(in srgb, currentColor 3%, transparent);
+				display: flex;
+				flex-direction: column;
+				gap: 0.15rem;
+			}
+			.hr-cal-stat-label {
+				font-size: 0.75rem;
+				opacity: 0.72;
+				text-transform: uppercase;
+				letter-spacing: 0.03em;
+			}
+			.hr-cal-stat-value {
+				font-size: 1.25rem;
+				font-weight: 700;
+				font-variant-numeric: tabular-nums;
+			}
+		</style>
+		<lariv-detail-header title={ v.Title }>
+			if v.CreateHref != "" {
+				<lariv-button-modal href={ v.CreateHref } icon="plus" aria-label="New attendance" title="New attendance" shape="square" variant="plain"></lariv-button-modal>
+			}
+		</lariv-detail-header>
+		<lariv-detail>
+			<lariv-container-column>
+				<div style="display:flex;flex-wrap:wrap;gap:0.75rem 1.5rem;">
+					<lariv-field-text label="Employee">{ v.EmployeeName }</lariv-field-text>
+					if v.ScheduleName != "" {
+						<lariv-field-text label="Schedule">{ v.ScheduleName }</lariv-field-text>
+					}
+					if v.DateOfJoining != "" {
+						<lariv-field-text label="Date of joining">{ v.DateOfJoining }</lariv-field-text>
+					}
+				</div>
+			</lariv-container-column>
+		</lariv-detail>
+		<lariv-calendar
+			month={ v.Month }
+			today={ v.Today }
+			prev-href={ v.PrevMonthHref }
+			next-href={ v.NextMonthHref }
+			events={ calendarEventsJSON(v.Weeks) }
+			legend={ calendarLegendJSON }
+		>
+			<div slot="summary" class="hr-cal-summary">
+				<div class="hr-cal-stat">
+					<span class="hr-cal-stat-label">Present</span>
+					<span class="hr-cal-stat-value">{ v.Summary.PresentDays }</span>
+				</div>
+				<div class="hr-cal-stat">
+					<span class="hr-cal-stat-label">Absent</span>
+					<span class="hr-cal-stat-value">{ v.Summary.AbsentDays }</span>
+				</div>
+				<div class="hr-cal-stat">
+					<span class="hr-cal-stat-label">Leave</span>
+					<span class="hr-cal-stat-value">{ v.Summary.LeaveDays }</span>
+				</div>
+				<div class="hr-cal-stat">
+					<span class="hr-cal-stat-label">Holidays / Off</span>
+					<span class="hr-cal-stat-value">{ v.Summary.HolidayOffDays }</span>
+				</div>
+				<div class="hr-cal-stat">
+					<span class="hr-cal-stat-label">Total Worked</span>
+					<span class="hr-cal-stat-value">{ v.Summary.TotalWorked }</span>
+				</div>
+			</div>
+		</lariv-calendar>
+	</lariv-container-column>
+}
+
+templ EmployeeAttendance(v EmployeeAttendanceView) {
+	<lariv-container-column>
+		<lariv-detail-header title={ v.Title }>
+			if v.CreateHref != "" {
+				<lariv-button-modal href={ v.CreateHref } icon="plus" aria-label="New attendance" title="New attendance" shape="square" variant="plain"></lariv-button-modal>
+			}
+		</lariv-detail-header>
+		<lariv-detail>
+			<lariv-container-column>
+				<div style="display:flex;flex-wrap:wrap;gap:0.75rem 1.5rem;">
+					<lariv-field-text label="Employee">{ v.EmployeeName }</lariv-field-text>
+					if v.ScheduleName != "" {
+						<lariv-field-text label="Schedule">{ v.ScheduleName }</lariv-field-text>
+					}
+				</div>
+			</lariv-container-column>
+		</lariv-detail>
+		<lariv-form method="QUERY" action={ v.Action }>
+			<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+			if v.Error != "" {
+				<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+			}
+			<lariv-table slot="body" title="Attendance" views="list" view="list" storage-key="hr-employee-attendance" page-size={ webcomponents.PageSizeText(v.PageSize) }>
+				<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search attendance"></lariv-codemirror-singleline>
+				<lariv-table-enabled-columns slot="actions"><button type="button" data-reset>Reset</button></lariv-table-enabled-columns>
+				<div slot="displays" data-view="list">
+					<lariv-table-list-content>
+						<lariv-table-row header>
+							<span>ID</span><span>Date</span><span>Started</span><span>Ended</span><span>Duration</span>
+						</lariv-table-row>
+						for _, row := range v.Rows {
+							<lariv-table-row href={ row.Href }>
+								<span>{ row.ID }</span>
+								<span>{ row.Date }</span>
+								<span>{ row.StartedAt }</span>
+								<span>{ row.EndedAt }</span>
+								<span>{ row.Duration }</span>
+								if row.EditHref != "" || row.DeleteHref != "" {
+									<div slot="context-menu">
+										if row.EditHref != "" {
+											<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+										}
+										if row.DeleteHref != "" {
+											<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+										}
+									</div>
+								}
+							</lariv-table-row>
+						}
+					</lariv-table-list-content>
+					if len(v.Rows) == 0 {
+						<lariv-field-subtitle>No attendance records yet.</lariv-field-subtitle>
+					}
+				</div>
+				if v.Pages > 1 {
+					@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+				}
+			</lariv-table>
+		</lariv-form>
+	</lariv-container-column>
 }

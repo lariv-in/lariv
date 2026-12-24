@@ -1,7 +1,7 @@
-import { LarivInputText } from "./lariv-input-text.js";
+import { LarivInputCalendarBase } from "./lariv-input-calendar-base.js";
 
-class LarivInputTime extends LarivInputText {
-  static controlType = "time";
+class LarivInputTime extends LarivInputCalendarBase {
+  static mode = "time";
 }
 
 if (!customElements.get("lariv-input-time")) customElements.define("lariv-input-time", LarivInputTime);

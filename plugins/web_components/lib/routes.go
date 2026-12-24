@@ -13,9 +13,10 @@ const routeOwner = "web_components"
 
 // Names of the web_components routes on the bus.
 const (
-	nameComponent = "component"
-	nameIcon      = "icon"
-	nameMaplibre  = "maplibre"
+	nameComponent  = "component"
+	nameIcon       = "icon"
+	nameMaplibre   = "maplibre"
+	nameCalendarJS = "calendarjs"
 )
 
 // RegisterRoutes mounts the component script, icon, and MapLibre routes. The raw paths appear only
@@ -36,18 +37,25 @@ func RegisterRoutes(app *core.App) error {
 	}); err != nil {
 		return err
 	}
-	_, err := httplib.Mount(app, routeOwner, nameMaplibre, http.MethodGet, "/web-components/maplibre/{name}", func(*core.App) (http.Handler, error) {
+	if _, err := httplib.Mount(app, routeOwner, nameMaplibre, http.MethodGet, "/web-components/maplibre/{name}", func(*core.App) (http.Handler, error) {
 		return MaplibreHandler(), nil
+	}); err != nil {
+		return err
+	}
+	_, err := httplib.Mount(app, routeOwner, nameCalendarJS, http.MethodGet, "/web-components/calendarjs/{name}", func(*core.App) (http.Handler, error) {
+		return CalendarJSHandler(), nil
 	})
 	return err
 }
 
 // clientRoutes holds the route templates the browser fills in, such as the icon URL for a name.
 type clientRoutes struct {
-	Component       string `json:"component"`
-	Icon            string `json:"icon"`
-	Maplibre        string `json:"maplibre"`
-	MaplibreVersion string `json:"maplibreVersion"`
+	Component         string `json:"component"`
+	Icon              string `json:"icon"`
+	Maplibre          string `json:"maplibre"`
+	MaplibreVersion   string `json:"maplibreVersion"`
+	CalendarJS        string `json:"calendarjs"`
+	CalendarJSVersion string `json:"calendarjsVersion"`
 }
 
 // routesScript writes the route templates into the page as a data block. The browser reads it
@@ -65,7 +73,18 @@ func routesScript(app *core.App) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	data, err := json.Marshal(clientRoutes{Component: component, Icon: icon, Maplibre: maplibre, MaplibreVersion: MaplibreVersion()})
+	calendarjs, err := httplib.Template(app, routeOwner, nameCalendarJS)
+	if err != nil {
+		return "", err
+	}
+	data, err := json.Marshal(clientRoutes{
+		Component:         component,
+		Icon:              icon,
+		Maplibre:          maplibre,
+		MaplibreVersion:   MaplibreVersion(),
+		CalendarJS:        calendarjs,
+		CalendarJSVersion: CalendarJSVersion(),
+	})
 	if err != nil {
 		return "", err
 	}

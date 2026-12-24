@@ -1,7 +1,9 @@
 package lib
 
 import (
+	"context"
 	_ "embed"
+	"fmt"
 	"net/http"
 
 	"github.com/lariv-in/lariv/core"
@@ -38,6 +40,9 @@ var routes = []struct {
 	{"edit_submit", http.MethodPost, "/dashboard/hr/attendances/{id}/edit", editSubmit, "hr_attendance.mutate"},
 	{"delete", http.MethodGet, "/dashboard/hr/attendances/{id}/delete", deleteForm, "hr_attendance.mutate"},
 	{"delete_submit", http.MethodPost, "/dashboard/hr/attendances/{id}/delete", deleteSubmit, "hr_attendance.mutate"},
+	{"employee_attendance", http.MethodGet, "/dashboard/hr/attendances/employees/{id}/list", employeeAttendance, "hr_attendance.view"},
+	{"employee_attendance_query", httplib.MethodQuery, "/dashboard/hr/attendances/employees/{id}/list", employeeAttendance, "hr_attendance.view"},
+	{"employee_calendar", http.MethodGet, "/dashboard/hr/attendances/employees/{id}/calendar", employeeCalendar, "hr_attendance.view"},
 }
 
 func registerComponents(app *core.App) error {
@@ -95,6 +100,22 @@ func Install(app *core.App) error {
 	_ = usersLib.SetAllowlist(app, AllowView, []string{})
 	_ = usersLib.SetAllowlist(app, AllowMutate, []string{})
 	app.SetItem(hr.SidebarItem{Key: "attendance", Section: "attendance", Label: "Attendance", URL: routePath(app, "list"), Order: 40, Icon: "clock", Allow: AllowView}, "hr", "sidebar_items", "attendance")
+	hr.RegisterEmployeeDetailLink(app, hr.EmployeeDetailLink{
+		Key:   "attendance",
+		Title: "Attendance",
+		Order: 10,
+		URL: func(app *core.App, ctx context.Context, id int64) (string, error) {
+			return httplib.Path(app, routeOwner, "employee_attendance", fmt.Sprint(id))
+		},
+	})
+	hr.RegisterEmployeeDetailLink(app, hr.EmployeeDetailLink{
+		Key:   "calendar",
+		Title: "Calendar",
+		Order: 11,
+		URL: func(app *core.App, ctx context.Context, id int64) (string, error) {
+			return httplib.Path(app, routeOwner, "employee_calendar", fmt.Sprint(id))
+		},
+	})
 	apps, ok := app.GetItem[*map[string]any]("dashboard", "apps")
 	if ok && apps != nil {
 		k, _ := httplib.Key(app, routeOwner, "list")

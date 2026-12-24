@@ -126,7 +126,7 @@ func TestLeaveFormSuperadminVsNonSuperadmin(t *testing.T) {
 		UserHref:          "/users/select?for=applied_by_id",
 		DayPart:           "full",
 		WorkingDays:       "2.5",
-		LeaveTypes:        []LeaveTypeOption{{Code: "casual", Label: "Casual (3 available)"}, {Code: "lwp", Label: "Leave Without Pay (LWP) (unlimited)"}},
+		LeaveTypes:        []LeaveTypeOption{{Code: "casual", Label: "Casual", Description: "3 available"}, {Code: "lwp", Label: "Leave Without Pay (LWP)", Description: "Unlimited"}},
 		EligibleTypesHref: "/dashboard/hr/leaves/eligible-types",
 	}).Render(context.Background(), &superBuf)
 	if err != nil {
@@ -137,8 +137,8 @@ func TestLeaveFormSuperadminVsNonSuperadmin(t *testing.T) {
 		`<lariv-input-foreign-key slot="inputs" id="applied_by_id" name="applied_by_id" label="User" value="1" display="Admin" href="/users/select?for=applied_by_id" placeholder="Select user…" required></lariv-input-foreign-key>`,
 		`<lariv-field-text slot="inputs" label="Days consumed" data-leave-working-days>2.5</lariv-field-text>`,
 		`<lariv-leave-type-sync slot="inputs" endpoint="/dashboard/hr/leaves/eligible-types" hidden></lariv-leave-type-sync>`,
-		`>Casual (3 available)</option>`,
-		`>Leave Without Pay (LWP) (unlimited)</option>`,
+		`<option value="casual" description="3 available">Casual</option>`,
+		`<option value="lwp" description="Unlimited">Leave Without Pay (LWP)</option>`,
 	} {
 		if !strings.Contains(superHTML, want) {
 			t.Fatalf("superadmin form missing %q in %s", want, superHTML)
@@ -156,7 +156,7 @@ func TestLeaveFormSuperadminVsNonSuperadmin(t *testing.T) {
 		CanSelectUser:     false,
 		UserDisplay:       "Alice",
 		DayPart:           "full",
-		LeaveTypes:        []LeaveTypeOption{{Code: "lwp", Label: "Leave Without Pay (LWP) (unlimited)"}},
+		LeaveTypes:        []LeaveTypeOption{{Code: "lwp", Label: "Leave Without Pay (LWP)", Description: "Unlimited"}},
 		EligibleTypesHref: "/dashboard/hr/leaves/eligible-types",
 	}).Render(context.Background(), &empBuf)
 	if err != nil {
@@ -168,7 +168,7 @@ func TestLeaveFormSuperadminVsNonSuperadmin(t *testing.T) {
 		`<lariv-field-text slot="inputs" label="Days consumed" data-leave-working-days>-</lariv-field-text>`,
 		`<lariv-leave-type-sync slot="inputs" endpoint="/dashboard/hr/leaves/eligible-types" hidden></lariv-leave-type-sync>`,
 		`value="lwp"`,
-		`>Leave Without Pay (LWP) (unlimited)</option>`,
+		`<option value="lwp" description="Unlimited">Leave Without Pay (LWP)</option>`,
 	} {
 		if !strings.Contains(empHTML, want) {
 			t.Fatalf("non-superadmin form missing %q in %s", want, empHTML)
@@ -176,5 +176,115 @@ func TestLeaveFormSuperadminVsNonSuperadmin(t *testing.T) {
 	}
 	if strings.Contains(empHTML, `name="applied_by_id"`) {
 		t.Fatalf("non-superadmin form must not contain applied_by_id: %s", empHTML)
+	}
+}
+
+func TestLeaveJournalListRender(t *testing.T) {
+	// Global view shows Employee column and links rows with application_id.
+	var globalBuf bytes.Buffer
+	err := LeaveJournalList(LeaveJournalListView{
+		Title:             "Leave Journal",
+		StorageKey:        "hr-leave-journal",
+		ShowUser:          true,
+		CanMutate:         true,
+		RecalculateAction: "/dashboard/hr/leaves/journal/recalculate",
+		Notice:            "Leave journal recalculated.",
+		Action:            "/dashboard/hr/leaves/journal",
+		Page:              1,
+		Pages:             1,
+		PageSize:          25,
+		Rows: []LeaveJournalRow{
+			{ID: 1, DateTime: "2026-12-01 09:00", UserName: "Alice", LeaveType: "Casual", Amount: "+1", Note: "Periodic accrual (monthly:2026-12)", ApplicationText: "-", EditHref: "/dashboard/hr/leaves/journal/1/edit", DeleteHref: "/dashboard/hr/leaves/journal/1/delete"},
+			{ID: 2, DateTime: "2026-12-05 14:30", UserName: "Alice", LeaveType: "Casual", Amount: "-1", Note: "Leave approved", ApplicationText: "#12", Href: "/dashboard/hr/leaves/12"},
+		},
+	}).Render(context.Background(), &globalBuf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	globalHTML := globalBuf.String()
+	for _, want := range []string{
+		`<span>Employee</span>`,
+		`Alice`,
+		`+1`,
+		`-1`,
+		`Periodic accrual (monthly:2026-12)`,
+		`<lariv-table-row href="/dashboard/hr/leaves/12">`,
+		`#12`,
+		`<div slot="context-menu">`,
+		`<lariv-button-modal href="/dashboard/hr/leaves/journal/1/edit" label="Edit" variant="plain"></lariv-button-modal>`,
+		`<lariv-button-modal href="/dashboard/hr/leaves/journal/1/delete" label="Delete" variant="error"></lariv-button-modal>`,
+		`href="/dashboard/hr/leaves/journal/recalculate" label="Recalculate"`,
+		`Leave journal recalculated.`,
+	} {
+		if !strings.Contains(globalHTML, want) {
+			t.Fatalf("global journal missing %q in %s", want, globalHTML)
+		}
+	}
+	if got := strings.Count(globalHTML, `slot="context-menu"`); got != 1 {
+		t.Fatalf("expected 1 context-menu, got %d", got)
+	}
+
+	// Per-employee view shows Employee detail header and omits redundant Employee column.
+	var empBuf bytes.Buffer
+	err = LeaveJournalList(LeaveJournalListView{
+		Title:             "Leave Journal",
+		StorageKey:        "hr-employee-leave-journal",
+		EmployeeName:      "Alice",
+		ShowUser:          false,
+		CanMutate:         true,
+		RecalculateAction: "/dashboard/hr/leaves/employees/1/journal/recalculate",
+		Action:            "/dashboard/hr/leaves/employees/1/journal",
+		Page:              1,
+		Pages:             1,
+		PageSize:          25,
+	}).Render(context.Background(), &empBuf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	empHTML := empBuf.String()
+	if strings.Contains(empHTML, `<span>Employee</span>`) {
+		t.Fatalf("per-employee journal should omit Employee column: %s", empHTML)
+	}
+	for _, want := range []string{
+		`<lariv-field-text label="Employee">Alice</lariv-field-text>`,
+		`href="/dashboard/hr/leaves/employees/1/journal/recalculate" label="Recalculate"`,
+		`No leave journal entries yet.`,
+	} {
+		if !strings.Contains(empHTML, want) {
+			t.Fatalf("per-employee journal missing %q in %s", want, empHTML)
+		}
+	}
+}
+
+func TestLeaveJournalEditFormRender(t *testing.T) {
+	var buf bytes.Buffer
+	err := LeaveJournalEditForm(LeaveJournalEditView{
+		Title:       "Edit journal entry #5",
+		Action:      "/dashboard/hr/leaves/journal/5/edit",
+		DeleteHref:  "/dashboard/hr/leaves/journal/5/delete?next=%2Fdashboard%2Fhr%2Fleaves%2Fjournal",
+		Next:        "/dashboard/hr/leaves/journal",
+		UserDisplay: "Alice",
+		DateTime:    "2026-12-01 09:00",
+		LeaveType:   "casual",
+		Amount:      "1.5",
+		Note:        "Adjustment",
+		LeaveTypes:  []LeaveTypeOption{{Code: "casual", Label: "Casual"}, {Code: "sick", Label: "Sick"}},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`action="/dashboard/hr/leaves/journal/5/edit"`,
+		`name="next" value="/dashboard/hr/leaves/journal"`,
+		`name="leave_type"`,
+		`name="amount"`,
+		`value="1.5"`,
+		`name="note"`,
+		`label="Delete"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("edit form missing %q in %s", want, html)
+		}
 	}
 }

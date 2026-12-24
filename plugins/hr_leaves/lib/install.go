@@ -41,6 +41,13 @@ var routes = []struct {
 	{"approved_query", httplib.MethodQuery, "/dashboard/hr/leaves/approved", approved, "hr_leaves.view"},
 	{"rejected", http.MethodGet, "/dashboard/hr/leaves/rejected", rejected, "hr_leaves.view"},
 	{"rejected_query", httplib.MethodQuery, "/dashboard/hr/leaves/rejected", rejected, "hr_leaves.view"},
+	{"journal", http.MethodGet, "/dashboard/hr/leaves/journal", journalList, "hr_leaves.view"},
+	{"journal_query", httplib.MethodQuery, "/dashboard/hr/leaves/journal", journalList, "hr_leaves.view"},
+	{"journal_recalculate", http.MethodPost, "/dashboard/hr/leaves/journal/recalculate", journalRecalculate, "hr_leaves.mutate"},
+	{"journal_edit", http.MethodGet, "/dashboard/hr/leaves/journal/{id}/edit", journalEditForm, "hr_leaves.mutate"},
+	{"journal_edit_submit", http.MethodPost, "/dashboard/hr/leaves/journal/{id}/edit", journalEditSubmit, "hr_leaves.mutate"},
+	{"journal_delete", http.MethodGet, "/dashboard/hr/leaves/journal/{id}/delete", journalDeleteForm, "hr_leaves.mutate"},
+	{"journal_delete_submit", http.MethodPost, "/dashboard/hr/leaves/journal/{id}/delete", journalDeleteSubmit, "hr_leaves.mutate"},
 	{"create", http.MethodGet, "/dashboard/hr/leaves/create", createForm, "hr_leaves.view"},
 	{"create_submit", http.MethodPost, "/dashboard/hr/leaves/create", createSubmit, "hr_leaves.view"},
 	{"eligible_types", http.MethodGet, "/dashboard/hr/leaves/eligible-types", eligibleTypes, "hr_leaves.view"},
@@ -60,6 +67,9 @@ var routes = []struct {
 	{"employee_allocations", http.MethodGet, "/dashboard/hr/leaves/employees/{id}/allocations", employeeAllocationsForm, "hr_leaves.view"},
 	{"employee_allocations_submit", http.MethodPost, "/dashboard/hr/leaves/employees/{id}/allocations", employeeAllocationsSubmit, "hr_leaves.mutate"},
 	{"employee_allocations_run", http.MethodPost, "/dashboard/hr/leaves/employees/{id}/allocations/run", employeeAllocationsRun, "hr_leaves.mutate"},
+	{"employee_journal", http.MethodGet, "/dashboard/hr/leaves/employees/{id}/journal", employeeJournal, "hr_leaves.view"},
+	{"employee_journal_query", httplib.MethodQuery, "/dashboard/hr/leaves/employees/{id}/journal", employeeJournal, "hr_leaves.view"},
+	{"employee_journal_recalculate", http.MethodPost, "/dashboard/hr/leaves/employees/{id}/journal/recalculate", employeeJournalRecalculate, "hr_leaves.mutate"},
 }
 
 // Install registers lariv.hr_leaves migrations, bus services, HTML fragments,
@@ -128,12 +138,23 @@ func Install(app *core.App) error {
 	app.SetItem(hr.SidebarItem{
 		Key: "leaves_rejected", Section: "leaves", Label: "Leaves Rejected", URL: routePath(app, "rejected"), Order: 52, Icon: "x", Allow: AllowView,
 	}, "hr", "sidebar_items", "leaves_rejected")
+	app.SetItem(hr.SidebarItem{
+		Key: "leave_journal", Section: "leaves", Label: "Leave Journal", URL: routePath(app, "journal"), Order: 53, Icon: "list", Allow: AllowView,
+	}, "hr", "sidebar_items", "leave_journal")
 	hr.RegisterEmployeeDetailLink(app, hr.EmployeeDetailLink{
 		Key:   "leave_allocations",
 		Title: "Leave Allocation",
 		Order: 20,
 		URL: func(app *core.App, ctx context.Context, id int64) (string, error) {
 			return httplib.Path(app, routeOwner, "employee_allocations", fmt.Sprint(id))
+		},
+	})
+	hr.RegisterEmployeeDetailLink(app, hr.EmployeeDetailLink{
+		Key:   "leave_journal",
+		Title: "Leave Journal",
+		Order: 21,
+		URL: func(app *core.App, ctx context.Context, id int64) (string, error) {
+			return httplib.Path(app, routeOwner, "employee_journal", fmt.Sprint(id))
 		},
 	})
 	apps, ok := app.GetItem[*map[string]any]("dashboard", "apps")

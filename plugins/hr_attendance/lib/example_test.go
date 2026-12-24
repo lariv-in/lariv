@@ -59,7 +59,7 @@ func ExampleInstall() {
 		userslib.Allowed(app, attendance.AllowView, userslib.RoleSuperuser))
 	// Output:
 	// err: <nil>
-	// routes: 22
+	// routes: 30
 	// fragments: 3
 	// components: 1
 	// list path: /dashboard/hr/attendances

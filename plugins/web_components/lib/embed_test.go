@@ -632,3 +632,85 @@ func TestWindowPanesComponent(t *testing.T) {
 		}
 	}
 }
+
+func TestCalendarComponent(t *testing.T) {
+	t.Parallel()
+	app := newTestApp()
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+	reg, err := FromApp(app)
+	if err != nil {
+		t.Fatalf("FromApp: %v", err)
+	}
+
+	c, ok := reg["lariv-calendar"]
+	if !ok {
+		t.Fatal("expected lariv-calendar")
+	}
+	if _, ok := reg["lariv-calendarjs"]; !ok {
+		t.Fatal("expected bundled lariv-calendarjs")
+	}
+	for _, want := range []string{
+		`import { Calendar, Helpers } from "./lariv-calendarjs.js"`,
+		`import { fetchFragment } from "./lariv-runtime.js"`,
+		`static observedAttributes = ["month", "prev-href", "next-href", "today", "week-start", "events", "legend"]`,
+		`customElements.define("lariv-calendar"`,
+		`Calendar(this.#mount, opts)`,
+		`calendarjsStyleURL()`,
+		`lm-dark-mode`,
+		`summarySlot.setAttribute("name", "summary")`,
+		`lariv-calendar-change`,
+	} {
+		if !strings.Contains(c.Source, want) {
+			t.Fatalf("lariv-calendar missing %q", want)
+		}
+	}
+}
+
+func TestCalendarInputsUseCalendarJSBase(t *testing.T) {
+	t.Parallel()
+	app := newTestApp()
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+	reg, err := FromApp(app)
+	if err != nil {
+		t.Fatalf("FromApp: %v", err)
+	}
+
+	base, ok := reg["lariv-input-calendar-base"]
+	if !ok {
+		t.Fatal("expected lariv-input-calendar-base")
+	}
+	for _, want := range []string{
+		`import { Calendar } from "./lariv-calendarjs.js"`,
+		`static formAssociated = true`,
+		`normalizeCalendarInputValue`,
+		`Calendar(this.#mount, opts)`,
+		`calendarjsStyleURL()`,
+		`lm-dark-mode`,
+	} {
+		if !strings.Contains(base.Source, want) {
+			t.Fatalf("lariv-input-calendar-base missing %q", want)
+		}
+	}
+
+	cases := map[string]string{
+		"lariv-input-date":     `static mode = "date"`,
+		"lariv-input-datetime": `static mode = "datetime"`,
+		"lariv-input-time":     `static mode = "time"`,
+	}
+	for tag, wantMode := range cases {
+		c, ok := reg[tag]
+		if !ok {
+			t.Fatalf("expected %s", tag)
+		}
+		if !strings.Contains(c.Source, `from "./lariv-input-calendar-base.js"`) ||
+			!strings.Contains(c.Source, `extends LarivInputCalendarBase`) ||
+			!strings.Contains(c.Source, wantMode) ||
+			!strings.Contains(c.Source, `customElements.define("`+tag+`"`) {
+			t.Fatalf("%s does not properly extend LarivInputCalendarBase (%s): %s", tag, wantMode, c.Source)
+		}
+	}
+}

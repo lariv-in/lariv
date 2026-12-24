@@ -1,5 +1,18 @@
 {
   "packages": {
+    "@calendarjs/ce": {
+      "version": "1.1.0",
+      "tarball": "https://registry.npmjs.org/@calendarjs/ce/-/ce-1.1.0.tgz",
+      "integrity": "sha512-kBgdHxG+GiRLvAz3r0pyxY7OnKOnfFOQexDGtSFurXMIjX99G0bVYBlkNDB8XmJjyL1RjFvofSgxq3MsSq1+tA==",
+      "dependencies": {
+        "lemonadejs": "^5.3.6"
+      }
+    },
+    "lemonadejs": {
+      "version": "5.3.6",
+      "tarball": "https://registry.npmjs.org/lemonadejs/-/lemonadejs-5.3.6.tgz",
+      "integrity": "sha512-GfmoZvCcnesiRsU9oC3OJDZ2VU+U4TsOJKD3A+rEV7dwm2IBO0xaBkLYtpgY3kcoFQjm7u5k9KSQXEtIkanjHQ=="
+    },
     "phone": {
       "version": "3.1.75",
       "tarball": "https://registry.npmjs.org/phone/-/phone-3.1.75.tgz",

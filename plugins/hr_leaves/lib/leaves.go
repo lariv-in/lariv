@@ -1011,12 +1011,80 @@ func loadGlobalLeavePrefsByCode(ctx context.Context, pool *pgxpool.Pool) map[str
 
 // EvaluateAccruals runs periodic and attendance-streak leave accruals using
 // global defaults from hr.hr_leave_calc_preferences merged with per-employee
-// overrides in hr_leaves.hr_employee_leave_allocations. Periodic runs are
-// tracked per (user_id, leave_type, period_key) in
-// hr_leaves.hr_leave_employee_accrual_runs. Privilege leave accrual runs
-// regardless of probation_end_date; approved leaves (including LWP) break
-// attendance streaks.
+// overrides in hr_leaves.hr_employee_leave_allocations. Periodic accruals are
+// evaluated on a monthly basis (yearly amounts are divided by 12 and rounded to
+// 2 decimal places), backfilling elapsed months in the current accrual year up
+// to today while respecting each employee's date_of_joining (the joining month
+// only counts when joined on the 1st). Periodic runs are tracked per
+// (user_id, leave_type, period_key) in hr_leaves.hr_leave_employee_accrual_runs.
+// Privilege leave accrual runs regardless of probation_end_date; approved
+// leaves (including LWP) break attendance streaks.
 func EvaluateAccruals(ctx context.Context, app *core.App, pool *pgxpool.Pool, now time.Time) error {
+	return evaluateAccruals(ctx, app, pool, nil, now)
+}
+
+func allocatableLeaveTypeCodes() []string {
+	lts := AllocatableLeaveTypes()
+	codes := make([]string, 0, len(lts))
+	for _, lt := range lts {
+		codes = append(codes, lt.Code)
+	}
+	return codes
+}
+
+// RecalculateLeaveJournal removes auto-accrued journal entries (Periodic
+// accrual and Attendance streak accrual) for allocatable leave types along
+// with their accrual-run and attendance-use tracking rows for targetUserID
+// (or all employees when targetUserID is nil), leaving approved-leave debits,
+// comp-off credits, and manual/migrated entries intact. It then re-runs
+// accrual evaluation for that scope.
+func RecalculateLeaveJournal(ctx context.Context, app *core.App, pool *pgxpool.Pool, targetUserID *int64, now time.Time) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	codes := allocatableLeaveTypeCodes()
+	if targetUserID != nil {
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM hr_leaves.hr_leave_journal
+			WHERE user_id = $1
+			  AND application_id IS NULL
+			  AND leave_type = ANY($2::text[])
+			  AND (note LIKE 'Periodic accrual%' OR note = 'Attendance streak accrual')`,
+			*targetUserID, codes); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM hr_leaves.hr_leave_employee_accrual_runs WHERE user_id = $1`, *targetUserID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM hr_leaves.hr_leave_attendance_uses WHERE user_id = $1`, *targetUserID); err != nil {
+			return err
+		}
+	} else {
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM hr_leaves.hr_leave_journal
+			WHERE application_id IS NULL
+			  AND leave_type = ANY($1::text[])
+			  AND (note LIKE 'Periodic accrual%' OR note = 'Attendance streak accrual')`,
+			codes); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM hr_leaves.hr_leave_employee_accrual_runs`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM hr_leaves.hr_leave_attendance_uses`); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	return evaluateAccruals(ctx, app, pool, targetUserID, now)
+}
+
+func evaluateAccruals(ctx context.Context, app *core.App, pool *pgxpool.Pool, filterUserID *int64, now time.Time) error {
 	var resolveRange hrholidays.ResolveRangeFunc
 	if app != nil {
 		resolveRange, _ = app.GetItem[hrholidays.ResolveRangeFunc]("hr_holidays", "services", "resolve_range")
@@ -1027,18 +1095,34 @@ func EvaluateAccruals(ctx context.Context, app *core.App, pool *pgxpool.Pool, no
 		}
 	}
 
-	empRows, err := pool.Query(ctx, `SELECT DISTINCT user_id FROM hr.hr_employees`)
+	var empRows pgx.Rows
+	var err error
+	if filterUserID != nil {
+		empRows, err = pool.Query(ctx, `SELECT user_id, date_of_joining FROM hr.hr_employees WHERE user_id = $1 ORDER BY id`, *filterUserID)
+	} else {
+		empRows, err = pool.Query(ctx, `SELECT user_id, date_of_joining FROM hr.hr_employees ORDER BY id`)
+	}
 	if err != nil {
 		return err
 	}
-	var empIDs []int64
+	type empEntry struct {
+		userID        int64
+		dateOfJoining *time.Time
+	}
+	var employees []empEntry
+	seen := map[int64]bool{}
 	for empRows.Next() {
 		var uid int64
-		if err := empRows.Scan(&uid); err == nil {
-			empIDs = append(empIDs, uid)
+		var doj *time.Time
+		if err := empRows.Scan(&uid, &doj); err == nil && !seen[uid] {
+			seen[uid] = true
+			employees = append(employees, empEntry{userID: uid, dateOfJoining: doj})
 		}
 	}
 	empRows.Close()
+	if err := empRows.Err(); err != nil {
+		return err
+	}
 
 	globalPrefs := loadGlobalLeavePrefsByCode(ctx, pool)
 	overridesByUser, err := LoadAllEmployeeLeaveAllocations(ctx, pool)
@@ -1047,8 +1131,8 @@ func EvaluateAccruals(ctx context.Context, app *core.App, pool *pgxpool.Pool, no
 		overridesByUser = map[int64]map[string]EmployeeLeaveAllocation{}
 	}
 
-	for _, uid := range empIDs {
-		userOverrides := overridesByUser[uid]
+	for _, emp := range employees {
+		userOverrides := overridesByUser[emp.userID]
 		for _, lt := range AllocatableLeaveTypes() {
 			var ov *EmployeeLeaveAllocation
 			if userOverrides != nil {
@@ -1063,13 +1147,13 @@ func EvaluateAccruals(ctx context.Context, app *core.App, pool *pgxpool.Pool, no
 			}
 			switch lt.AccrualMode {
 			case AccrualPeriodic:
-				if err := evaluatePeriodicAccrualForUser(ctx, pool, uid, eff, now); err != nil {
-					log.Printf("hr_leaves: periodic accrual (user=%d, %s) failed: %v", uid, lt.Code, err)
+				if err := evaluatePeriodicAccrualForUser(ctx, pool, emp.userID, emp.dateOfJoining, eff, now); err != nil {
+					log.Printf("hr_leaves: periodic accrual (user=%d, %s) failed: %v", emp.userID, lt.Code, err)
 				}
 			case AccrualAttendanceStreak:
 				if eff.ConsecutiveRequired > 0 {
-					if err := evaluateStreakAccrualForUser(ctx, pool, resolveRange, uid, eff, now); err != nil {
-						log.Printf("hr_leaves: streak accrual (user=%d, %s) failed: %v", uid, lt.Code, err)
+					if err := evaluateStreakAccrualForUser(ctx, pool, resolveRange, emp.userID, eff, now); err != nil {
+						log.Printf("hr_leaves: streak accrual (user=%d, %s) failed: %v", emp.userID, lt.Code, err)
 					}
 				}
 			}
@@ -1078,15 +1162,147 @@ func EvaluateAccruals(ctx context.Context, app *core.App, pool *pgxpool.Pool, no
 	return nil
 }
 
-func evaluatePeriodicAccrualForUser(ctx context.Context, pool *pgxpool.Pool, uid int64, eff EffectiveAccrualConfig, now time.Time) error {
+// PeriodicAccrualPeriod describes one monthly accrual grant that is due.
+type PeriodicAccrualPeriod struct {
+	Key    string
+	Amount float64
+	Year   int
+	Month  time.Month
+}
+
+func roundTo2(v float64) float64 {
+	return math.Round(v*100) / 100
+}
+
+// MonthlyAccrualRate returns the per-month leave accrual rate rounded to the
+// nearest 0.01 day. Yearly allocations are divided by 12 so leaves are scaled
+// down to a monthly basis rather than credited as an annual lump sum.
+func MonthlyAccrualRate(eff EffectiveAccrualConfig) float64 {
+	if !eff.Enabled || eff.AccrualAmount <= 0 {
+		return 0
+	}
+	if eff.ScheduleKind == hr.ScheduleYearly {
+		return roundTo2(eff.AccrualAmount / 12.0)
+	}
+	return roundTo2(eff.AccrualAmount)
+}
+
+func daysInMonth(year int, month time.Month) int {
+	return time.Date(year, month+1, 0, 0, 0, 0, 0, time.UTC).Day()
+}
+
+type yearMonth struct {
+	Year  int
+	Month time.Month
+}
+
+func (ym yearMonth) after(other yearMonth) bool {
+	if ym.Year != other.Year {
+		return ym.Year > other.Year
+	}
+	return ym.Month > other.Month
+}
+
+func (ym yearMonth) next() yearMonth {
+	if ym.Month == time.December {
+		return yearMonth{Year: ym.Year + 1, Month: time.January}
+	}
+	return yearMonth{Year: ym.Year, Month: ym.Month + 1}
+}
+
+func accrualYearStartYM(eff EffectiveAccrualConfig, today hr.CivilDate) yearMonth {
+	startMonth := time.January
+	if eff.ScheduleKind == hr.ScheduleYearly && eff.ScheduleMonth != nil && *eff.ScheduleMonth >= 1 && *eff.ScheduleMonth <= 12 {
+		startMonth = time.Month(*eff.ScheduleMonth)
+	}
+	if today.Month < startMonth {
+		return yearMonth{Year: today.Year - 1, Month: startMonth}
+	}
+	return yearMonth{Year: today.Year, Month: startMonth}
+}
+
+func firstEligibleYM(dateOfJoining *time.Time) (yearMonth, bool) {
+	if dateOfJoining == nil {
+		return yearMonth{}, false
+	}
+	ym := yearMonth{Year: dateOfJoining.Year(), Month: dateOfJoining.Month()}
+	if dateOfJoining.Day() > 1 {
+		ym = ym.next()
+	}
+	return ym, true
+}
+
+func scheduledDayForMonth(year int, month time.Month, daySpec hr.DaySpec, clamp bool) (hr.CivilDate, bool) {
+	last := daysInMonth(year, month)
+	if daySpec.IsLast {
+		return hr.CivilDate{Year: year, Month: month, Day: last}, true
+	}
+	day := int(daySpec.Day)
+	if day < 1 {
+		return hr.CivilDate{}, false
+	}
+	if day > last {
+		if !clamp {
+			return hr.CivilDate{}, false
+		}
+		day = last
+	}
+	return hr.CivilDate{Year: year, Month: month, Day: day}, true
+}
+
+// DuePeriodicPeriods returns all monthly accrual periods due in the current
+// accrual year up through today, along with the accrual year's starting year.
+// When dateOfJoining is set, future joiners receive none, and the joining month
+// only counts when the employee joined on the 1st.
+func DuePeriodicPeriods(eff EffectiveAccrualConfig, dateOfJoining *time.Time, today hr.CivilDate) ([]PeriodicAccrualPeriod, int, error) {
+	rate := MonthlyAccrualRate(eff)
+	if rate <= 0 {
+		return nil, 0, nil
+	}
 	m := 1
 	if eff.ScheduleMonth != nil {
 		m = *eff.ScheduleMonth
 	}
 	sched, err := hr.ScheduleFromRow(eff.ScheduleKind, &m, eff.ScheduleDay)
 	if err != nil {
-		return err
+		return nil, 0, err
 	}
+
+	yearStart := accrualYearStartYM(eff, today)
+	startYM := yearStart
+	if dateOfJoining != nil {
+		joinDate := hr.CivilDate{Year: dateOfJoining.Year(), Month: dateOfJoining.Month(), Day: dateOfJoining.Day()}
+		if joinDate.After(today) {
+			return nil, yearStart.Year, nil
+		}
+		if elig, ok := firstEligibleYM(dateOfJoining); ok && elig.after(startYM) {
+			startYM = elig
+		}
+	}
+
+	endYM := yearMonth{Year: today.Year, Month: today.Month}
+	if startYM.after(endYM) {
+		return nil, yearStart.Year, nil
+	}
+
+	clamp := eff.ScheduleKind == hr.ScheduleYearly
+	var out []PeriodicAccrualPeriod
+	for cur := startYM; !cur.after(endYM); cur = cur.next() {
+		schedDay, ok := scheduledDayForMonth(cur.Year, cur.Month, sched.Day, clamp)
+		if !ok || today.Before(schedDay) {
+			continue
+		}
+		out = append(out, PeriodicAccrualPeriod{
+			Key:    fmt.Sprintf("monthly:%04d-%02d", cur.Year, int(cur.Month)),
+			Amount: rate,
+			Year:   cur.Year,
+			Month:  cur.Month,
+		})
+	}
+	return out, yearStart.Year, nil
+}
+
+func evaluatePeriodicAccrualForUser(ctx context.Context, pool *pgxpool.Pool, uid int64, dateOfJoining *time.Time, eff EffectiveAccrualConfig, now time.Time) error {
 	loc, err := time.LoadLocation(eff.Timezone)
 	if err != nil {
 		loc, _ = time.LoadLocation(hr.DefaultLeaveTimezone)
@@ -1094,46 +1310,77 @@ func evaluatePeriodicAccrualForUser(ctx context.Context, pool *pgxpool.Pool, uid
 			loc = time.UTC
 		}
 	}
-	today := hr.CivilDate{Year: now.In(loc).Year(), Month: now.In(loc).Month(), Day: now.In(loc).Day()}
-	period, due := hr.DuePeriod(sched, today)
-	if !due {
-		return nil
-	}
-	var already int
-	if err := pool.QueryRow(ctx,
-		`SELECT count(*) FROM hr_leaves.hr_leave_employee_accrual_runs WHERE user_id = $1 AND leave_type = $2 AND period_key = $3`,
-		uid, eff.LeaveType.Code, period).Scan(&already); err != nil {
+	nowLocal := now.In(loc)
+	today := hr.CivilDate{Year: nowLocal.Year(), Month: nowLocal.Month(), Day: nowLocal.Day()}
+	periods, accrualYear, err := DuePeriodicPeriods(eff, dateOfJoining, today)
+	if err != nil || len(periods) == 0 {
 		return err
 	}
-	if already > 0 {
+
+	runRows, err := pool.Query(ctx,
+		`SELECT period_key FROM hr_leaves.hr_leave_employee_accrual_runs WHERE user_id = $1 AND leave_type = $2`,
+		uid, eff.LeaveType.Code)
+	if err != nil {
+		return err
+	}
+	recorded := map[string]bool{}
+	for runRows.Next() {
+		var key string
+		if err := runRows.Scan(&key); err == nil {
+			recorded[key] = true
+		}
+	}
+	runRows.Close()
+	if err := runRows.Err(); err != nil {
+		return err
+	}
+
+	// Skip if an earlier lump-sum yearly run already credited this accrual year.
+	if recorded[fmt.Sprintf("yearly:%04d", accrualYear)] {
 		return nil
 	}
 
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-	tag, err := tx.Exec(ctx,
-		`INSERT INTO hr_leaves.hr_leave_employee_accrual_runs (created_at, user_id, leave_type, period_key)
-		 VALUES (now(), $1, $2, $3) ON CONFLICT (user_id, leave_type, period_key) DO NOTHING`,
-		uid, eff.LeaveType.Code, period)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return tx.Commit(ctx)
-	}
-	amt := cappedAccrualAmount(ctx, tx, uid, eff.LeaveType.Code, eff.AccrualAmount, eff.MaxBalance)
-	if amt > 0 {
-		if _, err := tx.Exec(ctx,
-			`INSERT INTO hr_leaves.hr_leave_journal (created_at, user_id, leave_type, datetime, amount, note)
-			 VALUES (now(), $1, $2, $3, $4, $5)`,
-			uid, eff.LeaveType.Code, now, amt, "Periodic accrual ("+period+")"); err != nil {
+	for _, p := range periods {
+		if recorded[p.Key] {
+			continue
+		}
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx,
+			`INSERT INTO hr_leaves.hr_leave_employee_accrual_runs (created_at, user_id, leave_type, period_key)
+			 VALUES (now(), $1, $2, $3) ON CONFLICT (user_id, leave_type, period_key) DO NOTHING`,
+			uid, eff.LeaveType.Code, p.Key)
+		if err != nil {
+			tx.Rollback(ctx)
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			if err := tx.Commit(ctx); err != nil {
+				return err
+			}
+			continue
+		}
+		amt := cappedAccrualAmount(ctx, tx, uid, eff.LeaveType.Code, p.Amount, eff.MaxBalance)
+		if amt > 0 {
+			note := "Periodic accrual (" + p.Key + ")"
+			if eff.ScheduleKind == hr.ScheduleYearly {
+				note = fmt.Sprintf("Periodic accrual (%s, %s/yr scaled)", p.Key, formatDays(eff.AccrualAmount))
+			}
+			if _, err := tx.Exec(ctx,
+				`INSERT INTO hr_leaves.hr_leave_journal (created_at, user_id, leave_type, datetime, amount, note)
+				 VALUES (now(), $1, $2, $3, $4, $5)`,
+				uid, eff.LeaveType.Code, now, amt, note); err != nil {
+				tx.Rollback(ctx)
+				return err
+			}
+		}
+		if err := tx.Commit(ctx); err != nil {
 			return err
 		}
 	}
-	return tx.Commit(ctx)
+	return nil
 }
 
 func evaluateStreakAccrualForUser(ctx context.Context, pool *pgxpool.Pool, resolveRange hrholidays.ResolveRangeFunc, uid int64, eff EffectiveAccrualConfig, now time.Time) error {
@@ -1267,7 +1514,7 @@ func cappedAccrualAmount(ctx context.Context, tx pgx.Tx, userID int64, leaveCode
 	if room <= 0 {
 		return 0
 	}
-	return math.Min(accrualAmount, room)
+	return roundTo2(math.Min(accrualAmount, room))
 }
 
 func formatDays(v float64) string {

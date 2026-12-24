@@ -63,7 +63,7 @@ func ExampleInstall() {
 
 	// Output:
 	// err: <nil>
-	// routes: 54
+	// routes: 74
 	// fragments: 3
 	// tile: p_hr_leaves Leaves calendar GET /dashboard/hr/leaves/applications
 	// services: true true true true

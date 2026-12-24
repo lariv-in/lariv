@@ -138,31 +138,32 @@ func TestLeaveTypeOptionsIncludeAvailableCounts(t *testing.T) {
 	}
 	opts := leaveTypeOptionsFromTypes(LeaveTypes, bals)
 	want := []struct {
-		code  string
-		label string
+		code        string
+		label       string
+		description string
 	}{
-		{LeaveCasual, "Casual (3 available)"},
-		{LeaveSick, "Sick (1.5 available)"},
-		{LeavePrivilege, "Privilege (0 available)"},
-		{LeaveCO, "Comp-Off (CO) (0.5 available)"},
-		{LeaveLWP, "Leave Without Pay (LWP) (unlimited)"},
+		{LeaveCasual, "Casual", "3 available"},
+		{LeaveSick, "Sick", "1.5 available"},
+		{LeavePrivilege, "Privilege", "0 available"},
+		{LeaveCO, "Comp-Off (CO)", "0.5 available"},
+		{LeaveLWP, "Leave Without Pay (LWP)", "Unlimited"},
 	}
 	if len(opts) != len(want) {
 		t.Fatalf("got %d options, want %d", len(opts), len(want))
 	}
 	for i, w := range want {
-		if opts[i].Code != w.code || opts[i].Label != w.label {
-			t.Fatalf("option[%d]: got (%q, %q), want (%q, %q)", i, opts[i].Code, opts[i].Label, w.code, w.label)
+		if opts[i].Code != w.code || opts[i].Label != w.label || opts[i].Description != w.description {
+			t.Fatalf("option[%d]: got (%q, %q, %q), want (%q, %q, %q)", i, opts[i].Code, opts[i].Label, opts[i].Description, w.code, w.label, w.description)
 		}
 	}
 
-	// Nil balance map falls back to 0 available for capped types and unlimited for LWP.
+	// Nil balance map falls back to 0 available for capped types and Unlimited for LWP.
 	nilOpts := leaveTypeOptionsFromTypes(LeaveTypes, nil)
-	if nilOpts[0].Label != "Casual (0 available)" {
-		t.Fatalf("nil balance casual: got %q", nilOpts[0].Label)
+	if nilOpts[0].Label != "Casual" || nilOpts[0].Description != "0 available" {
+		t.Fatalf("nil balance casual: got (%q, %q)", nilOpts[0].Label, nilOpts[0].Description)
 	}
-	if nilOpts[4].Label != "Leave Without Pay (LWP) (unlimited)" {
-		t.Fatalf("nil balance lwp: got %q", nilOpts[4].Label)
+	if nilOpts[4].Label != "Leave Without Pay (LWP)" || nilOpts[4].Description != "Unlimited" {
+		t.Fatalf("nil balance lwp: got (%q, %q)", nilOpts[4].Label, nilOpts[4].Description)
 	}
 }
 
@@ -323,5 +324,234 @@ func TestParseAllocationFormItem(t *testing.T) {
 	}
 	if _, _, err := parseAllocationFormItem("casual", 10, lt, gp, func(k string) string { return bad[k] }); err == nil {
 		t.Fatal("expected error for invalid yearly date Feb 31")
+	}
+}
+
+func TestMonthlyAccrualRate(t *testing.T) {
+	cases := []struct {
+		name string
+		eff  EffectiveAccrualConfig
+		want float64
+	}{
+		{
+			name: "yearly 12 scales to 1",
+			eff:  EffectiveAccrualConfig{Enabled: true, AccrualAmount: 12, ScheduleKind: hr.ScheduleYearly},
+			want: 1,
+		},
+		{
+			name: "yearly 6 scales to 0.5",
+			eff:  EffectiveAccrualConfig{Enabled: true, AccrualAmount: 6, ScheduleKind: hr.ScheduleYearly},
+			want: 0.5,
+		},
+		{
+			name: "yearly 10 rounds to 0.83",
+			eff:  EffectiveAccrualConfig{Enabled: true, AccrualAmount: 10, ScheduleKind: hr.ScheduleYearly},
+			want: 0.83,
+		},
+		{
+			name: "monthly 1.5 stays 1.5",
+			eff:  EffectiveAccrualConfig{Enabled: true, AccrualAmount: 1.5, ScheduleKind: hr.ScheduleMonthly},
+			want: 1.5,
+		},
+		{
+			name: "disabled returns 0",
+			eff:  EffectiveAccrualConfig{Enabled: false, AccrualAmount: 12, ScheduleKind: hr.ScheduleYearly},
+			want: 0,
+		},
+	}
+	for _, tc := range cases {
+		if got := MonthlyAccrualRate(tc.eff); got != tc.want {
+			t.Fatalf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestDuePeriodicPeriodsScalingAndJoiningDate(t *testing.T) {
+	dt := func(y int, m time.Month, d int) *time.Time {
+		v := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+		return &v
+	}
+	keys := func(periods []PeriodicAccrualPeriod) string {
+		var s string
+		for i, p := range periods {
+			if i > 0 {
+				s += ","
+			}
+			s += p.Key
+		}
+		return s
+	}
+
+	yearly12 := EffectiveAccrualConfig{
+		Enabled:       true,
+		AccrualAmount: 12,
+		ScheduleKind:  hr.ScheduleYearly,
+		ScheduleMonth: intPtr(1),
+		ScheduleDay:   "1",
+	}
+
+	// Existing employee in April gets 4 monthly credits (not 12 lump sum).
+	p, yr, err := DuePeriodicPeriods(yearly12, dt(2024, 5, 10), hr.CivilDate{Year: 2026, Month: 4, Day: 10})
+	if err != nil || yr != 2026 || len(p) != 4 || p[0].Amount != 1 || keys(p) != "monthly:2026-01,monthly:2026-02,monthly:2026-03,monthly:2026-04" {
+		t.Fatalf("existing april: err=%v yr=%d periods=%+v", err, yr, p)
+	}
+
+	// Nil joining date treats employee as existing.
+	p, yr, err = DuePeriodicPeriods(yearly12, nil, hr.CivilDate{Year: 2026, Month: 3, Day: 10})
+	if err != nil || yr != 2026 || len(p) != 3 || keys(p) != "monthly:2026-01,monthly:2026-02,monthly:2026-03" {
+		t.Fatalf("nil doj: err=%v yr=%d periods=%+v", err, yr, p)
+	}
+
+	// Joined on 1st of month: joining month IS counted.
+	p, _, err = DuePeriodicPeriods(yearly12, dt(2026, 7, 1), hr.CivilDate{Year: 2026, Month: 12, Day: 24})
+	if err != nil || len(p) != 6 || keys(p) != "monthly:2026-07,monthly:2026-08,monthly:2026-09,monthly:2026-10,monthly:2026-11,monthly:2026-12" {
+		t.Fatalf("joined jul 1: err=%v periods=%+v", err, p)
+	}
+
+	// Joined after 1st: joining month gets 0, only full months after joining count.
+	p, _, err = DuePeriodicPeriods(yearly12, dt(2026, 7, 15), hr.CivilDate{Year: 2026, Month: 12, Day: 24})
+	if err != nil || len(p) != 5 || keys(p) != "monthly:2026-08,monthly:2026-09,monthly:2026-10,monthly:2026-11,monthly:2026-12" {
+		t.Fatalf("joined jul 15: err=%v periods=%+v", err, p)
+	}
+
+	// Joined Jan 1 gets full 12 months; joined Jan 15 gets 11 months.
+	p, _, _ = DuePeriodicPeriods(yearly12, dt(2026, 1, 1), hr.CivilDate{Year: 2026, Month: 12, Day: 24})
+	if len(p) != 12 {
+		t.Fatalf("joined jan 1: got %d periods, want 12", len(p))
+	}
+	p, _, _ = DuePeriodicPeriods(yearly12, dt(2026, 1, 15), hr.CivilDate{Year: 2026, Month: 12, Day: 24})
+	if len(p) != 11 {
+		t.Fatalf("joined jan 15: got %d periods, want 11", len(p))
+	}
+
+	// Joined in December after the 1st gets 0 for the joining year.
+	p, _, _ = DuePeriodicPeriods(yearly12, dt(2026, 12, 10), hr.CivilDate{Year: 2026, Month: 12, Day: 24})
+	if len(p) != 0 {
+		t.Fatalf("joined dec 10: got %d periods, want 0", len(p))
+	}
+
+	// Future joiner gets 0.
+	p, _, _ = DuePeriodicPeriods(yearly12, dt(2027, 1, 1), hr.CivilDate{Year: 2026, Month: 12, Day: 24})
+	if len(p) != 0 {
+		t.Fatalf("future joiner: got %d periods, want 0", len(p))
+	}
+
+	// Yearly 10 rounds each month to 0.83.
+	yearly10 := yearly12
+	yearly10.AccrualAmount = 10
+	p, _, err = DuePeriodicPeriods(yearly10, dt(2024, 1, 1), hr.CivilDate{Year: 2026, Month: 6, Day: 15})
+	if err != nil || len(p) != 6 || p[0].Amount != 0.83 {
+		t.Fatalf("yearly 10: err=%v periods=%+v", err, p)
+	}
+
+	// Yearly day 31 clamps to month end so shorter months still accrue.
+	yearly31 := yearly12
+	yearly31.ScheduleDay = "31"
+	p, _, err = DuePeriodicPeriods(yearly31, dt(2024, 1, 1), hr.CivilDate{Year: 2026, Month: 4, Day: 30})
+	if err != nil || len(p) != 4 || keys(p) != "monthly:2026-01,monthly:2026-02,monthly:2026-03,monthly:2026-04" {
+		t.Fatalf("yearly day 31: err=%v periods=%+v", err, p)
+	}
+
+	// Monthly day 31 keeps skipping shorter months.
+	monthly31 := EffectiveAccrualConfig{
+		Enabled:       true,
+		AccrualAmount: 1,
+		ScheduleKind:  hr.ScheduleMonthly,
+		ScheduleDay:   "31",
+	}
+	p, _, err = DuePeriodicPeriods(monthly31, dt(2024, 1, 1), hr.CivilDate{Year: 2026, Month: 4, Day: 30})
+	if err != nil || len(p) != 2 || keys(p) != "monthly:2026-01,monthly:2026-03" {
+		t.Fatalf("monthly day 31: err=%v periods=%+v", err, p)
+	}
+
+	// Monthly schedule respects joining date and schedule day.
+	monthly15 := EffectiveAccrualConfig{
+		Enabled:       true,
+		AccrualAmount: 1.5,
+		ScheduleKind:  hr.ScheduleMonthly,
+		ScheduleDay:   "15",
+	}
+	p, _, err = DuePeriodicPeriods(monthly15, dt(2026, 9, 15), hr.CivilDate{Year: 2026, Month: 12, Day: 14})
+	if err != nil || len(p) != 2 || p[0].Amount != 1.5 || keys(p) != "monthly:2026-10,monthly:2026-11" {
+		t.Fatalf("monthly 15: err=%v periods=%+v", err, p)
+	}
+
+	// Fiscal year starting April (month 4).
+	fiscal := EffectiveAccrualConfig{
+		Enabled:       true,
+		AccrualAmount: 12,
+		ScheduleKind:  hr.ScheduleYearly,
+		ScheduleMonth: intPtr(4),
+		ScheduleDay:   "1",
+	}
+	p, yr, err = DuePeriodicPeriods(fiscal, dt(2025, 10, 1), hr.CivilDate{Year: 2026, Month: 2, Day: 15})
+	if err != nil || yr != 2025 || len(p) != 5 || keys(p) != "monthly:2025-10,monthly:2025-11,monthly:2025-12,monthly:2026-01,monthly:2026-02" {
+		t.Fatalf("fiscal feb: err=%v yr=%d periods=%+v", err, yr, p)
+	}
+	p, yr, err = DuePeriodicPeriods(fiscal, dt(2026, 4, 15), hr.CivilDate{Year: 2026, Month: 6, Day: 15})
+	if err != nil || yr != 2026 || len(p) != 2 || keys(p) != "monthly:2026-05,monthly:2026-06" {
+		t.Fatalf("fiscal jun: err=%v yr=%d periods=%+v", err, yr, p)
+	}
+}
+
+func TestFormatEffectiveSummaryYearlyShowsMonthlyRate(t *testing.T) {
+	lt, _ := GetLeaveType(LeaveCasual)
+	got := formatEffectiveSummary(EffectiveAccrualConfig{
+		LeaveType:     lt,
+		Enabled:       true,
+		AccrualAmount: 12,
+		ScheduleKind:  hr.ScheduleYearly,
+		ScheduleMonth: intPtr(1),
+		ScheduleDay:   "1",
+	})
+	want := "12/yr (1/mo, month 1, day 1)"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestFormatSignedDaysAndLeaveMenu(t *testing.T) {
+	if got := formatSignedDays(1); got != "+1" {
+		t.Fatalf("got %q, want +1", got)
+	}
+	if got := formatSignedDays(0.83); got != "+0.83" {
+		t.Fatalf("got %q, want +0.83", got)
+	}
+	if got := formatSignedDays(-1.5); got != "-1.5" {
+		t.Fatalf("got %q, want -1.5", got)
+	}
+	if got := formatSignedDays(0); got != "0" {
+		t.Fatalf("got %q, want 0", got)
+	}
+	if got := leaveMenu("/dashboard/hr/leaves/journal"); got != "leave_journal" {
+		t.Fatalf("got %q, want leave_journal", got)
+	}
+}
+
+func TestParseJournalAmountAndSafeRedirect(t *testing.T) {
+	if got, err := parseJournalAmount("1.236"); err != nil || got != 1.24 {
+		t.Fatalf("got (%v, %v), want (1.24, nil)", got, err)
+	}
+	if got, err := parseJournalAmount("-2.5"); err != nil || got != -2.5 {
+		t.Fatalf("got (%v, %v), want (-2.5, nil)", got, err)
+	}
+	if _, err := parseJournalAmount("abc"); err == nil {
+		t.Fatal("expected error for non-numeric amount")
+	}
+	if _, err := parseJournalAmount("NaN"); err == nil {
+		t.Fatal("expected error for NaN")
+	}
+	if _, err := parseJournalAmount("10000"); err == nil {
+		t.Fatal("expected error for out-of-range amount")
+	}
+	if got := safeJournalRedirect(nil, "/dashboard/hr/leaves/employees/3/journal"); got != "/dashboard/hr/leaves/employees/3/journal" {
+		t.Fatalf("unexpected safe redirect: %q", got)
+	}
+	if got := safeJournalRedirect(nil, "https://evil.example/steal"); got != "/dashboard/hr/leaves/journal" {
+		t.Fatalf("expected unsafe external URL to fall back, got %q", got)
+	}
+	codes := allocatableLeaveTypeCodes()
+	if len(codes) != 3 || codes[0] != LeaveCasual || codes[1] != LeaveSick || codes[2] != LeavePrivilege {
+		t.Fatalf("unexpected allocatable leave type codes: %v", codes)
 	}
 }
