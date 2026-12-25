@@ -2,8 +2,6 @@ package lib
 
 import (
 	"context"
-	"fmt"
-	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -44,40 +42,6 @@ func computePayout(weightedOT time.Duration, hourlyRate float64) float64 {
 		return 0
 	}
 	return weightedOT.Hours() * hourlyRate
-}
-
-// FormatINR formats a rupee amount with standard Indian grouping and 2 decimals (e.g. ₹17,160.10).
-func FormatINR(v float64) string {
-	neg := v < 0
-	if neg {
-		v = -v
-	}
-	rounded := math.Round(v*100) / 100
-	intPart := int64(rounded)
-	frac := int64(math.Round((rounded - float64(intPart)) * 100))
-	if frac == 100 {
-		intPart++
-		frac = 0
-	}
-	s := strconv.FormatInt(intPart, 10)
-	if len(s) > 3 {
-		last3 := s[len(s)-3:]
-		rest := s[:len(s)-3]
-		var groups []string
-		for len(rest) > 2 {
-			groups = append([]string{rest[len(rest)-2:]}, groups...)
-			rest = rest[:len(rest)-2]
-		}
-		if len(rest) > 0 {
-			groups = append([]string{rest}, groups...)
-		}
-		s = strings.Join(groups, ",") + "," + last3
-	}
-	prefix := "₹"
-	if neg {
-		prefix = "-₹"
-	}
-	return fmt.Sprintf("%s%s.%02d", prefix, s, frac)
 }
 
 // EmployeePayoutSummary holds aggregated overtime hours, INR payout totals, and

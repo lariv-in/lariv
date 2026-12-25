@@ -84,6 +84,8 @@ type PickerView struct {
 	Sort                 string
 	Schema               string
 	Error                string
+	Currency             string
+	MinorUnit            int
 	Rows                 []PaymentRow
 	Page                 int
 	PageSize             int
@@ -108,6 +110,8 @@ type ListView struct {
 	Schema               string
 	Error                string
 	CreateHref           string
+	Currency             string
+	MinorUnit            int
 	Rows                 []PaymentRow
 	Page                 int
 	PageSize             int
@@ -129,6 +133,8 @@ type DetailView struct {
 	CustomerName         string
 	TransactingPartyHref string
 	Amount               string
+	Currency             string
+	MinorUnit            int
 	Date                 string
 	// Taxes is a comma-separated list of formatted withholding tax labels.
 	Taxes            string

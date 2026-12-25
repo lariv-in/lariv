@@ -1,6 +1,10 @@
 package fragments
 
-import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+import (
+	"strconv"
+
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
 
 templ ListPage(v ListView) {
 	<lariv-form method="QUERY" action={ v.Action }>
@@ -38,7 +42,13 @@ templ ListPage(v ListView) {
 						<lariv-table-row href={ row.Href }>
 							for i, col := range v.ColHeaders {
 								if colEnabled(v.Enabled, col.Key) && i < len(row.Cells) {
-									<span>{ row.Cells[i] }</span>
+									if dec, ok := row.CellDecimals[i]; ok {
+										<span>
+											@decimalFieldView("", dec)
+										</span>
+									} else {
+										<span>{ row.Cells[i] }</span>
+									}
 								}
 							}
 							if row.EditHref != "" || row.DeleteHref != "" {
@@ -158,7 +168,9 @@ templ DetailPage(v DetailView) {
 		</lariv-detail-header>
 		<lariv-detail>
 			for _, f := range v.Fields {
-				if f.Href != "" {
+				if f.Decimal != nil {
+					@decimalFieldView(f.Label, *f.Decimal)
+				} else if f.Href != "" {
 					<lariv-field-link label={ f.Label } href={ f.Href }>{ f.Value }</lariv-field-link>
 				} else {
 					<lariv-field-text label={ f.Label }>{ f.Value }</lariv-field-text>
@@ -216,6 +228,44 @@ templ TemplateDetailExtras(variables []VariableRow, lines []TemplateLineRow) {
 				</lariv-table-list-content>
 			</div>
 		</lariv-table>
+	}
+}
+
+templ decimalFieldView(label string, d DecimalField) {
+	if label == "" {
+		if d.Currency != "" {
+			<lariv-field-decimal
+				inline
+				style="currency"
+				currency={ d.Currency }
+				minimum-fraction-digits={ strconv.Itoa(d.MinorUnit) }
+				maximum-fraction-digits={ strconv.Itoa(d.MinorUnit) }
+			>{ d.Value }</lariv-field-decimal>
+		} else {
+			<lariv-field-decimal
+				inline
+				style="decimal"
+				minimum-fraction-digits={ strconv.Itoa(d.MinorUnit) }
+				maximum-fraction-digits={ strconv.Itoa(d.MinorUnit) }
+			>{ d.Value }</lariv-field-decimal>
+		}
+	} else {
+		if d.Currency != "" {
+			<lariv-field-decimal
+				label={ label }
+				style="currency"
+				currency={ d.Currency }
+				minimum-fraction-digits={ strconv.Itoa(d.MinorUnit) }
+				maximum-fraction-digits={ strconv.Itoa(d.MinorUnit) }
+			>{ d.Value }</lariv-field-decimal>
+		} else {
+			<lariv-field-decimal
+				label={ label }
+				style="decimal"
+				minimum-fraction-digits={ strconv.Itoa(d.MinorUnit) }
+				maximum-fraction-digits={ strconv.Itoa(d.MinorUnit) }
+			>{ d.Value }</lariv-field-decimal>
+		}
 	}
 }
 

@@ -125,6 +125,7 @@ func BuildInteractionTools(app *core.App) []imodels.Tool {
 
 func installBuiltinTools(app *core.App) {
 	RegisterTool(app, getCurrentDatetimeTool())
+	RegisterTool(app, getCurrentUserTool())
 	RegisterTool(app, googleSearchTool())
 	RegisterTool(app, readWebpageTool())
 	RegisterTool(app, downloadFileTool())

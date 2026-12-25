@@ -93,7 +93,7 @@ func employeeOverview(app *core.App, w http.ResponseWriter, r *http.Request) {
 	pendingOT := time.Duration(pendingNanos)
 	rateStr := "Not set"
 	if hourlyRate > 0 {
-		rateStr = FormatINR(hourlyRate) + "/hr"
+		rateStr = strconv.FormatFloat(hourlyRate, 'f', 2, 64)
 	}
 
 	empName := emp.DisplayName()
@@ -111,8 +111,8 @@ func employeeOverview(app *core.App, w http.ResponseWriter, r *http.Request) {
 			CountedOvertime: formatSignedDuration(approvedOT),
 			IgnoredOvertime: fmt.Sprintf("%s pending / %s undertime", formatSignedDuration(pendingOT), formatSignedDuration(time.Duration(undertimeNanos))),
 			HourlyOTRate:    rateStr,
-			ApprovedPayout:  FormatINR(computePayout(approvedOT, hourlyRate)),
-			PendingPayout:   FormatINR(computePayout(pendingOT, hourlyRate)),
+			ApprovedPayout:  strconv.FormatFloat(computePayout(approvedOT, hourlyRate), 'f', 2, 64),
+			PendingPayout:   strconv.FormatFloat(computePayout(pendingOT, hourlyRate), 'f', 2, 64),
 			UnpaidLeaveDays: formatLeaveFloat(unpaidDays),
 		}),
 	})

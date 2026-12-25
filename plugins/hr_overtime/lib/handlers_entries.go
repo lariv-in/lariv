@@ -162,11 +162,11 @@ func overtimePayouts(app *core.App, w http.ResponseWriter, r *http.Request) {
 	for _, s := range payoutSums {
 		baseStr := "-"
 		if s.BaseSalary > 0 {
-			baseStr = FormatINR(s.BaseSalary)
+			baseStr = strconv.FormatFloat(s.BaseSalary, 'f', 2, 64)
 		}
 		rateStr := "-"
 		if s.HourlyRate > 0 {
-			rateStr = FormatINR(s.HourlyRate)
+			rateStr = strconv.FormatFloat(s.HourlyRate, 'f', 2, 64)
 		}
 		totUnpaidDays += s.UnpaidLeaveDays
 		payoutRows = append(payoutRows, fragments.OvertimePayoutRow{
@@ -174,9 +174,9 @@ func overtimePayouts(app *core.App, w http.ResponseWriter, r *http.Request) {
 			BaseSalary:      baseStr,
 			HourlyRate:      rateStr,
 			ApprovedOT:      formatSignedDuration(s.ApprovedOT),
-			ApprovedPayout:  FormatINR(s.ApprovedPayout),
+			ApprovedPayout:  strconv.FormatFloat(s.ApprovedPayout, 'f', 2, 64),
 			PendingOT:       formatSignedDuration(s.PendingOT),
-			PendingPayout:   FormatINR(s.PendingPayout),
+			PendingPayout:   strconv.FormatFloat(s.PendingPayout, 'f', 2, 64),
 			UnpaidLeaveDays: formatLeaveFloat(s.UnpaidLeaveDays),
 		})
 	}
@@ -186,8 +186,8 @@ func overtimePayouts(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Main: fragments.OvertimePayouts(fragments.OvertimePayoutsView{
 			Title:                "Overtime Payout Summary (from Base Salary)",
 			Rows:                 payoutRows,
-			TotalApprovedPayout:  FormatINR(totApprovedPay),
-			TotalPendingPayout:   FormatINR(totPendingPay),
+			TotalApprovedPayout:  strconv.FormatFloat(totApprovedPay, 'f', 2, 64),
+			TotalPendingPayout:   strconv.FormatFloat(totPendingPay, 'f', 2, 64),
 			TotalUnpaidLeaveDays: formatLeaveFloat(totUnpaidDays),
 		}),
 	})
@@ -286,7 +286,7 @@ func renderOvertimeQueue(app *core.App, w http.ResponseWriter, r *http.Request, 
 		idStr := strconv.FormatInt(id, 10)
 		payoutStr := "-"
 		if rate := rateByUser[uid]; rate > 0 {
-			payoutStr = FormatINR(computePayout(time.Duration(otNanos), rate))
+			payoutStr = strconv.FormatFloat(computePayout(time.Duration(otNanos), rate), 'f', 2, 64)
 		}
 		row := fragments.OvertimeEntryRow{
 			ID:         idStr,
@@ -406,8 +406,8 @@ func queueDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 	rateStr := "Not set"
 	payoutStr := "-"
 	if hourlyRate > 0 {
-		rateStr = FormatINR(hourlyRate) + "/hr"
-		payoutStr = FormatINR(computePayout(time.Duration(weightedNanos), hourlyRate))
+		rateStr = strconv.FormatFloat(hourlyRate, 'f', 2, 64)
+		payoutStr = strconv.FormatFloat(computePayout(time.Duration(weightedNanos), hourlyRate), 'f', 2, 64)
 	}
 
 	menuKey := "overtime_pending"

@@ -679,12 +679,15 @@ func journalEntryDetailPage(app *core.App, w http.ResponseWriter, r *http.Reques
 	var jName, sdType string
 	var sdDocID int64
 	var isMutable bool
+	var curSym string
+	var curMinor int
 	err = pool.QueryRow(r.Context(), `
-		SELECT je.id, je.datetime, je.journal_id, j.name, j.is_mutable, je.source_doc_id, sd.source_doc_type, sd.source_doc_id
+		SELECT je.id, je.datetime, je.journal_id, j.name, j.is_mutable, je.source_doc_id, sd.source_doc_type, sd.source_doc_id, c.symbol, c.minor_unit
 		FROM finance_accounts.journal_entries je
 		JOIN finance_accounts.journals j ON j.id = je.journal_id
+		JOIN finance_accounts.currencies c ON c.id = j.currency_id
 		JOIN finance_accounts.source_docs sd ON sd.id = je.source_doc_id
-		WHERE je.id = $1`, id).Scan(&je.ID, &je.Datetime, &je.JournalID, &jName, &isMutable, &je.SourceDocID, &sdType, &sdDocID)
+		WHERE je.id = $1`, id).Scan(&je.ID, &je.Datetime, &je.JournalID, &jName, &isMutable, &je.SourceDocID, &sdType, &sdDocID, &curSym, &curMinor)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -716,10 +719,14 @@ func journalEntryDetailPage(app *core.App, w http.ResponseWriter, r *http.Reques
 			internalError(w, "journalEntryDetailPage scan", err)
 			return
 		}
+		amtStr := amt.String()
 		itemRows = append(itemRows, fragments.TableRow{
 			IDText: formatID(itemID),
 			Href:   routePath(app, nameAccountDetail, "id", formatID(acctID)),
-			Cells:  []string{fmt.Sprintf("%d — %s", code, acctName), amt.String()},
+			Cells:  []string{fmt.Sprintf("%d — %s", code, acctName), amtStr},
+			CellDecimals: map[int]fragments.DecimalField{
+				1: {Value: amtStr, Currency: curSym, MinorUnit: curMinor},
+			},
 		})
 	}
 

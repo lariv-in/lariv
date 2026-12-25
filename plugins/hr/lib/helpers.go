@@ -10,6 +10,7 @@ import (
 	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
+	addresseslib "github.com/lariv-in/lariv/plugins/addresses/lib"
 	"github.com/lariv-in/lariv/plugins/hr/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
@@ -86,11 +87,15 @@ func employeeValuesFromModel(e Employee) fragments.EmployeeValues {
 		FathersName: str(e.FathersName), DateOfBirth: dateStr(e.DateOfBirth), Gender: str(e.Gender),
 		MaritalStatus: str(e.MaritalStatus), Nationality: str(e.Nationality), IsDisabled: disabled, DisabilityType: str(e.DisabilityType),
 		BloodGroup: str(e.BloodGroup), IdentificationMark: str(e.IdentificationMark),
-		PresentAddress: str(e.PresentAddress), PresentPinCode: str(e.PresentPinCode),
-		PermanentAddress: str(e.PermanentAddress), PermanentPinCode: str(e.PermanentPinCode),
+		PresentAddress: str(e.PresentAddress), PresentAddressLine2: e.PresentAddr.Line2, PresentAddressLandmark: e.PresentAddr.Landmark, PresentAddressCity: e.PresentAddr.City,
+		PresentPinCode: str(e.PresentPinCode), PresentPinCodeDisplay: formatPinCodeLabel(e.PresentAddr.PinCode, e.PresentAddr.District, e.PresentAddr.StateName),
+		PermanentAddress: str(e.PermanentAddress), PermanentAddressLine2: e.PermanentAddr.Line2, PermanentAddressLandmark: e.PermanentAddr.Landmark, PermanentAddressCity: e.PermanentAddr.City,
+		PermanentPinCode: str(e.PermanentPinCode), PermanentPinCodeDisplay: formatPinCodeLabel(e.PermanentAddr.PinCode, e.PermanentAddr.District, e.PermanentAddr.StateName),
 		EmergencyContactName: str(e.EmergencyContactName), EmergencyContactRelation: str(e.EmergencyContactRelation), EmergencyContactMobile: phoneStr(e.EmergencyContactMobile),
 		PFNumber: str(e.PFNumber), AadharNumber: str(e.AadharNumber), PANNumber: str(e.PANNumber),
-		AccountHolderName: str(e.AccountHolderName), AccountNumber: str(e.AccountNumber), AccountIFSCCode: str(e.AccountIFSCCode), AccountType: str(e.AccountType),
+		AccountHolderName: str(e.AccountHolderName), AccountNumber: str(e.AccountNumber), AccountIFSCCode: str(e.AccountIFSCCode),
+		AccountIFSCDisplay: formatBankLabel(e.BankAccount.IfscCode, e.BankAccount.BankName, e.BankAccount.BranchName),
+		AccountType:        str(e.AccountType),
 		Qualifications: str(e.Qualifications), Verified: e.Verified,
 		DateOfJoining: dateStr(e.DateOfJoining), ProbationEndDate: dateStr(e.ProbationEndDate), ScheduleID: sched,
 		BaseSalary: trimDecimal(str(e.BaseSalary)), HourlyWage: trimDecimal(str(e.HourlyWage)), ManagerID: mgr, EmployeeCode: e.EmployeeCode,
@@ -109,8 +114,8 @@ func employeeValuesFromVals(vals url.Values) fragments.EmployeeValues {
 		FathersName: first(vals, "fathers_name"), DateOfBirth: first(vals, "date_of_birth"), Gender: first(vals, "gender"),
 		MaritalStatus: first(vals, "marital_status"), Nationality: first(vals, "nationality"), IsDisabled: checkbox(vals, "is_disabled"),
 		DisabilityType: first(vals, "disability_type"), BloodGroup: first(vals, "blood_group"), IdentificationMark: first(vals, "identification_mark"),
-		PresentAddress: first(vals, "present_address"), PresentPinCode: first(vals, "present_pin_code"),
-		PermanentAddress: first(vals, "permanent_address"), PermanentPinCode: first(vals, "permanent_pin_code"),
+		PresentAddress: first(vals, "present_address"), PresentAddressLine2: first(vals, "present_address_line_2"), PresentAddressLandmark: first(vals, "present_address_landmark"), PresentAddressCity: first(vals, "present_address_city"), PresentPinCode: first(vals, "present_pin_code"),
+		PermanentAddress: first(vals, "permanent_address"), PermanentAddressLine2: first(vals, "permanent_address_line_2"), PermanentAddressLandmark: first(vals, "permanent_address_landmark"), PermanentAddressCity: first(vals, "permanent_address_city"), PermanentPinCode: first(vals, "permanent_pin_code"),
 		EmergencyContactName: first(vals, "emergency_contact_name"), EmergencyContactRelation: first(vals, "emergency_contact_relation"), EmergencyContactMobile: first(vals, "emergency_contact_mobile"),
 		PFNumber: first(vals, "pf_number"), AadharNumber: first(vals, "aadhar_number"), PANNumber: first(vals, "pan_number"),
 		AccountHolderName: first(vals, "account_holder_name"), AccountNumber: first(vals, "account_number"), AccountIFSCCode: first(vals, "account_ifsc_code"), AccountType: first(vals, "account_type"),
@@ -134,8 +139,13 @@ func employeeDetailFields(e Employee) []fragments.Field {
 		{Label: "Marital status", Value: str(e.MaritalStatus)},
 		{Label: "Nationality", Value: str(e.Nationality)},
 		{Label: "Blood group", Value: str(e.BloodGroup)},
-		{Label: "Present address", Value: str(e.PresentAddress)},
+		{Label: "Present address", Value: formatFullAddress(e.PresentAddr)},
+		{Label: "Permanent address", Value: formatFullAddress(e.PermanentAddr)},
 		{Label: "Emergency contact", Value: str(e.EmergencyContactName)},
+		{Label: "Bank account name", Value: str(e.AccountHolderName)},
+		{Label: "Bank account number", Value: str(e.AccountNumber)},
+		{Label: "Bank IFSC", Value: formatBankLabel(e.BankAccount.IfscCode, e.BankAccount.BankName, e.BankAccount.BranchName)},
+		{Label: "Account type", Value: str(e.AccountType)},
 		{Label: "Qualifications", Value: str(e.Qualifications)},
 		{Label: "Date of joining", Value: dateStr(e.DateOfJoining)},
 	}
@@ -227,14 +237,129 @@ func userDisplayLabel(ctx context.Context, pool *pgxpool.Pool, rawID string) str
 	return label
 }
 
+func formatBankLabel(ifsc, bank, branch string) string {
+	ifsc = strings.TrimSpace(ifsc)
+	bank = strings.TrimSpace(bank)
+	branch = strings.TrimSpace(branch)
+	switch {
+	case ifsc == "":
+		return ""
+	case bank == "" && branch == "":
+		return ifsc
+	case branch == "":
+		return ifsc + " — " + bank
+	case bank == "":
+		return ifsc + " — " + branch
+	default:
+		return ifsc + " — " + bank + " / " + branch
+	}
+}
+
+func ifscPickerPath(app *core.App, forID string) string {
+	if app == nil {
+		return ""
+	}
+	p, err := httplib.Path(app, "bank_accounts", "bank_select")
+	if err != nil {
+		return ""
+	}
+	return webcomponents.AppendQuery(p, "for", forID)
+}
+
+func bankIFSCDisplayLabel(ctx context.Context, pool *pgxpool.Pool, rawIFSC string) string {
+	ifsc := normalizeIFSC(rawIFSC)
+	if ifsc == "" || pool == nil {
+		return ""
+	}
+	var bank, branch string
+	if err := pool.QueryRow(ctx, `SELECT COALESCE(bank_name, ''), COALESCE(branch_name, '') FROM bank_accounts.banks WHERE ifsc = $1`, ifsc).Scan(&bank, &branch); err != nil {
+		return ifsc
+	}
+	return formatBankLabel(ifsc, bank, branch)
+}
+
+func formatPinCodeLabel(pin, district, state string) string {
+	pin = strings.TrimSpace(pin)
+	district = strings.TrimSpace(district)
+	state = strings.TrimSpace(state)
+	switch {
+	case pin == "":
+		return ""
+	case district == "" && state == "":
+		return pin
+	case state == "":
+		return pin + " — " + district
+	case district == "":
+		return pin + " — " + state
+	default:
+		return pin + " — " + district + ", " + state
+	}
+}
+
+func formatFullAddress(a addresseslib.Address) string {
+	var parts []string
+	for _, s := range []string{a.Line1, a.Line2, a.Landmark, a.City} {
+		if t := strings.TrimSpace(s); t != "" {
+			parts = append(parts, t)
+		}
+	}
+	res := strings.Join(parts, ", ")
+	if pin := strings.TrimSpace(a.PinCode); pin != "" {
+		if res != "" {
+			res += " - " + pin
+		} else {
+			res = pin
+		}
+	}
+	return res
+}
+
+func pinCodePickerPath(app *core.App, forID string) string {
+	if app == nil {
+		return ""
+	}
+	p, err := httplib.Path(app, "addresses", "pin_code_select")
+	if err != nil {
+		return ""
+	}
+	return webcomponents.AppendQuery(p, "for", forID)
+}
+
+func pinCodeDisplayLabel(ctx context.Context, pool *pgxpool.Pool, rawPin string) string {
+	pin := strings.TrimSpace(rawPin)
+	if pin == "" || pool == nil {
+		return ""
+	}
+	var district, state string
+	if err := pool.QueryRow(ctx, `SELECT COALESCE(district, ''), COALESCE(state_name, '') FROM addresses.pin_codes WHERE pincode = $1`, pin).Scan(&district, &state); err != nil {
+		return pin
+	}
+	return formatPinCodeLabel(pin, district, state)
+}
+
 func employeeFormMain(app *core.App, title, action string, v fragments.EmployeeValues, errMsg string, isCreate, canAdmin bool) templ.Component {
 	var managerHref string
 	var userHref string
+	var ifscPickerHref string
+	var presentPinHref string
+	var permanentPinHref string
 	var schedules []fragments.ScheduleOption
 	if app != nil {
+		ifscPickerHref = ifscPickerPath(app, "account_ifsc_code")
+		presentPinHref = pinCodePickerPath(app, "present_pin_code")
+		permanentPinHref = pinCodePickerPath(app, "permanent_pin_code")
 		if pool, err := poolOf(app); err == nil {
 			if v.UserID != "" && v.UserDisplay == "" {
 				v.UserDisplay = userDisplayLabel(context.Background(), pool, v.UserID)
+			}
+			if v.AccountIFSCCode != "" && v.AccountIFSCDisplay == "" {
+				v.AccountIFSCDisplay = bankIFSCDisplayLabel(context.Background(), pool, v.AccountIFSCCode)
+			}
+			if v.PresentPinCode != "" && v.PresentPinCodeDisplay == "" {
+				v.PresentPinCodeDisplay = pinCodeDisplayLabel(context.Background(), pool, v.PresentPinCode)
+			}
+			if v.PermanentPinCode != "" && v.PermanentPinCodeDisplay == "" {
+				v.PermanentPinCodeDisplay = pinCodeDisplayLabel(context.Background(), pool, v.PermanentPinCode)
 			}
 			if canAdmin {
 				managerHref = userPickerPath(app, "manager_id")
@@ -259,7 +384,12 @@ func employeeFormMain(app *core.App, title, action string, v fragments.EmployeeV
 			}
 		}
 	}
-	return fragments.EmployeeForm(fragments.EmployeeFormView{Title: title, Action: action, Error: errMsg, E: v, IsCreate: isCreate, CanEditAdmin: canAdmin, ManagerHref: managerHref, UserHref: userHref, Schedules: schedules})
+	return fragments.EmployeeForm(fragments.EmployeeFormView{
+		Title: title, Action: action, Error: errMsg, E: v, IsCreate: isCreate, CanEditAdmin: canAdmin,
+		ManagerHref: managerHref, UserHref: userHref, IFSCPickerHref: ifscPickerHref,
+		PresentPinCodePickerHref: presentPinHref, PermanentPinCodePickerHref: permanentPinHref,
+		Schedules: schedules,
+	})
 }
 
 func profileFromVals(vals url.Values) employeeProfileInput {
@@ -279,8 +409,8 @@ func profileFromVals(vals url.Values) employeeProfileInput {
 		FathersName: first(vals, "fathers_name"), DateOfBirth: first(vals, "date_of_birth"), Gender: first(vals, "gender"),
 		MaritalStatus: first(vals, "marital_status"), Nationality: first(vals, "nationality"), IsDisabled: checkbox(vals, "is_disabled"),
 		DisabilityType: first(vals, "disability_type"), BloodGroup: first(vals, "blood_group"), IdentificationMark: first(vals, "identification_mark"),
-		PresentAddress: first(vals, "present_address"), PresentPinCode: first(vals, "present_pin_code"),
-		PermanentAddress: first(vals, "permanent_address"), PermanentPinCode: first(vals, "permanent_pin_code"),
+		PresentAddress: first(vals, "present_address"), PresentAddressLine2: first(vals, "present_address_line_2"), PresentAddressLandmark: first(vals, "present_address_landmark"), PresentAddressCity: first(vals, "present_address_city"), PresentPinCode: first(vals, "present_pin_code"),
+		PermanentAddress: first(vals, "permanent_address"), PermanentAddressLine2: first(vals, "permanent_address_line_2"), PermanentAddressLandmark: first(vals, "permanent_address_landmark"), PermanentAddressCity: first(vals, "permanent_address_city"), PermanentPinCode: first(vals, "permanent_pin_code"),
 		EmergencyContactName: first(vals, "emergency_contact_name"), EmergencyContactRel: first(vals, "emergency_contact_relation"), EmergencyContactMobile: first(vals, "emergency_contact_mobile"),
 		PFNumber: first(vals, "pf_number"), AadharNumber: first(vals, "aadhar_number"), PANNumber: first(vals, "pan_number"),
 		AccountHolderName: first(vals, "account_holder_name"), AccountNumber: first(vals, "account_number"), AccountIFSCCode: first(vals, "account_ifsc_code"), AccountType: first(vals, "account_type"),

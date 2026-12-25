@@ -29,9 +29,6 @@ func TestDecimalParseAndArithmetic(t *testing.T) {
 	if got := d.String(); got != "33.5" {
 		t.Fatalf("Div got %q, want 33.5", got)
 	}
-	if got := d.FormatCurrency("₹", 2); got != "₹ 33.50" {
-		t.Fatalf("FormatCurrency got %q, want ₹ 33.50", got)
-	}
 }
 
 func TestEvalFormulaWithUnits(t *testing.T) {

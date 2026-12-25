@@ -331,7 +331,7 @@ func installHITLBindings(app *core.App) error {
 	bindings := []scriptenv.HITLBinding{
 		{
 			Name:   "create_employee",
-			Doc:    "create_employee({ user_id, employee_code?, manager_id?, schedule_id?, verified?, base_salary?, hourly_wage?, date_of_joining?, probation_end_date?, ... }) -> { id, ... }  // requires an existing user_id and human approval",
+			Doc:    "create_employee({ user_id, employee_code?, manager_id?, schedule_id?, verified?, present_address_id?, permanent_address_id?, base_salary?, hourly_wage?, date_of_joining?, probation_end_date?, ... }) -> { id, ... }  // requires an existing user_id and human approval; link addresses created via lariv.create_address",
 			Format: formatCreateEmployeeHITL,
 			Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
 				obj, err := requireObjectArg("create_employee", args)
@@ -355,7 +355,7 @@ func installHITLBindings(app *core.App) error {
 		},
 		{
 			Name:   "update_employee",
-			Doc:    "update_employee({ id, employee_code?, manager_id?, schedule_id?, verified?, base_salary?, hourly_wage?, ..., clear_fields?: [string] }) -> { id, ... }  // partial update; requires human approval",
+			Doc:    "update_employee({ id, employee_code?, manager_id?, schedule_id?, verified?, present_address_id?, permanent_address_id?, base_salary?, hourly_wage?, ..., clear_fields?: [string] }) -> { id, ... }  // partial update; requires human approval; clear_fields supports present_address_id and permanent_address_id",
 			Format: formatUpdateEmployeeHITL,
 			Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
 				obj, err := requireObjectArg("update_employee", args)
@@ -681,8 +681,10 @@ func parseEmployeeWrite(obj map[string]any, isCreate bool) (hr.EmployeeWrite, er
 	out.PhotographVNodeID = optInt64Ptr(obj, "photograph_vnode_id")
 	out.BloodGroup = optStrPtr(obj, "blood_group")
 	out.IdentificationMark = optStrPtr(obj, "identification_mark")
+	out.PresentAddressID = optInt64Ptr(obj, "present_address_id")
 	out.PresentAddress = optStrPtr(obj, "present_address")
 	out.PresentPinCode = optStrPtr(obj, "present_pin_code")
+	out.PermanentAddressID = optInt64Ptr(obj, "permanent_address_id")
 	out.PermanentAddress = optStrPtr(obj, "permanent_address")
 	out.PermanentPinCode = optStrPtr(obj, "permanent_pin_code")
 	out.EmergencyContactName = optStrPtr(obj, "emergency_contact_name")
@@ -971,10 +973,22 @@ func employeeMap(app *core.App, loc *time.Location, e hr.Employee) map[string]an
 		"photograph_vnode_id":        derefInt64(e.PhotographVNodeID),
 		"blood_group":                derefStr(e.BloodGroup),
 		"identification_mark":        derefStr(e.IdentificationMark),
+		"present_address_id":         derefInt64(e.PresentAddressID),
 		"present_address":            derefStr(e.PresentAddress),
+		"present_address_line_2":     optNonEmptyStr(e.PresentAddr.Line2),
+		"present_address_landmark":   optNonEmptyStr(e.PresentAddr.Landmark),
+		"present_address_city":       optNonEmptyStr(e.PresentAddr.City),
 		"present_pin_code":           derefStr(e.PresentPinCode),
+		"present_district":           optNonEmptyStr(e.PresentAddr.District),
+		"present_state_name":         optNonEmptyStr(e.PresentAddr.StateName),
+		"permanent_address_id":       derefInt64(e.PermanentAddressID),
 		"permanent_address":          derefStr(e.PermanentAddress),
+		"permanent_address_line_2":   optNonEmptyStr(e.PermanentAddr.Line2),
+		"permanent_address_landmark": optNonEmptyStr(e.PermanentAddr.Landmark),
+		"permanent_address_city":     optNonEmptyStr(e.PermanentAddr.City),
 		"permanent_pin_code":         derefStr(e.PermanentPinCode),
+		"permanent_district":         optNonEmptyStr(e.PermanentAddr.District),
+		"permanent_state_name":       optNonEmptyStr(e.PermanentAddr.StateName),
 		"emergency_contact_name":     derefStr(e.EmergencyContactName),
 		"emergency_contact_relation": derefStr(e.EmergencyContactRelation),
 		"emergency_contact_mobile":   derefPhone(e.EmergencyContactMobile),
@@ -1251,6 +1265,13 @@ func derefStr(p *string) any {
 		return nil
 	}
 	return *p
+}
+
+func optNonEmptyStr(s string) any {
+	if strings.TrimSpace(s) == "" {
+		return nil
+	}
+	return s
 }
 
 func derefPhone(p *pgdb.PhoneNumber) any {

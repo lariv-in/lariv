@@ -84,7 +84,7 @@ Plugin dependencies declared by `GetPlugin()`:
 | `users.guards.auth` | `func(*core.App, http.Handler) http.Handler` | Consumed | Route middleware in `authHandler` |
 | `users.current_user` | `func(context.Context) (int64, string, bool, bool)` | Consumed | Handlers & topbar button |
 | `filesystem.services.{get_node,get_by_path,open_node,replace_content,create_file_at}` | `filesystem.*Func` | Consumed | Attachments, VNode script bindings, `download_file`, skill zip import/export |
-| `script_env.services.{register_contextual,set_hitl_hooks,resolve_hitl,run,binding_docs,names}` | `script_env.*Func` / `func() []string` | Consumed | `installScriptBindings`, `installHITLHooks`, `SessionChat.Send`, `run_script`/`list_script_env`/`get_script_env` tools, skill form hint |
+| `script_env.services.{register_contextual,register_hitl,set_hitl_hooks,resolve_hitl,run,binding_docs,names}` | `script_env.*Func` / `func() []string` | Consumed | `installScriptBindings`, `installHITLHooks`, `SessionChat.Send`, `run_script`/`list_script_env`/`get_script_env` tools, skill form hint |
 
 ## Surface Area
 
@@ -144,6 +144,7 @@ Migration `llm_assistant` v1 (`create_llm_assistant`) creates 25 tables in the a
 | Tool | Purpose |
 | --- | --- |
 | `get_current_datetime` | Current UTC and local server time in RFC 3339 |
+| `get_current_user` | Profile details for the currently authenticated user (`id`, `name`, `email`, `phone`, `role`, `is_superuser`, `timezone`, `last_login_time`, `created_at`, `updated_at`) |
 | `google_search` | Google Custom Search (`prefs.CSEAPIKey`, `prefs.CSECX`; `num` capped at `20` in arg validation and `10` per CSE request) |
 | `read_webpage` | Fetches HTTP/HTTPS page (2 MiB read cap, 20s timeout), strips HTML, truncates at `WebpageTextCharLimit` |
 | `download_file` | Downloads HTTP/HTTPS URL (≤ `MaxUploadBytes`, 30s timeout) into virtual filesystem |
@@ -152,7 +153,7 @@ Migration `llm_assistant` v1 (`create_llm_assistant`) creates 25 tables in the a
 | `list_script_env` / `get_script_env` | Lists and inspects `script_env` bindings (prefixed with `lariv.`) |
 | `get_attached_files` | Lists VNodes attached in the current chat session |
 
-**Lua `script_env` Bindings** (`installScriptBindings`): `stat_file`, `read_vnode`, `create_vnode`, `edit_vnode` (requires prior `read_vnode` in the same session), `attach_vnode_to_context`, `get_attached_files`. HITL-gated bindings are registered directly on `lariv.script_env` via `script_env.services.register_hitl`.
+**Lua `script_env` Bindings** (`installScriptBindings`): `stat_file`, `read_vnode`, `create_vnode`, `edit_vnode` (requires prior `read_vnode` in the same session), `attach_vnode_to_context` (attaches VNode to the current turn's `FunctionResultStep` — inlining UTF-8 text, passing `DocumentContent` for binary files, persisting `session_message_function_response_parts` so `get_attached_files` includes it, and returning `file_uri`), `get_attached_files`, `get_current_user`, plus the HITL-gated `send_email` binding (registered via `script_env.services.register_hitl`, using SMTP settings from Assistant Preferences and supporting `to`, `cc`, `bcc`, `reply_to`, `subject`, `body`, `html`, and VNode `attachments`). Additional HITL-gated bindings may be registered directly on `lariv.script_env` via `script_env.services.register_hitl`.
 
 ### Providers, Web Components & Fragments
 

@@ -157,7 +157,7 @@ func TestPurchaseHubDefaultColumns(t *testing.T) {
 		`<span>PO-1</span>`,
 		`<span>Acme Vendor</span>`,
 		`<span>2026-01-01</span>`,
-		`<span>250.00</span>`,
+		`<lariv-field-decimal inline style="decimal" minimum-fraction-digits="0" maximum-fraction-digits="0">250.00</lariv-field-decimal>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("purchase hub missing %q\n%s", want, html)

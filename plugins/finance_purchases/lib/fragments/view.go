@@ -95,6 +95,8 @@ type HubView struct {
 	Error                string
 	EmptyText            string
 	DefaultColumns       string
+	Currency             string
+	MinorUnit            int
 	Columns              []webcomponents.ColumnOption
 	Enabled              map[string]bool
 	Rows                 []HubRow
@@ -142,6 +144,8 @@ type DetailView struct {
 	VNodeHref        string
 	Remarks          string
 	Total            string
+	Currency         string
+	MinorUnit        int
 	LineColumns      []webcomponents.ColumnOption
 	LineEnabled      map[string]bool
 	Lines            []DetailLineRow

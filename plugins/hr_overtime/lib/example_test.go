@@ -107,11 +107,11 @@ func ExampleComputeHourlyRateFromBase() {
 	salary := "21000"
 	base, rate := hrovertime.ComputeHourlyRateFromBase(&salary, nil, 8*time.Hour)
 	fmt.Printf("base: %.0f\n", base)
-	fmt.Printf("rate: %s/hr\n", hrovertime.FormatINR(rate))
-	fmt.Printf("16h payout: %s\n", hrovertime.FormatINR(16*rate))
+	fmt.Printf("rate: %.2f/hr\n", rate)
+	fmt.Printf("16h payout: %.2f\n", 16*rate)
 
 	// Output:
 	// base: 21000
-	// rate: ₹100.96/hr
-	// 16h payout: ₹1,615.38
+	// rate: 100.96/hr
+	// 16h payout: 1615.38
 }

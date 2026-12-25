@@ -31,6 +31,7 @@ import (
 //   - filesystem.services.create_file_at    filesystem.CreateFileAtFunc
 //   - script_env.hitl                       *script_env.HITLHub
 //   - script_env.services.register_contextual script_env.RegisterContextualFunc
+//   - script_env.services.register_hitl     script_env.RegisterHITLFunc
 //   - script_env.services.set_hitl_hooks    script_env.SetHITLHooksFunc
 //   - script_env.services.resolve_hitl      script_env.ResolveHITLFunc
 //   - script_env.services.run               script_env.RunFunc

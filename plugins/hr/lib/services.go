@@ -14,25 +14,65 @@ import (
 
 const employeeColumns = `e.id, e.created_at, e.updated_at, e.user_id, e.employee_code, e.manager_id, e.schedule_id, e.verified,
 	e.fathers_name, e.date_of_birth, e.gender, e.marital_status, e.nationality, e.is_disabled, e.disability_type,
-	e.photograph_vnode_id, e.blood_group::text, e.identification_mark, e.present_address, e.present_pin_code,
-	e.permanent_address, e.permanent_pin_code, e.emergency_contact_name, e.emergency_contact_relation, e.emergency_contact_mobile,
+	e.photograph_vnode_id, e.blood_group::text, e.identification_mark,
+	e.present_address_id, e.permanent_address_id,
+	e.emergency_contact_name, e.emergency_contact_relation, e.emergency_contact_mobile,
 	e.pf_number, e.aadhar_number, e.pan_number, e.aadhar_vnode_id, e.pan_vnode_id, e.passport_vnode_id, e.resume_vnode_id,
-	e.account_holder_name, e.account_number, e.account_ifsc_code, e.account_type, e.qualifications,
+	e.bank_account_id, e.account_type, e.qualifications,
 	e.date_of_joining, e.probation_end_date, e.base_salary::text, e.hourly_wage::text,
-	COALESCE(u.id, 0), COALESCE(u.name, ''), COALESCE(u.phone, ''), u.email, COALESCE(u.role, ''), COALESCE(u.timezone, 'Asia/Kolkata')`
+	COALESCE(u.id, 0), COALESCE(u.name, ''), COALESCE(u.phone, ''), u.email, COALESCE(u.role, ''), COALESCE(u.timezone, 'Asia/Kolkata'),
+	COALESCE(ba.id, 0), COALESCE(ba.name, ''), COALESCE(ba.account_number, ''), COALESCE(ba.ifsc_code, ''), COALESCE(bk.bank_name, ''), COALESCE(bk.branch_name, ''),
+	COALESCE(pa.id, 0), COALESCE(pa.label, ''), COALESCE(pa.line_1, ''), COALESCE(pa.line_2, ''), COALESCE(pa.landmark, ''), COALESCE(pa.city, ''), COALESCE(pa.pincode, ''), COALESCE(ppc.district, ''), COALESCE(ppc.state_name, ''),
+	COALESCE(pea.id, 0), COALESCE(pea.label, ''), COALESCE(pea.line_1, ''), COALESCE(pea.line_2, ''), COALESCE(pea.landmark, ''), COALESCE(pea.city, ''), COALESCE(pea.pincode, ''), COALESCE(pepc.district, ''), COALESCE(pepc.state_name, '')`
+
+const employeeFrom = ` FROM hr.hr_employees e
+	LEFT JOIN users.users u ON u.id = e.user_id
+	LEFT JOIN bank_accounts.bank_accounts ba ON ba.id = e.bank_account_id
+	LEFT JOIN bank_accounts.banks bk ON bk.ifsc = ba.ifsc_code
+	LEFT JOIN addresses.addresses pa ON pa.id = e.present_address_id
+	LEFT JOIN addresses.pin_codes ppc ON ppc.pincode = pa.pincode
+	LEFT JOIN addresses.addresses pea ON pea.id = e.permanent_address_id
+	LEFT JOIN addresses.pin_codes pepc ON pepc.pincode = pea.pincode`
+
+func optNonEmpty(s string) *string {
+	if strings.TrimSpace(s) == "" {
+		return nil
+	}
+	v := s
+	return &v
+}
 
 func scanEmployee(row pgx.Row) (Employee, error) {
 	var e Employee
 	err := row.Scan(
 		&e.ID, &e.CreatedAt, &e.UpdatedAt, &e.UserID, &e.EmployeeCode, &e.ManagerID, &e.ScheduleID, &e.Verified,
 		&e.FathersName, &e.DateOfBirth, &e.Gender, &e.MaritalStatus, &e.Nationality, &e.IsDisabled, &e.DisabilityType,
-		&e.PhotographVNodeID, &e.BloodGroup, &e.IdentificationMark, &e.PresentAddress, &e.PresentPinCode,
-		&e.PermanentAddress, &e.PermanentPinCode, &e.EmergencyContactName, &e.EmergencyContactRelation, &e.EmergencyContactMobile,
+		&e.PhotographVNodeID, &e.BloodGroup, &e.IdentificationMark,
+		&e.PresentAddressID, &e.PermanentAddressID,
+		&e.EmergencyContactName, &e.EmergencyContactRelation, &e.EmergencyContactMobile,
 		&e.PFNumber, &e.AadharNumber, &e.PANNumber, &e.AadharVNodeID, &e.PANVNodeID, &e.PassportVNodeID, &e.ResumeVNodeID,
-		&e.AccountHolderName, &e.AccountNumber, &e.AccountIFSCCode, &e.AccountType, &e.Qualifications,
+		&e.BankAccountID, &e.AccountType, &e.Qualifications,
 		&e.DateOfJoining, &e.ProbationEndDate, &e.BaseSalary, &e.HourlyWage,
 		&e.User.ID, &e.User.Name, &e.User.Phone, &e.User.Email, &e.User.Role, &e.User.Timezone,
+		&e.BankAccount.ID, &e.BankAccount.Name, &e.BankAccount.AccountNumber, &e.BankAccount.IfscCode, &e.BankAccount.BankName, &e.BankAccount.BranchName,
+		&e.PresentAddr.ID, &e.PresentAddr.Label, &e.PresentAddr.Line1, &e.PresentAddr.Line2, &e.PresentAddr.Landmark, &e.PresentAddr.City, &e.PresentAddr.PinCode, &e.PresentAddr.District, &e.PresentAddr.StateName,
+		&e.PermanentAddr.ID, &e.PermanentAddr.Label, &e.PermanentAddr.Line1, &e.PermanentAddr.Line2, &e.PermanentAddr.Landmark, &e.PermanentAddr.City, &e.PermanentAddr.PinCode, &e.PermanentAddr.District, &e.PermanentAddr.StateName,
 	)
+	if err == nil {
+		if e.BankAccountID != nil {
+			e.AccountHolderName = optNonEmpty(e.BankAccount.Name)
+			e.AccountNumber = optNonEmpty(e.BankAccount.AccountNumber)
+			e.AccountIFSCCode = optNonEmpty(e.BankAccount.IfscCode)
+		}
+		if e.PresentAddressID != nil {
+			e.PresentAddress = optNonEmpty(e.PresentAddr.Line1)
+			e.PresentPinCode = optNonEmpty(e.PresentAddr.PinCode)
+		}
+		if e.PermanentAddressID != nil {
+			e.PermanentAddress = optNonEmpty(e.PermanentAddr.Line1)
+			e.PermanentPinCode = optNonEmpty(e.PermanentAddr.PinCode)
+		}
+	}
 	return e, err
 }
 
@@ -56,7 +96,7 @@ func parseTimeOfDay(s *string) *time.Time {
 }
 
 func getEmployee(ctx context.Context, pool *pgxpool.Pool, id int64) (Employee, bool, error) {
-	row := pool.QueryRow(ctx, `SELECT `+employeeColumns+` FROM hr.hr_employees e LEFT JOIN users.users u ON u.id = e.user_id WHERE e.id = $1`, id)
+	row := pool.QueryRow(ctx, `SELECT `+employeeColumns+employeeFrom+` WHERE e.id = $1`, id)
 	e, err := scanEmployee(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Employee{}, false, nil
@@ -96,7 +136,7 @@ func getApplicant(ctx context.Context, pool *pgxpool.Pool, id int64) (Applicant,
 }
 
 func employeeForUser(ctx context.Context, pool *pgxpool.Pool, userID int64) (Employee, bool, error) {
-	row := pool.QueryRow(ctx, `SELECT `+employeeColumns+` FROM hr.hr_employees e LEFT JOIN users.users u ON u.id = e.user_id WHERE e.user_id = $1 ORDER BY e.id LIMIT 1`, userID)
+	row := pool.QueryRow(ctx, `SELECT `+employeeColumns+employeeFrom+` WHERE e.user_id = $1 ORDER BY e.id LIMIT 1`, userID)
 	e, err := scanEmployee(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Employee{}, false, nil

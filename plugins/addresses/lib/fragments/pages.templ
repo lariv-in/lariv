@@ -1,0 +1,310 @@
+package fragments
+
+import webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+
+templ ListPage(v ListView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title="Addresses" views="Grid,list" view="list" storage-key="addresses-list" page-size={ webcomponents.PageSizeText(v.PageSize) }>
+			<lariv-codemirror-singleline
+				slot="search"
+				name="q"
+				language="lucene"
+				schema={ v.Schema }
+				value={ v.Query }
+				placeholder="Search addresses, e.g. pincode:504273"
+				style="width: min(24rem, 100%)"
+			></lariv-codemirror-singleline>
+			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			@tableColumnPicker(v.Columns)
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New address" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "label") {
+							<a data-lariv-sort href={ v.LabelHref }>Label</a>
+						}
+						if colEnabled(v.Enabled, "line_1") {
+							<span>Address Line 1</span>
+						}
+						if colEnabled(v.Enabled, "city") {
+							<a data-lariv-sort href={ v.CityHref }>City</a>
+						}
+						if colEnabled(v.Enabled, "pincode") {
+							<a data-lariv-sort href={ v.PinHref }>Pin Code</a>
+						}
+						if colEnabled(v.Enabled, "district") {
+							<a data-lariv-sort href={ v.DistrictHref }>District</a>
+						}
+						if colEnabled(v.Enabled, "state_name") {
+							<a data-lariv-sort href={ v.StateHref }>State</a>
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row href={ row.Href }>
+							if colEnabled(v.Enabled, "label") {
+								<span>{ row.Label }</span>
+							}
+							if colEnabled(v.Enabled, "line_1") {
+								<span>{ row.Line1 }</span>
+							}
+							if colEnabled(v.Enabled, "city") {
+								<span>{ row.City }</span>
+							}
+							if colEnabled(v.Enabled, "pincode") {
+								<span>{ row.PinCode }</span>
+							}
+							if colEnabled(v.Enabled, "district") {
+								<span>{ row.District }</span>
+							}
+							if colEnabled(v.Enabled, "state_name") {
+								<span>{ row.StateName }</span>
+							}
+							if row.EditHref != "" || row.DeleteHref != "" {
+								<div slot="context-menu">
+									if row.EditHref != "" {
+										<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+									}
+									if row.DeleteHref != "" {
+										<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+									}
+								</div>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No addresses yet.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+templ PickerPage(v PickerView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		if v.ForID != "" {
+			<lariv-input-text slot="inputs" name="for" value={ v.ForID } hidden></lariv-input-text>
+		}
+		if v.Multi {
+			<lariv-input-text slot="inputs" name="multi" value="1" hidden></lariv-input-text>
+		}
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title="Select address" views="Grid,list" view="list" storage-key="addresses-picker" page-size={ webcomponents.PageSizeText(v.PageSize) }>
+			<lariv-codemirror-singleline
+				slot="search"
+				name="q"
+				language="lucene"
+				schema={ v.Schema }
+				value={ v.Query }
+				placeholder="Search addresses"
+			></lariv-codemirror-singleline>
+			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			@tableColumnPicker(v.Columns)
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label="New address" shape="square" size="sm" variant="plain"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "label") {
+							<a data-lariv-sort href={ v.LabelHref }>Label</a>
+						}
+						if colEnabled(v.Enabled, "line_1") {
+							<span>Address Line 1</span>
+						}
+						if colEnabled(v.Enabled, "city") {
+							<a data-lariv-sort href={ v.CityHref }>City</a>
+						}
+						if colEnabled(v.Enabled, "pincode") {
+							<a data-lariv-sort href={ v.PinHref }>Pin Code</a>
+						}
+						if colEnabled(v.Enabled, "district") {
+							<a data-lariv-sort href={ v.DistrictHref }>District</a>
+						}
+						if colEnabled(v.Enabled, "state_name") {
+							<a data-lariv-sort href={ v.StateHref }>State</a>
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row multi?={ v.Multi } for={ v.ForID } value={ row.IDText } display={ row.Label }>
+							if colEnabled(v.Enabled, "label") {
+								<span>{ row.Label }</span>
+							}
+							if colEnabled(v.Enabled, "line_1") {
+								<span>{ row.Line1 }</span>
+							}
+							if colEnabled(v.Enabled, "city") {
+								<span>{ row.City }</span>
+							}
+							if colEnabled(v.Enabled, "pincode") {
+								<span>{ row.PinCode }</span>
+							}
+							if colEnabled(v.Enabled, "district") {
+								<span>{ row.District }</span>
+							}
+							if colEnabled(v.Enabled, "state_name") {
+								<span>{ row.StateName }</span>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No addresses match.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+templ tableColumnPicker(columns []webcomponents.ColumnOption) {
+	<lariv-table-enabled-columns slot="actions">
+		for _, col := range columns {
+			<label><input type="checkbox" data-column={ col.Key } checked?={ col.Enabled }/> { col.Label }</label>
+		}
+		<button type="button" data-reset>Reset</button>
+	</lariv-table-enabled-columns>
+}
+
+templ DetailPage(v DetailView) {
+	<lariv-detail-header title={ v.Label }>
+		if v.EditHref != "" {
+			<lariv-button-modal href={ v.EditHref } icon="pencil" aria-label="Edit" title="Edit" shape="square" variant="plain"></lariv-button-modal>
+		}
+	</lariv-detail-header>
+	<lariv-detail>
+		<lariv-container-column>
+			<lariv-field-text label="Address Line 1">{ v.Line1 }</lariv-field-text>
+			if v.Line2 != "" {
+				<lariv-field-text label="Address Line 2">{ v.Line2 }</lariv-field-text>
+			}
+			if v.Landmark != "" {
+				<lariv-field-text label="Landmark">{ v.Landmark }</lariv-field-text>
+			}
+			if v.City != "" {
+				<lariv-field-text label="City">{ v.City }</lariv-field-text>
+			}
+			<lariv-field-text label="Pin Code">{ v.PinCode }</lariv-field-text>
+			if v.Office != "" {
+				<lariv-field-text label="Post Office">{ v.Office }</lariv-field-text>
+			}
+			if v.District != "" {
+				<lariv-field-text label="District">{ v.District }</lariv-field-text>
+			}
+			if v.StateName != "" {
+				<lariv-field-text label="State">{ v.StateName }</lariv-field-text>
+			}
+		</lariv-container-column>
+	</lariv-detail>
+}
+
+templ PinCodeListPage(v PinCodeListView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title="Pin Codes" views="Grid,list" view="list" storage-key="addresses-pin-codes-list" page-size={ webcomponents.PageSizeText(v.PageSize) }>
+			<lariv-codemirror-singleline
+				slot="search"
+				name="q"
+				language="lucene"
+				schema={ v.Schema }
+				value={ v.Query }
+				placeholder="Search pin codes, office, district or state, e.g. pincode:504273"
+				style="width: min(24rem, 100%)"
+			></lariv-codemirror-singleline>
+			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			if v.PreferencesHref != "" {
+				<lariv-button-link slot="actions" href={ v.PreferencesHref } label="Import CSV" variant="plain"></lariv-button-link>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						<a data-lariv-sort href={ v.PinHref }>Pin Code</a>
+						<a data-lariv-sort href={ v.OfficeHref }>Office</a>
+						<a data-lariv-sort href={ v.DistrictHref }>District</a>
+						<a data-lariv-sort href={ v.StateHref }>State</a>
+						<span>Delivery</span>
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row>
+							<span>{ row.PinCode }</span>
+							<span>{ row.Office }</span>
+							<span>{ row.District }</span>
+							<span>{ row.State }</span>
+							<span>{ row.Delivery }</span>
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No pin codes found. Upload a pin-code CSV in Preferences to import them.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+			}
+		</lariv-table>
+	</lariv-form>
+}
+
+templ PinCodePickerPage(v PinCodePickerView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		if v.ForID != "" {
+			<lariv-input-text slot="inputs" name="for" value={ v.ForID } hidden></lariv-input-text>
+		}
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title="Select Pin Code" views="Grid,list" view="list" storage-key="addresses-pin-codes-picker" page-size={ webcomponents.PageSizeText(v.PageSize) }>
+			<lariv-codemirror-singleline
+				slot="search"
+				name="q"
+				language="lucene"
+				schema={ v.Schema }
+				value={ v.Query }
+				placeholder="Search pin code, office, district or state, e.g. pincode:504273"
+			></lariv-codemirror-singleline>
+			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						<a data-lariv-sort href={ v.PinHref }>Pin Code</a>
+						<a data-lariv-sort href={ v.OfficeHref }>Office</a>
+						<a data-lariv-sort href={ v.DistrictHref }>District</a>
+						<a data-lariv-sort href={ v.StateHref }>State</a>
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row for={ v.ForID } value={ row.PinCode } display={ row.Display }>
+							<span>{ row.PinCode }</span>
+							<span>{ row.Office }</span>
+							<span>{ row.District }</span>
+							<span>{ row.State }</span>
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No pin codes match. Upload a pin-code CSV in Addresses Preferences.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+			}
+		</lariv-table>
+	</lariv-form>
+}

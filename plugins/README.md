@@ -109,10 +109,11 @@ flowchart TD
 | `lariv.hr_leaves` | [hr_leaves](./hr_leaves/README.md) |
 | `lariv.hr_overtime` | [hr_overtime](./hr_overtime/README.md) |
 
-## `*_script_env` Adapters (17)
+## `*_script_env` Adapters (18)
 
 | Plugin | Directory |
 | :--- | :--- |
+| `lariv.addresses_script_env` | [addresses_script_env](./addresses_script_env/README.md) |
 | `lariv.companies_script_env` | [companies_script_env](./companies_script_env/README.md) |
 | `lariv.contacts_script_env` | [contacts_script_env](./contacts_script_env/README.md) |
 | `lariv.crm_script_env` | [crm_script_env](./crm_script_env/README.md) |

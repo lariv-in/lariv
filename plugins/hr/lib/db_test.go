@@ -28,6 +28,8 @@ func setupHRTestDB(t *testing.T) (*core.App, *pgxpool.Pool, func()) {
 	}
 	for _, stmt := range []string{
 		`DROP SCHEMA IF EXISTS hr CASCADE`,
+		`DROP SCHEMA IF EXISTS addresses CASCADE`,
+		`DROP SCHEMA IF EXISTS bank_accounts CASCADE`,
 		`DROP SCHEMA IF EXISTS logging CASCADE`,
 		`DROP SCHEMA IF EXISTS filesystem CASCADE`,
 		`DROP SCHEMA IF EXISTS users CASCADE`,
@@ -45,6 +47,41 @@ func setupHRTestDB(t *testing.T) (*core.App, *pgxpool.Pool, func()) {
 			(2, 'Grace Hopper', 'grace@example.com', '9999999992', 'employee')`,
 		`CREATE SCHEMA filesystem`,
 		`CREATE TABLE filesystem.filesystem_nodes (id bigserial PRIMARY KEY)`,
+		`CREATE SCHEMA addresses`,
+		`CREATE TABLE addresses.pin_codes (
+			id bigserial PRIMARY KEY,
+			pincode text NOT NULL UNIQUE,
+			office_name text,
+			district text,
+			state_name text
+		)`,
+		`CREATE TABLE addresses.addresses (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz,
+			updated_at timestamptz,
+			label text NOT NULL,
+			line_1 text NOT NULL,
+			line_2 text,
+			landmark text,
+			city text,
+			pincode text REFERENCES addresses.pin_codes (pincode) ON UPDATE CASCADE ON DELETE RESTRICT
+		)`,
+		`CREATE SCHEMA bank_accounts`,
+		`CREATE TABLE bank_accounts.banks (
+			id bigserial PRIMARY KEY,
+			bank_name text,
+			bank_code text NOT NULL,
+			ifsc text NOT NULL UNIQUE,
+			branch_name text
+		)`,
+		`CREATE TABLE bank_accounts.bank_accounts (
+			id bigserial PRIMARY KEY,
+			created_at timestamptz,
+			updated_at timestamptz,
+			name text NOT NULL,
+			account_number text NOT NULL,
+			ifsc_code text REFERENCES bank_accounts.banks (ifsc) ON UPDATE CASCADE ON DELETE RESTRICT
+		)`,
 		`CREATE SCHEMA logging`,
 		`CREATE SCHEMA hr`,
 	} {

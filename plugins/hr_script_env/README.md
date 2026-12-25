@@ -18,3 +18,5 @@ Sibling HR plugins now have dedicated adapters: `lariv.hr_attendance_script_env`
   - Applicants: `create_applicant`, `update_applicant`, `delete_applicant`
   - Job forms: `delete_job_form`
   - Preferences: `update_hr_preferences`, `update_leave_calc_preferences`
+
+Employee read bindings include `present_address_id`, `permanent_address_id`, and joined address fields (`present_address`, `present_address_line_2`, `present_address_landmark`, `present_address_city`, `present_pin_code`, `present_district`, `present_state_name`, and the matching `permanent_*` keys). `create_employee` and `update_employee` accept `present_address_id` and `permanent_address_id` to link records from `lariv.addresses_script_env` (and `clear_fields` accepts both ID columns to unlink them).

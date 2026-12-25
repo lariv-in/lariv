@@ -99,8 +99,10 @@ type EmployeeWrite struct {
 	PhotographVNodeID        *int64
 	BloodGroup               *string
 	IdentificationMark       *string
+	PresentAddressID         *int64
 	PresentAddress           *string
 	PresentPinCode           *string
+	PermanentAddressID       *int64
 	PermanentAddress         *string
 	PermanentPinCode         *string
 	EmergencyContactName     *string
@@ -113,6 +115,7 @@ type EmployeeWrite struct {
 	PANVNodeID               *int64
 	PassportVNodeID          *int64
 	ResumeVNodeID            *int64
+	BankAccountID            *int64
 	AccountHolderName        *string
 	AccountNumber            *string
 	AccountIFSCCode          *string

@@ -237,7 +237,7 @@ func TestPartyChromeServiceScopesPeerPages(t *testing.T) {
 func TestJournalPageSummaryTotals(t *testing.T) {
 	app := newTestApp(t)
 	app.SetItem(financeaccounts.DefaultCurrencyFormatFunc(func(context.Context) (financeaccounts.CurrencyFormat, error) {
-		return financeaccounts.CurrencyFormat{Symbol: "₹", MinorUnit: 2}, nil
+		return financeaccounts.CurrencyFormat{Symbol: "INR", MinorUnit: 2}, nil
 	}), "finance_accounts", "services", "default_currency_format")
 	app.SetItem(StatementEntriesFunc(func(context.Context, int64) ([]StatementEntry, error) {
 		return []StatementEntry{
@@ -264,12 +264,9 @@ func TestJournalPageSummaryTotals(t *testing.T) {
 		t.Fatalf("journal status=%d body=%s", code, body)
 	}
 	for _, want := range []string{
-		`label="Customer Invoiced Amount"`,
-		`₹ 1250.50`,
-		`label="Amount Paid by Customer"`,
-		`₹ 400.25`,
-		`label="Total Amount Pending"`,
-		`₹ 850.25`,
+		`<lariv-field-decimal label="Customer Invoiced Amount" style="currency" currency="INR" minimum-fraction-digits="2" maximum-fraction-digits="2">1250.5</lariv-field-decimal>`,
+		`<lariv-field-decimal label="Amount Paid by Customer" style="currency" currency="INR" minimum-fraction-digits="2" maximum-fraction-digits="2">400.25</lariv-field-decimal>`,
+		`<lariv-field-decimal label="Total Amount Pending" style="currency" currency="INR" minimum-fraction-digits="2" maximum-fraction-digits="2">850.25</lariv-field-decimal>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("journal body missing %q:\n%s", want, body)

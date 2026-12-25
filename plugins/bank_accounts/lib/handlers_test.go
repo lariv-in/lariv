@@ -98,6 +98,22 @@ func TestGuardsRejectUnauthenticatedAndForbidden(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for disallowed role, got %d", rec.Code)
 	}
+
+	// Global IFSC picker allows any authenticated user (e.g. employees editing HR profile), but rejects unauthenticated.
+	ifscH := resolveRoute(t, app, nameBankSelect)
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/dashboard/bank-accounts/banks/pick", nil)
+	ifscH.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unauthenticated IFSC picker, got %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/dashboard/bank-accounts/banks/pick", nil)
+	req.Header.Set("X-Test-User", "2:viewer:0")
+	ifscH.ServeHTTP(rec, req)
+	if rec.Code == http.StatusForbidden || rec.Code == http.StatusUnauthorized {
+		t.Fatalf("expected IFSC picker to allow authenticated non-admin role, got %d", rec.Code)
+	}
 }
 
 func TestCreateFormPartialVsFullDocument(t *testing.T) {

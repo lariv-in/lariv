@@ -245,6 +245,11 @@ type PreferencesView struct {
 	ChatAttachmentsParentID      string
 	ChatAttachmentsParentDisplay string
 	ChatAttachmentsParentHref    string
+	SMTPHost                     string
+	SMTPPort                     string
+	SMTPUsername                 string
+	SMTPPassword                 string
+	SMTPFrom                     string
 	ModelOptions                 []ModelOptionView
 	Saved                        bool
 	Error                        string

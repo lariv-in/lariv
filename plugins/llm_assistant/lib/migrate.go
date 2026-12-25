@@ -32,6 +32,32 @@ func installMigration(app *core.App) error {
 			return err
 		},
 	})
+	registry.Add("llm_assistant", migration.Migration{
+		Name:    "add_preferences_smtp",
+		Version: 3,
+		Up: func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `
+				ALTER TABLE preferences
+					ADD COLUMN IF NOT EXISTS smtp_host text NOT NULL DEFAULT '',
+					ADD COLUMN IF NOT EXISTS smtp_port text NOT NULL DEFAULT '',
+					ADD COLUMN IF NOT EXISTS smtp_username text NOT NULL DEFAULT '',
+					ADD COLUMN IF NOT EXISTS smtp_password text NOT NULL DEFAULT '',
+					ADD COLUMN IF NOT EXISTS smtp_from text NOT NULL DEFAULT ''
+			`)
+			return err
+		},
+		Down: func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `
+				ALTER TABLE preferences
+					DROP COLUMN IF EXISTS smtp_host,
+					DROP COLUMN IF EXISTS smtp_port,
+					DROP COLUMN IF EXISTS smtp_username,
+					DROP COLUMN IF EXISTS smtp_password,
+					DROP COLUMN IF EXISTS smtp_from
+			`)
+			return err
+		},
+	})
 	return nil
 }
 

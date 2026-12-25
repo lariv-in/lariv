@@ -26,7 +26,7 @@ func ExampleGetPlugin() {
 	// name: lariv.hr
 	// version: v0.0.1
 	// fingerprint: d8021f80-2c78-4979-b5a1-716ab84d74f1
-	// dependencies: 10
+	// dependencies: 12
 	// provide: lariv.hr.provide
 	// register: lariv.hr.register
 }

@@ -3,13 +3,15 @@ package lib
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/lariv-in/lariv/core"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
 )
 
-// installMigration registers schema migrations v1..v7 under "hr".
+// installMigration registers schema migrations v1..v9 under "hr".
 func installMigration(app *core.App) error {
 	registry, ok := app.GetItem[*migration.Registry]("migrations")
 	if !ok || registry == nil {
@@ -155,6 +157,257 @@ func installMigration(app *core.App) error {
 			return nil
 		},
 	})
+	registry.Add("hr", migration.Migration{
+		Name:    "link_employee_bank_account",
+		Version: 8,
+		Up:      linkEmployeeBankAccountUp,
+		Down:    linkEmployeeBankAccountDown,
+	})
+	registry.Add("hr", migration.Migration{
+		Name:    "link_employee_addresses",
+		Version: 9,
+		Up:      linkEmployeeAddressesUp,
+		Down:    linkEmployeeAddressesDown,
+	})
+	return nil
+}
+
+func linkEmployeeAddressesUp(ctx context.Context, tx pgx.Tx) error {
+	stmts := []string{
+		`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS present_address_id bigint REFERENCES addresses.addresses(id) ON UPDATE CASCADE ON DELETE SET NULL`,
+		`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS permanent_address_id bigint REFERENCES addresses.addresses(id) ON UPDATE CASCADE ON DELETE SET NULL`,
+		`CREATE INDEX IF NOT EXISTS idx_hr_employees_present_address_id ON hr.hr_employees (present_address_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_hr_employees_permanent_address_id ON hr.hr_employees (permanent_address_id)`,
+	}
+	for _, stmt := range stmts {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+
+	type legacyAddr struct {
+		empID    int64
+		userName string
+		line1    string
+		pincode  string
+	}
+	migrateSlot := func(idCol, lineCol, pinCol, suffix string) error {
+		query := fmt.Sprintf(`
+			SELECT e.id, COALESCE(NULLIF(TRIM(u.name), ''), ''),
+				COALESCE(TRIM(e.%s), ''), COALESCE(TRIM(e.%s), '')
+			FROM hr.hr_employees e
+			LEFT JOIN users.users u ON u.id = e.user_id
+			WHERE e.%s IS NULL
+				AND (COALESCE(TRIM(e.%s), '') <> '' OR COALESCE(TRIM(e.%s), '') <> '')`,
+			lineCol, pinCol, idCol, lineCol, pinCol)
+		rows, err := tx.Query(ctx, query)
+		if err != nil {
+			return err
+		}
+		var legacy []legacyAddr
+		for rows.Next() {
+			var r legacyAddr
+			if err := rows.Scan(&r.empID, &r.userName, &r.line1, &r.pincode); err != nil {
+				rows.Close()
+				return err
+			}
+			legacy = append(legacy, r)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+
+		for _, r := range legacy {
+			label := strings.TrimSpace(r.userName)
+			if label == "" {
+				label = fmt.Sprintf("Employee %d", r.empID)
+			}
+			label = label + " — " + suffix
+			var pinArg any
+			if r.pincode != "" {
+				var exists bool
+				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM addresses.pin_codes WHERE pincode = $1)`, r.pincode).Scan(&exists); err != nil {
+					return err
+				}
+				if exists {
+					pinArg = r.pincode
+				}
+			}
+			var addrID int64
+			if err := tx.QueryRow(ctx, `
+				INSERT INTO addresses.addresses (created_at, updated_at, label, line_1, pincode)
+				VALUES (now(), now(), $1, $2, $3)
+				RETURNING id`,
+				label, strings.TrimSpace(r.line1), pinArg,
+			).Scan(&addrID); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE hr.hr_employees SET %s = $2 WHERE id = $1`, idCol), r.empID, addrID); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	if err := migrateSlot("present_address_id", "present_address", "present_pin_code", "Present"); err != nil {
+		return err
+	}
+	if err := migrateSlot("permanent_address_id", "permanent_address", "permanent_pin_code", "Permanent"); err != nil {
+		return err
+	}
+
+	drops := []string{
+		`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS present_address`,
+		`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS present_pin_code`,
+		`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS permanent_address`,
+		`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS permanent_pin_code`,
+	}
+	for _, stmt := range drops {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func linkEmployeeAddressesDown(ctx context.Context, tx pgx.Tx) error {
+	stmts := []string{
+		`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS present_address text`,
+		`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS present_pin_code text`,
+		`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS permanent_address text`,
+		`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS permanent_pin_code text`,
+		`UPDATE hr.hr_employees e
+			SET present_address = NULLIF(a.line_1, ''),
+				present_pin_code = NULLIF(a.pincode, '')
+			FROM addresses.addresses a
+			WHERE e.present_address_id = a.id`,
+		`UPDATE hr.hr_employees e
+			SET permanent_address = NULLIF(a.line_1, ''),
+				permanent_pin_code = NULLIF(a.pincode, '')
+			FROM addresses.addresses a
+			WHERE e.permanent_address_id = a.id`,
+		`DROP INDEX IF EXISTS idx_hr_employees_present_address_id`,
+		`DROP INDEX IF EXISTS idx_hr_employees_permanent_address_id`,
+		`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS present_address_id`,
+		`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS permanent_address_id`,
+	}
+	for _, stmt := range stmts {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func linkEmployeeBankAccountUp(ctx context.Context, tx pgx.Tx) error {
+	stmts := []string{
+		`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS bank_account_id bigint REFERENCES bank_accounts.bank_accounts(id) ON UPDATE CASCADE ON DELETE SET NULL`,
+		`CREATE INDEX IF NOT EXISTS idx_hr_employees_bank_account_id ON hr.hr_employees (bank_account_id)`,
+	}
+	for _, stmt := range stmts {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+
+	type legacyRow struct {
+		empID  int64
+		name   string
+		number string
+		ifsc   string
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT e.id,
+			COALESCE(NULLIF(TRIM(e.account_holder_name), ''), NULLIF(TRIM(u.name), ''), ''),
+			COALESCE(TRIM(e.account_number), ''),
+			COALESCE(UPPER(TRIM(e.account_ifsc_code)), '')
+		FROM hr.hr_employees e
+		LEFT JOIN users.users u ON u.id = e.user_id
+		WHERE e.bank_account_id IS NULL
+			AND (
+				COALESCE(TRIM(e.account_holder_name), '') <> ''
+				OR COALESCE(TRIM(e.account_number), '') <> ''
+				OR COALESCE(TRIM(e.account_ifsc_code), '') <> ''
+			)`)
+	if err != nil {
+		return err
+	}
+	var legacy []legacyRow
+	for rows.Next() {
+		var r legacyRow
+		if err := rows.Scan(&r.empID, &r.name, &r.number, &r.ifsc); err != nil {
+			rows.Close()
+			return err
+		}
+		legacy = append(legacy, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	for _, r := range legacy {
+		baName := strings.TrimSpace(r.name)
+		if baName == "" {
+			baName = fmt.Sprintf("Employee %d", r.empID)
+		}
+		var ifscArg any
+		if r.ifsc != "" {
+			var exists bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM bank_accounts.banks WHERE ifsc = $1)`, r.ifsc).Scan(&exists); err != nil {
+				return err
+			}
+			if exists {
+				ifscArg = r.ifsc
+			}
+		}
+		var baID int64
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO bank_accounts.bank_accounts (created_at, updated_at, name, account_number, ifsc_code)
+			VALUES (now(), now(), $1, $2, $3)
+			RETURNING id`,
+			baName, strings.TrimSpace(r.number), ifscArg,
+		).Scan(&baID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE hr.hr_employees SET bank_account_id = $2 WHERE id = $1`, r.empID, baID); err != nil {
+			return err
+		}
+	}
+
+	drops := []string{
+		`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS account_holder_name`,
+		`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS account_number`,
+		`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS account_ifsc_code`,
+	}
+	for _, stmt := range drops {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func linkEmployeeBankAccountDown(ctx context.Context, tx pgx.Tx) error {
+	stmts := []string{
+		`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS account_holder_name text`,
+		`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS account_number text`,
+		`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS account_ifsc_code text`,
+		`UPDATE hr.hr_employees e
+			SET account_holder_name = NULLIF(ba.name, ''),
+				account_number = NULLIF(ba.account_number, ''),
+				account_ifsc_code = NULLIF(ba.ifsc_code, '')
+			FROM bank_accounts.bank_accounts ba
+			WHERE e.bank_account_id = ba.id`,
+		`DROP INDEX IF EXISTS idx_hr_employees_bank_account_id`,
+		`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS bank_account_id`,
+	}
+	for _, stmt := range stmts {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

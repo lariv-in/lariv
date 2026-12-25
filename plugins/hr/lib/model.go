@@ -3,6 +3,8 @@ package lib
 import (
 	"time"
 
+	addresseslib "github.com/lariv-in/lariv/plugins/addresses/lib"
+	bankaccountslib "github.com/lariv-in/lariv/plugins/bank_accounts/lib"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
@@ -60,8 +62,12 @@ type Employee struct {
 	PhotographVNodeID        *int64
 	BloodGroup               *string
 	IdentificationMark       *string
+	PresentAddressID         *int64
+	PresentAddr              addresseslib.Address
 	PresentAddress           *string
 	PresentPinCode           *string
+	PermanentAddressID       *int64
+	PermanentAddr            addresseslib.Address
 	PermanentAddress         *string
 	PermanentPinCode         *string
 	EmergencyContactName     *string
@@ -74,6 +80,8 @@ type Employee struct {
 	PANVNodeID               *int64
 	PassportVNodeID          *int64
 	ResumeVNodeID            *int64
+	BankAccountID            *int64
+	BankAccount              bankaccountslib.BankAccount
 	AccountHolderName        *string
 	AccountNumber            *string
 	AccountIFSCCode          *string

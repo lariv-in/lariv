@@ -239,12 +239,13 @@ func purchaseHubView(ctx context.Context, app *core.App, vals url.Values, tab st
 			BankAccount:      s.BankAccount,
 			VNode:            vnodeName,
 			Remarks:          s.Remarks,
-			Total:            s.Total.FormatFixed(2),
+			Total:            s.Total.String(),
 		})
 	}
 	if storageKey == "" {
 		storageKey = "finance-purchases-" + tab
 	}
+	cf := defaultCurrencyFormat(ctx, app)
 	return fragments.HubView{
 		Title:                title,
 		StorageKey:           storageKey,
@@ -257,6 +258,8 @@ func purchaseHubView(ctx context.Context, app *core.App, vals url.Values, tab st
 		Error:                searchErr,
 		EmptyText:            emptyText,
 		DefaultColumns:       webcomponents.DefaultColumns(purchaseSpecs),
+		Currency:             cf.Symbol,
+		MinorUnit:            cf.MinorUnit,
 		Columns:              cols,
 		Enabled:              enabledCols,
 		Rows:                 rows,
@@ -460,6 +463,7 @@ func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	vnodeName, vnodeHref := vnodeLabelAndHref(r.Context(), app, vnodeID)
 	idStr := strconv.FormatInt(id, 10)
+	cf := defaultCurrencyFormat(r.Context(), app)
 	renderPage(app, w, r, fragments.Page{
 		Title:   internalNum,
 		Crumbs:  purchaseSectionCrumbs(app, "draft", id, internalNum, ""),
@@ -475,7 +479,9 @@ func draftDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			VNode:            vnodeName,
 			VNodeHref:        vnodeHref,
 			Remarks:          rem,
-			Total:            total.FormatFixed(2),
+			Total:            total.String(),
+			Currency:         cf.Symbol,
+			MinorUnit:        cf.MinorUnit,
 			LineColumns:      lineCols,
 			LineEnabled:      lineEnabled,
 			Lines:            lines,
@@ -895,6 +901,7 @@ func postedDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	vnodeName, vnodeHref := vnodeLabelAndHref(r.Context(), app, vnodeID)
 	idStr := strconv.FormatInt(id, 10)
+	cf := defaultCurrencyFormat(r.Context(), app)
 	renderPage(app, w, r, fragments.Page{
 		Title:   internalNum,
 		Crumbs:  purchaseSectionCrumbs(app, "posted", id, internalNum, ""),
@@ -910,7 +917,9 @@ func postedDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			VNode:            vnodeName,
 			VNodeHref:        vnodeHref,
 			Remarks:          rem,
-			Total:            total.FormatFixed(2),
+			Total:            total.String(),
+			Currency:         cf.Symbol,
+			MinorUnit:        cf.MinorUnit,
 			LineColumns:      lineCols,
 			LineEnabled:      lineEnabled,
 			Lines:            lines,
@@ -1015,6 +1024,7 @@ func cancelledDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 	}
 	vnodeName, vnodeHref := vnodeLabelAndHref(r.Context(), app, vnodeID)
 	idStr := strconv.FormatInt(id, 10)
+	cf := defaultCurrencyFormat(r.Context(), app)
 	renderPage(app, w, r, fragments.Page{
 		Title:   internalNum + " (Cancelled)",
 		Crumbs:  purchaseSectionCrumbs(app, "cancelled", id, internalNum, ""),
@@ -1030,7 +1040,9 @@ func cancelledDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) 
 			VNode:            vnodeName,
 			VNodeHref:        vnodeHref,
 			Remarks:          rem,
-			Total:            total.FormatFixed(2),
+			Total:            total.String(),
+			Currency:         cf.Symbol,
+			MinorUnit:        cf.MinorUnit,
 			LineColumns:      lineCols,
 			LineEnabled:      lineEnabled,
 			Lines:            lines,
@@ -1201,10 +1213,10 @@ func loadPurchaseDetailLines(ctx context.Context, pool *pgxpool.Pool, lineTable,
 			HSN:     hsnStr,
 			Remarks: lrem,
 			Qty:     qty.String(),
-			Rate:    rate.FormatFixed(2),
-			PreTax:  pre.FormatFixed(2),
-			Tax:     formula.Zero.FormatFixed(2),
-			PostTax: pre.FormatFixed(2),
+			Rate:    rate.String(),
+			PreTax:  pre.String(),
+			Tax:     formula.Zero.String(),
+			PostTax: pre.String(),
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -1240,8 +1252,8 @@ func loadPurchaseDetailLines(ctx context.Context, pool *pgxpool.Pool, lineTable,
 			for i, lid := range lineIDs {
 				lineRows[i].Taxes = strings.Join(byLine[lid], ", ")
 				tax := lineTaxByID[lid]
-				lineRows[i].Tax = tax.FormatFixed(2)
-				lineRows[i].PostTax = linePreTaxes[i].Add(tax).FormatFixed(2)
+				lineRows[i].Tax = tax.String()
+				lineRows[i].PostTax = linePreTaxes[i].Add(tax).String()
 			}
 		}
 	}
@@ -1275,4 +1287,14 @@ func partyChrome(app *core.App, r *http.Request, partyID int64, activeKey, actio
 		sections = append(sections, fragments.SidebarSection{Title: s.Title, Items: convert(s.Items)})
 	}
 	return crumbs, fragments.Sidebar(fragments.SidebarView{Sections: sections}), true
+}
+
+func defaultCurrencyFormat(ctx context.Context, app *core.App) financeaccounts.CurrencyFormat {
+	cf := financeaccounts.CurrencyFormat{MinorUnit: 2}
+	if fn, ok := app.GetItem[financeaccounts.DefaultCurrencyFormatFunc]("finance_accounts", "services", "default_currency_format"); ok && fn != nil {
+		if loaded, err := fn(ctx); err == nil {
+			cf = loaded
+		}
+	}
+	return cf
 }

@@ -8,13 +8,101 @@ import (
 	"errors"
 	"fmt"
 	"mime"
+	"net/http"
 	"path"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/lariv-in/lariv/core"
 	fsLib "github.com/lariv-in/lariv/plugins/filesystem/lib"
+	imodels "google.golang.org/genai/interactions/models/interactions"
 )
+
+type turnClientContextKey struct{}
+
+func withTurnClient(ctx context.Context, client InteractionsClient) context.Context {
+	if client == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, turnClientContextKey{}, client)
+}
+
+func turnClientFromContext(ctx context.Context) InteractionsClient {
+	if ctx == nil {
+		return nil
+	}
+	c, _ := ctx.Value(turnClientContextKey{}).(InteractionsClient)
+	return c
+}
+
+type attachedVnodeItem struct {
+	subcontent imodels.FunctionResultSubcontent
+	part       FunctionResponsePart
+}
+
+type attachedFilesCollector struct {
+	mu    sync.Mutex
+	items []attachedVnodeItem
+}
+
+func (c *attachedFilesCollector) Add(sub imodels.FunctionResultSubcontent, part FunctionResponsePart) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.items = append(c.items, attachedVnodeItem{subcontent: sub, part: part})
+	c.mu.Unlock()
+}
+
+func (c *attachedFilesCollector) Items() []attachedVnodeItem {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.items) == 0 {
+		return nil
+	}
+	out := make([]attachedVnodeItem, len(c.items))
+	copy(out, c.items)
+	return out
+}
+
+type attachedFilesCollectorKey struct{}
+
+func withAttachedFilesCollector(ctx context.Context, c *attachedFilesCollector) context.Context {
+	if c == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, attachedFilesCollectorKey{}, c)
+}
+
+func attachedFilesCollectorFromContext(ctx context.Context) *attachedFilesCollector {
+	if ctx == nil {
+		return nil
+	}
+	c, _ := ctx.Value(attachedFilesCollectorKey{}).(*attachedFilesCollector)
+	return c
+}
+
+// detectVnodeMimeType matches RunTurn's MIME detection: extension lookup (stripped
+// of parameters) with http.DetectContentType fallback.
+func detectVnodeMimeType(name string, data []byte) string {
+	mimeType := mime.TypeByExtension(path.Ext(name))
+	if media, _, err := mime.ParseMediaType(mimeType); err == nil && media != "" {
+		mimeType = media
+	}
+	if mimeType == "" {
+		detected := http.DetectContentType(data)
+		if media, _, err := mime.ParseMediaType(detected); err == nil && media != "" {
+			mimeType = media
+		} else {
+			mimeType = detected
+		}
+	}
+	return mimeType
+}
 
 func resolveVnode(ctx context.Context, app *core.App, id *int64, slashPath string) (fsLib.NodeInfo, error) {
 	if id != nil && *id > 0 {
@@ -158,34 +246,106 @@ func execAttachVnodeToContext(ctx context.Context, app *core.App, id *int64, sla
 	if err != nil {
 		return nil, err
 	}
-	mimeType := mime.TypeByExtension(path.Ext(info.Name))
-	if mimeType == "" {
-		if utf8.Valid(data) {
-			mimeType = "text/plain"
+	if int64(len(data)) > MaxUploadBytes {
+		return nil, fmt.Errorf("file exceeds %d bytes", MaxUploadBytes)
+	}
+	mimeType := detectVnodeMimeType(info.Name, data)
+	pool, _ := dbPool(app)
+	hub := GetTurnHub(app)
+	client := turnClientFromContext(ctx)
+	var clientErr error
+	if client == nil {
+		var prefs Preferences
+		if hub != nil && pool != nil {
+			prefs, _ = hub.GetPreferences(ctx, pool)
 		} else {
-			mimeType = "application/octet-stream"
+			prefs, _ = LoadPreferences(ctx, pool)
+		}
+		apiKey := ResolveAPIKey(prefs)
+		if hub != nil {
+			client, clientErr = hub.GetClient(ctx, apiKey)
+		} else {
+			client, clientErr = NewInteractionsClient(ctx, apiKey)
 		}
 	}
-	pool, _ := dbPool(app)
-	prefs, _ := LoadPreferences(ctx, pool)
-	client, err := NewInteractionsClient(ctx, ResolveAPIKey(prefs))
-	if err != nil {
-		if utf8.Valid(data) {
-			return map[string]any{
-				"id":      info.ID,
-				"name":    info.Name,
-				"content": string(data),
-			}, nil
+
+	collector := attachedFilesCollectorFromContext(ctx)
+	vid := info.ID
+	if utf8.Valid(data) {
+		var fileURI string
+		finalMime := mimeType
+		if client != nil {
+			if uploaded, err := EnsureGeminiFile(ctx, pool, client, info.ID, data, mimeType, info.Name); err == nil {
+				fileURI = uploaded.URI
+				if uploaded.MimeType != "" {
+					finalMime = uploaded.MimeType
+				}
+			}
 		}
-		return nil, err
+		if collector != nil {
+			txt := fmt.Sprintf("Attached file %s (vnode_id=%d):\n```\n%s\n```", info.SlashPath, info.ID, string(data))
+			sub := imodels.NewFunctionResultSubcontent(imodels.TextContent{Text: txt})
+			var part FunctionResponsePart
+			if fileURI != "" {
+				part = FunctionResponsePart{
+					Kind: PartKindFileData,
+					FileData: &FunctionResponseFileData{
+						DisplayName: info.Name,
+						FileURI:     fileURI,
+						MimeType:    finalMime,
+						VNodeID:     &vid,
+					},
+				}
+			} else {
+				part = FunctionResponsePart{
+					Kind: PartKindInlineData,
+					Blob: &FunctionResponseBlob{
+						MimeType:    "text/plain",
+						Data:        data,
+						DisplayName: info.Name,
+					},
+				}
+			}
+			collector.Add(sub, part)
+		}
+		return map[string]any{
+			"id":        info.ID,
+			"name":      info.Name,
+			"path":      info.SlashPath,
+			"mime_type": finalMime,
+			"file_uri":  fileURI,
+			"content":   string(data),
+		}, nil
+	}
+
+	if client == nil {
+		if clientErr != nil {
+			return nil, clientErr
+		}
+		return nil, errors.New("interactions client not available")
 	}
 	uploaded, err := EnsureGeminiFile(ctx, pool, client, info.ID, data, mimeType, info.Name)
 	if err != nil {
 		return nil, err
 	}
+	if collector != nil {
+		uri := uploaded.URI
+		sub := imodels.NewFunctionResultSubcontent(imodels.DocumentContent{URI: &uri})
+		part := FunctionResponsePart{
+			Kind: PartKindFileData,
+			FileData: &FunctionResponseFileData{
+				DisplayName: info.Name,
+				FileURI:     uploaded.URI,
+				MimeType:    uploaded.MimeType,
+				VNodeID:     &vid,
+			},
+		}
+		collector.Add(sub, part)
+	}
 	return map[string]any{
 		"id":        info.ID,
 		"name":      info.Name,
+		"path":      info.SlashPath,
 		"file_uri":  uploaded.URI,
 		"mime_type": uploaded.MimeType,
 	}, nil
@@ -213,6 +373,14 @@ func execGetAttachedFiles(ctx context.Context, app *core.App, sessionID int64) (
 			JOIN `+tableMessageParts+` p ON p.id = pfd.part_id
 			JOIN `+tableSessionMessages+` m ON m.id = p.message_id
 			WHERE m.session_id = $1 AND pfd.vnode_id IS NOT NULL
+			UNION ALL
+			SELECT frfd.vnode_id, frfd.display_name, frfd.mime_type
+			FROM `+tablePartFRFileData+` frfd
+			JOIN `+tablePartFRParts+` frp ON frp.id = frfd.function_response_part_id
+			JOIN `+tablePartFunctionResps+` fr ON fr.id = frp.function_response_id
+			JOIN `+tableMessageParts+` p ON p.id = fr.part_id
+			JOIN `+tableSessionMessages+` m ON m.id = p.message_id
+			WHERE m.session_id = $1 AND frfd.vnode_id IS NOT NULL
 		) attached
 		ORDER BY vnode_id ASC`, sessionID)
 	if err != nil {

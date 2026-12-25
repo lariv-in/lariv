@@ -129,13 +129,26 @@ func TestApplyEmployeeUploadsCreatesAndReplacesVNodes(t *testing.T) {
 
 func TestEmployeeFormRendersFileInputsAndAdminGating(t *testing.T) {
 	view := fragments.EmployeeFormView{
-		Title:        "Edit employee",
-		Action:       "/dashboard/hr/employees/1/edit",
-		CanEditAdmin: false,
+		Title:                      "Edit employee",
+		Action:                     "/dashboard/hr/employees/1/edit",
+		CanEditAdmin:               false,
+		IFSCPickerHref:             "/dashboard/bank-accounts/banks/pick?for=account_ifsc_code",
+		PresentPinCodePickerHref:   "/dashboard/addresses/pin-codes/pick?for=present_pin_code",
+		PermanentPinCodePickerHref: "/dashboard/addresses/pin-codes/pick?for=permanent_pin_code",
 		E: fragments.EmployeeValues{
-			Name:           "Ada",
-			PhotographHref: "/dashboard/filesystem/10/download",
-			ResumeHref:     "/dashboard/filesystem/11/download",
+			Name:                    "Ada",
+			PresentAddress:          "12 Main Rd",
+			PresentPinCode:          "504273",
+			PresentPinCodeDisplay:   "504273 — KUMURAM BHEEM ASIFABAD, TELANGANA",
+			PermanentAddress:        "45 Park St",
+			PermanentPinCode:        "400053",
+			PermanentPinCodeDisplay: "400053 — MUMBAI, MAHARASHTRA",
+			AccountHolderName:       "Ada Lovelace",
+			AccountNumber:           "1234567890",
+			AccountIFSCCode:         "HDFC0001234",
+			AccountIFSCDisplay:      "HDFC0001234 — HDFC Bank / Andheri",
+			PhotographHref:          "/dashboard/filesystem/10/download",
+			ResumeHref:              "/dashboard/filesystem/11/download",
 		},
 	}
 	var buf bytes.Buffer
@@ -151,9 +164,27 @@ func TestEmployeeFormRendersFileInputsAndAdminGating(t *testing.T) {
 		`name="resume_file"`,
 		`/dashboard/filesystem/10/download`,
 		`/dashboard/filesystem/11/download`,
+		`<lariv-input-text name="present_address" label="Present address line 1" value="12 Main Rd"`,
+		`<lariv-input-text name="present_address_line_2" label="Present address line 2"`,
+		`<lariv-input-text name="present_address_landmark" label="Present landmark"`,
+		`<lariv-input-text name="present_address_city" label="Present city"`,
+		`<lariv-input-foreign-key id="present_pin_code" name="present_pin_code" label="Present pin code" value="504273" display="504273 — KUMURAM BHEEM ASIFABAD, TELANGANA" href="/dashboard/addresses/pin-codes/pick?for=present_pin_code"`,
+		`<lariv-input-text name="permanent_address" label="Permanent address line 1" value="45 Park St"`,
+		`<lariv-input-foreign-key id="permanent_pin_code" name="permanent_pin_code" label="Permanent pin code" value="400053" display="400053 — MUMBAI, MAHARASHTRA" href="/dashboard/addresses/pin-codes/pick?for=permanent_pin_code"`,
+		`<lariv-input-text name="account_holder_name" label="Bank Account Name" value="Ada Lovelace"`,
+		`<lariv-input-text name="account_number" label="Bank Account Number" value="1234567890"`,
+		`<lariv-input-foreign-key id="account_ifsc_code" name="account_ifsc_code" label="Bank IFSC Code" value="HDFC0001234" display="HDFC0001234 — HDFC Bank / Andheri" href="/dashboard/bank-accounts/banks/pick?for=account_ifsc_code" placeholder="Select IFSC…"`,
 	} {
 		if !strings.Contains(html, needle) {
 			t.Fatalf("expected %q in rendered form", needle)
+		}
+	}
+	if strings.Contains(html, `<lariv-input-text name="account_ifsc_code"`) {
+		t.Fatalf("account_ifsc_code must use lariv-input-foreign-key instead of lariv-input-text")
+	}
+	for _, forbidden := range []string{`<lariv-input-text name="present_pin_code"`, `<lariv-input-text name="permanent_pin_code"`} {
+		if strings.Contains(html, forbidden) {
+			t.Fatalf("pin code must use lariv-input-foreign-key instead of %s", forbidden)
 		}
 	}
 	if strings.Contains(html, `name="verified"`) || strings.Contains(html, `name="manager_id"`) || strings.Contains(html, `name="employee_code"`) {
@@ -162,11 +193,24 @@ func TestEmployeeFormRendersFileInputsAndAdminGating(t *testing.T) {
 	if !strings.Contains(html, `<lariv-input-checkbox name="is_disabled"`) {
 		t.Fatalf("disabled flag must be a lariv-input-checkbox so the form submits it")
 	}
+	for _, needle := range []string{
+		`<lariv-input-searchable-select name="nationality" label="Nationality"`,
+		`<option value="Indian">Indian</option>`,
+		`<option value="Other">Other</option>`,
+	} {
+		if !strings.Contains(html, needle) {
+			t.Fatalf("expected %q in rendered form", needle)
+		}
+	}
+	if strings.Contains(html, `<lariv-input-text name="nationality"`) {
+		t.Fatalf("nationality must use lariv-input-searchable-select instead of lariv-input-text")
+	}
 
 	view.CanEditAdmin = true
 	view.ManagerHref = "/users/select?for=manager_id"
 	view.E.ManagerID = "42"
 	view.E.ManagerDisplay = "Grace Hopper"
+	view.E.Nationality = "Kenyan"
 	buf.Reset()
 	if err := fragments.EmployeeForm(view).Render(context.Background(), &buf); err != nil {
 		t.Fatalf("render admin form: %v", err)
@@ -179,6 +223,7 @@ func TestEmployeeFormRendersFileInputsAndAdminGating(t *testing.T) {
 		`<lariv-input-date name="probation_end_date"`,
 		`<lariv-input-select name="schedule_id"`,
 		`<lariv-input-foreign-key id="manager_id" name="manager_id" label="Manager" value="42" display="Grace Hopper" href="/users/select?for=manager_id"`,
+		`<option value="Kenyan" selected>Kenyan</option>`,
 	} {
 		if !strings.Contains(adminHTML, needle) {
 			t.Fatalf("admin form missing %q", needle)

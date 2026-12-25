@@ -64,13 +64,14 @@ type Column struct {
 
 // TableRow represents one row in a list or picker table.
 type TableRow struct {
-	IDText     string
-	Href       string
-	DrillHref  string // Optional link to drill into group accounts inside a picker.
-	EditHref   string
-	DeleteHref string
-	Cells      []string
-	Title      string
+	IDText       string
+	Href         string
+	DrillHref    string // Optional link to drill into group accounts inside a picker.
+	EditHref     string
+	DeleteHref   string
+	Cells        []string
+	CellDecimals map[int]DecimalField
+	Title        string
 }
 
 // ListView configures the ListPage table component with Lucene search, column
@@ -127,11 +128,19 @@ type PickerView struct {
 	EmptyText  string
 }
 
-// DetailField represents a single label/value (or link) field on DetailPage and DeleteConfirmForm.
+// DecimalField configures a <lariv-field-decimal> value rendered via Intl.NumberFormat.
+type DecimalField struct {
+	Value     string
+	Currency  string
+	MinorUnit int
+}
+
+// DetailField represents a single label/value (or link or decimal) field on DetailPage and DeleteConfirmForm.
 type DetailField struct {
-	Label string
-	Value string
-	Href  string
+	Label   string
+	Value   string
+	Href    string
+	Decimal *DecimalField
 }
 
 // DetailAction represents an action button in the DetailPage header.

@@ -219,6 +219,8 @@ func selectPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Sort:                 view.Sort,
 			Schema:               view.Schema,
 			Error:                view.Error,
+			Currency:             view.Currency,
+			MinorUnit:            view.MinorUnit,
 			Rows:                 view.Rows,
 			Page:                 view.Page,
 			PageSize:             view.PageSize,
@@ -403,7 +405,7 @@ func paymentsListViewWithBase(ctx context.Context, app *core.App, vals url.Value
 			Href:     routePath(app, nameDetail, "id", idStr),
 			Number:   rr.num,
 			Customer: cname,
-			Amount:   amtStr,
+			Amount:   rr.amt.String(),
 			Date:     rr.dt.In(usersLib.Location(app, ctx)).Format("2006-01-02 15:04"),
 		})
 	}
@@ -423,6 +425,7 @@ func paymentsListViewWithBase(ctx context.Context, app *core.App, vals url.Value
 	if storageKey == "" {
 		storageKey = "finance-payments-list"
 	}
+	cf := defaultCurrencyFormat(ctx, app)
 	return fragments.ListView{
 		Title:                "Payments",
 		StorageKey:           storageKey,
@@ -432,6 +435,8 @@ func paymentsListViewWithBase(ctx context.Context, app *core.App, vals url.Value
 		Schema:               paymentSearchSchema(app),
 		Error:                searchErr,
 		CreateHref:           routePath(app, nameCreate),
+		Currency:             cf.Symbol,
+		MinorUnit:            cf.MinorUnit,
 		Columns:              cols,
 		Enabled:              enabledCols,
 		Rows:                 items,
@@ -501,6 +506,7 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if payLabel == "" {
 		payLabel = "#" + strconv.FormatInt(id, 10)
 	}
+	cf := defaultCurrencyFormat(r.Context(), app)
 	renderPage(app, w, r, fragments.Page{
 		Title:   payLabel,
 		Crumbs:  []fragments.Crumb{{Label: "Accounting", Href: "/dashboard/finance"}, {Label: "Payments", Href: routePath(app, nameList)}, {Label: payLabel}},
@@ -510,13 +516,25 @@ func detailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Number:               rec.Number,
 			CustomerName:         custName,
 			TransactingPartyHref: fmt.Sprintf("/dashboard/finance/transacting-parties/%d", rec.TransactingPartyID),
-			Amount:               rec.Amount.FormatFixed(2),
+			Amount:               rec.Amount.String(),
+			Currency:             cf.Symbol,
+			MinorUnit:            cf.MinorUnit,
 			Date:                 rec.Datetime.In(usersLib.Location(app, r.Context())).Format("2006-01-02 15:04"),
 			Taxes:                strings.Join(taxLabels, ", "),
 			JournalEntryHref:     fmt.Sprintf("/dashboard/finance/journal-entries/%d", rec.JournalEntryID),
 			JournalEntryID:       strconv.FormatInt(rec.JournalEntryID, 10),
 		}),
 	})
+}
+
+func defaultCurrencyFormat(ctx context.Context, app *core.App) financeaccounts.CurrencyFormat {
+	cf := financeaccounts.CurrencyFormat{MinorUnit: 2}
+	if fn, ok := app.GetItem[financeaccounts.DefaultCurrencyFormatFunc]("finance_accounts", "services", "default_currency_format"); ok && fn != nil {
+		if loaded, err := fn(ctx); err == nil {
+			cf = loaded
+		}
+	}
+	return cf
 }
 
 func transactingPartyLabel(app *core.App, ctx context.Context, id int64) string {

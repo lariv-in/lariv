@@ -304,9 +304,11 @@ func journalPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Main: fragments.JournalPage(fragments.JournalView{
 			Title:          rec.Name + " — Journal",
 			ExportHref:     routePath(app, nameStatementXLSX, "id", idStr),
-			InvoicedAmount: totals.Invoices.FormatCurrency(cf.Symbol, cf.MinorUnit),
-			PaidAmount:     totals.Payments.FormatCurrency(cf.Symbol, cf.MinorUnit),
-			PendingAmount:  totals.Net.FormatCurrency(cf.Symbol, cf.MinorUnit),
+			Currency:       cf.Symbol,
+			MinorUnit:      cf.MinorUnit,
+			InvoicedAmount: totals.Invoices.String(),
+			PaidAmount:     totals.Payments.String(),
+			PendingAmount:  totals.Net.String(),
 			Sections:       rendered,
 		}),
 	})

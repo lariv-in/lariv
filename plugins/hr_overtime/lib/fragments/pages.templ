@@ -308,13 +308,19 @@ templ EmployeeOverview(v EmployeeOverviewView) {
 				<lariv-field-text label="Approved Overtime">{ v.CountedOvertime }</lariv-field-text>
 				<lariv-field-text label="Pending / Undertime">{ v.IgnoredOvertime }</lariv-field-text>
 				if v.HourlyOTRate != "" {
-					<lariv-field-text label="Hourly OT Rate (from Base Salary)">{ v.HourlyOTRate }</lariv-field-text>
+					if v.HourlyOTRate == "Not set" || v.HourlyOTRate == "-" {
+						<lariv-field-text label="Hourly OT Rate (from Base Salary)">{ v.HourlyOTRate }</lariv-field-text>
+					} else {
+						<lariv-field-text label="Hourly OT Rate (from Base Salary)">
+							@currencyINR("", v.HourlyOTRate)/hr
+						</lariv-field-text>
+					}
 				}
 				if v.ApprovedPayout != "" {
-					<lariv-field-text label="Approved OT Payout">{ v.ApprovedPayout }</lariv-field-text>
+					@currencyINR("Approved OT Payout", v.ApprovedPayout)
 				}
 				if v.PendingPayout != "" {
-					<lariv-field-text label="Pending OT Payout">{ v.PendingPayout }</lariv-field-text>
+					@currencyINR("Pending OT Payout", v.PendingPayout)
 				}
 				if v.UnpaidLeaveDays != "" {
 					<lariv-field-text label="LWP / Unpaid Days">{ v.UnpaidLeaveDays }</lariv-field-text>
@@ -427,12 +433,20 @@ templ OvertimePayouts(v OvertimePayoutsView) {
 				for _, p := range v.Rows {
 					<lariv-table-row static>
 						<span>{ p.EmployeeName }</span>
-						<span>{ p.BaseSalary }</span>
-						<span>{ p.HourlyRate }</span>
+						<span>
+							@currencyINR("", p.BaseSalary)
+						</span>
+						<span>
+							@currencyINR("", p.HourlyRate)
+						</span>
 						<span>{ p.ApprovedOT }</span>
-						<span>{ p.ApprovedPayout }</span>
+						<span>
+							@currencyINR("", p.ApprovedPayout)
+						</span>
 						<span>{ p.PendingOT }</span>
-						<span>{ p.PendingPayout }</span>
+						<span>
+							@currencyINR("", p.PendingPayout)
+						</span>
 						<span>{ p.UnpaidLeaveDays }</span>
 					</lariv-table-row>
 				}
@@ -442,9 +456,13 @@ templ OvertimePayouts(v OvertimePayoutsView) {
 						<span></span>
 						<span></span>
 						<span></span>
-						<span><strong>{ v.TotalApprovedPayout }</strong></span>
+						<span><strong>
+							@currencyINR("", v.TotalApprovedPayout)
+						</strong></span>
 						<span></span>
-						<span><strong>{ v.TotalPendingPayout }</strong></span>
+						<span><strong>
+							@currencyINR("", v.TotalPendingPayout)
+						</strong></span>
 						<span><strong>{ v.TotalUnpaidLeaveDays }</strong></span>
 					</lariv-table-row>
 				}
@@ -554,7 +572,9 @@ templ OvertimeQueue(v OvertimeQueueView) {
 									<span>{ row.Overtime }</span>
 								}
 								if colEnabled(v.Enabled, "payout") {
-									<span>{ row.Payout }</span>
+									<span>
+										@currencyINR("", row.Payout)
+									</span>
 								}
 								if colEnabled(v.Enabled, "co") {
 									<span>{ row.ProposedCO }</span>
@@ -634,10 +654,16 @@ templ OvertimeEntryDetail(v OvertimeEntryDetailView) {
 			<lariv-field-text label="OT Multiplier">{ v.Multiplier }</lariv-field-text>
 			<lariv-field-text label="Weighted Overtime">{ v.WeightedOvertime }</lariv-field-text>
 			if v.HourlyRate != "" {
-				<lariv-field-text label="Hourly OT Rate">{ v.HourlyRate }</lariv-field-text>
+				if v.HourlyRate == "Not set" || v.HourlyRate == "-" {
+					<lariv-field-text label="Hourly OT Rate">{ v.HourlyRate }</lariv-field-text>
+				} else {
+					<lariv-field-text label="Hourly OT Rate">
+						@currencyINR("", v.HourlyRate)/hr
+					</lariv-field-text>
+				}
 			}
 			if v.Payout != "" {
-				<lariv-field-text label="Overtime Payout">{ v.Payout }</lariv-field-text>
+				@currencyINR("Overtime Payout", v.Payout)
 			}
 			<lariv-field-text label="Proposed CO">{ v.ProposedCO }</lariv-field-text>
 			<lariv-field-text label="Approved CO">{ v.ApprovedCO }</lariv-field-text>
@@ -664,6 +690,32 @@ templ OvertimeEntryApproveForm(action, proposedCO, errMsg string) {
 		<lariv-input-textarea slot="inputs" name="decision_note" label="Decision Note (optional)"></lariv-input-textarea>
 		<lariv-button-submit slot="actions">Approve &amp; Credit CO</lariv-button-submit>
 	</lariv-form>
+}
+
+templ currencyINR(label string, value string) {
+	if value == "" || value == "-" || value == "Not set" {
+		if label == "" {
+			<span>{ value }</span>
+		} else {
+			<lariv-field-text label={ label }>{ value }</lariv-field-text>
+		}
+	} else if label == "" {
+		<lariv-field-decimal
+			inline
+			style="currency"
+			currency="INR"
+			minimum-fraction-digits="2"
+			maximum-fraction-digits="2"
+		>{ value }</lariv-field-decimal>
+	} else {
+		<lariv-field-decimal
+			label={ label }
+			style="currency"
+			currency="INR"
+			minimum-fraction-digits="2"
+			maximum-fraction-digits="2"
+		>{ value }</lariv-field-decimal>
+	}
 }
 
 templ OvertimeEntryRejectForm(action, errMsg string) {

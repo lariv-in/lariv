@@ -252,13 +252,14 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 			PaymentReference: s.PaymentReference,
 			BankAccount:      s.BankAccount,
 			Remarks:          s.Remarks,
-			Total:            s.Total.FormatFixed(2),
+			Total:            s.Total.String(),
 			Extra:            extraCells[s.ID],
 		})
 	}
 	if storageKey == "" {
 		storageKey = "finance-invoices-" + tab
 	}
+	cf := defaultCurrencyFormat(ctx, app)
 	return fragments.HubView{
 		Title:                title,
 		StorageKey:           storageKey,
@@ -272,6 +273,8 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 		Error:                searchErr,
 		EmptyText:            emptyText,
 		DefaultColumns:       webcomponents.DefaultColumns(hubSpecs),
+		Currency:             cf.Symbol,
+		MinorUnit:            cf.MinorUnit,
 		Columns:              cols,
 		Enabled:              enabledCols,
 		Rows:                 rows,
@@ -632,10 +635,10 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 			HSN:     hsnStr,
 			Remarks: lrem,
 			Qty:     qtyLabel(qty.String(), qtyUnit),
-			Rate:    rate.FormatFixed(2),
-			PreTax:  pre.FormatFixed(2),
-			Tax:     formula.Zero.FormatFixed(2),
-			PostTax: pre.FormatFixed(2),
+			Rate:    rate.String(),
+			PreTax:  pre.String(),
+			Tax:     formula.Zero.String(),
+			PostTax: pre.String(),
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -674,8 +677,8 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 			for i, lid := range lineIDs {
 				lineRows[i].Taxes = strings.Join(byLine[lid], ", ")
 				tax := lineTaxByID[lid]
-				lineRows[i].Tax = tax.FormatFixed(2)
-				lineRows[i].PostTax = linePreTaxes[i].Add(tax).FormatFixed(2)
+				lineRows[i].Tax = tax.String()
+				lineRows[i].PostTax = linePreTaxes[i].Add(tax).String()
 			}
 		}
 	}
@@ -710,6 +713,7 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 		bankAcct = financecommon.BankAccountLabel(r.Context(), pool, *bankAcctID)
 		bankAcctHref = fmt.Sprintf("/dashboard/bank-accounts/%d", *bankAcctID)
 	}
+	cf := defaultCurrencyFormat(r.Context(), app)
 	v := fragments.DetailView{
 		Title:                num,
 		Number:               num,
@@ -726,7 +730,9 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 		BankAccountHref:      bankAcctHref,
 		Remarks:              rem,
 		TaxLabels:            strings.Join(taxNames, ", "),
-		Total:                grandTotal.FormatFixed(2),
+		Total:                grandTotal.String(),
+		Currency:             cf.Symbol,
+		MinorUnit:            cf.MinorUnit,
 		LineColumns:          lineCols,
 		LineEnabled:          lineEnabled,
 		Lines:                lineRows,
@@ -763,6 +769,16 @@ func buildDetailView(r *http.Request, app *core.App, pool interface {
 		v.DeleteHref = routePath(app, nameDraftDelete, "id", idStr)
 	}
 	return v, nil
+}
+
+func defaultCurrencyFormat(ctx context.Context, app *core.App) financeaccounts.CurrencyFormat {
+	cf := financeaccounts.CurrencyFormat{MinorUnit: 2}
+	if fn, ok := app.GetItem[financeaccounts.DefaultCurrencyFormatFunc]("finance_accounts", "services", "default_currency_format"); ok && fn != nil {
+		if loaded, err := fn(ctx); err == nil {
+			cf = loaded
+		}
+	}
+	return cf
 }
 
 func loadDetailPaymentTermLines(ctx context.Context, pool financecommon.DBQuerier, kind DetailKind, termID *int64, anchor time.Time) []fragments.DetailPaymentTermLine {

@@ -196,3 +196,34 @@ func TestChatViewSlots(t *testing.T) {
 		t.Fatalf("unexpected legacy attribute in %s", html)
 	}
 }
+
+func TestPreferencesViewSMTPFields(t *testing.T) {
+	var buf bytes.Buffer
+	err := preferencesView(&PreferencesView{
+		ActionURL:    "/dashboard/llm-assistant/preferences",
+		SMTPHost:     "smtp.example.com",
+		SMTPPort:     "587",
+		SMTPUsername: "mailer",
+		SMTPPassword: "secret",
+		SMTPFrom:     "bot@example.com",
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`name="smtp_host"`,
+		`value="smtp.example.com"`,
+		`name="smtp_port"`,
+		`value="587"`,
+		`name="smtp_username"`,
+		`value="mailer"`,
+		`name="smtp_password"`,
+		`name="smtp_from"`,
+		`value="bot@example.com"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing %q in %s", want, html)
+		}
+	}
+}

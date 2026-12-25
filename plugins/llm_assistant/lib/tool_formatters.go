@@ -96,6 +96,41 @@ func formatCurrentDatetimeResponse(ctx context.Context, _ *core.App, raw json.Ra
 	return fragments.ToolCurrentDatetime(localStr, sinceStr), nil
 }
 
+func formatCurrentUserResponse(ctx context.Context, _ *core.App, raw json.RawMessage) (templ.Component, error) {
+	if errComp, isErr := checkToolError(raw); isErr {
+		return errComp, nil
+	}
+	var resp struct {
+		ID            int64  `json:"id"`
+		Name          string `json:"name"`
+		Email         string `json:"email"`
+		Phone         string `json:"phone"`
+		Role          string `json:"role"`
+		IsSuperuser   bool   `json:"is_superuser"`
+		Timezone      string `json:"timezone"`
+		LastLoginTime string `json:"last_login_time"`
+	}
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		return nil, err
+	}
+	lastLogin := resp.LastLoginTime
+	if lastLogin != "" {
+		if t, err := time.Parse(time.RFC3339, lastLogin); err == nil {
+			lastLogin = t.In(usersLib.LocationFromContext(ctx)).Format("2006-01-02 15:04:05 MST")
+		}
+	}
+	return fragments.ToolCurrentUser(fragments.CurrentUserToolView{
+		ID:            resp.ID,
+		Name:          resp.Name,
+		Email:         resp.Email,
+		Phone:         resp.Phone,
+		Role:          resp.Role,
+		IsSuperuser:   resp.IsSuperuser,
+		Timezone:      resp.Timezone,
+		LastLoginTime: lastLogin,
+	}), nil
+}
+
 func formatAttachedFilesResponse(_ context.Context, _ *core.App, raw json.RawMessage) (templ.Component, error) {
 	if errComp, isErr := checkToolError(raw); isErr {
 		return errComp, nil

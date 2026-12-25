@@ -113,6 +113,8 @@ type JournalSectionHTML struct {
 type JournalView struct {
 	Title          string
 	ExportHref     string
+	Currency       string
+	MinorUnit      int
 	InvoicedAmount string
 	PaidAmount     string
 	PendingAmount  string

@@ -3,6 +3,8 @@ package lib
 import (
 	"github.com/google/uuid"
 	"github.com/lariv-in/lariv/core"
+	addresseslib "github.com/lariv-in/lariv/plugins/addresses/lib"
+	bankaccountslib "github.com/lariv-in/lariv/plugins/bank_accounts/lib"
 	dashboardlib "github.com/lariv-in/lariv/plugins/dashboard/lib"
 	filesystemlib "github.com/lariv-in/lariv/plugins/filesystem/lib"
 	httpserverlib "github.com/lariv-in/lariv/plugins/http_server/lib"
@@ -49,6 +51,8 @@ func GetPlugin() core.Plugin {
 			meta("lariv.filesystem", "9d9d86f2-a618-42a3-a86a-f21c0d409fcb", "https://github.com/lariv-in/lariv/plugins/filesystem"),
 			meta("lariv.codemirror", "d6047760-0819-4294-b095-78bca2edfd61", "https://github.com/lariv-in/lariv/plugins/lariv_codemirror"),
 			meta("lariv.otp", "0cf7c4a1-ecb8-4393-87b0-7d87c39ba655", "https://github.com/lariv-in/lariv/plugins/otp"),
+			meta("lariv.bank_accounts", "59165b39-004a-446d-a5f0-9da3f956fdcb", "https://github.com/lariv-in/lariv/plugins/bank_accounts"),
+			meta("lariv.addresses", "6ee92015-919a-43ec-92c1-ece02aa1bb78", "https://github.com/lariv-in/lariv/plugins/addresses"),
 		},
 		Provide: []core.Phase{
 			{
@@ -78,6 +82,8 @@ func GetPlugin() core.Plugin {
 					larivcodemirrorlib.RegisterCodemirrorPhaseMeta,
 					otplib.ProvideOTPPhaseMeta,
 					otplib.RegisterPhaseMeta,
+					bankaccountslib.RegisterPhaseMeta,
+					addresseslib.RegisterPhaseMeta,
 				},
 			},
 		},

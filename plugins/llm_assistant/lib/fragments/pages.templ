@@ -404,6 +404,13 @@ templ preferencesView(v *PreferencesView) {
 				href={ v.ChatAttachmentsParentHref }
 				placeholder="Select parent folder..."
 			></lariv-input-foreign-key>
+			<lariv-label-newline slot="inputs" title="SMTP Settings (for send_email)">
+				<lariv-input-text name="smtp_host" label="SMTP Host" value={ v.SMTPHost }></lariv-input-text>
+				<lariv-input-text name="smtp_port" label="SMTP Port" value={ v.SMTPPort }></lariv-input-text>
+				<lariv-input-text name="smtp_username" label="SMTP Username" value={ v.SMTPUsername }></lariv-input-text>
+				<lariv-input-password name="smtp_password" label="SMTP Password" value={ v.SMTPPassword }></lariv-input-password>
+				<lariv-input-text name="smtp_from" label="SMTP From Address" value={ v.SMTPFrom }></lariv-input-text>
+			</lariv-label-newline>
 			<lariv-button-submit slot="actions" label="Save Preferences"></lariv-button-submit>
 		</lariv-form>
 	</lariv-detail>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/mail"
 	"strconv"
 	"strings"
 	"time"
@@ -102,6 +103,11 @@ func handlePrefsGet(app *core.App, w http.ResponseWriter, r *http.Request) {
 		CompactionThresholdPct:  strconv.FormatInt(int64(prefs.CompactionThresholdPct), 10),
 		MaxOutputTokens:         strconv.FormatInt(int64(prefs.MaxOutputTokens), 10),
 		ChatAttachmentsParentID: parentIDStr,
+		SMTPHost:                prefs.SMTPHost,
+		SMTPPort:                prefs.SMTPPort,
+		SMTPUsername:            prefs.SMTPUsername,
+		SMTPPassword:            prefs.SMTPPassword,
+		SMTPFrom:                prefs.SMTPFrom,
 		Saved:                   r.URL.Query().Get("saved") == "1",
 	}
 	populatePreferencesViewOptions(r.Context(), app, prefs, prefView)
@@ -140,6 +146,11 @@ func handlePrefsPost(app *core.App, w http.ResponseWriter, r *http.Request) {
 		CompactionThresholdPct:  strings.TrimSpace(vals.Get("compaction_threshold_percent")),
 		MaxOutputTokens:         strings.TrimSpace(vals.Get("max_output_tokens")),
 		ChatAttachmentsParentID: strings.TrimSpace(vals.Get("chat_attachments_parent_id")),
+		SMTPHost:                strings.TrimSpace(vals.Get("smtp_host")),
+		SMTPPort:                strings.TrimSpace(vals.Get("smtp_port")),
+		SMTPUsername:            strings.TrimSpace(vals.Get("smtp_username")),
+		SMTPPassword:            strings.TrimSpace(vals.Get("smtp_password")),
+		SMTPFrom:                strings.TrimSpace(vals.Get("smtp_from")),
 	}
 
 	var threshold int32 = DefaultCompactionThresholdPct
@@ -167,6 +178,17 @@ func handlePrefsPost(app *core.App, w http.ResponseWriter, r *http.Request) {
 			view.Error = "Chat attachments parent ID must be a positive integer."
 		} else {
 			parentID = &v
+		}
+	}
+	if view.Error == "" && view.SMTPPort != "" {
+		v, err := strconv.Atoi(view.SMTPPort)
+		if err != nil || v < 1 || v > 65535 {
+			view.Error = "SMTP port must be between 1 and 65535."
+		}
+	}
+	if view.Error == "" && view.SMTPFrom != "" {
+		if _, err := mail.ParseAddress(view.SMTPFrom); err != nil {
+			view.Error = "SMTP from address must be a valid email address."
 		}
 	}
 
@@ -203,6 +225,11 @@ func handlePrefsPost(app *core.App, w http.ResponseWriter, r *http.Request) {
 		CompactionThresholdPct:  threshold,
 		MaxOutputTokens:         maxOut,
 		ChatAttachmentsParentID: parentID,
+		SMTPHost:                view.SMTPHost,
+		SMTPPort:                view.SMTPPort,
+		SMTPUsername:            view.SMTPUsername,
+		SMTPPassword:            view.SMTPPassword,
+		SMTPFrom:                view.SMTPFrom,
 	})
 	if err == nil {
 		if hub := GetTurnHub(app); hub != nil {

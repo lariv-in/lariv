@@ -4,17 +4,34 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 
 	"github.com/lariv-in/lariv/core"
 	scriptenv "github.com/lariv-in/lariv/plugins/script_env/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
 
-// installScriptBindings registers VNode/attachment Lua bindings in script_env.
+// installScriptBindings registers VNode/attachment Lua bindings and HITL-gated
+// bindings in script_env.
 func installScriptBindings(app *core.App) {
-	regCtx, ok := app.GetItem[scriptenv.RegisterContextualFunc]("script_env", "services", "register_contextual")
-	if !ok || regCtx == nil {
-		return
+	if regCtx, ok := app.GetItem[scriptenv.RegisterContextualFunc]("script_env", "services", "register_contextual"); ok && regCtx != nil {
+		installContextualScriptBindings(regCtx)
 	}
+	if regHITL, ok := app.GetItem[scriptenv.RegisterHITLFunc]("script_env", "services", "register_hitl"); ok && regHITL != nil {
+		if err := regHITL(scriptenv.HITLBinding{
+			Name:   "send_email",
+			Doc:    "send_email({ to, cc?, bcc?, reply_to?, subject, body?, html?, attachments? }) -> { sent, from, to, cc, bcc, subject, attachments }  // send SMTP email (to/cc/bcc accept string or string[]; attachments accept VNode IDs or paths); requires human approval",
+			Format: formatSendEmailHITL,
+			Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
+				return execSendEmail(ctx, a, args)
+			},
+		}); err != nil {
+			log.Printf("llm_assistant: register send_email HITL binding: %v", err)
+		}
+	}
+}
+
+func installContextualScriptBindings(regCtx scriptenv.RegisterContextualFunc) {
 
 	regCtx("stat_file", "stat_file(path_or_id) -> {id, name, path, is_directory}  // inspect VNode metadata", func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
@@ -85,7 +102,7 @@ func installScriptBindings(app *core.App) {
 		})
 	})
 
-	regCtx("attach_vnode_to_context", "attach_vnode_to_context(path_or_id) -> {id, name, file_uri, mime_type} | {id, name, content}  // upload VNode to Gemini Files API or return UTF-8 text", func(_ scriptenv.Ctx) scriptenv.Binding {
+	regCtx("attach_vnode_to_context", "attach_vnode_to_context(path_or_id) -> {id, name, path, file_uri, mime_type} | {id, name, path, file_uri, mime_type, content}  // attach VNode to the current turn's context (inlines UTF-8 text, passes DocumentContent for binary files, and returns Gemini Files API file_uri)", func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			if len(args) < 1 {
 				return nil, errors.New("attach_vnode_to_context requires path or id")
@@ -101,6 +118,19 @@ func installScriptBindings(app *core.App) {
 	regCtx("get_attached_files", "get_attached_files() -> [{vnode_id, name, mime_type}]  // list files attached in this session", func(_ scriptenv.Ctx) scriptenv.Binding {
 		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
 			return execGetAttachedFiles(c.Context, c.App, sessionIDValue(c.SessionID))
+		})
+	})
+
+	regCtx("get_current_user", "get_current_user() -> {id, name, email, phone, role, is_superuser, timezone, last_login_time, created_at, updated_at}  // return current authenticated user details", func(_ scriptenv.Ctx) scriptenv.Binding {
+		return scriptenv.Func(func(c scriptenv.Ctx, args ...any) (any, error) {
+			var tc ToolContext
+			tc.SessionID = sessionIDValue(c.SessionID)
+			if u, ok := usersLib.CurrentUser(c.Context); ok {
+				tc.UserID = u.ID
+				tc.Role = u.Role
+				tc.Superuser = usersLib.IsSuperuser(c.App, u.Role)
+			}
+			return execGetCurrentUser(c.Context, c.App, tc)
 		})
 	})
 }

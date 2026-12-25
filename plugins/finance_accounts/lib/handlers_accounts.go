@@ -728,7 +728,7 @@ func accountDetailPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 		{Label: "Name", Value: acct.Name},
 		{Label: "Balance Type", Value: string(acct.BalanceType)},
 		{Label: "Group Account", Value: fmt.Sprintf("%t", acct.IsGroup)},
-		{Label: "Balance", Value: bal.FormatCurrency(curFmt.Symbol, curFmt.MinorUnit)},
+		{Label: "Balance", Value: bal.String(), Decimal: &fragments.DecimalField{Value: bal.String(), Currency: curFmt.Symbol, MinorUnit: curFmt.MinorUnit}},
 	}
 	if acct.ParentID != nil {
 		labels, err := loadAccountLabels(r.Context(), pool, []int64{*acct.ParentID})

@@ -76,8 +76,13 @@ type EmployeeFormView struct {
 	// manager picker href
 	ManagerHref string
 	// user picker href
-	UserHref  string
-	Roles     []string
+	UserHref       string
+	// IFSC picker href
+	IFSCPickerHref             string
+	// pin code picker hrefs
+	PresentPinCodePickerHref   string
+	PermanentPinCodePickerHref string
+	Roles                      []string
 	IsCreate  bool
 	Schedules []ScheduleOption
 }
@@ -102,9 +107,17 @@ type EmployeeValues struct {
 	BloodGroup               string
 	IdentificationMark       string
 	PresentAddress           string
+	PresentAddressLine2      string
+	PresentAddressLandmark   string
+	PresentAddressCity       string
 	PresentPinCode           string
+	PresentPinCodeDisplay    string
 	PermanentAddress         string
+	PermanentAddressLine2    string
+	PermanentAddressLandmark string
+	PermanentAddressCity     string
 	PermanentPinCode         string
+	PermanentPinCodeDisplay  string
 	EmergencyContactName     string
 	EmergencyContactRelation string
 	EmergencyContactMobile   string
@@ -114,6 +127,7 @@ type EmployeeValues struct {
 	AccountHolderName        string
 	AccountNumber            string
 	AccountIFSCCode          string
+	AccountIFSCDisplay       string
 	AccountType              string
 	Qualifications           string
 	Verified                 bool
@@ -171,7 +185,14 @@ templ EmployeeForm(v EmployeeFormView) {
 			<lariv-input-select name="marital_status" label="Marital status" value={ v.E.MaritalStatus }>
 				<option value="">-</option><option value="single">single</option><option value="married">married</option><option value="divorced">divorced</option><option value="widowed">widowed</option><option value="other">other</option>
 			</lariv-input-select>
-			<lariv-input-text name="nationality" label="Nationality" value={ v.E.Nationality }></lariv-input-text>
+			<lariv-input-searchable-select name="nationality" label="Nationality" value={ v.E.Nationality } placeholder="Select nationality…">
+				if v.E.Nationality != "" && !hasNationality(v.E.Nationality) {
+					<option value={ v.E.Nationality } selected>{ v.E.Nationality }</option>
+				}
+				for _, n := range commonNationalities {
+					<option value={ n } selected?={ v.E.Nationality == n }>{ n }</option>
+				}
+			</lariv-input-searchable-select>
 			<lariv-input-select name="blood_group" label="Blood group" value={ v.E.BloodGroup }>
 				<option value="">-</option><option value="A+">A+</option><option value="A-">A-</option><option value="B+">B+</option><option value="B-">B-</option><option value="AB+">AB+</option><option value="AB-">AB-</option><option value="O+">O+</option><option value="O-">O-</option>
 			</lariv-input-select>
@@ -184,10 +205,16 @@ templ EmployeeForm(v EmployeeFormView) {
 			}
 		</lariv-label-newline>
 		<lariv-label-newline slot="inputs" title="Address">
-			<lariv-input-text name="present_address" label="Present address" value={ v.E.PresentAddress }></lariv-input-text>
-			<lariv-input-text name="present_pin_code" label="Present PIN" value={ v.E.PresentPinCode }></lariv-input-text>
-			<lariv-input-text name="permanent_address" label="Permanent address" value={ v.E.PermanentAddress }></lariv-input-text>
-			<lariv-input-text name="permanent_pin_code" label="Permanent PIN" value={ v.E.PermanentPinCode }></lariv-input-text>
+			<lariv-input-text name="present_address" label="Present address line 1" value={ v.E.PresentAddress }></lariv-input-text>
+			<lariv-input-text name="present_address_line_2" label="Present address line 2" value={ v.E.PresentAddressLine2 }></lariv-input-text>
+			<lariv-input-text name="present_address_landmark" label="Present landmark" value={ v.E.PresentAddressLandmark }></lariv-input-text>
+			<lariv-input-text name="present_address_city" label="Present city" value={ v.E.PresentAddressCity }></lariv-input-text>
+			<lariv-input-foreign-key id="present_pin_code" name="present_pin_code" label="Present pin code" value={ v.E.PresentPinCode } display={ v.E.PresentPinCodeDisplay } href={ v.PresentPinCodePickerHref } placeholder="Select pin code…"></lariv-input-foreign-key>
+			<lariv-input-text name="permanent_address" label="Permanent address line 1" value={ v.E.PermanentAddress }></lariv-input-text>
+			<lariv-input-text name="permanent_address_line_2" label="Permanent address line 2" value={ v.E.PermanentAddressLine2 }></lariv-input-text>
+			<lariv-input-text name="permanent_address_landmark" label="Permanent landmark" value={ v.E.PermanentAddressLandmark }></lariv-input-text>
+			<lariv-input-text name="permanent_address_city" label="Permanent city" value={ v.E.PermanentAddressCity }></lariv-input-text>
+			<lariv-input-foreign-key id="permanent_pin_code" name="permanent_pin_code" label="Permanent pin code" value={ v.E.PermanentPinCode } display={ v.E.PermanentPinCodeDisplay } href={ v.PermanentPinCodePickerHref } placeholder="Select pin code…"></lariv-input-foreign-key>
 			<lariv-input-text name="emergency_contact_name" label="Emergency name" value={ v.E.EmergencyContactName }></lariv-input-text>
 			<lariv-input-text name="emergency_contact_relation" label="Emergency relation" value={ v.E.EmergencyContactRelation }></lariv-input-text>
 			<lariv-input-phone name="emergency_contact_mobile" label="Emergency mobile" value={ v.E.EmergencyContactMobile }></lariv-input-phone>
@@ -210,12 +237,12 @@ templ EmployeeForm(v EmployeeFormView) {
 			}
 		</lariv-label-newline>
 		<lariv-label-newline slot="inputs" title="Bank">
-			<lariv-input-text name="account_holder_name" label="Account holder" value={ v.E.AccountHolderName }></lariv-input-text>
-			<lariv-input-text name="account_number" label="Account number" value={ v.E.AccountNumber }></lariv-input-text>
-			<lariv-input-text name="account_ifsc_code" label="IFSC" value={ v.E.AccountIFSCCode }></lariv-input-text>
+			<lariv-input-text name="account_holder_name" label="Bank Account Name" value={ v.E.AccountHolderName }></lariv-input-text>
+			<lariv-input-text name="account_number" label="Bank Account Number" value={ v.E.AccountNumber }></lariv-input-text>
+			<lariv-input-foreign-key id="account_ifsc_code" name="account_ifsc_code" label="Bank IFSC Code" value={ v.E.AccountIFSCCode } display={ v.E.AccountIFSCDisplay } href={ v.IFSCPickerHref } placeholder="Select IFSC…"></lariv-input-foreign-key>
 			<lariv-input-select name="account_type" label="Account type" value={ v.E.AccountType }>
-					<option value="">-</option><option value="savings">savings</option><option value="current">current</option><option value="salary">salary</option>
-				</lariv-input-select>
+				<option value="">-</option><option value="savings">savings</option><option value="current">current</option><option value="salary">salary</option>
+			</lariv-input-select>
 		</lariv-label-newline>
 		<lariv-input-text slot="inputs" name="qualifications" label="Qualifications" value={ v.E.Qualifications }></lariv-input-text>
 		<lariv-input-file slot="inputs" name="resume_file" label="Resume" accept=".pdf,.doc,.docx"></lariv-input-file>

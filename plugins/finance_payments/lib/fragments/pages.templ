@@ -43,7 +43,9 @@ templ ListPage(v ListView) {
 								<span>{ row.Customer }</span>
 							}
 							if colEnabled(v.Enabled, "amount") {
-								<span>{ row.Amount }</span>
+								<span>
+									@decimalField("", row.Amount, v.Currency, v.MinorUnit)
+								</span>
 							}
 							if colEnabled(v.Enabled, "date") {
 								<span>{ row.Date }</span>
@@ -110,7 +112,9 @@ templ PickerPage(v PickerView) {
 								<span>{ row.Customer }</span>
 							}
 							if colEnabled(v.Enabled, "amount") {
-								<span>{ row.Amount }</span>
+								<span>
+									@decimalField("", row.Amount, v.Currency, v.MinorUnit)
+								</span>
 							}
 							if colEnabled(v.Enabled, "date") {
 								<span>{ row.Date }</span>
@@ -169,7 +173,7 @@ templ DetailPage(v DetailView) {
 			} else {
 				<lariv-field-text label="Transacting party">{ v.CustomerName }</lariv-field-text>
 			}
-			<lariv-field-text label="Amount">{ v.Amount }</lariv-field-text>
+			@decimalField("Amount", v.Amount, v.Currency, v.MinorUnit)
 			<lariv-field-text label="Date">{ v.Date }</lariv-field-text>
 			if v.Taxes != "" {
 				<lariv-field-text label="Withholding Taxes">{ v.Taxes }</lariv-field-text>
@@ -177,6 +181,44 @@ templ DetailPage(v DetailView) {
 			<lariv-field-link label="Journal Entry" href={ v.JournalEntryHref }>Entry #{ v.JournalEntryID }</lariv-field-link>
 		</lariv-detail>
 	</lariv-container-column>
+}
+
+templ decimalField(label string, value string, currency string, minorUnit int) {
+	if label == "" {
+		if currency != "" {
+			<lariv-field-decimal
+				inline
+				style="currency"
+				currency={ currency }
+				minimum-fraction-digits={ itoa(minorUnit) }
+				maximum-fraction-digits={ itoa(minorUnit) }
+			>{ value }</lariv-field-decimal>
+		} else {
+			<lariv-field-decimal
+				inline
+				style="decimal"
+				minimum-fraction-digits={ itoa(minorUnit) }
+				maximum-fraction-digits={ itoa(minorUnit) }
+			>{ value }</lariv-field-decimal>
+		}
+	} else {
+		if currency != "" {
+			<lariv-field-decimal
+				label={ label }
+				style="currency"
+				currency={ currency }
+				minimum-fraction-digits={ itoa(minorUnit) }
+				maximum-fraction-digits={ itoa(minorUnit) }
+			>{ value }</lariv-field-decimal>
+		} else {
+			<lariv-field-decimal
+				label={ label }
+				style="decimal"
+				minimum-fraction-digits={ itoa(minorUnit) }
+				maximum-fraction-digits={ itoa(minorUnit) }
+			>{ value }</lariv-field-decimal>
+		}
+	}
 }
 
 templ PaymentForm(v FormView) {

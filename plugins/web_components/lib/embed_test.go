@@ -514,6 +514,48 @@ func TestFormsCollectMultiFieldComponents(t *testing.T) {
 	}
 }
 
+func TestFieldDecimalOptions(t *testing.T) {
+	t.Parallel()
+	app := newTestApp()
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+	reg, err := FromApp(app)
+	if err != nil {
+		t.Fatalf("FromApp: %v", err)
+	}
+	dec, ok := reg["lariv-field-decimal"]
+	if !ok {
+		t.Fatal("expected lariv-field-decimal")
+	}
+	for _, want := range []string{
+		`import { LarivFieldText } from "./lariv-field-text.js"`,
+		`Intl.NumberFormat`,
+		`customElements.define("lariv-field-decimal"`,
+		`locale-matcher`,
+		`numbering-system`,
+		`currency-display`,
+		`currency-sign`,
+		`unit-display`,
+		`minimum-integer-digits`,
+		`minimum-fraction-digits`,
+		`maximum-fraction-digits`,
+		`minimum-significant-digits`,
+		`maximum-significant-digits`,
+		`rounding-priority`,
+		`rounding-mode`,
+		`rounding-increment`,
+		`trailing-zero-display`,
+		`compact-display`,
+		`use-grouping`,
+		`sign-display`,
+	} {
+		if !strings.Contains(dec.Source, want) {
+			t.Errorf("lariv-field-decimal missing %q", want)
+		}
+	}
+}
+
 func TestPasswordToggleButton(t *testing.T) {
 	t.Parallel()
 	app := newTestApp()

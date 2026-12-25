@@ -67,6 +67,11 @@ type Preferences struct {
 	CompactorModel          string
 	CompactionThresholdPct  int32
 	MaxOutputTokens         int32
+	SMTPHost                string
+	SMTPPort                string
+	SMTPUsername            string
+	SMTPPassword            string
+	SMTPFrom                string
 }
 
 // Session is one chat conversation owned by a user.

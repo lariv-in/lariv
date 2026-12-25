@@ -70,7 +70,11 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 	selectList := selectListFor(model, table)
 	from := table
 	if tab == "employees" {
-		from = table + " LEFT JOIN users.users u ON u.id = " + table + ".user_id"
+		from = table +
+			" LEFT JOIN users.users u ON u.id = " + table + ".user_id" +
+			" LEFT JOIN bank_accounts.bank_accounts ba ON ba.id = " + table + ".bank_account_id" +
+			" LEFT JOIN addresses.addresses pa ON pa.id = " + table + ".present_address_id" +
+			" LEFT JOIN addresses.addresses pea ON pea.id = " + table + ".permanent_address_id"
 	}
 	base := "SELECT " + selectList + " FROM " + from + " WHERE " + scope
 	var luceneArgs []any
@@ -394,6 +398,20 @@ func peopleOrderClause(table, sort string, columns []string) string {
 			return fmt.Sprintf(" ORDER BY u.phone %s, %s.id DESC", dirSQL, table)
 		case "email":
 			return fmt.Sprintf(" ORDER BY u.email %s, %s.id DESC", dirSQL, table)
+		case "account_holder_name":
+			return fmt.Sprintf(" ORDER BY ba.name %s, %s.id DESC", dirSQL, table)
+		case "account_number":
+			return fmt.Sprintf(" ORDER BY ba.account_number %s, %s.id DESC", dirSQL, table)
+		case "account_ifsc_code":
+			return fmt.Sprintf(" ORDER BY ba.ifsc_code %s, %s.id DESC", dirSQL, table)
+		case "present_address":
+			return fmt.Sprintf(" ORDER BY pa.line_1 %s, %s.id DESC", dirSQL, table)
+		case "present_pin_code":
+			return fmt.Sprintf(" ORDER BY pa.pincode %s, %s.id DESC", dirSQL, table)
+		case "permanent_address":
+			return fmt.Sprintf(" ORDER BY pea.line_1 %s, %s.id DESC", dirSQL, table)
+		case "permanent_pin_code":
+			return fmt.Sprintf(" ORDER BY pea.pincode %s, %s.id DESC", dirSQL, table)
 		}
 	}
 	return fmt.Sprintf(" ORDER BY %s.%s %s, %s.id DESC", table, col, dirSQL, table)

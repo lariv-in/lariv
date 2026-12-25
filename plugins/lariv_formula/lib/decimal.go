@@ -279,19 +279,6 @@ func (d Decimal) FormatFixed(places int) string {
 	return b.String()
 }
 
-// FormatCurrency formats d with symbol and minorUnit decimal places.
-func (d Decimal) FormatCurrency(symbol string, minorUnit int) string {
-	num := d.Abs().FormatFixed(minorUnit)
-	prefix := ""
-	if d.scaled < 0 {
-		prefix = "-"
-	}
-	if symbol == "" {
-		return prefix + num
-	}
-	return prefix + symbol + " " + num
-}
-
 // Scan implements sql.Scanner for numeric/text/int values from Postgres/pgx.
 func (d *Decimal) Scan(src any) error {
 	if src == nil {

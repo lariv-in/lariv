@@ -402,7 +402,16 @@ func LoadPaymentTerm(ctx context.Context, db DBQuerier, q PaymentTermQuery) PDFP
 		amountText := "—"
 		switch {
 		case amountKind == "absolute" && amount != nil:
-			amountText = amount.FormatCurrency(q.Symbol, q.MinorUnit)
+			num := amount.Abs().FormatFixed(q.MinorUnit)
+			prefix := ""
+			if amount.Cmp(formula.Zero) < 0 {
+				prefix = "-"
+			}
+			if q.Symbol != "" {
+				amountText = prefix + q.Symbol + " " + num
+			} else {
+				amountText = prefix + num
+			}
 		case amountKind != "absolute" && pct != nil:
 			amountText = pct.String() + "%"
 		}

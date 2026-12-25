@@ -6,9 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"mime"
-	"net/http"
-	"path"
 	"strings"
 	"unicode/utf8"
 
@@ -90,13 +87,7 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 			})
 			inputContents = append(inputContents, imodels.NewContent(imodels.TextContent{Text: txt}))
 		} else {
-			mimeType := mime.TypeByExtension(path.Ext(info.Name))
-			if media, _, err := mime.ParseMediaType(mimeType); err == nil && media != "" {
-				mimeType = media
-			}
-			if mimeType == "" {
-				mimeType = http.DetectContentType(data)
-			}
+			mimeType := detectVnodeMimeType(info.Name, data)
 			uploaded, err := EnsureGeminiFile(turnCtx, pool, client, info.ID, data, mimeType, info.Name)
 			if err != nil {
 				log.Printf("llm_assistant: failed to upload attached vnode %d (%s): %v", fid, mimeType, err)
@@ -314,11 +305,13 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 
 			var out any
 			var toolErr error
+			collector := &attachedFilesCollector{}
 			def, ok := GetTool(app, fc.Name)
 			if !ok {
 				toolErr = fmt.Errorf("unknown tool %q", fc.Name)
 			} else {
-				out, toolErr = def.Execute(turnCtx, app, tc, argBytes)
+				execCtx := withAttachedFilesCollector(withTurnClient(turnCtx, client), collector)
+				out, toolErr = def.Execute(execCtx, app, tc, argBytes)
 			}
 
 			var resultStr string
@@ -346,12 +339,28 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 				})
 			}
 
+			var frParts []FunctionResponsePart
+			resultUnion := imodels.NewFunctionResultStepResultUnion(resultStr)
+			if toolErr == nil {
+				if attached := collector.Items(); len(attached) > 0 {
+					frParts = make([]FunctionResponsePart, 0, len(attached))
+					subs := make([]imodels.FunctionResultSubcontent, 0, 1+len(attached))
+					subs = append(subs, imodels.NewFunctionResultSubcontent(imodels.TextContent{Text: resultStr}))
+					for _, att := range attached {
+						frParts = append(frParts, att.part)
+						subs = append(subs, att.subcontent)
+					}
+					resultUnion = imodels.NewFunctionResultStepResultUnion(subs)
+				}
+			}
+
 			toolParts = append(toolParts, SessionMessagePart{
 				Kind: PartKindFunctionResponse,
 				FunctionResponse: &PartFunctionResponse{
 					FunctionResponseID: fc.ID,
 					Name:               fc.Name,
 					Response:           json.RawMessage(resultStr),
+					Parts:              frParts,
 				},
 			})
 
@@ -359,7 +368,7 @@ func RunTurn(ctx context.Context, app *core.App, pool *pgxpool.Pool, client Inte
 			resultSteps = append(resultSteps, imodels.NewStep(imodels.FunctionResultStep{
 				CallID: fc.ID,
 				Name:   &nameCopy,
-				Result: imodels.NewFunctionResultStepResultUnion(resultStr),
+				Result: resultUnion,
 			}))
 		}
 

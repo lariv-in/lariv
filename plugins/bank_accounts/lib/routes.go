@@ -62,21 +62,44 @@ func installRoutes(app *core.App) error {
 		return err
 	}
 	for _, spec := range routeTable {
-		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guardedHandler(spec.handle)); err != nil {
+		guard := guardedHandler(spec.handle)
+		if spec.name == nameBankSelect || spec.name == nameBankSelectQuery {
+			guard = authenticatedHandler(spec.handle)
+		}
+		if _, err := httplib.Mount(app, routeOwner, spec.name, spec.method, spec.path, guard); err != nil {
 			return err
 		}
 		if spec.method == http.MethodGet || spec.method == httplib.MethodQuery {
-			if _, err := httplib.Mount(app, routeOwner, spec.name+"_partial", spec.method, httplib.PartialPath(spec.path), guardedHandler(spec.handle)); err != nil {
+			if _, err := httplib.Mount(app, routeOwner, spec.name+"_partial", spec.method, httplib.PartialPath(spec.path), guard); err != nil {
 				return err
 			}
 		}
 		if spec.method == http.MethodGet {
-			if _, err := httplib.Mount(app, routeOwner, spec.name+"_nav", spec.method, httplib.NavPath(spec.path), guardedHandler(spec.handle)); err != nil {
+			if _, err := httplib.Mount(app, routeOwner, spec.name+"_nav", spec.method, httplib.NavPath(spec.path), guard); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// authenticatedHandler requires any signed-in user without checking bank_accounts.access.
+// Used for the global Razorpay IFSC reference directory picker consumed by other plugins (e.g. HR employee profiles).
+func authenticatedHandler(handle handlerFunc) func(*core.App) (http.Handler, error) {
+	return func(a *core.App) (http.Handler, error) {
+		guard, ok := a.GetItem[func(*core.App, http.Handler) http.Handler]("users", "guards", "auth")
+		if !ok || guard == nil {
+			return nil, fmt.Errorf("users guard \"auth\" not found in the app bus; is lariv.users installed?")
+		}
+		inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if _, ok := actorFromBus(a, r.Context()); !ok {
+				http.Error(w, "unauthenticated", http.StatusUnauthorized)
+				return
+			}
+			handle(a, w, r)
+		})
+		return guard(a, inner), nil
+	}
 }
 
 func roleAllowed(app *core.App, actor usersLib.Actor) bool {

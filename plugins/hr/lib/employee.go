@@ -161,6 +161,123 @@ func nullablePhone(raw string) *pgdb.PhoneNumber {
 	return &parsed
 }
 
+func normalizeIFSC(raw string) string {
+	return strings.ToUpper(strings.TrimSpace(raw))
+}
+
+func syncEmployeeBankAccount(ctx context.Context, tx pgx.Tx, empID int64, rawName, rawNumber, rawIFSC string) error {
+	name := strings.TrimSpace(rawName)
+	number := strings.TrimSpace(rawNumber)
+	ifsc := normalizeIFSC(rawIFSC)
+
+	if name == "" && number == "" && ifsc == "" {
+		_, err := tx.Exec(ctx, `UPDATE hr.hr_employees SET bank_account_id = NULL WHERE id = $1`, empID)
+		return err
+	}
+	if name == "" {
+		return &ValidationError{Msg: "bank account name is required"}
+	}
+	if number == "" {
+		return &ValidationError{Msg: "bank account number is required"}
+	}
+	if ifsc == "" {
+		return &ValidationError{Msg: "bank IFSC code is required"}
+	}
+	var ifscExists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM bank_accounts.banks WHERE ifsc = $1)`, ifsc).Scan(&ifscExists); err != nil {
+		return err
+	}
+	if !ifscExists {
+		return &ValidationError{Msg: fmt.Sprintf("bank IFSC %s not found", ifsc)}
+	}
+
+	var bankAccountID *int64
+	if err := tx.QueryRow(ctx, `SELECT bank_account_id FROM hr.hr_employees WHERE id = $1`, empID).Scan(&bankAccountID); err != nil {
+		return err
+	}
+	if bankAccountID != nil && *bankAccountID > 0 {
+		tag, err := tx.Exec(ctx, `
+			UPDATE bank_accounts.bank_accounts
+			SET updated_at = now(), name = $2, account_number = $3, ifsc_code = $4
+			WHERE id = $1`, *bankAccountID, name, number, ifsc)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() > 0 {
+			return nil
+		}
+	}
+	var newID int64
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO bank_accounts.bank_accounts (created_at, updated_at, name, account_number, ifsc_code)
+		VALUES (now(), now(), $1, $2, $3)
+		RETURNING id`, name, number, ifsc).Scan(&newID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `UPDATE hr.hr_employees SET bank_account_id = $2 WHERE id = $1`, empID, newID)
+	return err
+}
+
+func defaultEmployeeAddressLabel(userName string, empID int64, kind string) string {
+	base := strings.TrimSpace(userName)
+	if base == "" {
+		base = fmt.Sprintf("Employee %d", empID)
+	}
+	return base + " — " + kind
+}
+
+func syncEmployeeAddress(ctx context.Context, tx pgx.Tx, empID int64, idCol, defaultLabel, rawLine1, rawLine2, rawLandmark, rawCity, rawPin, kindLabel string) error {
+	line1 := strings.TrimSpace(rawLine1)
+	line2 := strings.TrimSpace(rawLine2)
+	landmark := strings.TrimSpace(rawLandmark)
+	city := strings.TrimSpace(rawCity)
+	pin := strings.TrimSpace(rawPin)
+
+	if line1 == "" && line2 == "" && landmark == "" && city == "" && pin == "" {
+		_, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE hr.hr_employees SET %s = NULL WHERE id = $1`, idCol), empID)
+		return err
+	}
+	if line1 == "" {
+		return &ValidationError{Msg: fmt.Sprintf("%s address line 1 is required", kindLabel)}
+	}
+	if pin == "" {
+		return &ValidationError{Msg: fmt.Sprintf("%s pin code is required", kindLabel)}
+	}
+	var pinExists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM addresses.pin_codes WHERE pincode = $1)`, pin).Scan(&pinExists); err != nil {
+		return err
+	}
+	if !pinExists {
+		return &ValidationError{Msg: fmt.Sprintf("%s pin code %s not found", kindLabel, pin)}
+	}
+
+	var addrID *int64
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT %s FROM hr.hr_employees WHERE id = $1`, idCol), empID).Scan(&addrID); err != nil {
+		return err
+	}
+	if addrID != nil && *addrID > 0 {
+		tag, err := tx.Exec(ctx, `
+			UPDATE addresses.addresses
+			SET updated_at = now(), line_1 = $2, line_2 = $3, landmark = $4, city = $5, pincode = $6
+			WHERE id = $1`, *addrID, line1, nullable(line2), nullable(landmark), nullable(city), pin)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() > 0 {
+			return nil
+		}
+	}
+	var newID int64
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO addresses.addresses (created_at, updated_at, label, line_1, line_2, landmark, city, pincode)
+		VALUES (now(), now(), $1, $2, $3, $4, $5, $6)
+		RETURNING id`, defaultLabel, line1, nullable(line2), nullable(landmark), nullable(city), pin).Scan(&newID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE hr.hr_employees SET %s = $2 WHERE id = $1`, idCol), empID, newID)
+	return err
+}
+
 func applyProfile(ctx context.Context, tx pgx.Tx, id int64, p employeeProfileInput) error {
 	emergencyMobile := strings.TrimSpace(p.EmergencyContactMobile)
 	if emergencyMobile != "" {
@@ -170,28 +287,37 @@ func applyProfile(ctx context.Context, tx pgx.Tx, id int64, p employeeProfileInp
 		}
 		emergencyMobile = string(parsed)
 	}
+	if err := syncEmployeeBankAccount(ctx, tx, id, p.AccountHolderName, p.AccountNumber, p.AccountIFSCCode); err != nil {
+		return err
+	}
+	var userName string
+	_ = tx.QueryRow(ctx, `SELECT COALESCE(u.name, '') FROM hr.hr_employees e LEFT JOIN users.users u ON u.id = e.user_id WHERE e.id = $1`, id).Scan(&userName)
+	if err := syncEmployeeAddress(ctx, tx, id, "present_address_id", defaultEmployeeAddressLabel(userName, id, "Present"),
+		p.PresentAddress, p.PresentAddressLine2, p.PresentAddressLandmark, p.PresentAddressCity, p.PresentPinCode, "present"); err != nil {
+		return err
+	}
+	if err := syncEmployeeAddress(ctx, tx, id, "permanent_address_id", defaultEmployeeAddressLabel(userName, id, "Permanent"),
+		p.PermanentAddress, p.PermanentAddressLine2, p.PermanentAddressLandmark, p.PermanentAddressCity, p.PermanentPinCode, "permanent"); err != nil {
+		return err
+	}
 	_, err := tx.Exec(ctx, `UPDATE hr.hr_employees SET
 		fathers_name = $2, date_of_birth = NULLIF($3,'')::date, gender = NULLIF($4,''), marital_status = NULLIF($5,''),
 		nationality = NULLIF($6,''), is_disabled = $7, disability_type = NULLIF($8,''), blood_group = NULLIF($9,'')::hr.hr_blood_group,
-		identification_mark = NULLIF($10,''), present_address = NULLIF($11,''), present_pin_code = NULLIF($12,''),
-		permanent_address = NULLIF($13,''), permanent_pin_code = NULLIF($14,''), emergency_contact_name = NULLIF($15,''),
-		emergency_contact_relation = NULLIF($16,''), emergency_contact_mobile = NULLIF($17,''), pf_number = NULLIF($18,''),
-		aadhar_number = NULLIF($19,''), pan_number = NULLIF($20,''), account_holder_name = NULLIF($21,''),
-		account_number = NULLIF($22,''), account_ifsc_code = NULLIF($23,''), account_type = NULLIF($24,''),
-		qualifications = NULLIF($25,''),
-		photograph_vnode_id = COALESCE($26, photograph_vnode_id),
-		aadhar_vnode_id = COALESCE($27, aadhar_vnode_id),
-		pan_vnode_id = COALESCE($28, pan_vnode_id),
-		passport_vnode_id = COALESCE($29, passport_vnode_id),
-		resume_vnode_id = COALESCE($30, resume_vnode_id),
+		identification_mark = NULLIF($10,''), emergency_contact_name = NULLIF($11,''),
+		emergency_contact_relation = NULLIF($12,''), emergency_contact_mobile = NULLIF($13,''), pf_number = NULLIF($14,''),
+		aadhar_number = NULLIF($15,''), pan_number = NULLIF($16,''), account_type = NULLIF($17,''),
+		qualifications = NULLIF($18,''),
+		photograph_vnode_id = COALESCE($19, photograph_vnode_id),
+		aadhar_vnode_id = COALESCE($20, aadhar_vnode_id),
+		pan_vnode_id = COALESCE($21, pan_vnode_id),
+		passport_vnode_id = COALESCE($22, passport_vnode_id),
+		resume_vnode_id = COALESCE($23, resume_vnode_id),
 		updated_at = now()
 		WHERE id = $1`, id,
 		nullable(p.FathersName), strings.TrimSpace(p.DateOfBirth), p.Gender, p.MaritalStatus, p.Nationality, p.IsDisabled,
-		nullable(p.DisabilityType), nullable(p.BloodGroup), nullable(p.IdentificationMark), nullable(p.PresentAddress),
-		nullable(p.PresentPinCode), nullable(p.PermanentAddress), nullable(p.PermanentPinCode), nullable(p.EmergencyContactName),
+		nullable(p.DisabilityType), nullable(p.BloodGroup), nullable(p.IdentificationMark), nullable(p.EmergencyContactName),
 		nullable(p.EmergencyContactRel), nullable(emergencyMobile), nullable(p.PFNumber), nullable(p.AadharNumber),
-		nullable(p.PANNumber), nullable(p.AccountHolderName), nullable(p.AccountNumber), nullable(p.AccountIFSCCode),
-		nullable(p.AccountType), nullable(p.Qualifications),
+		nullable(p.PANNumber), nullable(p.AccountType), nullable(p.Qualifications),
 		p.PhotographVNodeID, p.AadharVNodeID, p.PANVNodeID, p.PassportVNodeID, p.ResumeVNodeID)
 	return err
 }
@@ -248,10 +374,16 @@ type employeeProfileInput struct {
 	DisabilityType         string
 	BloodGroup             string
 	IdentificationMark     string
-	PresentAddress         string
-	PresentPinCode         string
-	PermanentAddress       string
-	PermanentPinCode       string
+	PresentAddress           string
+	PresentAddressLine2      string
+	PresentAddressLandmark   string
+	PresentAddressCity       string
+	PresentPinCode           string
+	PermanentAddress         string
+	PermanentAddressLine2    string
+	PermanentAddressLandmark string
+	PermanentAddressCity     string
+	PermanentPinCode         string
 	EmergencyContactName   string
 	EmergencyContactRel    string
 	EmergencyContactMobile string

@@ -1,6 +1,8 @@
 package fragments
 
 import (
+	"strconv"
+
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
@@ -100,7 +102,9 @@ templ HubPage(v HubView) {
 								<span>{ row.Remarks }</span>
 							}
 							if lineColEnabled(v.Enabled, "total") {
-								<span>{ row.Total }</span>
+								<span>
+									@decimalField("", row.Total, v.Currency, v.MinorUnit)
+								</span>
 							}
 							for _, x := range v.ExtraColumns {
 								if lineColEnabled(v.Enabled, x.Key) {
@@ -236,7 +240,7 @@ templ DetailPage(v DetailView) {
 			if v.TaxLabels != "" {
 				<lariv-field-text label="Taxes">{ v.TaxLabels }</lariv-field-text>
 			}
-			<lariv-field-text label="Pre-Tax Total">{ v.Total }</lariv-field-text>
+			@decimalField("Pre-Tax Total", v.Total, v.Currency, v.MinorUnit)
 			if v.EntryHref != "" {
 				<lariv-field-link label="Journal entry" href={ v.EntryHref }>Entry #{ v.EntryID }</lariv-field-link>
 			}
@@ -292,19 +296,27 @@ templ DetailPage(v DetailView) {
 								<span>{ ln.Qty }</span>
 							}
 							if lineColEnabled(v.LineEnabled, "rate") {
-								<span>{ ln.Rate }</span>
+								<span>
+									@decimalField("", ln.Rate, v.Currency, v.MinorUnit)
+								</span>
 							}
 							if lineColEnabled(v.LineEnabled, "taxes") {
 								<span>{ ln.Taxes }</span>
 							}
 							if lineColEnabled(v.LineEnabled, "pre_tax") {
-								<span>{ ln.PreTax }</span>
+								<span>
+									@decimalField("", ln.PreTax, v.Currency, v.MinorUnit)
+								</span>
 							}
 							if lineColEnabled(v.LineEnabled, "tax") {
-								<span>{ ln.Tax }</span>
+								<span>
+									@decimalField("", ln.Tax, v.Currency, v.MinorUnit)
+								</span>
 							}
 							if lineColEnabled(v.LineEnabled, "post_tax") {
-								<span>{ ln.PostTax }</span>
+								<span>
+									@decimalField("", ln.PostTax, v.Currency, v.MinorUnit)
+								</span>
 							}
 						</lariv-table-row>
 					}
@@ -333,6 +345,44 @@ templ DetailPage(v DetailView) {
 			</lariv-table>
 		}
 	</lariv-container-column>
+}
+
+templ decimalField(label string, value string, currency string, minorUnit int) {
+	if label == "" {
+		if currency != "" {
+			<lariv-field-decimal
+				inline
+				style="currency"
+				currency={ currency }
+				minimum-fraction-digits={ strconv.Itoa(minorUnit) }
+				maximum-fraction-digits={ strconv.Itoa(minorUnit) }
+			>{ value }</lariv-field-decimal>
+		} else {
+			<lariv-field-decimal
+				inline
+				style="decimal"
+				minimum-fraction-digits={ strconv.Itoa(minorUnit) }
+				maximum-fraction-digits={ strconv.Itoa(minorUnit) }
+			>{ value }</lariv-field-decimal>
+		}
+	} else {
+		if currency != "" {
+			<lariv-field-decimal
+				label={ label }
+				style="currency"
+				currency={ currency }
+				minimum-fraction-digits={ strconv.Itoa(minorUnit) }
+				maximum-fraction-digits={ strconv.Itoa(minorUnit) }
+			>{ value }</lariv-field-decimal>
+		} else {
+			<lariv-field-decimal
+				label={ label }
+				style="decimal"
+				minimum-fraction-digits={ strconv.Itoa(minorUnit) }
+				maximum-fraction-digits={ strconv.Itoa(minorUnit) }
+			>{ value }</lariv-field-decimal>
+		}
+	}
 }
 
 templ InvoiceForm(v InvoiceFormView) {

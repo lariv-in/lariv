@@ -46,12 +46,12 @@ func searchEmployees(ctx context.Context, pool *pgxpool.Pool, query string, limi
 	var err error
 	if q == "" {
 		rows, err = pool.Query(ctx,
-			`SELECT `+employeeColumns+` FROM hr.hr_employees e LEFT JOIN users.users u ON u.id = e.user_id ORDER BY e.id DESC LIMIT $1`,
+			`SELECT `+employeeColumns+employeeFrom+` ORDER BY e.id DESC LIMIT $1`,
 			limit)
 	} else {
 		pat := pgdb.LikePattern(q)
 		rows, err = pool.Query(ctx,
-			`SELECT `+employeeColumns+` FROM hr.hr_employees e LEFT JOIN users.users u ON u.id = e.user_id
+			`SELECT `+employeeColumns+employeeFrom+`
 			 WHERE LOWER(COALESCE(u.name,'')) LIKE $1 OR LOWER(COALESCE(u.email,'')) LIKE $1
 			    OR LOWER(COALESCE(u.phone,'')) LIKE $1 OR LOWER(COALESCE(e.employee_code,'')) LIKE $1
 			 ORDER BY e.id DESC LIMIT $2`,
@@ -76,12 +76,12 @@ var employeeClearableColumns = map[string]bool{
 	"manager_id": true, "schedule_id": true, "fathers_name": true, "date_of_birth": true,
 	"gender": true, "marital_status": true, "nationality": true, "is_disabled": true,
 	"disability_type": true, "photograph_vnode_id": true, "blood_group": true,
-	"identification_mark": true, "present_address": true, "present_pin_code": true,
-	"permanent_address": true, "permanent_pin_code": true, "emergency_contact_name": true,
+	"identification_mark": true, "present_address_id": true, "permanent_address_id": true,
+	"emergency_contact_name": true,
 	"emergency_contact_relation": true, "emergency_contact_mobile": true, "pf_number": true,
 	"aadhar_number": true, "pan_number": true, "aadhar_vnode_id": true, "pan_vnode_id": true,
-	"passport_vnode_id": true, "resume_vnode_id": true, "account_holder_name": true,
-	"account_number": true, "account_ifsc_code": true, "account_type": true,
+	"passport_vnode_id": true, "resume_vnode_id": true, "bank_account_id": true,
+	"account_type": true,
 	"qualifications": true, "date_of_joining": true, "probation_end_date": true,
 	"base_salary": true, "hourly_wage": true,
 }
@@ -178,17 +178,11 @@ func applyEmployeePatch(ctx context.Context, tx pgx.Tx, id int64, input Employee
 	if input.IdentificationMark != nil {
 		add("identification_mark", "", nullable(*input.IdentificationMark))
 	}
-	if input.PresentAddress != nil {
-		add("present_address", "", nullable(*input.PresentAddress))
+	if input.PresentAddressID != nil {
+		add("present_address_id", "", *input.PresentAddressID)
 	}
-	if input.PresentPinCode != nil {
-		add("present_pin_code", "", nullable(*input.PresentPinCode))
-	}
-	if input.PermanentAddress != nil {
-		add("permanent_address", "", nullable(*input.PermanentAddress))
-	}
-	if input.PermanentPinCode != nil {
-		add("permanent_pin_code", "", nullable(*input.PermanentPinCode))
+	if input.PermanentAddressID != nil {
+		add("permanent_address_id", "", *input.PermanentAddressID)
 	}
 	if input.EmergencyContactName != nil {
 		add("emergency_contact_name", "", nullable(*input.EmergencyContactName))
@@ -220,14 +214,8 @@ func applyEmployeePatch(ctx context.Context, tx pgx.Tx, id int64, input Employee
 	if input.ResumeVNodeID != nil {
 		add("resume_vnode_id", "", *input.ResumeVNodeID)
 	}
-	if input.AccountHolderName != nil {
-		add("account_holder_name", "", nullable(*input.AccountHolderName))
-	}
-	if input.AccountNumber != nil {
-		add("account_number", "", nullable(*input.AccountNumber))
-	}
-	if input.AccountIFSCCode != nil {
-		add("account_ifsc_code", "", nullable(*input.AccountIFSCCode))
+	if input.BankAccountID != nil {
+		add("bank_account_id", "", *input.BankAccountID)
 	}
 	if input.AccountType != nil {
 		add("account_type", "", nullable(*input.AccountType))
@@ -249,8 +237,66 @@ func applyEmployeePatch(ctx context.Context, tx pgx.Tx, id int64, input Employee
 	}
 	sets = append(sets, "updated_at = now()")
 	args = append(args, id)
-	_, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE hr.hr_employees SET %s WHERE id = $%d`, strings.Join(sets, ", "), len(args)), args...)
-	return err
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE hr.hr_employees SET %s WHERE id = $%d`, strings.Join(sets, ", "), len(args)), args...); err != nil {
+		return err
+	}
+	if input.AccountHolderName != nil || input.AccountNumber != nil || input.AccountIFSCCode != nil {
+		var curName, curNum, curIFSC string
+		_ = tx.QueryRow(ctx, `
+			SELECT COALESCE(ba.name, ''), COALESCE(ba.account_number, ''), COALESCE(ba.ifsc_code, '')
+			FROM hr.hr_employees e
+			LEFT JOIN bank_accounts.bank_accounts ba ON ba.id = e.bank_account_id
+			WHERE e.id = $1`, id).Scan(&curName, &curNum, &curIFSC)
+		if input.AccountHolderName != nil {
+			curName = *input.AccountHolderName
+		}
+		if input.AccountNumber != nil {
+			curNum = *input.AccountNumber
+		}
+		if input.AccountIFSCCode != nil {
+			curIFSC = *input.AccountIFSCCode
+		}
+		if err := syncEmployeeBankAccount(ctx, tx, id, curName, curNum, curIFSC); err != nil {
+			return err
+		}
+	}
+	if input.PresentAddress != nil || input.PresentPinCode != nil {
+		var curLine1, curLine2, curLandmark, curCity, curPin, userName string
+		_ = tx.QueryRow(ctx, `
+			SELECT COALESCE(a.line_1, ''), COALESCE(a.line_2, ''), COALESCE(a.landmark, ''), COALESCE(a.city, ''), COALESCE(a.pincode, ''), COALESCE(u.name, '')
+			FROM hr.hr_employees e
+			LEFT JOIN users.users u ON u.id = e.user_id
+			LEFT JOIN addresses.addresses a ON a.id = e.present_address_id
+			WHERE e.id = $1`, id).Scan(&curLine1, &curLine2, &curLandmark, &curCity, &curPin, &userName)
+		if input.PresentAddress != nil {
+			curLine1 = *input.PresentAddress
+		}
+		if input.PresentPinCode != nil {
+			curPin = *input.PresentPinCode
+		}
+		if err := syncEmployeeAddress(ctx, tx, id, "present_address_id", defaultEmployeeAddressLabel(userName, id, "Present"), curLine1, curLine2, curLandmark, curCity, curPin, "present"); err != nil {
+			return err
+		}
+	}
+	if input.PermanentAddress != nil || input.PermanentPinCode != nil {
+		var curLine1, curLine2, curLandmark, curCity, curPin, userName string
+		_ = tx.QueryRow(ctx, `
+			SELECT COALESCE(a.line_1, ''), COALESCE(a.line_2, ''), COALESCE(a.landmark, ''), COALESCE(a.city, ''), COALESCE(a.pincode, ''), COALESCE(u.name, '')
+			FROM hr.hr_employees e
+			LEFT JOIN users.users u ON u.id = e.user_id
+			LEFT JOIN addresses.addresses a ON a.id = e.permanent_address_id
+			WHERE e.id = $1`, id).Scan(&curLine1, &curLine2, &curLandmark, &curCity, &curPin, &userName)
+		if input.PermanentAddress != nil {
+			curLine1 = *input.PermanentAddress
+		}
+		if input.PermanentPinCode != nil {
+			curPin = *input.PermanentPinCode
+		}
+		if err := syncEmployeeAddress(ctx, tx, id, "permanent_address_id", defaultEmployeeAddressLabel(userName, id, "Permanent"), curLine1, curLine2, curLandmark, curCity, curPin, "permanent"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func createEmployee(ctx context.Context, pool *pgxpool.Pool, input EmployeeWrite) (Employee, error) {

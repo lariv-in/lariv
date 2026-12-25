@@ -14,12 +14,10 @@ func ExampleDecimal() {
 	fmt.Println("sum:", sum.String())
 	fmt.Println("quot:", quot.String())
 	fmt.Println("fixed2:", quot.FormatFixed(2))
-	fmt.Println("currency:", quot.FormatCurrency("₹", 2))
 	// Output:
 	// sum: 12.35
 	// quot: 4.116667
 	// fixed2: 4.12
-	// currency: ₹ 4.12
 }
 
 func ExampleEvalFormula() {

@@ -19,10 +19,12 @@ func LoadPreferences(ctx context.Context, pool *pgxpool.Pool) (Preferences, erro
 	var p Preferences
 	err := pool.QueryRow(ctx, `
 		SELECT id, created_at, updated_at, api_key, chat_model, cse_api_key, cse_cx,
-		       chat_attachments_parent_id, compactor_model, compaction_threshold_percent, max_output_tokens
+		       chat_attachments_parent_id, compactor_model, compaction_threshold_percent, max_output_tokens,
+		       smtp_host, smtp_port, smtp_username, smtp_password, smtp_from
 		FROM `+tablePreferences+` WHERE id = 1`).Scan(
 		&p.ID, &p.CreatedAt, &p.UpdatedAt, &p.APIKey, &p.ChatModel, &p.CSEAPIKey, &p.CSECX,
 		&p.ChatAttachmentsParentID, &p.CompactorModel, &p.CompactionThresholdPct, &p.MaxOutputTokens,
+		&p.SMTPHost, &p.SMTPPort, &p.SMTPUsername, &p.SMTPPassword, &p.SMTPFrom,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return defaultPreferences(), nil
@@ -66,8 +68,9 @@ func SavePreferences(ctx context.Context, pool *pgxpool.Pool, p Preferences) err
 	_, err := pool.Exec(ctx, `
 		INSERT INTO `+tablePreferences+` (
 			id, api_key, chat_model, cse_api_key, cse_cx,
-			chat_attachments_parent_id, compactor_model, compaction_threshold_percent, max_output_tokens, updated_at
-		) VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, now())
+			chat_attachments_parent_id, compactor_model, compaction_threshold_percent, max_output_tokens,
+			smtp_host, smtp_port, smtp_username, smtp_password, smtp_from, updated_at
+		) VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now())
 		ON CONFLICT (id) DO UPDATE SET
 			api_key = EXCLUDED.api_key,
 			chat_model = EXCLUDED.chat_model,
@@ -77,8 +80,14 @@ func SavePreferences(ctx context.Context, pool *pgxpool.Pool, p Preferences) err
 			compactor_model = EXCLUDED.compactor_model,
 			compaction_threshold_percent = EXCLUDED.compaction_threshold_percent,
 			max_output_tokens = EXCLUDED.max_output_tokens,
+			smtp_host = EXCLUDED.smtp_host,
+			smtp_port = EXCLUDED.smtp_port,
+			smtp_username = EXCLUDED.smtp_username,
+			smtp_password = EXCLUDED.smtp_password,
+			smtp_from = EXCLUDED.smtp_from,
 			updated_at = now()
-	`, p.APIKey, p.ChatModel, p.CSEAPIKey, p.CSECX, p.ChatAttachmentsParentID, p.CompactorModel, threshold, maxOut)
+	`, p.APIKey, p.ChatModel, p.CSEAPIKey, p.CSECX, p.ChatAttachmentsParentID, p.CompactorModel, threshold, maxOut,
+		p.SMTPHost, p.SMTPPort, p.SMTPUsername, p.SMTPPassword, p.SMTPFrom)
 	return err
 }
 
