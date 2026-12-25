@@ -16,7 +16,7 @@ flowchart TD
     SE --> R
     HT -.->|"plugin dep"| R
 
-    R --> S1["script_env: search_invoices, get_invoice,<br/>get_quotation, get_draft_invoice,<br/>get_posted_invoice, get_cancelled_invoice"]
+    R --> S1["script_env: search_invoices, get_invoice,<br/>get_quotation, get_draft_invoice,<br/>get_posted_invoice, get_cancelled_invoice,<br/>create_quotation, create_draft_invoice"]
     R --> H1["script_env HITL: delete_quotation, delete_draft_invoice,<br/>post_draft_invoice, confirm_reset_posted_invoice_to_draft"]
 ```
 
@@ -30,10 +30,12 @@ The plugin publishes no bus keys of its own. All keys below are read from `core.
 
 | Bus Key | Go Type | Stage | Purpose |
 | --- | --- | --- | --- |
-| `script_env.services.register_contextual` | `scriptenv.RegisterContextualFunc` | Register (read) | Registers the 6 invoice script bindings (skipped if absent or nil) |
+| `script_env.services.register_contextual` | `scriptenv.RegisterContextualFunc` | Register (read) | Registers the 8 invoice script bindings (skipped if absent or nil) |
 | `script_env.services.register_hitl` | `scriptenv.RegisterHITLFunc` | Register (read) | Registers the 4 HITL bindings (skipped if absent or nil) |
 | `finance_invoices.services.search_invoices` | `financeinvoices.SearchInvoicesFunc` | Call-time read | Lists invoice summaries for a tab/query/limit |
 | `finance_invoices.services.get_invoice` | `financeinvoices.GetInvoiceFunc` | Call-time read | Loads full invoice detail by `DetailKind` and ID |
+| `finance_invoices.services.create_quotation` | `financeinvoices.CreateQuotationFunc` | Call-time read | Creates a quotation and returns `id` |
+| `finance_invoices.services.create_draft` | `financeinvoices.CreateDraftInvoiceFunc` | Call-time read | Creates a draft invoice and returns `id` |
 | `finance_invoices.services.delete_quotation` | `financeinvoices.DeleteQuotationFunc` | Call-time read | Deletes a quotation after human approval |
 | `finance_invoices.services.delete_draft` | `financeinvoices.DeleteDraftInvoiceFunc` | Call-time read | Deletes a draft invoice after human approval |
 | `finance_invoices.services.post_draft` | `financeinvoices.PostDraftInvoiceFunc` | Call-time read | Posts a draft invoice and returns `posted_id` |
@@ -45,7 +47,7 @@ Timestamp formatting also resolves the requesting user's timezone via `usersLib.
 
 ### Lua Bindings (`lariv.*` in `script_env`)
 
-All six bindings are contextual and read-only:
+All six query bindings are contextual and read-only; `create_quotation` and `create_draft_invoice` are contextual direct invocations (not HITL-gated):
 
 | Binding | Doc / Signature | Behavior |
 | --- | --- | --- |
@@ -55,6 +57,8 @@ All six bindings are contextual and read-only:
 | `lariv.get_draft_invoice` | `get_draft_invoice({ id }) -> <detail>` | Fixed `financeinvoices.KindDraft`. |
 | `lariv.get_posted_invoice` | `get_posted_invoice({ id }) -> <detail>` | Fixed `financeinvoices.KindPosted`. |
 | `lariv.get_cancelled_invoice` | `get_cancelled_invoice({ id }) -> <detail>` | Fixed `financeinvoices.KindCancelled`. |
+| `lariv.create_quotation` | `create_quotation({ transacting_party_id, lines, datetime?, delivery_date?, number?, status?, references?, payment_reference?, bank_account_id?, remarks?, tax_ids?, payment_term? }) -> { id }` | Validates input, calls `finance_invoices.services.create_quotation`, and returns `{ id }`. `status` is `"Not Sent" \| "Sent" \| "Paid"` (default `"Not Sent"`). `datetime` defaults to current UTC time. |
+| `lariv.create_draft_invoice` | `create_draft_invoice({ transacting_party_id, lines, datetime?, delivery_date?, number?, status?, references?, payment_reference?, bank_account_id?, remarks?, tax_ids?, payment_term? }) -> { id }` | Same input shape as `create_quotation`; calls `finance_invoices.services.create_draft` and returns `{ id }`. |
 
 Return shapes:
 - **Summary row** (`search_invoices`): `{ id, kind, number, status, transacting_party_id, datetime, delivery_date, due_date, references, payment_reference, bank_account_id, bank_account, remarks, total }`.
@@ -77,7 +81,8 @@ Return shapes:
 
 - `Install(nil)` returns `"app is nil"`.
 - `get_*` bindings return `"<name> requires an object argument"` when missing/nil/non-map, `"<name> requires a positive id"` when `id` is missing/non-numeric/`<= 0`, and `"<name>: ..."` when `kind` is missing or unrecognized (for `get_invoice`).
-- HITL bindings return `"<name> requires { id }"` when called with no arguments, `"<name> requires an object argument"` when `args[0]` is not `map[string]any`, and `"<name> requires a positive id"` when `id` is missing/non-numeric/`<= 0`.
+- `create_quotation` / `create_draft_invoice` return `"<name> ..."` validation errors for missing/non-object args, non-positive or fractional `transacting_party_id`, invalid `datetime`/`delivery_date`/`status`/`references`/`bank_account_id`/`tax_ids`/`payment_term`, empty `lines`, lines missing both `product_id` and `product_name`, negative `rate`, non-positive `quantity`, or invalid `variable_values`.
+- `delete_*` / `post_draft_invoice` / `confirm_reset_posted_invoice_to_draft` HITL bindings return `"<name> requires { id }"` when called with no arguments, `"<name> requires an object argument"` when `args[0]` is not `map[string]any`, and `"<name> requires a positive id"` when `id` is missing/non-numeric/`<= 0`.
 - Missing domain services return `"<bus_key> not available"`.
 
 ### Exported Go API (`plugins/finance_invoices_script_env/lib`)

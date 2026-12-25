@@ -1,5 +1,5 @@
 // Package lib implements the lariv.finance_invoices_script_env plugin, which
-// registers read-only invoice search and detail bindings in lariv.script_env
+// registers invoice search, detail, and unposted create bindings in lariv.script_env
 // and HITL-gated invoice mutation bindings in lariv.script_env.
 //
 // Bus keys read during Install (optional; skipped if absent or nil):
@@ -11,6 +11,8 @@
 //
 //	finance_invoices.services.search_invoices        financeinvoices.SearchInvoicesFunc      (from lariv.finance_invoices)
 //	finance_invoices.services.get_invoice            financeinvoices.GetInvoiceFunc          (from lariv.finance_invoices)
+//	finance_invoices.services.create_quotation       financeinvoices.CreateQuotationFunc     (from lariv.finance_invoices)
+//	finance_invoices.services.create_draft           financeinvoices.CreateDraftInvoiceFunc  (from lariv.finance_invoices)
 //	finance_invoices.services.delete_quotation       financeinvoices.DeleteQuotationFunc     (from lariv.finance_invoices)
 //	finance_invoices.services.delete_draft           financeinvoices.DeleteDraftInvoiceFunc  (from lariv.finance_invoices)
 //	finance_invoices.services.post_draft             financeinvoices.PostDraftInvoiceFunc    (from lariv.finance_invoices)
