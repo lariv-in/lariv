@@ -181,7 +181,7 @@ func renderLeavesList(app *core.App, w http.ResponseWriter, r *http.Request, mod
 			argIdx++
 		}
 	}
-	search, err := hr.NewListSearch(r.Context(), pool, hr.LeaveSearchModel(), q)
+	search, err := hr.NewListSearch(r.Context(), pool, leaveSearchModel(), q)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return

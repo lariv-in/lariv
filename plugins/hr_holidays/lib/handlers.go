@@ -114,7 +114,7 @@ func list(app *core.App, w http.ResponseWriter, r *http.Request) {
 	vals := requestValues(r)
 	q := trimQ(vals)
 	from := ` FROM hr_holidays.hr_holidays`
-	search, err := hr.NewListSearch(r.Context(), pool, hr.HolidaySearchModel(), q)
+	search, err := hr.NewListSearch(r.Context(), pool, holidaySearchModel(), q)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return

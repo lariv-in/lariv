@@ -109,7 +109,7 @@ flowchart TD
 | `lariv.hr_leaves` | [hr_leaves](./hr_leaves/README.md) |
 | `lariv.hr_overtime` | [hr_overtime](./hr_overtime/README.md) |
 
-## `*_script_env` Adapters (12)
+## `*_script_env` Adapters (17)
 
 | Plugin | Directory |
 | :--- | :--- |
@@ -122,6 +122,11 @@ flowchart TD
 | `lariv.finance_products_script_env` | [finance_products_script_env](./finance_products_script_env/README.md) |
 | `lariv.finance_purchases_script_env` | [finance_purchases_script_env](./finance_purchases_script_env/README.md) |
 | `lariv.finance_taxes_script_env` | [finance_taxes_script_env](./finance_taxes_script_env/README.md) |
+| `lariv.hr_attendance_script_env` | [hr_attendance_script_env](./hr_attendance_script_env/README.md) |
+| `lariv.hr_holidays_script_env` | [hr_holidays_script_env](./hr_holidays_script_env/README.md) |
+| `lariv.hr_id_cards_script_env` | [hr_id_cards_script_env](./hr_id_cards_script_env/README.md) |
+| `lariv.hr_leaves_script_env` | [hr_leaves_script_env](./hr_leaves_script_env/README.md) |
+| `lariv.hr_overtime_script_env` | [hr_overtime_script_env](./hr_overtime_script_env/README.md) |
 | `lariv.hr_script_env` | [hr_script_env](./hr_script_env/README.md) |
 | `lariv.transacting_party_script_env` | [transacting_party_script_env](./transacting_party_script_env/README.md) |
 | `lariv.website_script_env` | [website_script_env](./website_script_env/README.md) |

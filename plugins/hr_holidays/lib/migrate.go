@@ -20,6 +20,39 @@ func installMigration(app *core.App) error {
 		Up:      hrHolidaysUp,
 		Down:    hrHolidaysDown,
 	})
+	registry.Add("hr_holidays", migration.Migration{
+		Name:    "migrate_dedupe_and_drop_legacy_hr_holidays",
+		Version: 2,
+		Up:      hrHolidaysDropLegacyUp,
+		Down:    func(ctx context.Context, tx pgx.Tx) error { return nil },
+	})
+	return nil
+}
+
+func hrHolidaysDropLegacyUp(ctx context.Context, tx pgx.Tx) error {
+	var hasLegacy bool
+	if err := tx.QueryRow(ctx, `SELECT to_regclass('hr.hr_holidays') IS NOT NULL`).Scan(&hasLegacy); err != nil {
+		return err
+	}
+	if !hasLegacy {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO hr_holidays.hr_holidays (created_at, updated_at, title, description, date, kind)
+		SELECT DISTINCT ON (l.title, l.date)
+			l.created_at, l.updated_at, l.title, COALESCE(l.description, ''), l.date, 'public_holiday'
+		FROM hr.hr_holidays l
+		WHERE NOT EXISTS (
+			SELECT 1 FROM hr_holidays.hr_holidays h
+			WHERE h.title = l.title AND h.date = l.date AND h.kind = 'public_holiday'
+		)
+		ORDER BY l.title, l.date, l.id ASC
+	`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DROP TABLE IF EXISTS hr.hr_holidays`); err != nil {
+		return err
+	}
 	return nil
 }
 

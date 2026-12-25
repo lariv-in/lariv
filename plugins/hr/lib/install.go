@@ -38,10 +38,8 @@ func installModels(app *core.App) {
 	setModel(app, "employee", "hr", "hr_employees", "name")
 	setModel(app, "applicant", "hr", "hr_applicants", "name")
 	setModel(app, "ex_employee", "hr", "hr_ex_employees", "name")
-	setModel(app, "holiday", "hr", "hr_holidays", "title")
+	setModel(app, "job_form", "hr", "hr_job_forms", "job_title")
 	setModel(app, "attendance", "hr", "hr_attendances", "")
-	setModel(app, "leave_application", "hr", "hr_leave_applications", "reason")
-	setModel(app, "overtime_application", "hr", "hr_overtime_applications", "reason")
 }
 
 func setModel(app *core.App, name, schema, table, search string) {

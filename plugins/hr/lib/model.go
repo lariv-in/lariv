@@ -101,16 +101,6 @@ type ExEmployee struct {
 	TerminatedAt time.Time
 }
 
-// Holiday represents a company holiday row in hr.hr_holidays.
-type Holiday struct {
-	ID          int64
-	CreatedAt   *time.Time
-	UpdatedAt   *time.Time
-	Title       string
-	Description string
-	Date        time.Time
-}
-
 // Attendance represents a punch-in/punch-out session row in hr.hr_attendances.
 type Attendance struct {
 	ID              int64
@@ -121,78 +111,6 @@ type Attendance struct {
 	EndedAt         *time.Time
 	StartedPosition *LocationPoint
 	EndedPosition   *LocationPoint
-}
-
-// LeaveApplication represents a leave request row in hr.hr_leave_applications.
-type LeaveApplication struct {
-	ID          int64
-	CreatedAt   *time.Time
-	UpdatedAt   *time.Time
-	AppliedByID int64
-	Date        time.Time
-	Reason      string
-	LeaveType   string // casual | sick | privilege
-}
-
-// ApprovedLeave represents an approval decision row in hr.hr_approved_leaves.
-type ApprovedLeave struct {
-	ID                 int64
-	CreatedAt          *time.Time
-	LeaveApplicationID int64
-	ApprovedByID       int64
-	ApprovedAt         time.Time
-}
-
-// RejectedLeave represents a rejection decision row in hr.hr_rejected_leaves.
-type RejectedLeave struct {
-	ID                 int64
-	CreatedAt          *time.Time
-	LeaveApplicationID int64
-	RejectedByID       int64
-	RejectedAt         time.Time
-	Reason             *string
-}
-
-// LeaveJournalEntry represents a leave balance delta row in hr.hr_leave_journal.
-type LeaveJournalEntry struct {
-	ID        int64
-	CreatedAt *time.Time
-	UserID    int64
-	Datetime  time.Time
-	LeaveType string
-	Amount    int64
-}
-
-// OvertimeApplication represents an overtime request row in hr.hr_overtime_applications.
-type OvertimeApplication struct {
-	ID        int64
-	CreatedAt *time.Time
-	UpdatedAt *time.Time
-	UserID    int64
-	StartTime time.Time
-	EndTime   time.Time
-	Reason    *string
-}
-
-// ApprovedOvertime represents an approved overtime row in hr.hr_approved_overtimes.
-type ApprovedOvertime struct {
-	ID                    int64
-	CreatedAt             *time.Time
-	UserID                int64
-	StartTime             time.Time
-	EndTime               time.Time
-	ApprovedByID          int64
-	ApprovedAt            time.Time
-	OvertimeApplicationID *int64
-}
-
-// RejectedOvertime represents a rejection decision row in hr.hr_rejected_overtimes.
-type RejectedOvertime struct {
-	ID                    int64
-	CreatedAt             *time.Time
-	OvertimeApplicationID int64
-	RejectedByID          int64
-	RejectedAt            time.Time
 }
 
 // Preferences is the hr_preferences singleton (id=1).
@@ -234,26 +152,7 @@ type LeaveCalcPreference struct {
 	Timezone            string
 }
 
-// LeaveAttendanceUse is one hr_leave_attendance_uses row.
-type LeaveAttendanceUse struct {
-	ID             int64
-	CreatedAt      *time.Time
-	UpdatedAt      *time.Time
-	UserID         int64
-	LeaveType      string
-	AttendanceDate time.Time
-}
-
-// LeaveEvaluationRun is one hr_leave_evaluation_runs row.
-type LeaveEvaluationRun struct {
-	ID        int64
-	CreatedAt *time.Time
-	UpdatedAt *time.Time
-	LeaveType string
-	PeriodKey string
-}
-
-// Leave type identifiers stored in hr_leave_applications, hr_leave_journal, and hr_leave_calc_preferences.
+// Leave type identifiers stored in hr_leave_calc_preferences and sibling HR plugins.
 const (
 	// LeaveCasual identifies casual leave.
 	LeaveCasual = "casual"
@@ -261,6 +160,8 @@ const (
 	LeaveSick = "sick"
 	// LeavePrivilege identifies privilege (earned) leave.
 	LeavePrivilege = "privilege"
+	// LeaveCO identifies compensatory-off leave.
+	LeaveCO = "co"
 )
 
 // Leave evaluation schedule kinds and special day specification.
@@ -271,14 +172,6 @@ const (
 	ScheduleYearly = "yearly"
 	// DayLast selects the last day of the month (or 31 December for yearly schedules).
 	DayLast = "last"
-)
-
-// Leave journal amount deltas applied when approving or revoking a leave.
-const (
-	// JournalOnApprove debits one leave day on approval.
-	JournalOnApprove = -1
-	// JournalOnRelease credits one leave day when an approval is revoked.
-	JournalOnRelease = 1
 )
 
 // Gender choice values used by employee and applicant forms.

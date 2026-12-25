@@ -135,8 +135,8 @@ func TestHRPostgresPostGISAndAuditLifecycle(t *testing.T) {
 		t.Fatal("expected non-empty PostGIS version")
 	}
 
-	// 2. Verify logging_audit triggers are attached to HR tables.
-	for _, tbl := range []string{"hr_employees", "hr_preferences", "hr_leave_applications", "hr_attendances"} {
+	// 2. Verify logging_audit triggers are attached to active HR tables.
+	for _, tbl := range []string{"hr_employees", "hr_preferences", "hr_leave_calc_preferences", "hr_attendances"} {
 		var count int
 		if err := pool.QueryRow(ctx, `
 			SELECT count(*) FROM pg_trigger t
@@ -225,37 +225,7 @@ func TestHRPostgresPostGISAndAuditLifecycle(t *testing.T) {
 		t.Fatalf("locations = entry (%v, %v) exit (%v, %v)", startedLat, startedLon, endedLat, endedLon)
 	}
 
-	// 5. Leave application approve / revoke / reject / revoke + journal balances.
-	var appID int64
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO hr.hr_leave_applications (created_at, updated_at, applied_by_id, date, reason, leave_type)
-		VALUES (now(), now(), 2, current_date, 'Personal', $1)
-		RETURNING id`, LeaveCasual).Scan(&appID); err != nil {
-		t.Fatalf("insert leave application: %v", err)
-	}
-	if err := approveLeave(ctx, pool, appID, 1); err != nil {
-		t.Fatalf("approveLeave: %v", err)
-	}
-	bals, err := leaveJournalBalances(ctx, pool, 2)
-	if err != nil || bals[LeaveCasual] != -1 {
-		t.Fatalf("leaveJournalBalances after approve = (%+v, %v)", bals, err)
-	}
-	if err := revokeApproval(ctx, pool, appID); err != nil {
-		t.Fatalf("revokeApproval: %v", err)
-	}
-	bals, err = leaveJournalBalances(ctx, pool, 2)
-	if err != nil || bals[LeaveCasual] != 0 {
-		t.Fatalf("leaveJournalBalances after revoke = (%+v, %v)", bals, err)
-	}
-	reason := "Busy sprint"
-	if err := rejectLeave(ctx, pool, appID, 1, &reason); err != nil {
-		t.Fatalf("rejectLeave: %v", err)
-	}
-	if err := revokeRejection(ctx, pool, appID); err != nil {
-		t.Fatalf("revokeRejection: %v", err)
-	}
-
-	// 6. Terminate employee -> moves to hr_ex_employees.
+	// 5. Terminate employee -> moves to hr_ex_employees.
 	if err := terminateEmployee(ctx, pool, empID); err != nil {
 		t.Fatalf("terminateEmployee: %v", err)
 	}
@@ -264,7 +234,7 @@ func TestHRPostgresPostGISAndAuditLifecycle(t *testing.T) {
 		t.Fatalf("expected 1 ex_employee, got %d (%v)", exCount, err)
 	}
 
-	// 7. Verify logging.logs recorded audit rows for hr mutations.
+	// 6. Verify logging.logs recorded audit rows for hr mutations.
 	var logCount int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM logging.logs l JOIN logging.log_tables t ON t.id = l.table_id WHERE t.schema_name = 'hr'`).Scan(&logCount); err != nil {
 		t.Fatalf("count logging.logs for hr: %v", err)

@@ -7,10 +7,12 @@ package lib
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
+	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 )
 
 // HR bus contract. Addon plugins read/write these keys on core.App and never
@@ -78,14 +80,140 @@ type DBFunc = func() (*pgxpool.Pool, error)
 
 // ---- hr.services.* signatures ----
 
+// EmployeeWrite holds optional employee columns for create and partial update.
+// UserID is required on create and must reference an existing users.users row.
+// On update, nil pointer fields keep their current database values unless listed in ClearFields.
+type EmployeeWrite struct {
+	UserID                   int64
+	EmployeeCode             *string
+	ManagerID                *int64
+	ScheduleID               *int64
+	Verified                 *bool
+	FathersName              *string
+	DateOfBirth              *time.Time
+	Gender                   *string
+	MaritalStatus            *string
+	Nationality              *string
+	IsDisabled               *bool
+	DisabilityType           *string
+	PhotographVNodeID        *int64
+	BloodGroup               *string
+	IdentificationMark       *string
+	PresentAddress           *string
+	PresentPinCode           *string
+	PermanentAddress         *string
+	PermanentPinCode         *string
+	EmergencyContactName     *string
+	EmergencyContactRelation *string
+	EmergencyContactMobile   *pgdb.PhoneNumber
+	PFNumber                 *string
+	AadharNumber             *string
+	PANNumber                *string
+	AadharVNodeID            *int64
+	PANVNodeID               *int64
+	PassportVNodeID          *int64
+	ResumeVNodeID            *int64
+	AccountHolderName        *string
+	AccountNumber            *string
+	AccountIFSCCode          *string
+	AccountType              *string
+	Qualifications           *string
+	DateOfJoining            *time.Time
+	ProbationEndDate         *time.Time
+	BaseSalary               *string
+	HourlyWage               *string
+	ClearFields              []string
+}
+
+// ExEmployeeWrite holds fields for creating or updating an hr.hr_ex_employees row.
+type ExEmployeeWrite struct {
+	UserID       int64
+	Name         string
+	Mobile       pgdb.PhoneNumber
+	Email        string
+	TerminatedAt *time.Time
+}
+
+// ApplicantWrite holds fields for creating or updating an hr.hr_applicants row.
+type ApplicantWrite struct {
+	UserID        int64
+	Name          string
+	Mobile        pgdb.PhoneNumber
+	Email         string
+	DateOfBirth   *time.Time
+	Gender        *string
+	ResumeVNodeID *int64
+	JobFormID     *int64
+	Remarks       *string
+	Address       *string
+	AnswersJSON   *string
+}
+
+// JobFormWrite holds fields for creating or updating an hr.hr_job_forms row.
+type JobFormWrite struct {
+	JobTitle           string
+	SalaryRange        *string
+	ExperienceRequired *string
+	Description        string
+	QuestionsJSON      *string
+}
+
 // GetEmployeeFunc loads an employee joined with users.users by employee id.
 type GetEmployeeFunc = func(ctx context.Context, id int64) (Employee, bool, error)
+
+// SearchEmployeesFunc searches employees by name, email, phone, or employee code.
+type SearchEmployeesFunc = func(ctx context.Context, query string, limit int) ([]Employee, error)
+
+// CreateEmployeeFunc creates an hr_employees row for an existing users.users row.
+type CreateEmployeeFunc = func(ctx context.Context, input EmployeeWrite) (Employee, error)
+
+// UpdateEmployeeFunc updates an existing hr_employees row (nil fields preserved unless in ClearFields).
+type UpdateEmployeeFunc = func(ctx context.Context, id int64, input EmployeeWrite) (Employee, error)
 
 // GetExEmployeeFunc loads an ex-employee snapshot by id.
 type GetExEmployeeFunc = func(ctx context.Context, id int64) (ExEmployee, bool, error)
 
+// SearchExEmployeesFunc searches ex-employees by name, email, or mobile.
+type SearchExEmployeesFunc = func(ctx context.Context, query string, limit int) ([]ExEmployee, error)
+
+// CreateExEmployeeFunc inserts an hr_ex_employees row.
+type CreateExEmployeeFunc = func(ctx context.Context, input ExEmployeeWrite) (ExEmployee, error)
+
+// UpdateExEmployeeFunc updates an hr_ex_employees row.
+type UpdateExEmployeeFunc = func(ctx context.Context, id int64, input ExEmployeeWrite) (ExEmployee, error)
+
+// DeleteExEmployeeFunc deletes an hr_ex_employees row.
+type DeleteExEmployeeFunc = func(ctx context.Context, id int64) error
+
 // GetApplicantFunc loads an applicant record by id.
 type GetApplicantFunc = func(ctx context.Context, id int64) (Applicant, bool, error)
+
+// SearchApplicantsFunc searches applicants by name, email, or mobile.
+type SearchApplicantsFunc = func(ctx context.Context, query string, limit int) ([]Applicant, error)
+
+// CreateApplicantFunc inserts an hr_applicants row.
+type CreateApplicantFunc = func(ctx context.Context, input ApplicantWrite) (Applicant, error)
+
+// UpdateApplicantFunc updates an hr_applicants row.
+type UpdateApplicantFunc = func(ctx context.Context, id int64, input ApplicantWrite) (Applicant, error)
+
+// DeleteApplicantFunc deletes an hr_applicants row.
+type DeleteApplicantFunc = func(ctx context.Context, id int64) error
+
+// GetJobFormFunc loads a job form by id.
+type GetJobFormFunc = func(ctx context.Context, id int64) (JobForm, bool, error)
+
+// SearchJobFormsFunc searches job forms by title or description.
+type SearchJobFormsFunc = func(ctx context.Context, query string, limit int) ([]JobForm, error)
+
+// CreateJobFormFunc inserts an hr_job_forms row.
+type CreateJobFormFunc = func(ctx context.Context, input JobFormWrite) (JobForm, error)
+
+// UpdateJobFormFunc updates an hr_job_forms row.
+type UpdateJobFormFunc = func(ctx context.Context, id int64, input JobFormWrite) (JobForm, error)
+
+// DeleteJobFormFunc deletes an hr_job_forms row.
+type DeleteJobFormFunc = func(ctx context.Context, id int64) error
 
 // EmployeeForUserFunc loads the first employee record linked to userID.
 type EmployeeForUserFunc = func(ctx context.Context, userID int64) (Employee, bool, error)
@@ -102,6 +230,12 @@ type GetPreferencesFunc = func(ctx context.Context) (Preferences, error)
 // SavePreferencesFunc validates and persists the singleton hr_preferences row.
 type SavePreferencesFunc = func(ctx context.Context, p Preferences) error
 
+// GetLeaveCalcPreferencesFunc loads [casual, sick, privilege] hr_leave_calc_preferences rows.
+type GetLeaveCalcPreferencesFunc = func(ctx context.Context) ([3]LeaveCalcPreference, error)
+
+// SaveLeaveCalcPreferencesFunc validates and persists [casual, sick, privilege] hr_leave_calc_preferences rows.
+type SaveLeaveCalcPreferencesFunc = func(ctx context.Context, input LeaveCalcPreferencesInput) error
+
 // LoadEmployeeIDFormatFunc returns the configured employee ID template, or DefaultEmployeeIDFormat when unset.
 type LoadEmployeeIDFormatFunc = func(ctx context.Context) (string, error)
 
@@ -113,12 +247,6 @@ type PunchInFunc = func(ctx context.Context, userID int64, at *LocationPoint) (A
 
 // PunchOutFunc closes the latest open attendance entry for userID after geofence checks.
 type PunchOutFunc = func(ctx context.Context, userID int64, at *LocationPoint) (Attendance, error)
-
-// LeaveJournalBalancesFunc returns summed hr_leave_journal amounts grouped by leave_type for userID.
-type LeaveJournalBalancesFunc = func(ctx context.Context, userID int64) (map[string]int64, error)
-
-// EvaluateDueLeavesFunc runs automated leave allocation for all active leave-calculation preferences.
-type EvaluateDueLeavesFunc = func(ctx context.Context) error
 
 // ManagedApplicantIDsFunc returns user IDs whose employee.manager_id equals managerID.
 type ManagedApplicantIDsFunc = func(ctx context.Context, managerID int64) ([]int64, error)

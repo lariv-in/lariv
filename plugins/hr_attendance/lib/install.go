@@ -56,6 +56,7 @@ func registerComponents(app *core.App) error {
 // 11 route specs (22 mounted handlers), fail-closed allowlists, HR sidebar item,
 // dashboard addon tile, and the startup hook for the auto-timeout worker.
 func Install(app *core.App) error {
+	installServices(app)
 	if err := registerComponents(app); err != nil {
 		return err
 	}

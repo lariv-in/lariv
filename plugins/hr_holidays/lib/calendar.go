@@ -151,6 +151,7 @@ func installServices(app *core.App) {
 		sched, err := loadUserSchedule(ctx, pool, userID)
 		return sched, err
 	}))
+	installCRUDServices(app)
 }
 
 // shiftWindowForCivilDate anchors clock-only workStart/workEnd times onto day in loc,

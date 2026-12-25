@@ -28,8 +28,8 @@ func ExampleInstall() {
 	sort.Strings(scriptNames)
 	sort.Strings(hitlNames)
 	fmt.Println("script bindings:", len(scriptNames))
-	fmt.Println("hitl bindings:", hitlNames)
+	fmt.Println("hitl bindings:", len(hitlNames))
 	// Output:
 	// script bindings: 15
-	// hitl bindings: [delete_employee terminate_employee]
+	// hitl bindings: 13
 }

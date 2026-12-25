@@ -32,6 +32,174 @@ func installMigration(app *core.App) error {
 		Up:      hrLeavesAllocationsUp,
 		Down:    hrLeavesAllocationsDown,
 	})
+	registry.Add("hr_leaves", migration.Migration{
+		Name:    "migrate_dedupe_and_drop_legacy_hr_leaves",
+		Version: 4,
+		Up:      hrLeavesDropLegacyUp,
+		Down:    func(ctx context.Context, tx pgx.Tx) error { return nil },
+	})
+	return nil
+}
+
+func hrLeavesDropLegacyUp(ctx context.Context, tx pgx.Tx) error {
+	// 1. Migrate & deduplicate legacy leave applications
+	var hasLegacyApps bool
+	if err := tx.QueryRow(ctx, `SELECT to_regclass('hr.hr_leave_applications') IS NOT NULL`).Scan(&hasLegacyApps); err != nil {
+		return err
+	}
+	if hasLegacyApps {
+		var hasApproved, hasRejected bool
+		_ = tx.QueryRow(ctx, `SELECT to_regclass('hr.hr_approved_leaves') IS NOT NULL`).Scan(&hasApproved)
+		_ = tx.QueryRow(ctx, `SELECT to_regclass('hr.hr_rejected_leaves') IS NOT NULL`).Scan(&hasRejected)
+		if hasApproved && hasRejected {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO hr_leaves.hr_leave_applications
+				(created_at, updated_at, applied_by_id, leave_type, start_date, end_date, day_part, working_days, reason, status, decided_by_id, decided_at, decision_reason)
+				SELECT DISTINCT ON (a.applied_by_id, a.leave_type, a.date, COALESCE(a.reason, ''))
+					a.created_at, a.updated_at, a.applied_by_id, a.leave_type, a.date, a.date, 'full', 1, COALESCE(a.reason, ''),
+					CASE
+						WHEN ap.id IS NOT NULL THEN 'approved'
+						WHEN rj.id IS NOT NULL THEN 'rejected'
+						ELSE 'pending'
+					END,
+					COALESCE(ap.approved_by_id, rj.rejected_by_id),
+					COALESCE(ap.approved_at, rj.rejected_at),
+					rj.reason
+				FROM hr.hr_leave_applications a
+				LEFT JOIN hr.hr_approved_leaves ap ON ap.leave_application_id = a.id
+				LEFT JOIN hr.hr_rejected_leaves rj ON rj.leave_application_id = a.id
+				WHERE a.leave_type <> ''
+				  AND NOT EXISTS (
+					SELECT 1 FROM hr_leaves.hr_leave_applications cur
+					WHERE cur.applied_by_id = a.applied_by_id
+					  AND cur.leave_type = a.leave_type
+					  AND cur.start_date = a.date
+					  AND cur.end_date = a.date
+					  AND cur.day_part = 'full'
+					  AND COALESCE(cur.reason, '') = COALESCE(a.reason, '')
+				  )
+				ORDER BY a.applied_by_id, a.leave_type, a.date, COALESCE(a.reason, ''), a.id ASC
+			`); err != nil {
+				return err
+			}
+		} else {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO hr_leaves.hr_leave_applications
+				(created_at, updated_at, applied_by_id, leave_type, start_date, end_date, day_part, working_days, reason, status)
+				SELECT DISTINCT ON (a.applied_by_id, a.leave_type, a.date, COALESCE(a.reason, ''))
+					a.created_at, a.updated_at, a.applied_by_id, a.leave_type, a.date, a.date, 'full', 1, COALESCE(a.reason, ''), 'pending'
+				FROM hr.hr_leave_applications a
+				WHERE a.leave_type <> ''
+				  AND NOT EXISTS (
+					SELECT 1 FROM hr_leaves.hr_leave_applications cur
+					WHERE cur.applied_by_id = a.applied_by_id
+					  AND cur.leave_type = a.leave_type
+					  AND cur.start_date = a.date
+					  AND cur.end_date = a.date
+					  AND cur.day_part = 'full'
+					  AND COALESCE(cur.reason, '') = COALESCE(a.reason, '')
+				  )
+				ORDER BY a.applied_by_id, a.leave_type, a.date, COALESCE(a.reason, ''), a.id ASC
+			`); err != nil {
+				return err
+			}
+		}
+		_, _ = tx.Exec(ctx, `SELECT setval(pg_get_serial_sequence('hr_leaves.hr_leave_applications', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM hr_leaves.hr_leave_applications), 1), 1))`)
+	}
+
+	// 2. Migrate & deduplicate legacy leave journal
+	var hasLegacyJournal bool
+	if err := tx.QueryRow(ctx, `SELECT to_regclass('hr.hr_leave_journal') IS NOT NULL`).Scan(&hasLegacyJournal); err != nil {
+		return err
+	}
+	if hasLegacyJournal {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO hr_leaves.hr_leave_journal (created_at, user_id, leave_type, datetime, amount, note)
+			SELECT DISTINCT ON (j.user_id, j.leave_type, j.datetime, j.amount::numeric(6,2))
+				j.created_at, j.user_id, j.leave_type, j.datetime, j.amount::numeric(6,2), 'Migrated'
+			FROM hr.hr_leave_journal j
+			WHERE j.leave_type <> ''
+			  AND NOT EXISTS (
+				SELECT 1 FROM hr_leaves.hr_leave_journal cur
+				WHERE cur.user_id = j.user_id
+				  AND cur.leave_type = j.leave_type
+				  AND cur.datetime = j.datetime
+				  AND cur.amount = j.amount::numeric(6,2)
+			  )
+			ORDER BY j.user_id, j.leave_type, j.datetime, j.amount::numeric(6,2), j.id ASC
+		`); err != nil {
+			return err
+		}
+		_, _ = tx.Exec(ctx, `SELECT setval(pg_get_serial_sequence('hr_leaves.hr_leave_journal', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM hr_leaves.hr_leave_journal), 1), 1))`)
+	}
+
+	// 3. Migrate & deduplicate accrual runs & attendance uses
+	var hasLegacyRuns bool
+	if err := tx.QueryRow(ctx, `SELECT to_regclass('hr.hr_leave_evaluation_runs') IS NOT NULL`).Scan(&hasLegacyRuns); err != nil {
+		return err
+	}
+	if hasLegacyRuns {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO hr_leaves.hr_leave_accrual_runs (created_at, leave_type, period_key)
+			SELECT r.created_at, r.leave_type, r.period_key
+			FROM hr.hr_leave_evaluation_runs r
+			WHERE r.leave_type <> ''
+			ON CONFLICT (leave_type, period_key) DO NOTHING
+		`); err != nil {
+			return err
+		}
+	}
+	var hasLegacyUses bool
+	if err := tx.QueryRow(ctx, `SELECT to_regclass('hr.hr_leave_attendance_uses') IS NOT NULL`).Scan(&hasLegacyUses); err != nil {
+		return err
+	}
+	if hasLegacyUses {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO hr_leaves.hr_leave_attendance_uses (created_at, user_id, leave_type, attendance_date)
+			SELECT u.created_at, u.user_id, u.leave_type, u.attendance_date
+			FROM hr.hr_leave_attendance_uses u
+			WHERE u.leave_type <> ''
+			ON CONFLICT (user_id, leave_type, attendance_date) DO NOTHING
+		`); err != nil {
+			return err
+		}
+	}
+
+	// 4. Remove any cross-schema FK from hr_overtime.hr_employee_co_trackers so drop succeeds regardless of migration order.
+	var hasCOTracker bool
+	if err := tx.QueryRow(ctx, `SELECT to_regclass('hr_overtime.hr_employee_co_trackers') IS NOT NULL`).Scan(&hasCOTracker); err == nil && hasCOTracker {
+		if _, err := tx.Exec(ctx, `
+			DO $$
+			DECLARE r record;
+			BEGIN
+				FOR r IN
+					SELECT conname
+					FROM pg_constraint
+					WHERE conrelid = 'hr_overtime.hr_employee_co_trackers'::regclass
+					  AND confrelid = to_regclass('hr.hr_leave_journal')
+					  AND contype = 'f'
+				LOOP
+					EXECUTE format('ALTER TABLE hr_overtime.hr_employee_co_trackers DROP CONSTRAINT %I', r.conname);
+				END LOOP;
+			END $$;
+		`); err != nil {
+			return err
+		}
+	}
+
+	// 5. Drop all legacy leave tables.
+	for _, stmt := range []string{
+		`DROP TABLE IF EXISTS hr.hr_approved_leaves`,
+		`DROP TABLE IF EXISTS hr.hr_rejected_leaves`,
+		`DROP TABLE IF EXISTS hr.hr_leave_applications`,
+		`DROP TABLE IF EXISTS hr.hr_leave_evaluation_runs`,
+		`DROP TABLE IF EXISTS hr.hr_leave_attendance_uses`,
+		`DROP TABLE IF EXISTS hr.hr_leave_journal`,
+	} {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

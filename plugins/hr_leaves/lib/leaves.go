@@ -216,6 +216,7 @@ func installServices(app *core.App) {
 		}
 		return ComputeUnpaidLeaveDays(ctx, app, pool, userID, from, to)
 	}))
+	installCRUDServices(app)
 }
 
 // CreditJournalByCode appends a journal entry for the given leave type code

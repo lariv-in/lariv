@@ -3,6 +3,7 @@ package lib
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -150,6 +151,27 @@ func installServices(app *core.App) {
 		}
 		return getEmployee(ctx, pool, id)
 	}))
+	set("search_employees", SearchEmployeesFunc(func(ctx context.Context, query string, limit int) ([]Employee, error) {
+		pool, err := poolOf(app)
+		if err != nil {
+			return nil, err
+		}
+		return searchEmployees(ctx, pool, query, limit)
+	}))
+	set("create_employee", CreateEmployeeFunc(func(ctx context.Context, input EmployeeWrite) (Employee, error) {
+		pool, err := poolOf(app)
+		if err != nil {
+			return Employee{}, err
+		}
+		return createEmployee(ctx, pool, input)
+	}))
+	set("update_employee", UpdateEmployeeFunc(func(ctx context.Context, id int64, input EmployeeWrite) (Employee, error) {
+		pool, err := poolOf(app)
+		if err != nil {
+			return Employee{}, err
+		}
+		return updateEmployee(ctx, pool, id, input)
+	}))
 	set("get_ex_employee", GetExEmployeeFunc(func(ctx context.Context, id int64) (ExEmployee, bool, error) {
 		pool, err := poolOf(app)
 		if err != nil {
@@ -157,12 +179,103 @@ func installServices(app *core.App) {
 		}
 		return getExEmployee(ctx, pool, id)
 	}))
+	set("search_ex_employees", SearchExEmployeesFunc(func(ctx context.Context, query string, limit int) ([]ExEmployee, error) {
+		pool, err := poolOf(app)
+		if err != nil {
+			return nil, err
+		}
+		return searchExEmployees(ctx, pool, query, limit)
+	}))
+	set("create_ex_employee", CreateExEmployeeFunc(func(ctx context.Context, input ExEmployeeWrite) (ExEmployee, error) {
+		pool, err := poolOf(app)
+		if err != nil {
+			return ExEmployee{}, err
+		}
+		return createExEmployee(ctx, pool, input)
+	}))
+	set("update_ex_employee", UpdateExEmployeeFunc(func(ctx context.Context, id int64, input ExEmployeeWrite) (ExEmployee, error) {
+		pool, err := poolOf(app)
+		if err != nil {
+			return ExEmployee{}, err
+		}
+		return updateExEmployee(ctx, pool, id, input)
+	}))
+	set("delete_ex_employee", DeleteExEmployeeFunc(func(ctx context.Context, id int64) error {
+		pool, err := poolOf(app)
+		if err != nil {
+			return err
+		}
+		return deleteExEmployee(ctx, pool, id)
+	}))
 	set("get_applicant", GetApplicantFunc(func(ctx context.Context, id int64) (Applicant, bool, error) {
 		pool, err := poolOf(app)
 		if err != nil {
 			return Applicant{}, false, err
 		}
 		return getApplicant(ctx, pool, id)
+	}))
+	set("search_applicants", SearchApplicantsFunc(func(ctx context.Context, query string, limit int) ([]Applicant, error) {
+		pool, err := poolOf(app)
+		if err != nil {
+			return nil, err
+		}
+		return searchApplicants(ctx, pool, query, limit)
+	}))
+	set("create_applicant", CreateApplicantFunc(func(ctx context.Context, input ApplicantWrite) (Applicant, error) {
+		pool, err := poolOf(app)
+		if err != nil {
+			return Applicant{}, err
+		}
+		return createApplicant(ctx, pool, input)
+	}))
+	set("update_applicant", UpdateApplicantFunc(func(ctx context.Context, id int64, input ApplicantWrite) (Applicant, error) {
+		pool, err := poolOf(app)
+		if err != nil {
+			return Applicant{}, err
+		}
+		return updateApplicant(ctx, pool, id, input)
+	}))
+	set("delete_applicant", DeleteApplicantFunc(func(ctx context.Context, id int64) error {
+		pool, err := poolOf(app)
+		if err != nil {
+			return err
+		}
+		return deleteApplicant(ctx, pool, id)
+	}))
+	set("get_job_form", GetJobFormFunc(func(ctx context.Context, id int64) (JobForm, bool, error) {
+		pool, err := poolOf(app)
+		if err != nil {
+			return JobForm{}, false, err
+		}
+		return getJobForm(ctx, pool, id)
+	}))
+	set("search_job_forms", SearchJobFormsFunc(func(ctx context.Context, query string, limit int) ([]JobForm, error) {
+		pool, err := poolOf(app)
+		if err != nil {
+			return nil, err
+		}
+		return searchJobForms(ctx, pool, query, limit)
+	}))
+	set("create_job_form", CreateJobFormFunc(func(ctx context.Context, input JobFormWrite) (JobForm, error) {
+		pool, err := poolOf(app)
+		if err != nil {
+			return JobForm{}, err
+		}
+		return createJobForm(ctx, pool, input)
+	}))
+	set("update_job_form", UpdateJobFormFunc(func(ctx context.Context, id int64, input JobFormWrite) (JobForm, error) {
+		pool, err := poolOf(app)
+		if err != nil {
+			return JobForm{}, err
+		}
+		return updateJobForm(ctx, pool, id, input)
+	}))
+	set("delete_job_form", DeleteJobFormFunc(func(ctx context.Context, id int64) error {
+		pool, err := poolOf(app)
+		if err != nil {
+			return err
+		}
+		return deleteJobForm(ctx, pool, id)
 	}))
 	set("employee_for_user", EmployeeForUserFunc(func(ctx context.Context, userID int64) (Employee, bool, error) {
 		pool, err := poolOf(app)
@@ -176,8 +289,14 @@ func installServices(app *core.App) {
 		if err != nil {
 			return err
 		}
-		_, err = pool.Exec(ctx, `DELETE FROM hr.hr_employees WHERE id = $1`, id)
-		return err
+		tag, err := pool.Exec(ctx, `DELETE FROM hr.hr_employees WHERE id = $1`, id)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return &NotFoundError{What: fmt.Sprintf("employee #%d", id)}
+		}
+		return nil
 	}))
 	set("terminate_employee", TerminateEmployeeFunc(func(ctx context.Context, id int64) error {
 		pool, err := poolOf(app)
@@ -200,6 +319,20 @@ func installServices(app *core.App) {
 		}
 		return savePreferences(ctx, pool, p)
 	}))
+	set("get_leave_calc_preferences", GetLeaveCalcPreferencesFunc(func(ctx context.Context) ([3]LeaveCalcPreference, error) {
+		pool, err := poolOf(app)
+		if err != nil {
+			return [3]LeaveCalcPreference{}, err
+		}
+		return LoadLeaveCalcPreferences(ctx, pool)
+	}))
+	set("save_leave_calc_preferences", SaveLeaveCalcPreferencesFunc(func(ctx context.Context, input LeaveCalcPreferencesInput) error {
+		pool, err := poolOf(app)
+		if err != nil {
+			return err
+		}
+		return SaveLeaveCalcPreferences(ctx, pool, input)
+	}))
 	set("load_employee_id_format", LoadEmployeeIDFormatFunc(func(ctx context.Context) (string, error) {
 		pool, err := poolOf(app)
 		if err != nil {
@@ -215,20 +348,6 @@ func installServices(app *core.App) {
 		return DefaultEmployeeIDFormat, nil
 	}))
 	set("employee_profile_complete", EmployeeProfileCompleteFunc(EmployeeProfileComplete))
-	set("leave_journal_balances", LeaveJournalBalancesFunc(func(ctx context.Context, userID int64) (map[string]int64, error) {
-		pool, err := poolOf(app)
-		if err != nil {
-			return nil, err
-		}
-		return leaveJournalBalances(ctx, pool, userID)
-	}))
-	set("evaluate_due_leaves", EvaluateDueLeavesFunc(func(ctx context.Context) error {
-		pool, err := poolOf(app)
-		if err != nil {
-			return err
-		}
-		return EvaluateDueLeaves(ctx, pool)
-	}))
 	set("managed_applicant_ids", ManagedApplicantIDsFunc(func(ctx context.Context, managerID int64) ([]int64, error) {
 		pool, err := poolOf(app)
 		if err != nil {
@@ -244,34 +363,6 @@ func installServices(app *core.App) {
 		return userIsLeaveManager(ctx, pool, userID)
 	}))
 	set("render_employee_code", RenderEmployeeCodeFunc(RenderEmployeeCode))
-	set("approve_leave", func(ctx context.Context, applicationID, approverID int64) error {
-		pool, err := poolOf(app)
-		if err != nil {
-			return err
-		}
-		return approveLeave(ctx, pool, applicationID, approverID)
-	})
-	set("revoke_approval", func(ctx context.Context, applicationID int64) error {
-		pool, err := poolOf(app)
-		if err != nil {
-			return err
-		}
-		return revokeApproval(ctx, pool, applicationID)
-	})
-	set("reject_leave", func(ctx context.Context, applicationID, rejectedBy int64, reason *string) error {
-		pool, err := poolOf(app)
-		if err != nil {
-			return err
-		}
-		return rejectLeave(ctx, pool, applicationID, rejectedBy, reason)
-	})
-	set("revoke_rejection", func(ctx context.Context, applicationID int64) error {
-		pool, err := poolOf(app)
-		if err != nil {
-			return err
-		}
-		return revokeRejection(ctx, pool, applicationID)
-	})
 	set("punch_in", PunchInFunc(func(ctx context.Context, userID int64, at *LocationPoint) (Attendance, error) {
 		pool, err := poolOf(app)
 		if err != nil {

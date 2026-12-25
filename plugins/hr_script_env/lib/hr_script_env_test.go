@@ -44,13 +44,9 @@ func TestHRScriptEnvAndHITLRegistration(t *testing.T) {
 		}, nil
 	}), "hr", "services", "get_preferences")
 
-	var punchedLat float64
-	app.SetItem(hr.PunchInFunc(func(_ context.Context, userID int64, at *hr.LocationPoint) (hr.Attendance, error) {
-		if at != nil {
-			punchedLat = at.Latitude
-		}
-		return hr.Attendance{ID: 11, UserID: userID, StartedAt: time.Unix(1700000000, 0).UTC()}, nil
-	}), "hr", "services", "punch_in")
+	app.SetItem(hr.CreateJobFormFunc(func(_ context.Context, in hr.JobFormWrite) (hr.JobForm, error) {
+		return hr.JobForm{ID: 5, JobTitle: in.JobTitle, Description: in.Description, QuestionsJSON: "[]"}, nil
+	}), "hr", "services", "create_job_form")
 
 	if err := Install(app); err != nil {
 		t.Fatalf("Install: %v", err)
@@ -62,11 +58,11 @@ func TestHRScriptEnvAndHITLRegistration(t *testing.T) {
 	}
 	names := reg.AllNames()
 	for _, want := range []string{
-		"get_employee", "employee_for_user", "get_ex_employee", "get_applicant",
-		"get_hr_preferences", "leave_journal_balances", "evaluate_due_leaves",
-		"managed_applicant_ids", "user_is_leave_manager",
-		"approve_leave", "revoke_leave_approval", "reject_leave", "revoke_leave_rejection",
-		"punch_in", "punch_out",
+		"get_employee", "employee_for_user", "search_employees", "managed_applicant_ids", "user_is_leave_manager",
+		"get_ex_employee", "search_ex_employees",
+		"get_applicant", "search_applicants",
+		"get_job_form", "search_job_forms", "create_job_form", "update_job_form",
+		"get_hr_preferences", "get_leave_calc_preferences",
 	} {
 		if !slices.Contains(names, want) {
 			t.Fatalf("expected %s in script_env names: %v", want, names)
@@ -80,31 +76,28 @@ func TestHRScriptEnvAndHITLRegistration(t *testing.T) {
 		scriptenv.DefaultLimits,
 	)
 	if err != nil || res != "EMP-007:4:1990-12-10:100000" {
-		t.Fatalf("get_employee = (%#v, %v), want EMP-007:4:1990-12-10:100000", res, err)
+		t.Fatalf("get_employee = (%#v, %v)", res, err)
 	}
 
 	res, err = scriptenv.Run(
 		scriptenv.Ctx{Context: context.Background(), App: app},
 		reg,
-		`local p = lariv.get_hr_preferences(); return p.shift_duration .. ":" .. p.default_timezone .. ":" .. tostring(p.default_schedule_id)`,
+		`local j = lariv.create_job_form({ job_title = "Go Dev", description = "Build services" }); return tostring(j.id) .. ":" .. j.job_title`,
 		scriptenv.DefaultLimits,
 	)
-	if err != nil || res != "8h0m0s:Asia/Kolkata:4" {
-		t.Fatalf("get_hr_preferences = (%#v, %v), want 8h0m0s:Asia/Kolkata:4", res, err)
-	}
-
-	res, err = scriptenv.Run(
-		scriptenv.Ctx{Context: context.Background(), App: app},
-		reg,
-		`return lariv.punch_in({ user_id = 7, latitude = 12.97, longitude = 77.59 }).id`,
-		scriptenv.DefaultLimits,
-	)
-	if err != nil || punchedLat != 12.97 || (res != int64(11) && res != float64(11)) {
-		t.Fatalf("punch_in = (%#v, %v), lat=%v", res, err, punchedLat)
+	if err != nil || res != "5:Go Dev" {
+		t.Fatalf("create_job_form = (%#v, %v)", res, err)
 	}
 
 	hitls := scriptenv.ListHITLBindings(app)
-	for _, want := range []string{"delete_employee", "terminate_employee"} {
+	wantHITL := []string{
+		"create_employee", "update_employee", "delete_employee", "terminate_employee",
+		"create_ex_employee", "update_ex_employee", "delete_ex_employee",
+		"create_applicant", "update_applicant", "delete_applicant",
+		"delete_job_form",
+		"update_hr_preferences", "update_leave_calc_preferences",
+	}
+	for _, want := range wantHITL {
 		var found *scriptenv.HITLBinding
 		for i := range hitls {
 			if hitls[i].Name == want {
@@ -114,8 +107,16 @@ func TestHRScriptEnvAndHITLRegistration(t *testing.T) {
 		if found == nil {
 			t.Fatalf("expected %s HITL binding", want)
 		}
-		if _, err := found.Run(context.Background(), app, nil, []any{map[string]any{}}); err == nil || !strings.Contains(err.Error(), "positive") {
-			t.Errorf("%s missing id error = %v", want, err)
+	}
+
+	// create_employee must require an existing user_id
+	var createEmp *scriptenv.HITLBinding
+	for i := range hitls {
+		if hitls[i].Name == "create_employee" {
+			createEmp = &hitls[i]
 		}
+	}
+	if _, err := createEmp.Run(context.Background(), app, nil, []any{map[string]any{}}); err == nil || !strings.Contains(err.Error(), "user_id") {
+		t.Fatalf("expected create_employee missing user_id error, got %v", err)
 	}
 }

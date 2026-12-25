@@ -73,18 +73,6 @@ func (s ListSearch) Condition(alias string, args []any, joined func(n int) strin
 	}
 }
 
-// HolidaySearchModel is the base-table model behind the holidays list search.
-func HolidaySearchModel() *pgdb.Model {
-	return &pgdb.Model{Schema: "hr", Table: "hr_holidays", DefaultSearchField: "title", Fields: []pgdb.ModelField{
-		&pgdb.Field[int64]{Column: "id", Required: true, HasDef: true},
-		&pgdb.Field[*time.Time]{Column: "created_at"},
-		&pgdb.Field[*time.Time]{Column: "updated_at"},
-		&pgdb.Field[string]{Column: "title", Required: true},
-		&pgdb.Field[string]{Column: "description", Required: true},
-		&pgdb.Field[time.Time]{Column: "date", Required: true},
-	}}
-}
-
 // AttendanceSearchModel is the base-table model behind the attendance list search.
 func AttendanceSearchModel() *pgdb.Model {
 	// started_position and ended_position are geography columns, which text and field queries skip.
@@ -95,45 +83,5 @@ func AttendanceSearchModel() *pgdb.Model {
 		&pgdb.Field[int64]{Column: "user_id", Required: true},
 		&pgdb.Field[time.Time]{Column: "started_at", Required: true},
 		&pgdb.Field[*time.Time]{Column: "ended_at"},
-	}}
-}
-
-// LeaveSearchModel is the base-table model behind the leave applications lists search.
-func LeaveSearchModel() *pgdb.Model {
-	return &pgdb.Model{Schema: "hr", Table: "hr_leave_applications", DefaultSearchField: "reason", Fields: []pgdb.ModelField{
-		&pgdb.Field[int64]{Column: "id", Required: true, HasDef: true},
-		&pgdb.Field[*time.Time]{Column: "created_at"},
-		&pgdb.Field[*time.Time]{Column: "updated_at"},
-		&pgdb.Field[int64]{Column: "applied_by_id", Required: true},
-		&pgdb.Field[time.Time]{Column: "date", Required: true},
-		&pgdb.Field[string]{Column: "reason", Required: true},
-		&pgdb.Field[string]{Column: "leave_type", Required: true},
-	}}
-}
-
-// OvertimeSearchModel is the base-table model behind the overtime applications lists search.
-func OvertimeSearchModel() *pgdb.Model {
-	return &pgdb.Model{Schema: "hr", Table: "hr_overtime_applications", DefaultSearchField: "reason", Fields: []pgdb.ModelField{
-		&pgdb.Field[int64]{Column: "id", Required: true, HasDef: true},
-		&pgdb.Field[*time.Time]{Column: "created_at"},
-		&pgdb.Field[*time.Time]{Column: "updated_at"},
-		&pgdb.Field[int64]{Column: "user_id", Required: true},
-		&pgdb.Field[time.Time]{Column: "start_time", Required: true},
-		&pgdb.Field[time.Time]{Column: "end_time", Required: true},
-		&pgdb.Field[*string]{Column: "reason"},
-	}}
-}
-
-// ApprovedOvertimeSearchModel is the base-table model behind the approved overtime list search.
-func ApprovedOvertimeSearchModel() *pgdb.Model {
-	return &pgdb.Model{Schema: "hr", Table: "hr_approved_overtimes", Fields: []pgdb.ModelField{
-		&pgdb.Field[int64]{Column: "id", Required: true, HasDef: true},
-		&pgdb.Field[*time.Time]{Column: "created_at"},
-		&pgdb.Field[int64]{Column: "user_id", Required: true},
-		&pgdb.Field[time.Time]{Column: "start_time", Required: true},
-		&pgdb.Field[time.Time]{Column: "end_time", Required: true},
-		&pgdb.Field[int64]{Column: "approved_by_id", Required: true},
-		&pgdb.Field[time.Time]{Column: "approved_at", Required: true},
-		&pgdb.Field[*int64]{Column: "overtime_application_id"},
 	}}
 }

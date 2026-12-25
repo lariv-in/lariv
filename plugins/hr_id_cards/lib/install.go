@@ -45,6 +45,7 @@ func Install(app *core.App) error {
 	if err := installMigration(app); err != nil {
 		return err
 	}
+	installServices(app)
 	if err := webcomponents.Register(app, webcomponents.Component{
 		Tag:    "lariv-hr-id-cards-sheet",
 		Source: sheetComponentSource,

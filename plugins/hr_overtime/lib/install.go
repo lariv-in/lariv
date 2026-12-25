@@ -26,27 +26,6 @@ var routes = []struct {
 	h                  func(*core.App, http.ResponseWriter, *http.Request)
 	allow              string
 }{
-	{"applications", http.MethodGet, "/dashboard/hr/overtime/applications", applications, "hr_overtime.view"},
-	{"applications_query", httplib.MethodQuery, "/dashboard/hr/overtime/applications", applications, "hr_overtime.view"},
-	{"approved", http.MethodGet, "/dashboard/hr/overtime/approved", approved, "hr_overtime.view"},
-	{"approved_query", httplib.MethodQuery, "/dashboard/hr/overtime/approved", approved, "hr_overtime.view"},
-	{"approved_create", http.MethodGet, "/dashboard/hr/overtime/approved/create", approvedCreateForm, "hr_overtime.mutate"},
-	{"approved_create_submit", http.MethodPost, "/dashboard/hr/overtime/approved/create", approvedCreateSubmit, "hr_overtime.mutate"},
-	{"create", http.MethodGet, "/dashboard/hr/overtime/create", createForm, "hr_overtime.view"},
-	{"create_submit", http.MethodPost, "/dashboard/hr/overtime/create", createSubmit, "hr_overtime.view"},
-	{"detail", http.MethodGet, "/dashboard/hr/overtime/{id}", detail, "hr_overtime.view"},
-	{"edit", http.MethodGet, "/dashboard/hr/overtime/{id}/edit", editForm, "hr_overtime.view"},
-	{"edit_submit", http.MethodPost, "/dashboard/hr/overtime/{id}/edit", editSubmit, "hr_overtime.view"},
-	{"delete", http.MethodGet, "/dashboard/hr/overtime/{id}/delete", deleteForm, "hr_overtime.view"},
-	{"delete_submit", http.MethodPost, "/dashboard/hr/overtime/{id}/delete", deleteSubmit, "hr_overtime.view"},
-	{"approve", http.MethodGet, "/dashboard/hr/overtime/{id}/approve", approveForm, "hr_overtime.view"},
-	{"approve_submit", http.MethodPost, "/dashboard/hr/overtime/{id}/approve", approveSubmit, "hr_overtime.view"},
-	{"reject", http.MethodGet, "/dashboard/hr/overtime/{id}/reject", rejectForm, "hr_overtime.view"},
-	{"reject_submit", http.MethodPost, "/dashboard/hr/overtime/{id}/reject", rejectSubmit, "hr_overtime.view"},
-	{"revoke_approval", http.MethodGet, "/dashboard/hr/overtime/{id}/revoke-approval", revokeApprovalForm, "hr_overtime.view"},
-	{"revoke_approval_submit", http.MethodPost, "/dashboard/hr/overtime/{id}/revoke-approval", revokeApprovalSubmit, "hr_overtime.view"},
-	{"revoke_rejection", http.MethodGet, "/dashboard/hr/overtime/{id}/revoke-rejection", revokeRejectionForm, "hr_overtime.view"},
-	{"revoke_rejection_submit", http.MethodPost, "/dashboard/hr/overtime/{id}/revoke-rejection", revokeRejectionSubmit, "hr_overtime.view"},
 	{"queue", http.MethodGet, "/dashboard/hr/overtime-queue", overtimeQueueRedirect, "hr_overtime.view"},
 	{"queue_pending", http.MethodGet, "/dashboard/hr/overtime-queue/pending", overtimePending, "hr_overtime.view"},
 	{"queue_pending_query", httplib.MethodQuery, "/dashboard/hr/overtime-queue/pending", overtimePending, "hr_overtime.view"},
@@ -68,14 +47,15 @@ var routes = []struct {
 	{"employee_overview", http.MethodGet, "/dashboard/hr/employees/{id}/overview", employeeOverview, "hr_overtime.view"},
 }
 
-// Install registers lariv.hr_overtime migrations, HTML fragments, the HR
-// preferences addon, the pending-overtime startup hook, guarded HTTP routes
+// Install registers lariv.hr_overtime migrations, bus services, HTML fragments,
+// the HR preferences addon, the pending-overtime startup hook, guarded HTTP routes
 // (plus _partial and _nav variants), empty fail-closed allowlists, HR sidebar
 // entries, the employee overview detail link, and the dashboard addon tile.
 func Install(app *core.App) error {
 	if err := installMigration(app); err != nil {
 		return err
 	}
+	installServices(app)
 	if err := installFragments(app); err != nil {
 		return err
 	}
@@ -130,12 +110,6 @@ func Install(app *core.App) error {
 	app.SetItem(hr.SidebarItem{
 		Key: "overtime_payouts", Section: "overtime", Label: "Overtime Payouts", URL: routePath(app, "queue_payouts"), Order: 59, Icon: "currency-rupee", Allow: AllowView,
 	}, "hr", "sidebar_items", "overtime_payouts")
-	app.SetItem(hr.SidebarItem{
-		Key: "overtime_applications", Section: "overtime", Label: "Manual Applications", URL: routePath(app, "applications"), Order: 60, Icon: "briefcase", Allow: AllowView,
-	}, "hr", "sidebar_items", "overtime_applications")
-	app.SetItem(hr.SidebarItem{
-		Key: "overtime_approved", Section: "overtime", Label: "Manual Approved", URL: routePath(app, "approved"), Order: 61, Icon: "check", Allow: AllowView,
-	}, "hr", "sidebar_items", "overtime_approved")
 	hr.RegisterEmployeeDetailLink(app, hr.EmployeeDetailLink{
 		Key:   "overview",
 		Title: "Overview",
@@ -146,7 +120,7 @@ func Install(app *core.App) error {
 	})
 	apps, ok := app.GetItem[*map[string]any]("dashboard", "apps")
 	if ok && apps != nil {
-		k, _ := httplib.Key(app, routeOwner, "applications")
+		k, _ := httplib.Key(app, routeOwner, "queue_pending")
 		(*apps)["p_hr_overtime"] = dashboard.AppTile{Key: "p_hr_overtime", VerboseName: "Overtime", Route: k, Icon: "briefcase", Type: dashboard.PluginTypeAddon, Roles: []string{}}
 	}
 	return nil

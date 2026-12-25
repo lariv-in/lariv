@@ -1,14 +1,6 @@
-// Package lib is the lariv.hr_script_env plugin. It exposes HR read, leave,
-// and attendance operations as contextual Lua script_env bindings and registers
-// HITL-gated destructive employee actions in script_env.
-//
-// Bus keys consumed by this plugin (looked up lazily at call time unless noted):
-//
-//	script_env.services.register_contextual   scriptenv.RegisterContextualFunc (Register)
-//	script_env.services.register_hitl         scriptenv.RegisterHITLFunc (Register)
-//	hr.services.*                             employee, ex-employee, applicant, preferences, leave, and attendance services
-//	hr_leaves.services.leave_balances         optional preferred source for leave_journal_balances
-//	users.current_user                        optional fallback for user_id / approver_id / manager_id
+// Package lib is the lariv.hr_script_env plugin. It exposes core HR
+// (employees, ex-employees, applicants, job forms, preferences, and leave-calc
+// preferences) as contextual Lua script_env bindings and HITL-gated tools.
 package lib
 
 import (
@@ -19,8 +11,8 @@ import (
 )
 
 var (
-	// RegisterPhaseMeta identifies the Register phase that installs HR
-	// script_env bindings and script_env HITL actions.
+	// RegisterPhaseMeta identifies the Register phase that installs core HR
+	// script_env bindings and HITL actions.
 	RegisterPhaseMeta = core.PhaseMeta{
 		Name:        "lariv.hr_script_env.register",
 		Version:     "v0.0.1",
@@ -30,7 +22,6 @@ var (
 )
 
 // GetPlugin returns the lariv.hr_script_env plugin definition.
-// It depends on html_template, hr, and script_env.
 func GetPlugin() core.Plugin {
 	return core.Plugin{
 		Name:        "lariv.hr_script_env",
