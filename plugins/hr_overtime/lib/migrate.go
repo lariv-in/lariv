@@ -27,14 +27,6 @@ func installMigration(app *core.App) error {
 					minimum_overtime bigint,
 					overtime_debounce bigint
 				)`,
-				`CREATE TABLE IF NOT EXISTS hr_overtime.hr_employee_co_trackers (
-					id bigserial PRIMARY KEY,
-					created_at timestamptz,
-					updated_at timestamptz,
-					employee_id bigint NOT NULL UNIQUE REFERENCES hr.hr_employees(id) ON DELETE CASCADE,
-					last_leave_journal_id bigint UNIQUE REFERENCES hr.hr_leave_journal(id) ON DELETE SET NULL,
-					last_calculated_at timestamptz NOT NULL
-				)`,
 			}
 			for _, s := range stmts {
 				if _, err := tx.Exec(ctx, s); err != nil {
