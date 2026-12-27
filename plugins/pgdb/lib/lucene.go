@@ -616,8 +616,14 @@ func plainTerm(field ModelField, op expr.Operator, t term) (Expr, error) {
 	case expr.Wild, expr.Regexp, expr.Fuzzy:
 		return textExpr(field, t)
 	case expr.Literal:
-		if s, isStr := t.val.(string); isStr && op == expr.Equals && isTextField(field) {
-			return textExpr(field, term{kind: expr.Literal, val: s})
+		if op == expr.Equals && isTextField(field) {
+			if s, isStr := t.val.(string); isStr {
+				return textExpr(field, term{kind: expr.Literal, val: s})
+			}
+			// Preserve raw text for unquoted numeric tokens (e.g. pincode 504 or 00123) on text columns.
+			if t.text != "" {
+				return textExpr(field, term{kind: expr.Literal, val: t.text, text: t.text})
+			}
 		}
 	}
 	switch op {

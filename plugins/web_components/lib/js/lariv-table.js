@@ -159,6 +159,11 @@ class LarivTable extends HTMLElement {
 [part="search-panel"] { display: none; position: fixed; z-index: 50; width: min(24rem, calc(100vw - 2rem)); box-sizing: border-box; background: var(--lariv-base-100, #fff); border: 1px solid var(--lariv-base-300, #eeeeee); border-radius: 0.5rem; padding: 0.75rem; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1); }
 [part="search-menu"][open] [part="search-panel"] { display: block; }
 :host-context([data-theme="dark"]) [part="search-panel"] { background: var(--lariv-base-100, #1d232a); border-color: var(--lariv-base-300, #15191e); }
+[part="search-row"] { display: flex; align-items: center; gap: 0.5rem; }
+[part="search-input"] { flex: 1 1 auto; min-width: 0; }
+[part="search-submit"] { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2.5rem; height: 2.5rem; padding: 0; cursor: pointer; border-radius: 0.25rem; border: 1px solid var(--lariv-primary, #422ad5); background: var(--lariv-primary, #422ad5); color: var(--lariv-primary-content, #e0e7ff); }
+[part="search-submit"]:hover { filter: brightness(0.95); }
+:host-context([data-theme="dark"]) [part="search-submit"] { border-color: var(--lariv-primary, #661ae6); background: var(--lariv-primary, #661ae6); color: var(--lariv-primary-content, #e0e7ff); }
 [part="body"] { position: relative; }
 [part="pagination"] { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: nowrap; margin-top: 0.5rem; }
 ::slotted([slot="pagination"]) { flex: 1 1 auto; min-width: 0; }
@@ -178,7 +183,12 @@ class LarivTable extends HTMLElement {
     <lariv-input-select part="view" aria-label="View"></lariv-input-select>
     <details part="search-menu">
       <summary part="search-button" aria-label="Search"><lariv-icon name="search"></lariv-icon></summary>
-      <div part="search-panel"><slot name="search"></slot></div>
+      <div part="search-panel">
+        <div part="search-row">
+          <div part="search-input"><slot name="search"></slot></div>
+          <button type="button" part="search-submit" aria-label="Search"><lariv-icon name="search"></lariv-icon></button>
+        </div>
+      </div>
     </details>
     <slot name="actions"></slot>
   </div>
@@ -399,6 +409,24 @@ class LarivTable extends HTMLElement {
     // A table with no search field has nothing for the button to open.
     if (!this.querySelector('[slot="search"]')) searchMenu.hidden = true;
     const searchPanel = this.shadowRoot.querySelector('[part="search-panel"]');
+    const searchSubmit = this.shadowRoot.querySelector('[part="search-submit"]');
+    searchSubmit?.addEventListener("click", async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const form = this.#formHost();
+      if (form) {
+        if (!form.shadowRoot?.querySelector("form")) {
+          await customElements.whenDefined("lariv-form");
+          await Promise.resolve();
+        }
+        form.shadowRoot?.querySelector("form")?.requestSubmit();
+        return;
+      }
+      const cm = this.querySelector('lariv-codemirror-singleline[slot="search"]');
+      if (cm) {
+        cm.dispatchEvent(new CustomEvent("lariv-codemirror-singleline-submit", { bubbles: true, detail: cm.value }));
+      }
+    });
     searchMenu.addEventListener("toggle", () => {
       if (!searchMenu.open) return;
       const rect = searchButton.getBoundingClientRect();

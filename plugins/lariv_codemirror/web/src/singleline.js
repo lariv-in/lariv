@@ -107,7 +107,7 @@ export class LarivCodemirrorSingleline extends HTMLElement {
     const labelText = this.getAttribute("label") || "";
     if (label) label.textContent = labelText;
     const placeholderText = this.getAttribute("placeholder") || "";
-    const contentAttrs = { spellcheck: "false", autocapitalize: "off" };
+    const contentAttrs = { spellcheck: "false", autocapitalize: "off", enterkeyhint: "search" };
     if (labelText) contentAttrs["aria-labelledby"] = "label";
     else contentAttrs["aria-label"] = placeholderText || "Filter";
     if (this.hasAttribute("required")) contentAttrs["aria-required"] = "true";
@@ -122,6 +122,21 @@ export class LarivCodemirrorSingleline extends HTMLElement {
     };
     const extensions = [
       preventNewlines,
+      EditorView.domEventHandlers({
+        // Mobile soft keyboards often send beforeinput instead of keydown Enter.
+        beforeinput(event, view) {
+          if (
+            event.inputType === "insertParagraph" ||
+            event.inputType === "insertLineBreak" ||
+            (event.inputType === "insertText" && (event.data === "\n" || event.data === "\r\n" || event.data === "\r"))
+          ) {
+            event.preventDefault();
+            submit(view);
+            return true;
+          }
+          return false;
+        },
+      }),
       drawSelection(),
       history(),
       keymap.of([
