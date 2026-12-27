@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -8,6 +9,24 @@ import (
 	"strings"
 	"time"
 )
+
+type environmentContextKey struct{}
+
+// WithEnvironment attaches env to ctx.
+func WithEnvironment(ctx context.Context, env Environment) context.Context {
+	return context.WithValue(ctx, environmentContextKey{}, env)
+}
+
+// EnvironmentFromContext returns the Environment attached via WithEnvironment, or an empty Environment.
+func EnvironmentFromContext(ctx context.Context) Environment {
+	if ctx == nil {
+		return Environment{Values: map[string]any{}}
+	}
+	if env, ok := ctx.Value(environmentContextKey{}).(Environment); ok {
+		return env
+	}
+	return Environment{Values: map[string]any{}}
+}
 
 // Environment holds per-browser JSON preferences stored in the "environment" cookie.
 // Values are stored as any so non-string entries from other plugins never break decoding.

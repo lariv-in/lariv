@@ -101,6 +101,22 @@ type HubExtraColumn struct {
 	Title string
 }
 
+// PeriodFilterView holds state and serialized option lists for the hub period environment filter.
+type PeriodFilterView struct {
+	Prefix                string
+	Mode                  string
+	ActiveLabel           string
+	Month                 string
+	CalendarYear          string
+	FinancialYear         string
+	CalendarQuarter       string
+	FinancialQuarter      string
+	CalendarYearsJSON     string
+	FinancialYearsJSON    string
+	CalendarQuartersJSON  string
+	FinancialQuartersJSON string
+}
+
 // HubView holds table state, column metadata, rows, and sort headers for HubPage.
 type HubView struct {
 	Title                string
@@ -117,6 +133,7 @@ type HubView struct {
 	DefaultColumns       string
 	Currency             string
 	MinorUnit            int
+	PeriodFilter         PeriodFilterView
 	Columns              []webcomponents.ColumnOption
 	Enabled              map[string]bool
 	Rows                 []HubRow

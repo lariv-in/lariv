@@ -16,6 +16,30 @@ templ HubPage(v HubView) {
 		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } default-columns={ v.DefaultColumns } page-size={ pageSizeText(v.PageSize) }>
 			<lariv-input-text slot="search" name="sort" value={ v.Sort } hidden></lariv-input-text>
 			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search invoices, e.g. number:INV-1 AND references:PO"></lariv-codemirror-singleline>
+			if v.PeriodFilter.Prefix != "" {
+				if v.PeriodFilter.ActiveLabel != "" {
+					<span slot="actions" data-period-badge style={ statusBadgeStyle("#422ad5") }>{ v.PeriodFilter.ActiveLabel }</span>
+				}
+				<lariv-table-button-filter slot="actions">
+					<lariv-environment-period
+						slot="fields"
+						prefix={ v.PeriodFilter.Prefix }
+						mode={ v.PeriodFilter.Mode }
+						month={ v.PeriodFilter.Month }
+						calendar-year={ v.PeriodFilter.CalendarYear }
+						financial-year={ v.PeriodFilter.FinancialYear }
+						calendar-quarter={ v.PeriodFilter.CalendarQuarter }
+						financial-quarter={ v.PeriodFilter.FinancialQuarter }
+						calendar-years={ v.PeriodFilter.CalendarYearsJSON }
+						financial-years={ v.PeriodFilter.FinancialYearsJSON }
+						calendar-quarters={ v.PeriodFilter.CalendarQuartersJSON }
+						financial-quarters={ v.PeriodFilter.FinancialQuartersJSON }
+					></lariv-environment-period>
+					if v.PeriodFilter.ActiveLabel != "" {
+						<button slot="buttons" type="button" data-period-clear style="border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 0.25rem; background: transparent; color: inherit; font: inherit; font-size: 0.8125rem; font-weight: 600; padding: 0.35rem 0.75rem; cursor: pointer;">Clear</button>
+					}
+				</lariv-table-button-filter>
+			}
 			if v.CreateHref != "" {
 				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" aria-label={ v.CreateLabel } shape="square" size="sm" variant="plain"></lariv-button-modal>
 			}

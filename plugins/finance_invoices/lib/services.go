@@ -1196,6 +1196,8 @@ type invoiceFilter struct {
 	Needle  string
 	SubSQL  string
 	SubArgs []any
+	Start   *time.Time
+	End     *time.Time
 }
 
 func invoiceModelKey(tab string) string {
@@ -1245,10 +1247,10 @@ func newInvoiceFilter(ctx context.Context, app *core.App, pool *pgxpool.Pool, ta
 	return invoiceFilter{SubSQL: sub, SubArgs: args}, nil
 }
 
-// apply adds the Lucene id restriction after the party clause of sqlStr, whose first paramBase
-// placeholders are taken, and returns the extra arguments.
+// apply adds the Lucene id restriction and optional half-open datetime bounds after the party
+// clause of sqlStr, whose first paramBase placeholders are taken, and returns the extra arguments.
 func (f invoiceFilter) apply(sqlStr, tab string, paramBase int) (string, []any) {
-	if f.SubSQL == "" {
+	if f.SubSQL == "" && f.Start == nil && f.End == nil {
 		return sqlStr, nil
 	}
 	alias := map[string]string{"quotations": "q", "posted": "p", "cancelled": "c"}[tab]
@@ -1260,8 +1262,25 @@ func (f invoiceFilter) apply(sqlStr, tab string, paramBase int) (string, []any) 
 		partyParam = "$4"
 	}
 	clause := fmt.Sprintf("AND (%s::bigint = 0 OR %s.transacting_party_id = %s)", partyParam, alias, partyParam)
-	extra := fmt.Sprintf("\n\t\t\t  AND %s.id IN (%s)", alias, financecommon.ShiftPlaceholders(f.SubSQL, paramBase))
-	return strings.Replace(sqlStr, clause, clause+extra, 1), f.SubArgs
+	next := paramBase
+	var extra string
+	var args []any
+	if f.SubSQL != "" {
+		extra += fmt.Sprintf("\n\t\t\t  AND %s.id IN (%s)", alias, financecommon.ShiftPlaceholders(f.SubSQL, next))
+		args = append(args, f.SubArgs...)
+		next += len(f.SubArgs)
+	}
+	if f.Start != nil {
+		next++
+		extra += fmt.Sprintf("\n\t\t\t  AND %s.datetime >= $%d", alias, next)
+		args = append(args, *f.Start)
+	}
+	if f.End != nil {
+		next++
+		extra += fmt.Sprintf("\n\t\t\t  AND %s.datetime < $%d", alias, next)
+		args = append(args, *f.End)
+	}
+	return strings.Replace(sqlStr, clause, clause+extra, 1), args
 }
 
 // countInvoices returns how many invoices of tab match query, ignoring paging. A positive partyID

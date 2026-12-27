@@ -38,15 +38,15 @@ type exportLineRow struct {
 	Remarks       string
 }
 
-// buildPostedInvoicesXLSX builds a workbook containing every posted invoice and
-// its lines. The workbook has two sheets: "Invoices" mirrors the posted
-// invoices table and "Lines" lists all line items across those invoices.
-func buildPostedInvoicesXLSX(ctx context.Context, app *core.App, pool *pgxpool.Pool) ([]byte, error) {
-	invoices, err := loadPostedInvoicesForExport(ctx, app, pool)
+// buildPostedInvoicesXLSX builds a workbook containing posted invoices within [start, end)
+// and their lines. The workbook has two sheets: "Invoices" mirrors the posted invoices table
+// and "Lines" lists all line items across those invoices. Nil start/end leaves that bound open.
+func buildPostedInvoicesXLSX(ctx context.Context, app *core.App, pool *pgxpool.Pool, start, end *time.Time) ([]byte, error) {
+	invoices, err := loadPostedInvoicesForExport(ctx, app, pool, start, end)
 	if err != nil {
 		return nil, err
 	}
-	lines, err := loadPostedInvoiceLinesForExport(ctx, pool)
+	lines, err := loadPostedInvoiceLinesForExport(ctx, pool, start, end)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +90,7 @@ func writeExportSheet[T any](f *excelize.File, sheet string, headers []string, v
 	}
 }
 
-func loadPostedInvoicesForExport(ctx context.Context, app *core.App, pool *pgxpool.Pool) ([]exportInvoiceRow, error) {
+func loadPostedInvoicesForExport(ctx context.Context, app *core.App, pool *pgxpool.Pool, start, end *time.Time) ([]exportInvoiceRow, error) {
 	totalExpr := financecommon.GrandTotalSQLExpr("p",
 		"finance_invoices.posted_invoice_lines", "posted_invoice_id",
 		"finance_invoices.posted_invoice_line_taxes", "posted_invoice_line_id",
@@ -103,8 +103,10 @@ func loadPostedInvoicesForExport(ctx context.Context, app *core.App, pool *pgxpo
 		LEFT JOIN finance_invoices.posted_invoice_lines l ON l.posted_invoice_id = p.id
 		LEFT JOIN bank_accounts.bank_accounts ba ON ba.id = p.bank_account_id LEFT JOIN bank_accounts.banks bk ON bk.ifsc = ba.ifsc_code
 		WHERE NOT EXISTS (SELECT 1 FROM finance_invoices.cancelled_invoices c WHERE c.posted_invoice_id = p.id)
+		  AND ($1::timestamptz IS NULL OR p.datetime >= $1)
+		  AND ($2::timestamptz IS NULL OR p.datetime < $2)
 		GROUP BY p.id ORDER BY p.datetime DESC, p.id DESC`, totalExpr)
-	rows, err := pool.Query(ctx, q)
+	rows, err := pool.Query(ctx, q, start, end)
 	if err != nil {
 		return nil, err
 	}
@@ -139,14 +141,16 @@ func loadPostedInvoicesForExport(ctx context.Context, app *core.App, pool *pgxpo
 	return out, rows.Err()
 }
 
-func loadPostedInvoiceLinesForExport(ctx context.Context, pool *pgxpool.Pool) ([]exportLineRow, error) {
+func loadPostedInvoiceLinesForExport(ctx context.Context, pool *pgxpool.Pool, start, end *time.Time) ([]exportLineRow, error) {
 	q := `SELECT p.number, COALESCE(l.product_name, ''), COALESCE(l.hsn_code::text, ''),
 		l.quantity, l.qty_kind, l.qty_unit, l.rate, l.pre_tax_amount, COALESCE(l.remarks, '')
 		FROM finance_invoices.posted_invoices p
 		JOIN finance_invoices.posted_invoice_lines l ON l.posted_invoice_id = p.id
 		WHERE NOT EXISTS (SELECT 1 FROM finance_invoices.cancelled_invoices c WHERE c.posted_invoice_id = p.id)
+		  AND ($1::timestamptz IS NULL OR p.datetime >= $1)
+		  AND ($2::timestamptz IS NULL OR p.datetime < $2)
 		ORDER BY p.datetime DESC, p.id DESC, l.id`
-	rows, err := pool.Query(ctx, q)
+	rows, err := pool.Query(ctx, q, start, end)
 	if err != nil {
 		return nil, err
 	}

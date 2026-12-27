@@ -279,12 +279,13 @@ func journalPage(app *core.App, w http.ResponseWriter, r *http.Request) {
 	cf := defaultCurrencyFormat(r.Context(), app)
 
 	sections := collectJournalSections(app)
+	sectionCtx := financecommon.WithEnvironment(r.Context(), financecommon.EnvironmentFromRequest(r))
 	rendered := make([]fragments.JournalSectionHTML, 0, len(sections))
 	for _, s := range sections {
 		if s.Render == nil {
 			continue
 		}
-		html, err := s.Render(r.Context(), app, id)
+		html, err := s.Render(sectionCtx, app, id)
 		if err != nil {
 			internalError(w, "journalPage section "+s.Key, err)
 			return

@@ -68,7 +68,8 @@ func renderInvoiceListPage(app *core.App, w http.ResponseWriter, r *http.Request
 // renderInvoiceListPageFor lists invoices of kind. A positive partyID scopes the list to one
 // transacting party and renders it inside that party's navigation.
 func renderInvoiceListPageFor(app *core.App, w http.ResponseWriter, r *http.Request, kind DetailKind, partyID int64) {
-	view, err := invoiceHubView(r.Context(), app, financecommon.RequestValues(r), kind, partyID, "")
+	ctx := financecommon.WithEnvironment(r.Context(), financecommon.EnvironmentFromRequest(r))
+	view, err := invoiceHubView(ctx, app, financecommon.RequestValues(r), kind, partyID, "")
 	if err != nil {
 		internalError(w, "renderInvoiceListPage", err)
 		return
@@ -179,12 +180,15 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 		summaries []InvoiceSummary
 		searchErr string
 	)
+	env, period := resolveInvoicePeriod(ctx, app)
 	filter, err := newInvoiceFilter(ctx, app, pool, tab, q)
 	if se, ok := errors.AsType[financecommon.SearchError](err); ok {
 		searchErr = se.Message
 	} else if err != nil {
 		return fragments.HubView{}, err
 	}
+	filter.Start = period.Start
+	filter.End = period.End
 	if searchErr == "" {
 		if total, err = countInvoices(ctx, pool, tab, filter, partyID); err != nil {
 			return fragments.HubView{}, err
@@ -260,6 +264,7 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 		storageKey = "finance-invoices-" + tab
 	}
 	cf := defaultCurrencyFormat(ctx, app)
+	periodView := buildPeriodFilterView(env, period, time.Now().In(usersLib.Location(app, ctx)))
 	return fragments.HubView{
 		Title:                title,
 		StorageKey:           storageKey,
@@ -275,6 +280,7 @@ func invoiceHubView(ctx context.Context, app *core.App, vals url.Values, kind De
 		DefaultColumns:       webcomponents.DefaultColumns(hubSpecs),
 		Currency:             cf.Symbol,
 		MinorUnit:            cf.MinorUnit,
+		PeriodFilter:         periodView,
 		Columns:              cols,
 		Enabled:              enabledCols,
 		Rows:                 rows,
@@ -305,7 +311,8 @@ func postedExportXLSX(app *core.App, w http.ResponseWriter, r *http.Request) {
 		internalError(w, "postedExportXLSX pool", err)
 		return
 	}
-	data, err := buildPostedInvoicesXLSX(r.Context(), app, pool)
+	period := financecommon.EnvironmentFromRequest(r).ResolvePeriodFilter(invoicePeriodEnvPrefix, usersLib.Location(app, r.Context()))
+	data, err := buildPostedInvoicesXLSX(r.Context(), app, pool, period.Start, period.End)
 	if err != nil {
 		internalError(w, "postedExportXLSX build", err)
 		return

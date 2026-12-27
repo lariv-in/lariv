@@ -116,3 +116,45 @@ func TestInvoiceFormHasDeliveryDate(t *testing.T) {
 		t.Fatalf("InvoiceForm missing %q in:\n%s", want, buf.String())
 	}
 }
+
+func TestHubPagePeriodFilter(t *testing.T) {
+	var emptyBuf bytes.Buffer
+	if err := HubPage(HubView{Title: "Draft Invoices"}).Render(context.Background(), &emptyBuf); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(emptyBuf.String(), "lariv-environment-period") {
+		t.Fatalf("expected period filter omitted when Prefix is empty:\n%s", emptyBuf.String())
+	}
+
+	var buf bytes.Buffer
+	if err := HubPage(HubView{
+		Title: "Posted Invoices",
+		PeriodFilter: PeriodFilterView{
+			Prefix:                "finance_invoices",
+			Mode:                  "month",
+			ActiveLabel:           "Dec 2026",
+			Month:                 "2026-12",
+			CalendarYearsJSON:     `[{"value":"2026","label":"2026"}]`,
+			FinancialYearsJSON:    `[{"value":"2026","label":"FY 2026-27"}]`,
+			CalendarQuartersJSON:  `[{"value":"2026-Q4","label":"2026 Q4 (Oct–Dec)"}]`,
+			FinancialQuartersJSON: `[{"value":"2026-FQ3","label":"FY 2026-27 Q3 (Oct–Dec)"}]`,
+		},
+	}).Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`data-period-badge`,
+		`Dec 2026`,
+		`<lariv-table-button-filter slot="actions">`,
+		`<lariv-environment-period`,
+		`prefix="finance_invoices"`,
+		`mode="month"`,
+		`month="2026-12"`,
+		`data-period-clear`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("HubPage period filter missing %q:\n%s", want, html)
+		}
+	}
+}

@@ -32,8 +32,14 @@ function readStorage(key) {
 
 const pendingPageSizeRestore = new Set();
 const pendingSortRestore = new Set();
+const pendingPageRestore = new Set();
 const persistedSelections = new Map();
 let activeContextMenuTable = null;
+
+function parsePage(raw) {
+  const n = Number.parseInt(String(raw ?? "").trim(), 10);
+  return Number.isInteger(n) && n > 0 ? String(n) : "";
+}
 
 function removeStorage(key) {
   try {
@@ -299,6 +305,78 @@ class LarivTable extends HTMLElement {
       return form;
     };
     const syncFormPageSize = (val) => (val ? syncFormInput("page_size", val) : null);
+    const pageKey = key ? `lariv-table-page:${key}` : "";
+    const savePage = (val) => {
+      if (!pageKey) return;
+      const parsed = parsePage(val);
+      if (!parsed || parsed === "1") removeStorage(pageKey);
+      else writeStorage(pageKey, parsed);
+    };
+    const resetSavedPage = () => {
+      if (pageKey) {
+        removeStorage(pageKey);
+        pendingPageRestore.add(pageKey);
+      }
+      syncFormInput("page", "");
+    };
+    const pageFromLink = (a) => {
+      if (!a) return "";
+      try {
+        const href = a.getAttribute("href");
+        if (href) {
+          const fromUrl = parsePage(new URL(href, location.href).searchParams.get("page"));
+          if (fromUrl) return fromUrl;
+        }
+      } catch {
+        /* ignore invalid URL */
+      }
+      return parsePage(a.textContent);
+    };
+    const detectServerPage = () => {
+      const current = this.querySelector("lariv-table-pagination [data-current]");
+      const fromCurrent = pageFromLink(current);
+      if (fromCurrent) return fromCurrent;
+      const locP = parsePage(new URLSearchParams(location.search).get("page"));
+      if (locP) return locP;
+      const formP = parsePage(this.#formHost()?.querySelector('lariv-input-text[name="page"], input[name="page"]')?.value);
+      if (formP) return formP;
+      return "1";
+    };
+    const detectMaxPage = () => {
+      const pag = this.querySelector("lariv-table-pagination");
+      if (!pag) return 0;
+      let max = 0;
+      for (const a of pag.querySelectorAll("a[href]")) {
+        const p = Number(pageFromLink(a));
+        if (p > max) max = p;
+      }
+      return max;
+    };
+    const applyPage = async (newPage) => {
+      if (!newPage) return;
+      const form = syncFormInput("page", newPage === "1" ? "" : newPage);
+      if (form) {
+        if (!form.shadowRoot?.querySelector("form")) {
+          await customElements.whenDefined("lariv-form");
+          await Promise.resolve();
+        }
+        form.shadowRoot?.querySelector("form")?.requestSubmit();
+        return;
+      }
+      const base = this.getAttribute("action") || this.querySelector("lariv-table-pagination a[href]")?.getAttribute("href") || location.href;
+      const url = new URL(base, location.href);
+      url.searchParams.set("page", newPage);
+      this.#reload(url.toString());
+    };
+    const hasExplicitPageParam = new URLSearchParams(location.search).has("page");
+    const serverPage = detectServerPage();
+    const savedPage = pageKey ? parsePage(readStorage(pageKey)) : "";
+    const pageRestoredJustNow = pageKey ? pendingPageRestore.delete(pageKey) : false;
+    const canRestorePage = !pageRestoredJustNow && !hasExplicitPageParam && Boolean(savedPage) && savedPage !== "1" && savedPage !== serverPage;
+    if (serverPage && serverPage !== "1") {
+      syncFormInput("page", serverPage);
+    }
+
     const defaultPageSize = pageSizes[0] || "12";
     const detectServerPageSize = () => {
       const attr = (this.getAttribute("page-size") || "").trim();
@@ -314,10 +392,11 @@ class LarivTable extends HTMLElement {
       if (formPS && pageSizes.includes(formPS)) return formPS;
       return defaultPageSize;
     };
-    const applyPageSize = async (newSize) => {
+    const applyPageSize = async (newSize, targetPage = "1") => {
       if (!newSize) return;
       const form = syncFormPageSize(newSize);
       if (form) {
+        syncFormInput("page", targetPage && targetPage !== "1" ? targetPage : "");
         if (!form.shadowRoot?.querySelector("form")) {
           await customElements.whenDefined("lariv-form");
           await Promise.resolve();
@@ -328,7 +407,7 @@ class LarivTable extends HTMLElement {
       const base = this.getAttribute("action") || this.querySelector("lariv-table-pagination a[href]")?.getAttribute("href") || location.href;
       const url = new URL(base, location.href);
       url.searchParams.set("page_size", newSize);
-      url.searchParams.set("page", "1");
+      url.searchParams.set("page", targetPage || "1");
       this.#reload(url.toString());
     };
     const serverPageSize = detectServerPageSize();
@@ -340,10 +419,6 @@ class LarivTable extends HTMLElement {
       syncFormPageSize(initialPageSize);
     }
     const willRestorePageSize = !restoredJustNow && savedPageSize && pageSizes.includes(savedPageSize) && savedPageSize !== serverPageSize;
-    if (willRestorePageSize) {
-      if (pageSizeKey) pendingPageSizeRestore.add(pageSizeKey);
-      queueMicrotask(() => applyPageSize(savedPageSize));
-    }
     pageSizeSelect.addEventListener("lariv-selection-changed", async () => {
       const newSize = pageSizeSelect.value;
       if (!newSize) return;
@@ -355,7 +430,8 @@ class LarivTable extends HTMLElement {
         }
         pendingPageSizeRestore.add(pageSizeKey);
       }
-      await applyPageSize(newSize);
+      resetSavedPage();
+      await applyPageSize(newSize, "1");
     });
 
     const sortKey = key ? `lariv-table-sort:${key}` : "";
@@ -373,10 +449,11 @@ class LarivTable extends HTMLElement {
       if (formS) return formS;
       return "";
     };
-    const applySort = async (newSort) => {
+    const applySort = async (newSort, targetPage = "1") => {
       if (!newSort) return;
       const form = syncFormInput("sort", newSort);
       if (form) {
+        syncFormInput("page", targetPage && targetPage !== "1" ? targetPage : "");
         if (!form.shadowRoot?.querySelector("form")) {
           await customElements.whenDefined("lariv-form");
           await Promise.resolve();
@@ -387,20 +464,52 @@ class LarivTable extends HTMLElement {
       const base = this.getAttribute("action") || this.querySelector("lariv-table-pagination a[href]")?.getAttribute("href") || location.href;
       const url = new URL(base, location.href);
       url.searchParams.set("sort", newSort);
-      url.searchParams.set("page", "1");
+      url.searchParams.set("page", targetPage || "1");
       this.#reload(url.toString());
     };
     const serverSort = detectServerSort();
     const hasActiveSortHeader = Boolean(this.querySelector("a[data-lariv-sort][aria-sort]"));
     const savedSort = sortKey ? (readStorage(sortKey) || "").trim() : "";
     const sortRestoredJustNow = sortKey ? pendingSortRestore.delete(sortKey) : false;
+    const willRestoreSort = !serverSort && !sortRestoredJustNow && Boolean(savedSort) && !hasActiveSortHeader;
     if (serverSort) {
       syncFormInput("sort", serverSort);
-    } else if (!sortRestoredJustNow && savedSort && !hasActiveSortHeader) {
+    } else if (willRestoreSort) {
       syncFormInput("sort", savedSort);
+    }
+
+    const restorePageTarget = canRestorePage ? savedPage : "1";
+    if (willRestorePageSize) {
+      if (pageSizeKey) pendingPageSizeRestore.add(pageSizeKey);
+      if (willRestoreSort && sortKey) pendingSortRestore.add(sortKey);
+      if (canRestorePage && pageKey) {
+        syncFormInput("page", savedPage);
+        pendingPageRestore.add(pageKey);
+      }
+      queueMicrotask(() => applyPageSize(savedPageSize, restorePageTarget));
+    } else if (willRestoreSort) {
       if (sortKey) pendingSortRestore.add(sortKey);
-      if (!willRestorePageSize) {
-        queueMicrotask(() => applySort(savedSort));
+      if (canRestorePage && pageKey) {
+        syncFormInput("page", savedPage);
+        pendingPageRestore.add(pageKey);
+      }
+      queueMicrotask(() => applySort(savedSort, restorePageTarget));
+    } else if (canRestorePage) {
+      const restorePage = () => {
+        const maxPage = detectMaxPage();
+        if (!maxPage) return;
+        const target = Number(savedPage) > maxPage ? String(maxPage) : savedPage;
+        if (target !== savedPage) savePage(target);
+        const current = detectServerPage();
+        if (target === current) return;
+        syncFormInput("page", target === "1" ? "" : target);
+        if (pageKey) pendingPageRestore.add(pageKey);
+        applyPage(target);
+      };
+      if (this.querySelector("lariv-table-pagination") || document.readyState !== "loading") {
+        queueMicrotask(restorePage);
+      } else {
+        document.addEventListener("DOMContentLoaded", restorePage, { once: true });
       }
     }
 
@@ -410,9 +519,13 @@ class LarivTable extends HTMLElement {
     if (!this.querySelector('[slot="search"]')) searchMenu.hidden = true;
     const searchPanel = this.shadowRoot.querySelector('[part="search-panel"]');
     const searchSubmit = this.shadowRoot.querySelector('[part="search-submit"]');
+    this.addEventListener("lariv-codemirror-singleline-submit", () => {
+      resetSavedPage();
+    });
     searchSubmit?.addEventListener("click", async (e) => {
       e.preventDefault();
       e.stopPropagation();
+      resetSavedPage();
       const form = this.#formHost();
       if (form) {
         if (!form.shadowRoot?.querySelector("form")) {
@@ -465,11 +578,23 @@ class LarivTable extends HTMLElement {
       if (a.hasAttribute("data-lariv-sort") || a.hasAttribute("data-lariv-reload") || a.closest("lariv-table-pagination")) {
         e.preventDefault();
         const href = a.getAttribute("href");
+        const hrefUrl = new URL(href, location.href);
         if (a.hasAttribute("data-lariv-sort") && sortKey) {
-          const nextSort = (new URL(href, location.href).searchParams.get("sort") || "").trim();
+          const nextSort = (hrefUrl.searchParams.get("sort") || "").trim();
           if (nextSort) writeStorage(sortKey, nextSort);
           else removeStorage(sortKey);
           syncFormInput("sort", nextSort);
+          if (hrefUrl.searchParams.has("page")) {
+            const nextPage = parsePage(hrefUrl.searchParams.get("page"));
+            savePage(nextPage);
+            syncFormInput("page", nextPage === "1" ? "" : nextPage);
+          }
+        } else if (a.closest("lariv-table-pagination")) {
+          const nextPage = pageFromLink(a);
+          if (nextPage) {
+            savePage(nextPage);
+            syncFormInput("page", nextPage === "1" ? "" : nextPage);
+          }
         }
         this.#reload(href);
       }
@@ -747,8 +872,13 @@ class LarivTable extends HTMLElement {
       if (savedSort && !url.searchParams.has("sort")) {
         url.searchParams.set("sort", savedSort);
       }
+      const savedPage = parsePage(readStorage(`lariv-table-page:${key}`));
+      if (savedPage && savedPage !== "1" && !url.searchParams.has("page")) {
+        url.searchParams.set("page", savedPage);
+      }
       pendingPageSizeRestore.add(`lariv-table-page-size:${key}`);
       pendingSortRestore.add(`lariv-table-sort:${key}`);
+      pendingPageRestore.add(`lariv-table-page:${key}`);
     }
     href = url.toString();
     const result = await fetchFragment(href, { method: "GET" });

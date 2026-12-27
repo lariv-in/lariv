@@ -333,6 +333,7 @@ func TestTablePersistenceInLocalStorage(t *testing.T) {
 		`getAttribute("storage-key")`,
 		`getAttribute("default-columns")`,
 		`lariv-table-view:${key}`,
+		`lariv-table-page:${key}`,
 		`localStorage.getItem(key)`,
 		`localStorage.setItem(key, value)`,
 		`part="page-size"`,
@@ -341,6 +342,19 @@ func TestTablePersistenceInLocalStorage(t *testing.T) {
 	} {
 		if !strings.Contains(table, want) {
 			t.Errorf("lariv-table missing %s", want)
+		}
+	}
+
+	pagination := reg["lariv-table-pagination"].Source
+	for _, want := range []string{
+		`import { tableStorageKey } from "./lariv-table.js"`,
+		`lariv-table-page:${key}`,
+		`localStorage.setItem(key, value)`,
+		`localStorage.removeItem(key)`,
+		`savePage(pageKey, nextPage)`,
+	} {
+		if !strings.Contains(pagination, want) {
+			t.Errorf("lariv-table-pagination missing %s", want)
 		}
 	}
 
@@ -732,6 +746,8 @@ func TestCalendarInputsUseCalendarJSBase(t *testing.T) {
 		`Calendar(this.#mount, opts)`,
 		`calendarjsStyleURL()`,
 		`lm-dark-mode`,
+		`setView("months")`,
+		`mode === "month"`,
 	} {
 		if !strings.Contains(base.Source, want) {
 			t.Fatalf("lariv-input-calendar-base missing %q", want)
@@ -742,6 +758,7 @@ func TestCalendarInputsUseCalendarJSBase(t *testing.T) {
 		"lariv-input-date":     `static mode = "date"`,
 		"lariv-input-datetime": `static mode = "datetime"`,
 		"lariv-input-time":     `static mode = "time"`,
+		"lariv-input-month":    `static mode = "month"`,
 	}
 	for tag, wantMode := range cases {
 		c, ok := reg[tag]
@@ -753,6 +770,51 @@ func TestCalendarInputsUseCalendarJSBase(t *testing.T) {
 			!strings.Contains(c.Source, wantMode) ||
 			!strings.Contains(c.Source, `customElements.define("`+tag+`"`) {
 			t.Fatalf("%s does not properly extend LarivInputCalendarBase (%s): %s", tag, wantMode, c.Source)
+		}
+	}
+}
+
+func TestEnvironmentComponentsRegistered(t *testing.T) {
+	t.Parallel()
+	app := newTestApp()
+	if err := RegisterEmbedded(app); err != nil {
+		t.Fatalf("RegisterEmbedded: %v", err)
+	}
+	reg, err := FromApp(app)
+	if err != nil {
+		t.Fatalf("FromApp: %v", err)
+	}
+	env, ok := reg["lariv-environment"]
+	if !ok {
+		t.Fatal("expected lariv-environment")
+	}
+	for _, want := range []string{
+		`export function readEnvironmentCookie()`,
+		`export function writeEnvironmentCookie(env)`,
+		`export function setEnvironmentValues(patch)`,
+		`lariv-environment-changed`,
+		`customElements.define("lariv-environment"`,
+	} {
+		if !strings.Contains(env.Source, want) {
+			t.Fatalf("lariv-environment missing %q", want)
+		}
+	}
+	period, ok := reg["lariv-environment-period"]
+	if !ok {
+		t.Fatal("expected lariv-environment-period")
+	}
+	for _, want := range []string{
+		`from "./lariv-environment.js"`,
+		`import "./lariv-input-month.js"`,
+		`import "./lariv-input-select.js"`,
+		`customElements.define("lariv-environment-period"`,
+		`calendar_quarter`,
+		`financial_quarter`,
+		`financial_year`,
+		`calendar_year`,
+	} {
+		if !strings.Contains(period.Source, want) {
+			t.Fatalf("lariv-environment-period missing %q", want)
 		}
 	}
 }

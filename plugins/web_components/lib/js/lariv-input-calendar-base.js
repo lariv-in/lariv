@@ -59,6 +59,12 @@ export function normalizeCalendarInputValue(mode, raw) {
     if (d) return `${d[1]}T00:00`;
     return s;
   }
+  if (mode === "month") {
+    const m = s.match(/^(\d{4})-(\d{1,2})/);
+    if (!m) return s;
+    const month = Math.min(12, Math.max(1, Number(m[2])));
+    return `${m[1]}-${pad2(month)}`;
+  }
   // date
   const d = s.match(/^(\d{4}-\d{2}-\d{2})/);
   return d ? d[1] : s;
@@ -75,6 +81,7 @@ export function displayCalendarInputValue(mode, normalized) {
 function defaultPlaceholder(mode) {
   if (mode === "time") return "HH:MM";
   if (mode === "datetime") return "YYYY-MM-DD HH:MM";
+  if (mode === "month") return "YYYY-MM";
   return "YYYY-MM-DD";
 }
 
@@ -91,6 +98,11 @@ function calendarSeedValue(mode, normalized) {
     }
     const now = new Date();
     return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:00`;
+  }
+  if (mode === "month") {
+    if (/^\d{4}-\d{2}$/.test(normalized)) return `${normalized}-01`;
+    const now = new Date();
+    return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-01`;
   }
   if (/^\d{4}-\d{2}-\d{2}$/.test(normalized)) return normalized;
   const now = new Date();
@@ -317,8 +329,23 @@ label[part="label"] {
 :host .lm-calendar-footer > div {
   flex: none;
 }
-:host([data-mode="date"]) .lm-calendar-footer {
+:host([data-mode="date"]) .lm-calendar-footer,
+:host([data-mode="month"]) .lm-calendar-footer {
   display: none;
+}
+:host([data-mode="month"]) .lm-calendar-weekdays,
+:host([data-mode="month"]) .lm-calendar-labels > button[data-view="months"] {
+  display: none;
+}
+:host([data-mode="month"]) .lm-calendar-content {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.3rem;
+  padding: 0.35rem 0.2rem 0.25rem;
+}
+:host([data-mode="month"]) .lm-calendar-content > div {
+  aspect-ratio: auto;
+  min-height: 2.5rem;
+  font-weight: 600;
 }
 :host([data-mode="time"]) .lm-calendar-header,
 :host([data-mode="time"]) .lm-calendar-content {
@@ -420,7 +447,7 @@ label[part="label"] {
 
 export class LarivInputCalendarBase extends HTMLElement {
   static formAssociated = true;
-  static mode = "date"; // date | datetime | time
+  static mode = "date"; // date | datetime | time | month
 
   #control = null;
   #popover = null;
@@ -505,13 +532,15 @@ export class LarivInputCalendarBase extends HTMLElement {
         const todayBtn = document.createElement("button");
         todayBtn.type = "button";
         todayBtn.setAttribute("part", "footer-btn");
-        todayBtn.textContent = mode === "datetime" ? "Now" : "Today";
+        todayBtn.textContent = mode === "datetime" ? "Now" : mode === "month" ? "This month" : "Today";
         todayBtn.addEventListener("click", () => {
           const now = new Date();
           const dateStr = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
           const val = mode === "datetime"
             ? `${dateStr}T${pad2(now.getHours())}:${pad2(now.getMinutes())}`
-            : dateStr;
+            : mode === "month"
+              ? `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`
+              : dateStr;
           this.#setValueInternal(val, true);
           this.#close();
         });
@@ -535,6 +564,31 @@ export class LarivInputCalendarBase extends HTMLElement {
       this.shadowRoot.appendChild(popover);
       this.#popover = popover;
       this.#mount = mount;
+
+      if (mode === "month") {
+        mount.addEventListener("click", (e) => {
+          if (!this.#open || !this.#instance) return;
+          const cell = e.target.closest?.(".lm-calendar-content > div");
+          if (!cell || !cell.parentElement) return;
+          const view = this.#instance.view;
+          if (view === "months") {
+            const idx = Array.prototype.indexOf.call(cell.parentElement.children, cell);
+            if (idx < 0 || idx > 11) return;
+            const yr = Number(this.#instance.year);
+            if (!Number.isFinite(yr) || yr < 1000) return;
+            e.preventDefault();
+            e.stopPropagation();
+            this.#setValueInternal(`${yr}-${pad2(idx + 1)}`, true);
+            this.#close();
+          } else if (view === "years") {
+            queueMicrotask(() => {
+              if (this.#open && this.#instance) {
+                this.#instance.setView("months");
+              }
+            });
+          }
+        }, true);
+      }
 
       const initial = normalizeCalendarInputValue(mode, this.getAttribute("value") || "");
       this.#value = initial;
@@ -607,20 +661,24 @@ export class LarivInputCalendarBase extends HTMLElement {
       wheel: false,
       value: calendarSeedValue(mode, this.#value),
       onchange: (self, val) => {
+        if (mode === "month") return;
         const next = this.#extractFromCalendar(mode, self, val);
         this.#setValueInternal(next, true);
         if (mode === "date") this.#close();
       },
     };
     this.#instance = Calendar(this.#mount, opts);
+    if (mode === "month") {
+      this.#instance.setView("months");
+    }
     this.#syncTheme();
 
     const navBtns = this.#mount.querySelectorAll(".lm-calendar-navigation button");
     if (navBtns.length >= 2) {
       navBtns[0].textContent = "‹";
-      navBtns[0].setAttribute("aria-label", "Previous month");
+      navBtns[0].setAttribute("aria-label", mode === "month" ? "Previous year" : "Previous month");
       navBtns[1].textContent = "›";
-      navBtns[1].setAttribute("aria-label", "Next month");
+      navBtns[1].setAttribute("aria-label", mode === "month" ? "Next year" : "Next month");
     }
 
     const updateBtn = this.#mount.querySelector('.lm-calendar-update input[type="button"]');

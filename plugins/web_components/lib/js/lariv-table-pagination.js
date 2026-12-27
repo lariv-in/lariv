@@ -1,5 +1,56 @@
 import { fetchFragment } from "./lariv-runtime.js";
+import { tableStorageKey } from "./lariv-table.js";
 import "./lariv-icon.js";
+
+function parsePage(raw) {
+  const n = Number.parseInt(String(raw ?? "").trim(), 10);
+  return Number.isInteger(n) && n > 0 ? String(n) : "";
+}
+
+function paginationStorageKey(el) {
+  const table = el.closest("lariv-table");
+  const key = table
+    ? tableStorageKey(table)
+    : ((el.getAttribute("storage-key") || el.getAttribute("id") || "").trim() || location.pathname);
+  return key ? `lariv-table-page:${key}` : "";
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* ignore storage failures */
+  }
+}
+
+function removeStorage(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    /* ignore storage failures */
+  }
+}
+
+function savePage(key, page) {
+  if (!key) return;
+  const parsed = parsePage(page);
+  if (!parsed || parsed === "1") removeStorage(key);
+  else writeStorage(key, parsed);
+}
+
+function pageFromLink(a) {
+  if (!a) return "";
+  try {
+    const href = a.getAttribute("href");
+    if (href) {
+      const fromUrl = parsePage(new URL(href, location.href).searchParams.get("page"));
+      if (fromUrl) return fromUrl;
+    }
+  } catch {
+    /* ignore invalid URL */
+  }
+  return parsePage(a.textContent);
+}
 
 {
   const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
@@ -58,9 +109,12 @@ class LarivTablePagination extends HTMLElement {
     requestAnimationFrame(centerCurrent);
 
     this.addEventListener("click", async (e) => {
-      if (this.closest("lariv-table")) return;
       const a = e.target.closest("a[href]");
       if (!a || !this.contains(a)) return;
+      const pageKey = paginationStorageKey(this);
+      const nextPage = pageFromLink(a);
+      if (pageKey && nextPage) savePage(pageKey, nextPage);
+      if (this.closest("lariv-table")) return;
       e.preventDefault();
       const table = this.closest("lariv-table");
       const result = await fetchFragment(a.getAttribute("href"), { method: "GET" });
