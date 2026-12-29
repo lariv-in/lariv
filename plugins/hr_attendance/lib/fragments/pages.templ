@@ -586,38 +586,42 @@ templ EmployeeCalendar(v EmployeeCalendarView) {
 				</div>
 			</lariv-container-column>
 		</lariv-detail>
-		<lariv-calendar
-			month={ v.Month }
-			today={ v.Today }
-			prev-href={ v.PrevMonthHref }
-			next-href={ v.NextMonthHref }
-			events={ calendarEventsJSON(v.Weeks) }
-			legend={ calendarLegendJSON }
-		>
-			<div slot="summary" class="hr-cal-summary">
-				<div class="hr-cal-stat">
-					<span class="hr-cal-stat-label">Present</span>
-					<span class="hr-cal-stat-value">{ v.Summary.PresentDays }</span>
-				</div>
-				<div class="hr-cal-stat">
-					<span class="hr-cal-stat-label">Absent</span>
-					<span class="hr-cal-stat-value">{ v.Summary.AbsentDays }</span>
-				</div>
-				<div class="hr-cal-stat">
-					<span class="hr-cal-stat-label">Leave</span>
-					<span class="hr-cal-stat-value">{ v.Summary.LeaveDays }</span>
-				</div>
-				<div class="hr-cal-stat">
-					<span class="hr-cal-stat-label">Holidays / Off</span>
-					<span class="hr-cal-stat-value">{ v.Summary.HolidayOffDays }</span>
-				</div>
-				<div class="hr-cal-stat">
-					<span class="hr-cal-stat-label">Total Worked</span>
-					<span class="hr-cal-stat-value">{ v.Summary.TotalWorked }</span>
-				</div>
-			</div>
-		</lariv-calendar>
+		@EmployeeCalendarWidget(v)
 	</lariv-container-column>
+}
+
+templ EmployeeCalendarWidget(v EmployeeCalendarView) {
+	<lariv-calendar
+		month={ v.Month }
+		today={ v.Today }
+		prev-href={ v.PrevMonthHref }
+		next-href={ v.NextMonthHref }
+		events={ calendarEventsJSON(v.Weeks) }
+		legend={ calendarLegendJSON }
+	>
+		<div slot="summary" class="hr-cal-summary">
+			<div class="hr-cal-stat">
+				<span class="hr-cal-stat-label">Present</span>
+				<span class="hr-cal-stat-value">{ v.Summary.PresentDays }</span>
+			</div>
+			<div class="hr-cal-stat">
+				<span class="hr-cal-stat-label">Absent</span>
+				<span class="hr-cal-stat-value">{ v.Summary.AbsentDays }</span>
+			</div>
+			<div class="hr-cal-stat">
+				<span class="hr-cal-stat-label">Leave</span>
+				<span class="hr-cal-stat-value">{ v.Summary.LeaveDays }</span>
+			</div>
+			<div class="hr-cal-stat">
+				<span class="hr-cal-stat-label">Holidays / Off</span>
+				<span class="hr-cal-stat-value">{ v.Summary.HolidayOffDays }</span>
+			</div>
+			<div class="hr-cal-stat">
+				<span class="hr-cal-stat-label">Total Worked</span>
+				<span class="hr-cal-stat-value">{ v.Summary.TotalWorked }</span>
+			</div>
+		</div>
+	</lariv-calendar>
 }
 
 templ EmployeeAttendance(v EmployeeAttendanceView) {

@@ -310,6 +310,49 @@ func TestEmployeeCalendarRender(t *testing.T) {
 	}
 }
 
+func TestEmployeeCalendarWidgetRender(t *testing.T) {
+	var buf bytes.Buffer
+	err := EmployeeCalendarWidget(EmployeeCalendarView{
+		Month:         "2026-11",
+		Today:         "2026-12-06",
+		PrevMonthHref: "/dashboard/hr/attendances/employees/1/calendar?month=2026-10",
+		NextMonthHref: "/dashboard/hr/attendances/employees/1/calendar?month=2026-12",
+		Summary: CalendarSummaryView{
+			PresentDays:    "2",
+			AbsentDays:     "0",
+			LeaveDays:      "1",
+			HolidayOffDays: "4",
+			TotalWorked:    "16h",
+		},
+		Weeks: [][]CalendarDayView{{
+			{InMonth: true, Day: 1, DateKey: "2026-11-01", Status: "present", Hours: "8h"},
+		}},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	if !strings.HasPrefix(strings.TrimSpace(html), "<lariv-calendar") {
+		t.Fatalf("expected <lariv-calendar> root, got %s", html)
+	}
+	for _, want := range []string{
+		`month="2026-11"`,
+		`prev-href="/dashboard/hr/attendances/employees/1/calendar?month=2026-10"`,
+		`next-href="/dashboard/hr/attendances/employees/1/calendar?month=2026-12"`,
+		`slot="summary"`,
+		`16h`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing %q in %s", want, html)
+		}
+	}
+	for _, unwanted := range []string{`<lariv-detail-header`, `<lariv-detail`, `<lariv-container-column`} {
+		if strings.Contains(html, unwanted) {
+			t.Fatalf("partial calendar widget should not contain %q: %s", unwanted, html)
+		}
+	}
+}
+
 func TestEmployeeAttendanceRender(t *testing.T) {
 	var buf bytes.Buffer
 	err := EmployeeAttendance(EmployeeAttendanceView{

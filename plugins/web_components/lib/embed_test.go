@@ -709,7 +709,9 @@ func TestCalendarComponent(t *testing.T) {
 	}
 	for _, want := range []string{
 		`import { Calendar, Helpers } from "./lariv-calendarjs.js"`,
-		`import { fetchFragment } from "./lariv-runtime.js"`,
+		`import { fetchFragment, navigateTo } from "./lariv-runtime.js"`,
+		`#loadMonth(`,
+		`history.pushState(`,
 		`static observedAttributes = ["month", "prev-href", "next-href", "today", "week-start", "events", "legend"]`,
 		`customElements.define("lariv-calendar"`,
 		`Calendar(this.#mount, opts)`,

@@ -1,5 +1,5 @@
 import { Calendar, Helpers } from "./lariv-calendarjs.js";
-import { fetchFragment } from "./lariv-runtime.js";
+import { fetchFragment, navigateTo } from "./lariv-runtime.js";
 
 {
   const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
@@ -58,7 +58,7 @@ function handleInternalNav(e, href) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   if (!href.startsWith("/") || href.startsWith("//")) return;
   e.preventDefault();
-  fetchFragment(href);
+  navigateTo(href);
 }
 
 const SHADOW_OVERRIDES = `
@@ -292,6 +292,7 @@ class LarivCalendar extends HTMLElement {
   #mount = null;
   #legendEl = null;
   #enhancing = false;
+  #navSeq = 0;
 
   constructor() {
     super();
@@ -415,22 +416,58 @@ class LarivCalendar extends HTMLElement {
 
     if (prevHref) {
       prevBtn.addEventListener("click", (e) => {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
         e.stopImmediatePropagation();
-        handleInternalNav(e, prevHref);
+        this.#loadMonth(prevHref);
       }, { capture: true });
     } else {
       prevBtn.addEventListener("click", () => this.#emitMonthChange());
     }
     if (nextHref) {
       nextBtn.addEventListener("click", (e) => {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
         e.stopImmediatePropagation();
-        handleInternalNav(e, nextHref);
+        this.#loadMonth(nextHref);
       }, { capture: true });
     } else {
       nextBtn.addEventListener("click", () => this.#emitMonthChange());
     }
+  }
+
+  async #loadMonth(href) {
+    if (!href || !href.startsWith("/") || href.startsWith("//")) return;
+    const dest = new URL(href, location.href);
+    if (dest.origin !== location.origin) {
+      location.assign(dest.toString());
+      return;
+    }
+    const seq = ++this.#navSeq;
+    let result;
+    try {
+      result = await fetchFragment(dest.toString(), { method: "GET" });
+    } catch {
+      if (seq === this.#navSeq) location.assign(dest.toString());
+      return;
+    }
+    if (seq !== this.#navSeq || !this.isConnected) return;
+    if (!result) return;
+    if (result.status < 200 || result.status >= 300) {
+      location.assign(dest.toString());
+      return;
+    }
+    const next = result.nodes.reduce((found, node) => {
+      if (found || node.nodeType !== 1) return found;
+      if (node.localName === "lariv-calendar") return node;
+      return node.querySelector("lariv-calendar");
+    }, null);
+    if (!next) {
+      location.assign(dest.toString());
+      return;
+    }
+    this.replaceWith(next);
+    history.pushState({ larivNav: true }, "", dest.toString());
   }
 
   #emitMonthChange() {

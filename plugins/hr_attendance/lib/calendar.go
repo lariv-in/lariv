@@ -478,23 +478,28 @@ func employeeCalendar(app *core.App, w http.ResponseWriter, r *http.Request) {
 		createHref = path(app, "create", 0)
 	}
 
+	view := fragments.EmployeeCalendarView{
+		Title:         "Calendar",
+		EmployeeName:  empName,
+		ScheduleName:  schedName,
+		DateOfJoining: dojStr,
+		Month:         monthStart.Format("2006-01"),
+		Today:         now.In(loc).Format("2006-01-02"),
+		MonthLabel:    monthStart.Format("January 2006"),
+		PrevMonthHref: webcomponents.AppendQuery(basePath, "month", prevMonth),
+		NextMonthHref: webcomponents.AppendQuery(basePath, "month", nextMonth),
+		CreateHref:    createHref,
+		Summary:       summary,
+		Weeks:         weeks,
+	}
+	main := fragments.EmployeeCalendar(view)
+	if httplib.IsPartial(r) {
+		main = fragments.EmployeeCalendarWidget(view)
+	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title:   empName + " - Calendar",
 		Sidebar: hr.EmployeeMenu(app, ctx, emp.ID, emp.DisplayName(), "calendar"),
-		Main: fragments.EmployeeCalendar(fragments.EmployeeCalendarView{
-			Title:         "Calendar",
-			EmployeeName:  empName,
-			ScheduleName:  schedName,
-			DateOfJoining: dojStr,
-			Month:         monthStart.Format("2006-01"),
-			Today:         now.In(loc).Format("2006-01-02"),
-			MonthLabel:    monthStart.Format("January 2006"),
-			PrevMonthHref: webcomponents.AppendQuery(basePath, "month", prevMonth),
-			NextMonthHref: webcomponents.AppendQuery(basePath, "month", nextMonth),
-			CreateHref:    createHref,
-			Summary:       summary,
-			Weeks:         weeks,
-		}),
+		Main:    main,
 	})
 }
 
