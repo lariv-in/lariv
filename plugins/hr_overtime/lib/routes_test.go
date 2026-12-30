@@ -90,3 +90,16 @@ func TestSafeOvertimeRedirect(t *testing.T) {
 		}
 	}
 }
+
+func TestParseOvertimeIDs(t *testing.T) {
+	got := parseOvertimeIDs([]string{" 10 ", "bad", "0", "-3", "10", "22", ""})
+	want := []int64{10, 22}
+	if len(got) != len(want) {
+		t.Fatalf("parseOvertimeIDs = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("parseOvertimeIDs[%d] = %d, want %d", i, got[i], want[i])
+		}
+	}
+}

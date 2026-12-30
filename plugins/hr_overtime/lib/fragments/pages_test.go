@@ -103,8 +103,8 @@ func TestOvertimeQueueBulkActions(t *testing.T) {
 	}
 	html := buf.String()
 	for _, want := range []string{
-		`<lariv-selection-action mode="post" href="/dashboard/hr/overtime-queue/bulk-approve" icon="check" shape="square" size="sm" variant="primary" aria-label="Approve Selected" title="Approve Selected"></lariv-selection-action>`,
-		`<lariv-selection-action mode="post" href="/dashboard/hr/overtime-queue/bulk-reject" icon="x" shape="square" size="sm" variant="plain" aria-label="Reject Selected" title="Reject Selected"></lariv-selection-action>`,
+		`<lariv-selection-action mode="modal" href="/dashboard/hr/overtime-queue/bulk-approve" icon="check" shape="square" size="sm" variant="primary" aria-label="Approve Selected" title="Approve Selected"></lariv-selection-action>`,
+		`<lariv-selection-action mode="modal" href="/dashboard/hr/overtime-queue/bulk-reject" icon="x" shape="square" size="sm" variant="error" aria-label="Reject Selected" title="Reject Selected"></lariv-selection-action>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("missing %q in %s", want, html)
@@ -173,8 +173,8 @@ func TestOvertimeQueueTableActionsAndNoActionsColumn(t *testing.T) {
 		`<lariv-table-enabled-columns slot="actions">`,
 		`<a data-lariv-sort data-sort="asc" aria-sort="ascending"`,
 		`<div slot="context-menu">`,
-		`<lariv-button-post href="/dashboard/hr/overtime-queue/1/approve" label="Approve" variant="primary"></lariv-button-post>`,
-		`<lariv-button-post href="/dashboard/hr/overtime-queue/1/reject" label="Reject" variant="plain"></lariv-button-post>`,
+		`<lariv-button-modal href="/dashboard/hr/overtime-queue/1/approve" label="Approve" variant="primary"></lariv-button-modal>`,
+		`<lariv-button-modal href="/dashboard/hr/overtime-queue/1/reject" label="Reject" variant="error"></lariv-button-modal>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("missing %q in %s", want, html)
@@ -224,6 +224,135 @@ func TestOvertimePayoutsRendersUnpaidLeaveColumn(t *testing.T) {
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("missing %q in %s", want, html)
+		}
+	}
+}
+
+func TestOvertimeDecisionFormsRenderSummaryAndRows(t *testing.T) {
+	summary := OvertimeDecisionSummary{
+		Count:           2,
+		TotalOvertime:   "6h",
+		TotalPayout:     "1200.00",
+		TotalProposedCO: "1.5",
+		Rows: []OvertimeEntryRow{
+			{
+				ID:         "10",
+				UserName:   "Alice",
+				WorkDate:   "2026-12-06",
+				DayType:    "weekend",
+				Worked:     "4h",
+				Expected:   "0m",
+				Overtime:   "4h",
+				Payout:     "800.00",
+				ProposedCO: "1",
+				Status:     "Pending",
+			},
+			{
+				ID:         "11",
+				UserName:   "Bob",
+				WorkDate:   "2026-12-07",
+				DayType:    "weekday",
+				Worked:     "10h",
+				Expected:   "8h",
+				Overtime:   "2h",
+				Payout:     "400.00",
+				ProposedCO: "0.5",
+				Status:     "Pending",
+			},
+		},
+	}
+
+	var buf bytes.Buffer
+	if err := OvertimeBulkApproveForm("/dashboard/hr/overtime-queue/bulk-approve", summary, "").Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`label="Approve Selected Overtime"`,
+		`label="Entries">2</lariv-field-text>`,
+		`label="Total Overtime">6h</lariv-field-text>`,
+		`>1200.00</lariv-field-decimal>`,
+		`label="Total CO">1.5</lariv-field-text>`,
+		`<span>Alice</span>`,
+		`<span>2026-12-06</span>`,
+		`<span>Bob</span>`,
+		`<span>2026-12-07</span>`,
+		`<lariv-input-text slot="inputs" name="id" value="10" hidden></lariv-input-text>`,
+		`<lariv-input-text slot="inputs" name="id" value="11" hidden></lariv-input-text>`,
+		`<lariv-button-submit slot="actions" variant="primary">Approve Selected</lariv-button-submit>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("bulk approve missing %q in %s", want, html)
+		}
+	}
+
+	buf.Reset()
+	if err := OvertimeBulkRejectForm("/dashboard/hr/overtime-queue/bulk-reject", summary, "").Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	html = buf.String()
+	for _, want := range []string{
+		`label="Reject Selected Overtime"`,
+		`<span>Alice</span>`,
+		`<span>Bob</span>`,
+		`<lariv-input-text slot="inputs" name="id" value="10" hidden></lariv-input-text>`,
+		`<lariv-input-text slot="inputs" name="id" value="11" hidden></lariv-input-text>`,
+		`<lariv-button-submit slot="actions" variant="error">Reject Selected</lariv-button-submit>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("bulk reject missing %q in %s", want, html)
+		}
+	}
+
+	single := OvertimeDecisionSummary{
+		Count:           1,
+		TotalOvertime:   "4h",
+		TotalPayout:     "800.00",
+		TotalProposedCO: "1",
+		Rows:            summary.Rows[:1],
+	}
+	buf.Reset()
+	if err := OvertimeEntryApproveForm("/dashboard/hr/overtime-queue/10/approve", "1", single, "").Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	html = buf.String()
+	for _, want := range []string{
+		`label="Approve Overtime"`,
+		`<span>Alice</span>`,
+		`name="approved_co"`,
+		`<lariv-button-submit slot="actions" variant="primary">Approve &amp; Credit CO</lariv-button-submit>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("single approve missing %q in %s", want, html)
+		}
+	}
+
+	buf.Reset()
+	if err := OvertimeEntryRejectForm("/dashboard/hr/overtime-queue/10/reject", single, "").Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	html = buf.String()
+	for _, want := range []string{
+		`label="Reject Overtime"`,
+		`<span>Alice</span>`,
+		`<lariv-button-submit slot="actions" variant="error">Reject</lariv-button-submit>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("single reject missing %q in %s", want, html)
+		}
+	}
+
+	buf.Reset()
+	if err := OvertimeBulkApproveForm("/dashboard/hr/overtime-queue/bulk-approve", OvertimeDecisionSummary{TotalOvertime: "0m", TotalPayout: "-", TotalProposedCO: "0"}, "").Render(context.Background(), &buf); err != nil {
+		t.Fatal(err)
+	}
+	html = buf.String()
+	for _, want := range []string{
+		`No pending overtime entries selected.`,
+		`disabled`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("empty bulk approve missing %q in %s", want, html)
 		}
 	}
 }

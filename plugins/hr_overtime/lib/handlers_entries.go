@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -613,6 +614,110 @@ func parseMultipartOrForm(r *http.Request) error {
 	return r.ParseForm()
 }
 
+func parseOvertimeIDs(raw []string) []int64 {
+	seen := make(map[int64]bool, len(raw))
+	var ids []int64
+	for _, s := range raw {
+		id, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+		if err != nil || id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+func loadOvertimeDecisionSummary(ctx context.Context, app *core.App, pool *pgxpool.Pool, ids []int64, pendingOnly bool) (fragments.OvertimeDecisionSummary, float64, error) {
+	if len(ids) == 0 {
+		return fragments.OvertimeDecisionSummary{
+			TotalOvertime:   "0m",
+			TotalPayout:     "-",
+			TotalProposedCO: "0",
+		}, 0, nil
+	}
+	query := `
+		SELECT e.id, e.user_id, COALESCE(NULLIF(u.name,''), u.email, 'User #' || e.user_id::text),
+		       to_char(e.work_date, 'YYYY-MM-DD'), e.day_type,
+		       e.worked_duration, e.expected_duration, e.weighted_overtime,
+		       CASE WHEN e.status = 'approved' THEN e.approved_co::double precision ELSE e.proposed_co::double precision END,
+		       initcap(e.status)
+		FROM hr_overtime.hr_overtime_entries e
+		LEFT JOIN users.users u ON u.id = e.user_id
+		WHERE e.id = ANY($1::bigint[])`
+	if pendingOnly {
+		query += ` AND e.status = 'pending'`
+	}
+	query += ` ORDER BY e.work_date DESC, e.id DESC`
+
+	rs, err := pool.Query(ctx, query, ids)
+	if err != nil {
+		return fragments.OvertimeDecisionSummary{}, 0, err
+	}
+	defer rs.Close()
+
+	rateByUser := map[int64]float64{}
+	var rows []fragments.OvertimeEntryRow
+	var totalOT time.Duration
+	var totalPayout float64
+	var hasRate bool
+	var totalCO float64
+	var firstProposedCO float64
+
+	for rs.Next() {
+		var id, uid, workedNanos, expNanos, otNanos int64
+		var uname, workDate, dayType, st string
+		var coVal float64
+		if err := rs.Scan(&id, &uid, &uname, &workDate, &dayType, &workedNanos, &expNanos, &otNanos, &coVal, &st); err != nil {
+			return fragments.OvertimeDecisionSummary{}, 0, err
+		}
+		rate, ok := rateByUser[uid]
+		if !ok {
+			_, rate = loadUserHourlyRate(ctx, app, pool, uid)
+			rateByUser[uid] = rate
+		}
+		payoutStr := "-"
+		if rate > 0 {
+			hasRate = true
+			p := computePayout(time.Duration(otNanos), rate)
+			totalPayout += p
+			payoutStr = strconv.FormatFloat(p, 'f', 2, 64)
+		}
+		if len(rows) == 0 {
+			firstProposedCO = coVal
+		}
+		totalOT += time.Duration(otNanos)
+		totalCO += coVal
+		rows = append(rows, fragments.OvertimeEntryRow{
+			ID:         strconv.FormatInt(id, 10),
+			UserName:   uname,
+			WorkDate:   workDate,
+			DayType:    dayType,
+			Worked:     formatSignedDuration(time.Duration(workedNanos)),
+			Expected:   formatSignedDuration(time.Duration(expNanos)),
+			Overtime:   formatSignedDuration(time.Duration(otNanos)),
+			Payout:     payoutStr,
+			ProposedCO: formatLeaveFloat(coVal),
+			Status:     st,
+		})
+	}
+	if err := rs.Err(); err != nil {
+		return fragments.OvertimeDecisionSummary{}, 0, err
+	}
+
+	totalPayoutStr := "-"
+	if hasRate {
+		totalPayoutStr = strconv.FormatFloat(totalPayout, 'f', 2, 64)
+	}
+	return fragments.OvertimeDecisionSummary{
+		Count:           len(rows),
+		TotalOvertime:   formatSignedDuration(totalOT),
+		TotalPayout:     totalPayoutStr,
+		TotalProposedCO: formatLeaveFloat(totalCO),
+		Rows:            rows,
+	}, firstProposedCO, nil
+}
+
 func queueApproveForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	pool, err := poolOf(app)
@@ -620,15 +725,19 @@ func queueApproveForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	var proposedCO float64
-	if err := pool.QueryRow(r.Context(), `SELECT proposed_co::double precision FROM hr_overtime.hr_overtime_entries WHERE id = $1`, id).Scan(&proposedCO); err != nil {
+	summary, proposedCO, err := loadOvertimeDecisionSummary(r.Context(), app, pool, []int64{id}, false)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if summary.Count == 0 {
 		http.NotFound(w, r)
 		return
 	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "Approve overtime",
 		Modal: true,
-		Main:  fragments.OvertimeEntryApproveForm(path(app, "queue_approve", id), formatLeaveFloat(proposedCO), ""),
+		Main:  fragments.OvertimeEntryApproveForm(path(app, "queue_approve", id), formatLeaveFloat(proposedCO), summary, ""),
 	})
 }
 
@@ -660,10 +769,24 @@ func queueApproveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 func queueRejectForm(app *core.App, w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	summary, _, err := loadOvertimeDecisionSummary(r.Context(), app, pool, []int64{id}, false)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	if summary.Count == 0 {
+		http.NotFound(w, r)
+		return
+	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
 		Title: "Reject overtime",
 		Modal: true,
-		Main:  fragments.OvertimeEntryRejectForm(path(app, "queue_reject", id), ""),
+		Main:  fragments.OvertimeEntryRejectForm(path(app, "queue_reject", id), summary, ""),
 	})
 }
 
@@ -707,7 +830,49 @@ func queueRevokeSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, path(app, "queue_pending", 0), http.StatusSeeOther)
 }
 
-func queueBulkDecideSubmit(app *core.App, w http.ResponseWriter, r *http.Request, fn func(pool *pgxpool.Pool, id, actorID int64)) {
+func queueBulkApproveForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	renderBulkOvertimeForm(app, w, r, true)
+}
+
+func queueBulkRejectForm(app *core.App, w http.ResponseWriter, r *http.Request) {
+	renderBulkOvertimeForm(app, w, r, false)
+}
+
+func renderBulkOvertimeForm(app *core.App, w http.ResponseWriter, r *http.Request, approve bool) {
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	_ = r.ParseForm()
+	ids := parseOvertimeIDs(append(append([]string{}, r.Form["id"]...), r.Form["entry_ids"]...))
+	summary, _, err := loadOvertimeDecisionSummary(r.Context(), app, pool, ids, true)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	routeName := "queue_bulk_reject"
+	title := "Reject selected overtime"
+	if approve {
+		routeName = "queue_bulk_approve"
+		title = "Approve selected overtime"
+	}
+	action := path(app, routeName, 0)
+	if next := strings.TrimSpace(r.URL.Query().Get("next")); next != "" {
+		action = webcomponents.AppendQuery(action, "next", safeOvertimeRedirect(app, next))
+	}
+	main := fragments.OvertimeBulkRejectForm(action, summary, "")
+	if approve {
+		main = fragments.OvertimeBulkApproveForm(action, summary, "")
+	}
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title: title,
+		Modal: true,
+		Main:  main,
+	})
+}
+
+func queueBulkDecideSubmit(app *core.App, w http.ResponseWriter, r *http.Request, defaultNote string, fn func(pool *pgxpool.Pool, id, actorID int64, note string)) {
 	pool, err := poolOf(app)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
@@ -718,26 +883,25 @@ func queueBulkDecideSubmit(app *core.App, w http.ResponseWriter, r *http.Request
 		return
 	}
 	actorID, _ := actorInfo(app, r)
-	ids := append([]string{}, r.PostForm["id"]...)
-	ids = append(ids, r.PostForm["entry_ids"]...)
-	for _, raw := range ids {
-		id, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
-		if err != nil || id <= 0 {
-			continue
-		}
-		fn(pool, id, actorID)
+	note := strings.TrimSpace(r.PostForm.Get("decision_note"))
+	if note == "" {
+		note = defaultNote
+	}
+	ids := parseOvertimeIDs(append(append([]string{}, r.PostForm["id"]...), r.PostForm["entry_ids"]...))
+	for _, id := range ids {
+		fn(pool, id, actorID, note)
 	}
 	http.Redirect(w, r, safeOvertimeRedirect(app, r.URL.Query().Get("next")), http.StatusSeeOther)
 }
 
 func queueBulkApproveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
-	queueBulkDecideSubmit(app, w, r, func(pool *pgxpool.Pool, id, actorID int64) {
-		_ = ApproveOvertimeEntry(r.Context(), app, pool, id, actorID, nil, "Bulk approved")
+	queueBulkDecideSubmit(app, w, r, "Bulk approved", func(pool *pgxpool.Pool, id, actorID int64, note string) {
+		_ = ApproveOvertimeEntry(r.Context(), app, pool, id, actorID, nil, note)
 	})
 }
 
 func queueBulkRejectSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
-	queueBulkDecideSubmit(app, w, r, func(pool *pgxpool.Pool, id, actorID int64) {
-		_ = RejectOvertimeEntry(r.Context(), pool, id, actorID, "Bulk rejected")
+	queueBulkDecideSubmit(app, w, r, "Bulk rejected", func(pool *pgxpool.Pool, id, actorID int64, note string) {
+		_ = RejectOvertimeEntry(r.Context(), pool, id, actorID, note)
 	})
 }

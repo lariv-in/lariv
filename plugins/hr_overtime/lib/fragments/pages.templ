@@ -2,6 +2,7 @@ package fragments
 
 import (
 	"context"
+	"strconv"
 
 	"github.com/lariv-in/lariv/core"
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
@@ -513,8 +514,8 @@ templ OvertimeQueue(v OvertimeQueueView) {
 				@tableColumnPicker(v.Columns)
 				if v.CanDecide && v.StatusFilter == "pending" {
 					<lariv-selection id="hr-overtime-selection" slot="actions" style="display:inline-flex;align-items:center;gap:.35rem;">
-						<lariv-selection-action mode="post" href={ v.BulkApproveHref } icon="check" shape="square" size="sm" variant="primary" aria-label="Approve Selected" title="Approve Selected"></lariv-selection-action>
-						<lariv-selection-action mode="post" href={ v.BulkRejectHref } icon="x" shape="square" size="sm" variant="plain" aria-label="Reject Selected" title="Reject Selected"></lariv-selection-action>
+						<lariv-selection-action mode="modal" href={ v.BulkApproveHref } icon="check" shape="square" size="sm" variant="primary" aria-label="Approve Selected" title="Approve Selected"></lariv-selection-action>
+						<lariv-selection-action mode="modal" href={ v.BulkRejectHref } icon="x" shape="square" size="sm" variant="error" aria-label="Reject Selected" title="Reject Selected"></lariv-selection-action>
 					</lariv-selection>
 					if v.ScanHref != "" {
 						<lariv-button-post slot="actions" href={ v.ScanHref } icon="refresh" shape="square" size="sm" variant="plain" aria-label="Scan Attendances" title="Scan Attendances"></lariv-button-post>
@@ -585,8 +586,8 @@ templ OvertimeQueue(v OvertimeQueueView) {
 								<div slot="context-menu">
 									<a href={ templ.SafeURL(row.Href) } style="display:block;padding:.35rem .6rem;text-decoration:none;color:inherit;">View</a>
 									if v.CanDecide && v.StatusFilter == "pending" {
-										<lariv-button-post href={ row.ApproveHref } label="Approve" variant="primary"></lariv-button-post>
-										<lariv-button-post href={ row.RejectHref } label="Reject" variant="plain"></lariv-button-post>
+										<lariv-button-modal href={ row.ApproveHref } label="Approve" variant="primary"></lariv-button-modal>
+										<lariv-button-modal href={ row.RejectHref } label="Reject" variant="error"></lariv-button-modal>
 									} else if v.CanDecide && row.RevokeHref != "" {
 										<lariv-button-post href={ row.RevokeHref } label="Revoke" variant="plain"></lariv-button-post>
 									}
@@ -680,15 +681,65 @@ templ OvertimeEntryDetail(v OvertimeEntryDetailView) {
 	</lariv-detail>
 }
 
-templ OvertimeEntryApproveForm(action, proposedCO, errMsg string) {
+type OvertimeDecisionSummary struct {
+	Count           int
+	TotalOvertime   string
+	TotalPayout     string
+	TotalProposedCO string
+	Rows            []OvertimeEntryRow
+}
+
+templ overtimeDecisionSummary(s OvertimeDecisionSummary) {
+	<div slot="inputs" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.5rem;margin:.25rem 0 .5rem;">
+		<lariv-field-text label="Entries">{ strconv.Itoa(s.Count) }</lariv-field-text>
+		<lariv-field-text label="Total Overtime">{ s.TotalOvertime }</lariv-field-text>
+		@currencyINR("Total Payout", s.TotalPayout)
+		<lariv-field-text label="Total CO">{ s.TotalProposedCO }</lariv-field-text>
+	</div>
+	if len(s.Rows) > 0 {
+		<div slot="inputs" style="max-height:16rem;overflow:auto;margin-bottom:.5rem;">
+			<lariv-table-list-content>
+				<lariv-table-row header>
+					<span>Employee</span>
+					<span>Date</span>
+					<span>Day Type</span>
+					<span>Worked</span>
+					<span>Overtime</span>
+					<span>Payout</span>
+					<span>CO</span>
+					<span>Status</span>
+				</lariv-table-row>
+				for _, row := range s.Rows {
+					<lariv-table-row static>
+						<span>{ row.UserName }</span>
+						<span>{ row.WorkDate }</span>
+						<span>{ row.DayType }</span>
+						<span>{ row.Worked } / { row.Expected }</span>
+						<span>{ row.Overtime }</span>
+						<span>
+							@currencyINR("", row.Payout)
+						</span>
+						<span>{ row.ProposedCO }</span>
+						<span>{ row.Status }</span>
+					</lariv-table-row>
+				}
+			</lariv-table-list-content>
+		</div>
+	} else {
+		<lariv-field-subtitle slot="inputs">No pending overtime entries selected.</lariv-field-subtitle>
+	}
+}
+
+templ OvertimeEntryApproveForm(action, proposedCO string, summary OvertimeDecisionSummary, errMsg string) {
 	<lariv-form method="POST" action={ action }>
 		if errMsg != "" {
 			<lariv-container-error slot="inputs" message={ errMsg }></lariv-container-error>
 		}
 		<lariv-field-title slot="inputs" label="Approve Overtime"></lariv-field-title>
+		@overtimeDecisionSummary(summary)
 		<lariv-input-text slot="inputs" name="approved_co" label="CO Days to Credit" value={ proposedCO }></lariv-input-text>
 		<lariv-input-textarea slot="inputs" name="decision_note" label="Decision Note (optional)"></lariv-input-textarea>
-		<lariv-button-submit slot="actions">Approve &amp; Credit CO</lariv-button-submit>
+		<lariv-button-submit slot="actions" variant="primary">Approve &amp; Credit CO</lariv-button-submit>
 	</lariv-form>
 }
 
@@ -718,13 +769,44 @@ templ currencyINR(label string, value string) {
 	}
 }
 
-templ OvertimeEntryRejectForm(action, errMsg string) {
+templ OvertimeEntryRejectForm(action string, summary OvertimeDecisionSummary, errMsg string) {
 	<lariv-form method="POST" action={ action }>
 		if errMsg != "" {
 			<lariv-container-error slot="inputs" message={ errMsg }></lariv-container-error>
 		}
 		<lariv-field-title slot="inputs" label="Reject Overtime"></lariv-field-title>
+		@overtimeDecisionSummary(summary)
 		<lariv-input-textarea slot="inputs" name="decision_note" label="Rejection Note (optional)"></lariv-input-textarea>
 		<lariv-button-submit slot="actions" variant="error">Reject</lariv-button-submit>
+	</lariv-form>
+}
+
+templ OvertimeBulkApproveForm(action string, summary OvertimeDecisionSummary, errMsg string) {
+	<lariv-form method="POST" action={ action }>
+		if errMsg != "" {
+			<lariv-container-error slot="inputs" message={ errMsg }></lariv-container-error>
+		}
+		<lariv-field-title slot="inputs" label="Approve Selected Overtime"></lariv-field-title>
+		@overtimeDecisionSummary(summary)
+		for _, row := range summary.Rows {
+			<lariv-input-text slot="inputs" name="id" value={ row.ID } hidden></lariv-input-text>
+		}
+		<lariv-input-textarea slot="inputs" name="decision_note" label="Decision Note (optional)"></lariv-input-textarea>
+		<lariv-button-submit slot="actions" variant="primary" disabled?={ len(summary.Rows) == 0 }>Approve Selected</lariv-button-submit>
+	</lariv-form>
+}
+
+templ OvertimeBulkRejectForm(action string, summary OvertimeDecisionSummary, errMsg string) {
+	<lariv-form method="POST" action={ action }>
+		if errMsg != "" {
+			<lariv-container-error slot="inputs" message={ errMsg }></lariv-container-error>
+		}
+		<lariv-field-title slot="inputs" label="Reject Selected Overtime"></lariv-field-title>
+		@overtimeDecisionSummary(summary)
+		for _, row := range summary.Rows {
+			<lariv-input-text slot="inputs" name="id" value={ row.ID } hidden></lariv-input-text>
+		}
+		<lariv-input-textarea slot="inputs" name="decision_note" label="Rejection Note (optional)"></lariv-input-textarea>
+		<lariv-button-submit slot="actions" variant="error" disabled?={ len(summary.Rows) == 0 }>Reject Selected</lariv-button-submit>
 	</lariv-form>
 }
