@@ -131,7 +131,7 @@ All 50 base routes are wrapped with `users.guards.auth` and require a valid `use
 | `POST` | `/dashboard/documents/{id}/history/{revId}/restore` | `history_restore` | No | `RightWrite` |
 | `GET` / `POST` | `/dashboard/documents/{id}/delete` | `delete` / `delete_submit` | GET | `RightWrite` |
 | `POST` | `/dashboard/documents/{id}/duplicate` | `duplicate` | No | `RightRead` on source; `grantNew` on copy |
-| `GET` | `/dashboard/documents/{id}/export/html` | `export_html` | No | `RightRead`; `?inline=1` omits `Content-Disposition: attachment` |
+| `GET` | `/dashboard/documents/{id}/export/html` | `export_html` | No | `RightRead`; `?inline=1` omits `Content-Disposition: attachment`; `?standalone=1` inlines all subresources as a single offline HTML file |
 | `GET` / `POST` | `/dashboard/documents/{id}/permissions` | `permissions` / `permissions_submit` | GET | `AuthorizeSetAccess` (owner or superuser) |
 | `GET` / `QUERY` | `/dashboard/document-tags` | `tags_list` / `tags_list_query` | Yes | Auth guard only |
 | `GET` / `POST` | `/dashboard/document-tags/create` | `tags_create` / `tags_create_submit` | GET | Auth guard only |
@@ -229,7 +229,7 @@ Typed input structs: `DocumentWrite`, `DocumentTemplateWrite`.
 
 - Lifecycle: `GetPlugin`, `Install`, `ProvidePhase`, `RegisterPhase`, `ProvidePhaseMeta`, `RegisterPhaseMeta`.
 - Extension registration: `RegisterLuaEnvPatch` (`LuaEnvPatchFunc`), `RegisterLuaTooltipPatch` (`LuaTooltipPatchFunc`), `BuildLuaTooltip`, `DefaultLuaTooltip`, `RegisterTextTemplatePatch` (`TextTemplatePatchFunc`), `RegisterHTMLTemplatePatch` (`HTMLTemplatePatchFunc`), `RegisterDetailAddon` (`DetailAddonFunc`), `RegisterTemplateDetailAddon` (`DetailAddonFunc`), `RegisterTemplateDefaultsPatch` (`TemplateDefaultsPatchFunc`).
-- HTML export & defaults: `RenderDocumentHTML`, `TemplateData`, `DefaultHTMLTemplate`, `SetDefaultHTMLTemplate`, `DefaultHTMLTemplateForApp`, `BusNamespace` (`"documents"`).
+- HTML export & defaults: `RenderDocumentHTML`, `BundleStandaloneHTML`, `TemplateData`, `DefaultHTMLTemplate`, `SetDefaultHTMLTemplate`, `DefaultHTMLTemplateForApp`, `BusNamespace` (`"documents"`).
 - Misc & errors: `FormatTagColor`, `RevisionSourceCreate` / `RevisionSourceManual` / `RevisionSourceAutosave` / `RevisionSourceRestore`, `ValidationError` (422), `NotFoundError` (404), `ConflictError` (409), `ErrForbidden` (403).
 
 ## Examples

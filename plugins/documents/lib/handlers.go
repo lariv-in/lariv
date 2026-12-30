@@ -518,9 +518,10 @@ func buildDetailView(app *core.App, pool *pgxpool.Pool, ctx context.Context, act
 		SavedTags:           joinTagIDs(savedTags),
 		DeleteHref:          deleteHref,
 		DuplicateAction:     routePath(app, nameDuplicate, idStr),
-		ExportHTMLHref:      exportHTMLHref,
-		ExportHTMLFilename:  sanitizeFilename(doc.DocumentNumber, "html"),
-		PrintHTMLHref:       exportHTMLHref + "?inline=1",
+		ExportHTMLHref:           exportHTMLHref,
+		ExportStandaloneHTMLHref: exportHTMLHref + "?standalone=1",
+		ExportHTMLFilename:       sanitizeFilename(doc.DocumentNumber, "html"),
+		PrintHTMLHref:            exportHTMLHref + "?inline=1",
 		ReadOnly:            readOnly,
 		OwnerName:           ownerName(ctx, pool, doc.OwnerID),
 		RoleName:            derefString(doc.Role),
@@ -1042,6 +1043,15 @@ func exportHTMLHandler(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		serverError(w, err)
 		return
+	}
+	if r.URL.Query().Get("standalone") == "1" {
+		bundled, err := BundleStandaloneHTML(r.Context(), app, r, rendered)
+		if err != nil {
+			log.Printf("documents: export standalone html: %v", err)
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		rendered = bundled
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

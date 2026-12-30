@@ -81,6 +81,25 @@ func TestDocumentsMarkup(t *testing.T) {
 	if strings.Contains(detailHTML, "Export HTML") {
 		t.Errorf("DetailPage should not render Export HTML button:\n%s", detailHTML)
 	}
+
+	buf.Reset()
+	err = DetailPage(DetailView{
+		Title:                    "DOC-005",
+		Action:                   "/dashboard/documents/5",
+		DocumentNumber:           "DOC-005",
+		ExportHTMLHref:           "/dashboard/documents/5/export/html",
+		ExportStandaloneHTMLHref: "/dashboard/documents/5/export/html?standalone=1",
+		ExportHTMLFilename:       "DOC-005.html",
+		PrintHTMLHref:            "/dashboard/documents/5/export/html?inline=1",
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	standaloneHTML := buf.String()
+	wantBtn := `<lariv-button-download href="/dashboard/documents/5/export/html?standalone=1" download="DOC-005.html" icon="file-type-html" aria-label="Export Standalone HTML" title="Export Standalone HTML" shape="square" variant="plain"></lariv-button-download>`
+	if !strings.Contains(standaloneHTML, wantBtn) {
+		t.Errorf("DetailPage missing standalone HTML export button %q:\n%s", wantBtn, standaloneHTML)
+	}
 	if strings.Contains(detailHTML, "<iframe") {
 		t.Errorf("DetailPage should not render an iframe:\n%s", detailHTML)
 	}

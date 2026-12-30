@@ -145,6 +145,9 @@ templ DetailPage(v DetailView) {
 			if v.PrintHTMLHref != "" {
 				<lariv-document-print-button src={ v.PrintHTMLHref } icon="file-type-pdf" aria-label="Export PDF" title="Export PDF" shape="square" variant="plain"></lariv-document-print-button>
 			}
+			if v.ExportStandaloneHTMLHref != "" {
+				<lariv-button-download href={ v.ExportStandaloneHTMLHref } download={ v.ExportHTMLFilename } icon="file-type-html" aria-label="Export Standalone HTML" title="Export Standalone HTML" shape="square" variant="plain"></lariv-button-download>
+			}
 			if v.DuplicateAction != "" {
 				<lariv-button-post action={ v.DuplicateAction } icon="copy" aria-label="Duplicate" title="Duplicate" shape="square" variant="plain"></lariv-button-post>
 			}

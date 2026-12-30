@@ -151,9 +151,10 @@ type DetailView struct {
 	SavedTags           string
 	DeleteHref          string
 	DuplicateAction     string
-	ExportHTMLHref      string
-	ExportHTMLFilename  string
-	PrintHTMLHref       string
+	ExportHTMLHref           string
+	ExportStandaloneHTMLHref string
+	ExportHTMLFilename       string
+	PrintHTMLHref            string
 	// ReadOnly hides mutation actions and disables autosave when the actor lacks write access.
 	ReadOnly      bool
 	OwnerName     string
