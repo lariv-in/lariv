@@ -11,7 +11,7 @@ import (
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
 )
 
-// installMigration registers schema migrations v1..v9 under "hr".
+// installMigration registers schema migrations v1..v10 under "hr".
 func installMigration(app *core.App) error {
 	registry, ok := app.GetItem[*migration.Registry]("migrations")
 	if !ok || registry == nil {
@@ -168,6 +168,18 @@ func installMigration(app *core.App) error {
 		Version: 9,
 		Up:      linkEmployeeAddressesUp,
 		Down:    linkEmployeeAddressesDown,
+	})
+	registry.Add("hr", migration.Migration{
+		Name:    "add_net_monthly_salary_before_tax",
+		Version: 10,
+		Up: func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS net_monthly_salary_before_tax numeric(19,6)`)
+			return err
+		},
+		Down: func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS net_monthly_salary_before_tax`)
+			return err
+		},
 	})
 	return nil
 }

@@ -233,6 +233,41 @@ func employeeOvertimePayouts(app *core.App, w http.ResponseWriter, r *http.Reque
 	renderOvertimePayouts(app, w, r, &emp)
 }
 
+func employeeSalaryBasisSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
+	emp, ok := loadEmployeeForOvertime(app, w, r)
+	if !ok {
+		return
+	}
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	_ = parseMultipartOrForm(r)
+	rawBasis := strings.TrimSpace(r.PostForm.Get("salary_basis"))
+	if rawBasis == "" {
+		rawBasis = strings.TrimSpace(r.URL.Query().Get("salary_basis"))
+	}
+	basis, err := ParseSalaryBasis(rawBasis)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	if err := saveUserSalaryBasis(r.Context(), pool, emp.UserID, basis); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	next := strings.TrimSpace(r.PostForm.Get("next"))
+	if next == "" {
+		next = strings.TrimSpace(r.URL.Query().Get("next"))
+	}
+	target := path(app, "employee_overview", emp.ID)
+	if next != "" {
+		target = safeOvertimeRedirect(app, next)
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
 func renderOvertimePayouts(app *core.App, w http.ResponseWriter, r *http.Request, emp *hr.Employee) {
 	pool, err := poolOf(app)
 	if err != nil {
@@ -247,8 +282,10 @@ func renderOvertimePayouts(app *core.App, w http.ResponseWriter, r *http.Request
 		return ""
 	}())
 	var filterUID int64
+	backURL := path(app, "queue_payouts", 0)
 	if emp != nil {
 		filterUID = emp.UserID
+		backURL = path(app, "employee_overtime_payouts", emp.ID)
 	} else if !isSuper && !canMutate {
 		filterUID = actorID
 	}
@@ -268,23 +305,34 @@ func renderOvertimePayouts(app *core.App, w http.ResponseWriter, r *http.Request
 		if s.HourlyRate > 0 {
 			rateStr = strconv.FormatFloat(s.HourlyRate, 'f', 2, 64)
 		}
+		toggleHref := ""
+		toggleLabel := ""
+		if canMutate && s.EmployeeID > 0 {
+			nextBasis := ToggleSalaryBasis(s.SalaryBasis)
+			toggleLabel = "Switch to " + SalaryBasisLabel(nextBasis)
+			toggleHref = webcomponents.AppendQuery(path(app, "employee_salary_basis", s.EmployeeID), "salary_basis", nextBasis)
+			toggleHref = webcomponents.AppendQuery(toggleHref, "next", backURL)
+		}
 		totUnpaidDays += s.UnpaidLeaveDays
 		payoutRows = append(payoutRows, fragments.OvertimePayoutRow{
-			EmployeeName:    s.EmployeeName,
-			BaseSalary:      baseStr,
-			HourlyRate:      rateStr,
-			ApprovedOT:      formatSignedDuration(s.ApprovedOT),
-			ApprovedPayout:  strconv.FormatFloat(s.ApprovedPayout, 'f', 2, 64),
-			PendingOT:       formatSignedDuration(s.PendingOT),
-			PendingPayout:   strconv.FormatFloat(s.PendingPayout, 'f', 2, 64),
-			UnpaidLeaveDays: formatLeaveFloat(s.UnpaidLeaveDays),
+			EmployeeName:     s.EmployeeName,
+			SalaryBasisLabel: SalaryBasisShortLabel(s.SalaryBasis),
+			ToggleBasisLabel: toggleLabel,
+			ToggleBasisHref:  toggleHref,
+			BaseSalary:       baseStr,
+			HourlyRate:       rateStr,
+			ApprovedOT:       formatSignedDuration(s.ApprovedOT),
+			ApprovedPayout:   strconv.FormatFloat(s.ApprovedPayout, 'f', 2, 64),
+			PendingOT:        formatSignedDuration(s.PendingOT),
+			PendingPayout:    strconv.FormatFloat(s.PendingPayout, 'f', 2, 64),
+			UnpaidLeaveDays:  formatLeaveFloat(s.UnpaidLeaveDays),
 		})
 	}
 	page := fragments.Page{
 		Title: "Overtime Payouts",
 		Menu:  "overtime_payouts",
 		Main: fragments.OvertimePayouts(fragments.OvertimePayoutsView{
-			Title:                "Overtime Payout Summary (from Base Salary)",
+			Title:                "Overtime Payout Summary",
 			Rows:                 payoutRows,
 			TotalApprovedPayout:  strconv.FormatFloat(totApprovedPay, 'f', 2, 64),
 			TotalPendingPayout:   strconv.FormatFloat(totPendingPay, 'f', 2, 64),
@@ -545,7 +593,7 @@ func queueDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, hourlyRate := loadUserHourlyRate(r.Context(), app, pool, uid)
+	salaryBasis, _, hourlyRate := loadUserSalaryBasisAndRate(r.Context(), app, pool, uid)
 	rateStr := "Not set"
 	payoutStr := "-"
 	if hourlyRate > 0 {
@@ -577,6 +625,7 @@ func queueDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Undertime:        formatSignedDuration(time.Duration(underNanos)),
 			Multiplier:       strconv.FormatFloat(mult, 'f', -1, 64) + "x",
 			WeightedOvertime: formatSignedDuration(time.Duration(weightedNanos)),
+			SalaryBasis:      SalaryBasisLabel(salaryBasis),
 			HourlyRate:       rateStr,
 			Payout:           payoutStr,
 			ProposedCO:       formatLeaveFloat(proposedCO),

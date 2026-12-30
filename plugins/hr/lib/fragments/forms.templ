@@ -134,8 +134,9 @@ type EmployeeValues struct {
 	DateOfJoining            string
 	ProbationEndDate         string
 	ScheduleID               string
-	BaseSalary               string
-	HourlyWage               string
+	BaseSalary                string
+	NetMonthlySalaryBeforeTax string
+	HourlyWage                string
 	ManagerID                string
 	ManagerDisplay           string
 	UserID                   string
@@ -169,6 +170,7 @@ templ EmployeeForm(v EmployeeFormView) {
 					}
 				</lariv-input-select>
 				<lariv-input-text name="base_salary" label="Base salary" value={ v.E.BaseSalary }></lariv-input-text>
+				<lariv-input-text name="net_monthly_salary_before_tax" label="Net monthly salary before tax" value={ v.E.NetMonthlySalaryBeforeTax }></lariv-input-text>
 				<lariv-input-text name="hourly_wage" label="Hourly wage" value={ v.E.HourlyWage }></lariv-input-text>
 				<lariv-input-date name="date_of_joining" label="Date of joining" value={ v.E.DateOfJoining }></lariv-input-date>
 				<lariv-input-date name="probation_end_date" label="Probation end" value={ v.E.ProbationEndDate }></lariv-input-date>

@@ -98,7 +98,7 @@ func employeeValuesFromModel(e Employee) fragments.EmployeeValues {
 		AccountType:        str(e.AccountType),
 		Qualifications: str(e.Qualifications), Verified: e.Verified,
 		DateOfJoining: dateStr(e.DateOfJoining), ProbationEndDate: dateStr(e.ProbationEndDate), ScheduleID: sched,
-		BaseSalary: trimDecimal(str(e.BaseSalary)), HourlyWage: trimDecimal(str(e.HourlyWage)), ManagerID: mgr, EmployeeCode: e.EmployeeCode,
+		BaseSalary: trimDecimal(str(e.BaseSalary)), NetMonthlySalaryBeforeTax: trimDecimal(str(e.NetMonthlySalaryBeforeTax)), HourlyWage: trimDecimal(str(e.HourlyWage)), ManagerID: mgr, EmployeeCode: e.EmployeeCode,
 		PhotographHref: vnodeDownloadHref(e.PhotographVNodeID),
 		AadharHref:     vnodeDownloadHref(e.AadharVNodeID),
 		PANHref:        vnodeDownloadHref(e.PANVNodeID),
@@ -122,7 +122,7 @@ func employeeValuesFromVals(vals url.Values) fragments.EmployeeValues {
 		Qualifications: first(vals, "qualifications"), Verified: checkbox(vals, "verified"),
 		DateOfJoining: first(vals, "date_of_joining"), ProbationEndDate: first(vals, "probation_end_date"),
 		ScheduleID: first(vals, "schedule_id"),
-		BaseSalary: first(vals, "base_salary"), HourlyWage: first(vals, "hourly_wage"),
+		BaseSalary: first(vals, "base_salary"), NetMonthlySalaryBeforeTax: first(vals, "net_monthly_salary_before_tax"), HourlyWage: first(vals, "hourly_wage"),
 		ManagerID: first(vals, "manager_id"), EmployeeCode: first(vals, "employee_code"),
 	}
 }
@@ -200,6 +200,9 @@ func employeeDetailFieldsWithDB(ctx context.Context, pool *pgxpool.Pool, e Emplo
 	}
 	if b := trimDecimal(str(e.BaseSalary)); b != "" {
 		f = append(f, fragments.Field{Label: "Base salary", Value: b})
+	}
+	if n := trimDecimal(str(e.NetMonthlySalaryBeforeTax)); n != "" {
+		f = append(f, fragments.Field{Label: "Net monthly salary before tax", Value: n})
 	}
 	if h := trimDecimal(str(e.HourlyWage)); h != "" {
 		f = append(f, fragments.Field{Label: "Hourly wage", Value: h})
@@ -416,7 +419,7 @@ func profileFromVals(vals url.Values) employeeProfileInput {
 		AccountHolderName: first(vals, "account_holder_name"), AccountNumber: first(vals, "account_number"), AccountIFSCCode: first(vals, "account_ifsc_code"), AccountType: first(vals, "account_type"),
 		Qualifications: first(vals, "qualifications"),
 		DateOfJoining:  first(vals, "date_of_joining"), ProbationEndDate: first(vals, "probation_end_date"),
-		BaseSalary: first(vals, "base_salary"), HourlyWage: first(vals, "hourly_wage"),
+		BaseSalary: first(vals, "base_salary"), NetMonthlySalaryBeforeTax: first(vals, "net_monthly_salary_before_tax"), HourlyWage: first(vals, "hourly_wage"),
 		EmployeeCode: first(vals, "employee_code"), Verified: checkbox(vals, "verified"), ManagerID: mgr, ScheduleID: sched,
 	}
 }

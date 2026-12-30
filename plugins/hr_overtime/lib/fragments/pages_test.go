@@ -196,20 +196,34 @@ func TestOvertimeQueueTableActionsAndNoActionsColumn(t *testing.T) {
 func TestOvertimePayoutsRendersUnpaidLeaveColumn(t *testing.T) {
 	var buf bytes.Buffer
 	err := OvertimePayouts(OvertimePayoutsView{
-		Title:                "Overtime Payout Summary (from Base Salary)",
-		TotalApprovedPayout:  "₹1,000.00",
-		TotalPendingPayout:   "₹500.00",
+		Title:                "Overtime Payout Summary",
+		TotalApprovedPayout:  "1000.00",
+		TotalPendingPayout:   "500.00",
 		TotalUnpaidLeaveDays: "2.5",
 		Rows: []OvertimePayoutRow{
 			{
-				EmployeeName:    "Alice",
-				BaseSalary:      "₹21,000.00",
-				HourlyRate:      "₹100.96",
-				ApprovedOT:      "10h",
-				ApprovedPayout:  "₹1,000.00",
-				PendingOT:       "5h",
-				PendingPayout:   "₹500.00",
-				UnpaidLeaveDays: "2.5",
+				EmployeeName:     "Alice",
+				SalaryBasisLabel: "Base Salary",
+				ToggleBasisLabel: "Switch to Net Monthly Salary Before Tax",
+				ToggleBasisHref:  "/dashboard/hr/employees/7/overtime/salary-basis?salary_basis=net_monthly_salary_before_tax",
+				BaseSalary:       "21000.00",
+				HourlyRate:       "100.96",
+				ApprovedOT:       "10h",
+				ApprovedPayout:   "1000.00",
+				PendingOT:        "5h",
+				PendingPayout:    "500.00",
+				UnpaidLeaveDays:  "2.5",
+			},
+			{
+				EmployeeName:     "Bob",
+				SalaryBasisLabel: "Net Before Tax",
+				BaseSalary:       "18000.00",
+				HourlyRate:       "86.54",
+				ApprovedOT:       "4h",
+				ApprovedPayout:   "346.15",
+				PendingOT:        "0m",
+				PendingPayout:    "0.00",
+				UnpaidLeaveDays:  "0",
 			},
 		},
 	}).Render(context.Background(), &buf)
@@ -218,9 +232,47 @@ func TestOvertimePayoutsRendersUnpaidLeaveColumn(t *testing.T) {
 	}
 	html := buf.String()
 	for _, want := range []string{
+		`<span>Salary Basis</span>`,
+		`<span>Salary</span>`,
+		`<lariv-button-post`,
+		`label="Base Salary"`,
+		`title="Switch to Net Monthly Salary Before Tax"`,
+		`Net Before Tax`,
 		`<span>LWP / Unpaid Days</span>`,
 		`<span>2.5</span>`,
 		`<span><strong>2.5</strong></span>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing %q in %s", want, html)
+		}
+	}
+}
+
+func TestEmployeeOverviewRendersSalaryBasisToggle(t *testing.T) {
+	var buf bytes.Buffer
+	err := EmployeeOverview(EmployeeOverviewView{
+		Title:            "Overview",
+		EmployeeName:     "Alice",
+		CountedOvertime:  "4h",
+		IgnoredOvertime:  "0m pending / 0m undertime",
+		SalaryBasisLabel: "Net Monthly Salary Before Tax",
+		ToggleBasisLabel: "Switch to Base Salary",
+		ToggleBasisHref:  "/dashboard/hr/employees/7/overtime/salary-basis?salary_basis=base_salary",
+		HourlyOTRate:     "100.00",
+		ApprovedPayout:   "400.00",
+		PendingPayout:    "0.00",
+		UnpaidLeaveDays:  "0",
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`OT Salary Basis`,
+		`Net Monthly Salary Before Tax`,
+		`Hourly OT Rate (from Net Monthly Salary Before Tax)`,
+		`<lariv-button-post`,
+		`label="Switch to Base Salary"`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("missing %q in %s", want, html)

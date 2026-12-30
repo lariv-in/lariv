@@ -140,7 +140,7 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 					} else {
 						cells[i] = cellString(v, loc)
 					}
-				case "base_salary", "hourly_wage":
+				case "base_salary", "net_monthly_salary_before_tax", "hourly_wage":
 					cells[i] = trimDecimal(cellString(v, loc))
 				case "schedule_id":
 					if id, ok := v.(int64); ok {
@@ -207,7 +207,7 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 
 	enabled := map[string]bool{}
 	if tab == "employees" {
-		for _, c := range []string{"employee_code", "name", "mobile", "email", "verified", "date_of_joining", "schedule_id", "base_salary", "hourly_wage"} {
+		for _, c := range []string{"employee_code", "name", "mobile", "email", "verified", "date_of_joining", "schedule_id", "base_salary", "net_monthly_salary_before_tax", "hourly_wage"} {
 			enabled[c] = true
 		}
 	} else {

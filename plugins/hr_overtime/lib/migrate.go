@@ -97,6 +97,23 @@ func installMigration(app *core.App) error {
 		Up:      hrOvertimeDropLegacyUp,
 		Down:    func(ctx context.Context, tx pgx.Tx) error { return nil },
 	})
+	registry.Add("hr_overtime", migration.Migration{
+		Name:    "add_user_salary_basis",
+		Version: 4,
+		Up: func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `
+				CREATE TABLE IF NOT EXISTS hr_overtime.hr_overtime_user_settings (
+					user_id bigint PRIMARY KEY REFERENCES users.users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+					salary_basis text NOT NULL DEFAULT 'base_salary' CHECK (salary_basis IN ('base_salary', 'net_monthly_salary_before_tax')),
+					updated_at timestamptz NOT NULL DEFAULT now()
+				)`)
+			return err
+		},
+		Down: func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `DROP TABLE IF EXISTS hr_overtime.hr_overtime_user_settings`)
+			return err
+		},
+	})
 	return nil
 }
 

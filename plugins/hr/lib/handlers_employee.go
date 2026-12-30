@@ -250,6 +250,7 @@ func employeeSelfEditSubmit(app *core.App, w http.ResponseWriter, r *http.Reques
 	profile.ProbationEndDate = ""
 	profile.ScheduleID = existing.ScheduleID
 	profile.BaseSalary = ""
+	profile.NetMonthlySalaryBeforeTax = ""
 	profile.HourlyWage = ""
 	if err := saveEmployeeProfile(ctx, app, pool, existing, existing.UserID, profile, files, false); err != nil {
 		v := employeeValuesFromVals(vals)

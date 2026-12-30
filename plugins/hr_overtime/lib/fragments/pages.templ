@@ -289,30 +289,40 @@ type LeaveSummaryRow struct {
 }
 
 type EmployeeOverviewView struct {
-	Title           string
-	EmployeeName    string
-	Leaves          []LeaveSummaryRow
-	CountedOvertime string
-	IgnoredOvertime string
-	HourlyOTRate    string
-	ApprovedPayout  string
-	PendingPayout   string
-	UnpaidLeaveDays string
+	Title            string
+	EmployeeName     string
+	Leaves           []LeaveSummaryRow
+	CountedOvertime  string
+	IgnoredOvertime  string
+	SalaryBasisLabel string
+	ToggleBasisLabel string
+	ToggleBasisHref  string
+	HourlyOTRate     string
+	ApprovedPayout   string
+	PendingPayout    string
+	UnpaidLeaveDays  string
 }
 
 templ EmployeeOverview(v EmployeeOverviewView) {
 	<lariv-container-column>
-		<lariv-detail-header title={ v.Title }></lariv-detail-header>
+		<lariv-detail-header title={ v.Title }>
+			if v.ToggleBasisHref != "" {
+				<lariv-button-post href={ v.ToggleBasisHref } label={ v.ToggleBasisLabel } size="sm" variant="plain"></lariv-button-post>
+			}
+		</lariv-detail-header>
 		<lariv-detail>
 			<lariv-container-column>
 				<lariv-field-text label="Employee">{ v.EmployeeName }</lariv-field-text>
 				<lariv-field-text label="Approved Overtime">{ v.CountedOvertime }</lariv-field-text>
 				<lariv-field-text label="Pending / Undertime">{ v.IgnoredOvertime }</lariv-field-text>
+				if v.SalaryBasisLabel != "" {
+					<lariv-field-text label="OT Salary Basis">{ v.SalaryBasisLabel }</lariv-field-text>
+				}
 				if v.HourlyOTRate != "" {
 					if v.HourlyOTRate == "Not set" || v.HourlyOTRate == "-" {
-						<lariv-field-text label="Hourly OT Rate (from Base Salary)">{ v.HourlyOTRate }</lariv-field-text>
+						<lariv-field-text label={ hourlyRateLabel(v.SalaryBasisLabel) }>{ v.HourlyOTRate }</lariv-field-text>
 					} else {
-						<lariv-field-text label="Hourly OT Rate (from Base Salary)">
+						<lariv-field-text label={ hourlyRateLabel(v.SalaryBasisLabel) }>
 							@currencyINR("", v.HourlyOTRate)/hr
 						</lariv-field-text>
 					}
@@ -345,15 +355,25 @@ templ EmployeeOverview(v EmployeeOverviewView) {
 	</lariv-container-column>
 }
 
+func hourlyRateLabel(basisLabel string) string {
+	if basisLabel == "" {
+		return "Hourly OT Rate"
+	}
+	return "Hourly OT Rate (from " + basisLabel + ")"
+}
+
 type OvertimePayoutRow struct {
-	EmployeeName    string
-	BaseSalary      string
-	HourlyRate      string
-	ApprovedOT      string
-	ApprovedPayout  string
-	PendingOT       string
-	PendingPayout   string
-	UnpaidLeaveDays string
+	EmployeeName     string
+	SalaryBasisLabel string
+	ToggleBasisLabel string
+	ToggleBasisHref  string
+	BaseSalary       string
+	HourlyRate       string
+	ApprovedOT       string
+	ApprovedPayout   string
+	PendingOT        string
+	PendingPayout    string
+	UnpaidLeaveDays  string
 }
 
 type OvertimeEntryRow struct {
@@ -429,11 +449,18 @@ templ OvertimePayouts(v OvertimePayoutsView) {
 		<div slot="displays" data-view="list">
 			<lariv-table-list-content>
 				<lariv-table-row header>
-					<span>Employee</span><span>Base Salary</span><span>Rate / hr</span><span>Approved OT</span><span>Approved Payout</span><span>Pending OT</span><span>Pending Payout</span><span>LWP / Unpaid Days</span>
+					<span>Employee</span><span>Salary Basis</span><span>Salary</span><span>Rate / hr</span><span>Approved OT</span><span>Approved Payout</span><span>Pending OT</span><span>Pending Payout</span><span>LWP / Unpaid Days</span>
 				</lariv-table-row>
 				for _, p := range v.Rows {
 					<lariv-table-row static>
 						<span>{ p.EmployeeName }</span>
+						<span>
+							if p.ToggleBasisHref != "" {
+								<lariv-button-post href={ p.ToggleBasisHref } label={ p.SalaryBasisLabel } title={ p.ToggleBasisLabel } size="sm" variant="plain"></lariv-button-post>
+							} else {
+								{ p.SalaryBasisLabel }
+							}
+						</span>
 						<span>
 							@currencyINR("", p.BaseSalary)
 						</span>
@@ -454,6 +481,7 @@ templ OvertimePayouts(v OvertimePayoutsView) {
 				if len(v.Rows) > 0 {
 					<lariv-table-row static>
 						<span><strong>Total</strong></span>
+						<span></span>
 						<span></span>
 						<span></span>
 						<span></span>
@@ -619,6 +647,7 @@ type OvertimeEntryDetailView struct {
 	Undertime        string
 	Multiplier       string
 	WeightedOvertime string
+	SalaryBasis      string
 	HourlyRate       string
 	Payout           string
 	ProposedCO       string
@@ -654,6 +683,9 @@ templ OvertimeEntryDetail(v OvertimeEntryDetailView) {
 			<lariv-field-text label="Undertime Duration">{ v.Undertime }</lariv-field-text>
 			<lariv-field-text label="OT Multiplier">{ v.Multiplier }</lariv-field-text>
 			<lariv-field-text label="Weighted Overtime">{ v.WeightedOvertime }</lariv-field-text>
+			if v.SalaryBasis != "" {
+				<lariv-field-text label="OT Salary Basis">{ v.SalaryBasis }</lariv-field-text>
+			}
 			if v.HourlyRate != "" {
 				if v.HourlyRate == "Not set" || v.HourlyRate == "-" {
 					<lariv-field-text label="Hourly OT Rate">{ v.HourlyRate }</lariv-field-text>

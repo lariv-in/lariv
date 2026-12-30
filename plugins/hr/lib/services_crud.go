@@ -83,7 +83,7 @@ var employeeClearableColumns = map[string]bool{
 	"passport_vnode_id": true, "resume_vnode_id": true, "bank_account_id": true,
 	"account_type": true,
 	"qualifications": true, "date_of_joining": true, "probation_end_date": true,
-	"base_salary": true, "hourly_wage": true,
+	"base_salary": true, "net_monthly_salary_before_tax": true, "hourly_wage": true,
 }
 
 func validateEmployeeFields(input EmployeeWrite) error {
@@ -231,6 +231,9 @@ func applyEmployeePatch(ctx context.Context, tx pgx.Tx, id int64, input Employee
 	}
 	if input.BaseSalary != nil {
 		add("base_salary", "NULLIF(?, '')::numeric", strings.TrimSpace(*input.BaseSalary))
+	}
+	if input.NetMonthlySalaryBeforeTax != nil {
+		add("net_monthly_salary_before_tax", "NULLIF(?, '')::numeric", strings.TrimSpace(*input.NetMonthlySalaryBeforeTax))
 	}
 	if input.HourlyWage != nil {
 		add("hourly_wage", "NULLIF(?, '')::numeric", strings.TrimSpace(*input.HourlyWage))

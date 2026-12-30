@@ -210,6 +210,7 @@ func handleEmployeeGatePost(app *core.App, w http.ResponseWriter, r *http.Reques
 	profile.ProbationEndDate = ""
 	profile.ScheduleID = nil
 	profile.BaseSalary = ""
+	profile.NetMonthlySalaryBeforeTax = ""
 	profile.HourlyWage = ""
 
 	if found {

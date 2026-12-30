@@ -349,12 +349,13 @@ func applyAdminEmployment(ctx context.Context, tx pgx.Tx, id int64, p employeePr
 		date_of_joining = NULLIF($6,'')::date,
 		probation_end_date = NULLIF($7,'')::date,
 		base_salary = NULLIF($8,'')::numeric,
-		hourly_wage = NULLIF($9,'')::numeric,
+		net_monthly_salary_before_tax = NULLIF($9,'')::numeric,
+		hourly_wage = NULLIF($10,'')::numeric,
 		updated_at = now()
 		WHERE id = $1`, id,
 		p.Verified, mgr, sched, code,
 		strings.TrimSpace(p.DateOfJoining), strings.TrimSpace(p.ProbationEndDate),
-		strings.TrimSpace(p.BaseSalary), strings.TrimSpace(p.HourlyWage))
+		strings.TrimSpace(p.BaseSalary), strings.TrimSpace(p.NetMonthlySalaryBeforeTax), strings.TrimSpace(p.HourlyWage))
 	return err
 }
 
@@ -397,8 +398,9 @@ type employeeProfileInput struct {
 	Qualifications         string
 	DateOfJoining          string
 	ProbationEndDate       string
-	BaseSalary             string
-	HourlyWage             string
+	BaseSalary                string
+	NetMonthlySalaryBeforeTax string
+	HourlyWage                string
 	EmployeeCode           string
 	Verified               bool
 	ManagerID              *int64

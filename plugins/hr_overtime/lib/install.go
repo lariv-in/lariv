@@ -54,6 +54,7 @@ var routes = []struct {
 	{"employee_overtime_rejected", http.MethodGet, "/dashboard/hr/employees/{id}/overtime/rejected", employeeOvertimeRejected, "hr_overtime.view"},
 	{"employee_overtime_rejected_query", httplib.MethodQuery, "/dashboard/hr/employees/{id}/overtime/rejected", employeeOvertimeRejected, "hr_overtime.view"},
 	{"employee_overtime_payouts", http.MethodGet, "/dashboard/hr/employees/{id}/overtime/payouts", employeeOvertimePayouts, "hr_overtime.view"},
+	{"employee_salary_basis", http.MethodPost, "/dashboard/hr/employees/{id}/overtime/salary-basis", employeeSalaryBasisSubmit, "hr_overtime.mutate"},
 }
 
 // Install registers lariv.hr_overtime migrations, bus services, HTML fragments,

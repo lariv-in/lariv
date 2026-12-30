@@ -146,8 +146,9 @@ func employeeTemplateCtx(e Employee) map[string]any {
 		"qualifications":             str(e.Qualifications),
 		"date_of_joining":            date(e.DateOfJoining),
 		"probation_end_date":         date(e.ProbationEndDate),
-		"base_salary":                str(e.BaseSalary),
-		"hourly_wage":                str(e.HourlyWage),
+		"base_salary":                   str(e.BaseSalary),
+		"net_monthly_salary_before_tax": str(e.NetMonthlySalaryBeforeTax),
+		"hourly_wage":                   str(e.HourlyWage),
 		// joined is the year of joining as text, a shortcut for joined[:4].
 		"joined": joinedYear(e),
 	}

@@ -12,6 +12,7 @@ import (
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
 	hrleaves "github.com/lariv-in/lariv/plugins/hr_leaves/lib"
 	"github.com/lariv-in/lariv/plugins/hr_overtime/lib/fragments"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 func formatLeaveFloat(v float64) string {
@@ -64,12 +65,28 @@ func employeeOverview(app *core.App, w http.ResponseWriter, r *http.Request) {
 		FROM hr_overtime.hr_overtime_entries
 		WHERE user_id = $1`, emp.UserID).Scan(&approvedNanos, &pendingNanos, &undertimeNanos)
 
-	_, hourlyRate := loadUserHourlyRate(ctx, app, pool, emp.UserID)
+	basis, _, hourlyRate := loadUserSalaryBasisAndRate(ctx, app, pool, emp.UserID)
 	approvedOT := time.Duration(approvedNanos)
 	pendingOT := time.Duration(pendingNanos)
 	rateStr := "Not set"
 	if hourlyRate > 0 {
 		rateStr = strconv.FormatFloat(hourlyRate, 'f', 2, 64)
+	}
+
+	_, isSuper := actorInfo(app, r)
+	canMutate := isSuper || hr.Allowed(app, AllowMutate, func() string {
+		if a, ok := hr.CurrentActor(app, ctx); ok {
+			return a.Role
+		}
+		return ""
+	}())
+	toggleHref := ""
+	toggleLabel := ""
+	if canMutate {
+		nextBasis := ToggleSalaryBasis(basis)
+		toggleLabel = "Switch to " + SalaryBasisLabel(nextBasis)
+		toggleHref = webcomponents.AppendQuery(path(app, "employee_salary_basis", emp.ID), "salary_basis", nextBasis)
+		toggleHref = webcomponents.AppendQuery(toggleHref, "next", path(app, "employee_overview", emp.ID))
 	}
 
 	empName := emp.DisplayName()
@@ -81,15 +98,18 @@ func employeeOverview(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Title:   empName + " - Overview",
 		Sidebar: hr.EmployeeMenu(app, ctx, emp.ID, emp.DisplayName(), "overview"),
 		Main: fragments.EmployeeOverview(fragments.EmployeeOverviewView{
-			Title:           "Overview",
-			EmployeeName:    empName,
-			Leaves:          leaveRows,
-			CountedOvertime: formatSignedDuration(approvedOT),
-			IgnoredOvertime: fmt.Sprintf("%s pending / %s undertime", formatSignedDuration(pendingOT), formatSignedDuration(time.Duration(undertimeNanos))),
-			HourlyOTRate:    rateStr,
-			ApprovedPayout:  strconv.FormatFloat(computePayout(approvedOT, hourlyRate), 'f', 2, 64),
-			PendingPayout:   strconv.FormatFloat(computePayout(pendingOT, hourlyRate), 'f', 2, 64),
-			UnpaidLeaveDays: formatLeaveFloat(unpaidDays),
+			Title:            "Overview",
+			EmployeeName:     empName,
+			Leaves:           leaveRows,
+			CountedOvertime:  formatSignedDuration(approvedOT),
+			IgnoredOvertime:  fmt.Sprintf("%s pending / %s undertime", formatSignedDuration(pendingOT), formatSignedDuration(time.Duration(undertimeNanos))),
+			SalaryBasisLabel: SalaryBasisLabel(basis),
+			ToggleBasisLabel: toggleLabel,
+			ToggleBasisHref:  toggleHref,
+			HourlyOTRate:     rateStr,
+			ApprovedPayout:   strconv.FormatFloat(computePayout(approvedOT, hourlyRate), 'f', 2, 64),
+			PendingPayout:    strconv.FormatFloat(computePayout(pendingOT, hourlyRate), 'f', 2, 64),
+			UnpaidLeaveDays:  formatLeaveFloat(unpaidDays),
 		}),
 	})
 }
