@@ -119,23 +119,120 @@ func overtimeQueueURL(basePath, q, sort string, page int, columns string, pageSi
 	return basePath + "?" + enc
 }
 
+var employeeOvertimeQueueColumnSpecs = []webcomponents.ColumnSpec{
+	{Key: "work_date", Label: "Date", Default: true},
+	{Key: "day_type", Label: "Day Type", Default: true},
+	{Key: "worked", Label: "Worked", Default: true},
+	{Key: "overtime", Label: "Overtime", Default: true},
+	{Key: "payout", Label: "Payout", Default: true},
+	{Key: "co", Label: "CO", Default: true},
+	{Key: "status", Label: "Status", Default: true},
+}
+
+func employeeDisplayName(emp hr.Employee) string {
+	if name := emp.DisplayName(); name != "" {
+		return name
+	}
+	return fmt.Sprintf("Employee #%d", emp.ID)
+}
+
+func loadEmployeeForOvertime(app *core.App, w http.ResponseWriter, r *http.Request) (hr.Employee, bool) {
+	ctx := r.Context()
+	empID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || empID <= 0 {
+		http.NotFound(w, r)
+		return hr.Employee{}, false
+	}
+	getEmp, ok := app.GetItem[hr.GetEmployeeFunc]("hr", "services", "get_employee")
+	if !ok || getEmp == nil {
+		http.Error(w, "hr get_employee service not found", http.StatusInternalServerError)
+		return hr.Employee{}, false
+	}
+	emp, found, err := getEmp(ctx, empID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return hr.Employee{}, false
+	}
+	if !found {
+		http.NotFound(w, r)
+		return hr.Employee{}, false
+	}
+	actor, hasActor := hr.CurrentActor(app, ctx)
+	if !hasActor {
+		http.Error(w, "unauthenticated", http.StatusUnauthorized)
+		return hr.Employee{}, false
+	}
+	if !actor.Superuser && !hr.Allowed(app, hr.AllowHrPeopleView, actor.Role) && emp.UserID != actor.UserID {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return hr.Employee{}, false
+	}
+	return emp, true
+}
+
+func safeOvertimeRedirect(app *core.App, raw string) string {
+	s := strings.TrimSpace(raw)
+	if strings.HasPrefix(s, "/dashboard/hr/employees/") && !strings.HasPrefix(s, "//") {
+		return s
+	}
+	if strings.HasPrefix(s, "/dashboard/hr/overtime-queue/") && !strings.HasPrefix(s, "//") {
+		return s
+	}
+	return path(app, "queue_pending", 0)
+}
+
 func overtimeQueueRedirect(app *core.App, w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, path(app, "queue_pending", 0), http.StatusSeeOther)
 }
 
 func overtimePending(app *core.App, w http.ResponseWriter, r *http.Request) {
-	renderOvertimeQueue(app, w, r, "pending", "Overtime Pending", "overtime_pending")
+	renderOvertimeQueue(app, w, r, "pending", "Overtime Pending", "overtime_pending", nil, "")
 }
 
 func overtimeApprovedQueue(app *core.App, w http.ResponseWriter, r *http.Request) {
-	renderOvertimeQueue(app, w, r, "approved", "Overtime Approved", "overtime_approved_queue")
+	renderOvertimeQueue(app, w, r, "approved", "Overtime Approved", "overtime_approved_queue", nil, "")
 }
 
 func overtimeRejectedQueue(app *core.App, w http.ResponseWriter, r *http.Request) {
-	renderOvertimeQueue(app, w, r, "rejected", "Overtime Rejected", "overtime_rejected_queue")
+	renderOvertimeQueue(app, w, r, "rejected", "Overtime Rejected", "overtime_rejected_queue", nil, "")
+}
+
+func employeeOvertimePending(app *core.App, w http.ResponseWriter, r *http.Request) {
+	emp, ok := loadEmployeeForOvertime(app, w, r)
+	if !ok {
+		return
+	}
+	renderOvertimeQueue(app, w, r, "pending", "Overtime Pending", "overtime_pending", &emp, "overtime_pending")
+}
+
+func employeeOvertimeApproved(app *core.App, w http.ResponseWriter, r *http.Request) {
+	emp, ok := loadEmployeeForOvertime(app, w, r)
+	if !ok {
+		return
+	}
+	renderOvertimeQueue(app, w, r, "approved", "Overtime Approved", "overtime_approved_queue", &emp, "overtime_approved")
+}
+
+func employeeOvertimeRejected(app *core.App, w http.ResponseWriter, r *http.Request) {
+	emp, ok := loadEmployeeForOvertime(app, w, r)
+	if !ok {
+		return
+	}
+	renderOvertimeQueue(app, w, r, "rejected", "Overtime Rejected", "overtime_rejected_queue", &emp, "overtime_rejected")
 }
 
 func overtimePayouts(app *core.App, w http.ResponseWriter, r *http.Request) {
+	renderOvertimePayouts(app, w, r, nil)
+}
+
+func employeeOvertimePayouts(app *core.App, w http.ResponseWriter, r *http.Request) {
+	emp, ok := loadEmployeeForOvertime(app, w, r)
+	if !ok {
+		return
+	}
+	renderOvertimePayouts(app, w, r, &emp)
+}
+
+func renderOvertimePayouts(app *core.App, w http.ResponseWriter, r *http.Request, emp *hr.Employee) {
 	pool, err := poolOf(app)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
@@ -149,7 +246,9 @@ func overtimePayouts(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return ""
 	}())
 	var filterUID int64
-	if !isSuper && !canMutate {
+	if emp != nil {
+		filterUID = emp.UserID
+	} else if !isSuper && !canMutate {
 		filterUID = actorID
 	}
 	payoutSums, totApprovedPay, totPendingPay, err := LoadOvertimePayoutSummaries(r.Context(), app, pool, filterUID)
@@ -180,7 +279,7 @@ func overtimePayouts(app *core.App, w http.ResponseWriter, r *http.Request) {
 			UnpaidLeaveDays: formatLeaveFloat(s.UnpaidLeaveDays),
 		})
 	}
-	renderPage(app, w, r, http.StatusOK, fragments.Page{
+	page := fragments.Page{
 		Title: "Overtime Payouts",
 		Menu:  "overtime_payouts",
 		Main: fragments.OvertimePayouts(fragments.OvertimePayoutsView{
@@ -190,10 +289,15 @@ func overtimePayouts(app *core.App, w http.ResponseWriter, r *http.Request) {
 			TotalPendingPayout:   strconv.FormatFloat(totPendingPay, 'f', 2, 64),
 			TotalUnpaidLeaveDays: formatLeaveFloat(totUnpaidDays),
 		}),
-	})
+	}
+	if emp != nil {
+		page.Title = employeeDisplayName(*emp) + " - Overtime Payouts"
+		page.Sidebar = hr.EmployeeMenu(app, r.Context(), emp.ID, emp.DisplayName(), "overtime_payouts")
+	}
+	renderPage(app, w, r, http.StatusOK, page)
 }
 
-func renderOvertimeQueue(app *core.App, w http.ResponseWriter, r *http.Request, statusFilter, title, menuKey string) {
+func renderOvertimeQueue(app *core.App, w http.ResponseWriter, r *http.Request, statusFilter, title, menuKey string, emp *hr.Employee, activeKey string) {
 	pool, err := poolOf(app)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
@@ -208,23 +312,40 @@ func renderOvertimeQueue(app *core.App, w http.ResponseWriter, r *http.Request, 
 		return ""
 	}())
 
-	action := path(app, "queue_pending", 0)
-	if statusFilter == "approved" {
-		action = path(app, "queue_approved", 0)
-	} else if statusFilter == "rejected" {
-		action = path(app, "queue_rejected", 0)
+	var action string
+	colSpecs := overtimeQueueColumnSpecs
+	if emp != nil {
+		colSpecs = employeeOvertimeQueueColumnSpecs
+		switch statusFilter {
+		case "approved":
+			action = path(app, "employee_overtime_approved", emp.ID)
+		case "rejected":
+			action = path(app, "employee_overtime_rejected", emp.ID)
+		default:
+			action = path(app, "employee_overtime_pending", emp.ID)
+		}
+	} else {
+		action = path(app, "queue_pending", 0)
+		if statusFilter == "approved" {
+			action = path(app, "queue_approved", 0)
+		} else if statusFilter == "rejected" {
+			action = path(app, "queue_rejected", 0)
+		}
 	}
 	vals := requestValues(r)
 	q := trimQ(vals)
 	sort := strings.TrimSpace(vals.Get("sort"))
-	colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(vals.Get("columns"), overtimeQueueColumnSpecs)
+	colOpts, colEnabled, colEncoded := webcomponents.ParseColumns(vals.Get("columns"), colSpecs)
 
 	from := `
 		FROM hr_overtime.hr_overtime_entries e
 		LEFT JOIN users.users u ON u.id = e.user_id
 		WHERE e.status = $1`
 	args := []any{statusFilter}
-	if !isSuper && !canMutate {
+	if emp != nil {
+		from += ` AND e.user_id = $2`
+		args = append(args, emp.UserID)
+	} else if !isSuper && !canMutate {
 		from += ` AND e.user_id = $2`
 		args = append(args, actorID)
 	}
@@ -234,9 +355,13 @@ func renderOvertimeQueue(app *core.App, w http.ResponseWriter, r *http.Request, 
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	cond, args := search.Condition("e", args, func(n int) string {
-		return fmt.Sprintf("(LOWER(COALESCE(u.name, '')) LIKE $%d OR LOWER(COALESCE(u.email, '')) LIKE $%d)", n, n)
-	})
+	var userSearchFallback func(int) string
+	if emp == nil {
+		userSearchFallback = func(n int) string {
+			return fmt.Sprintf("(LOWER(COALESCE(u.name, '')) LIKE $%d OR LOWER(COALESCE(u.email, '')) LIKE $%d)", n, n)
+		}
+	}
+	cond, args := search.Condition("e", args, userSearchFallback)
 	if cond != "" {
 		from += " AND " + cond
 	}
@@ -265,7 +390,9 @@ func renderOvertimeQueue(app *core.App, w http.ResponseWriter, r *http.Request, 
 	defer rs.Close()
 
 	var filterUID int64
-	if !isSuper && !canMutate {
+	if emp != nil {
+		filterUID = emp.UserID
+	} else if !isSuper && !canMutate {
 		filterUID = actorID
 	}
 	payoutSums, _, _, _ := LoadOvertimePayoutSummaries(r.Context(), app, pool, filterUID)
@@ -322,7 +449,17 @@ func renderOvertimeQueue(app *core.App, w http.ResponseWriter, r *http.Request, 
 		}
 	}
 
-	renderPage(app, w, r, http.StatusOK, fragments.Page{
+	canDecide := canMutate || isSuper
+	scanHref := path(app, "queue_scan", 0)
+	bulkApproveHref := path(app, "queue_bulk_approve", 0)
+	bulkRejectHref := path(app, "queue_bulk_reject", 0)
+	if emp != nil {
+		scanHref = ""
+		bulkApproveHref = webcomponents.AppendQuery(bulkApproveHref, "next", action)
+		bulkRejectHref = webcomponents.AppendQuery(bulkRejectHref, "next", action)
+	}
+
+	page := fragments.Page{
 		Title: title,
 		Menu:  menuKey,
 		Main: fragments.OvertimeQueue(fragments.OvertimeQueueView{
@@ -342,10 +479,10 @@ func renderOvertimeQueue(app *core.App, w http.ResponseWriter, r *http.Request, 
 			OvertimeSort:    sortHeader("overtime", "Overtime"),
 			COSort:          sortHeader("co", "CO"),
 			StatusSort:      sortHeader("status", "Status"),
-			ScanHref:        path(app, "queue_scan", 0),
-			BulkApproveHref: path(app, "queue_bulk_approve", 0),
-			BulkRejectHref:  path(app, "queue_bulk_reject", 0),
-			CanDecide:       canMutate || isSuper,
+			ScanHref:        scanHref,
+			BulkApproveHref: bulkApproveHref,
+			BulkRejectHref:  bulkRejectHref,
+			CanDecide:       canDecide,
 			Notice:          notice,
 			Rows:            rows,
 			Page:            pg.Page,
@@ -354,7 +491,12 @@ func renderOvertimeQueue(app *core.App, w http.ResponseWriter, r *http.Request, 
 			PrevHref:        pg.PrevHref,
 			NextHref:        pg.NextHref,
 		}),
-	})
+	}
+	if emp != nil {
+		page.Title = employeeDisplayName(*emp) + " - " + title
+		page.Sidebar = hr.EmployeeMenu(app, r.Context(), emp.ID, emp.DisplayName(), activeKey)
+	}
+	renderPage(app, w, r, http.StatusOK, page)
 }
 
 func queueDetail(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -585,7 +727,7 @@ func queueBulkDecideSubmit(app *core.App, w http.ResponseWriter, r *http.Request
 		}
 		fn(pool, id, actorID)
 	}
-	http.Redirect(w, r, path(app, "queue_pending", 0), http.StatusSeeOther)
+	http.Redirect(w, r, safeOvertimeRedirect(app, r.URL.Query().Get("next")), http.StatusSeeOther)
 }
 
 func queueBulkApproveSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {

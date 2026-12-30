@@ -23,37 +23,13 @@ func formatLeaveFloat(v float64) string {
 
 func employeeOverview(app *core.App, w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	empID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || empID <= 0 {
-		http.NotFound(w, r)
+	emp, ok := loadEmployeeForOvertime(app, w, r)
+	if !ok {
 		return
 	}
 	pool, err := poolOf(app)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	getEmp, ok := app.GetItem[hr.GetEmployeeFunc]("hr", "services", "get_employee")
-	if !ok || getEmp == nil {
-		http.Error(w, "hr get_employee service not found", http.StatusInternalServerError)
-		return
-	}
-	emp, found, err := getEmp(ctx, empID)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if !found {
-		http.NotFound(w, r)
-		return
-	}
-	actor, hasActor := hr.CurrentActor(app, ctx)
-	if !hasActor {
-		http.Error(w, "unauthenticated", http.StatusUnauthorized)
-		return
-	}
-	if !actor.Superuser && !hr.Allowed(app, hr.AllowHrPeopleView, actor.Role) && emp.UserID != actor.UserID {
-		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 

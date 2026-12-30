@@ -45,6 +45,13 @@ var routes = []struct {
 	{"queue_revoke_form", http.MethodGet, "/dashboard/hr/overtime-queue/{id}/revoke", queueRevokeForm, "hr_overtime.mutate"},
 	{"queue_revoke", http.MethodPost, "/dashboard/hr/overtime-queue/{id}/revoke", queueRevokeSubmit, "hr_overtime.mutate"},
 	{"employee_overview", http.MethodGet, "/dashboard/hr/employees/{id}/overview", employeeOverview, "hr_overtime.view"},
+	{"employee_overtime_pending", http.MethodGet, "/dashboard/hr/employees/{id}/overtime/pending", employeeOvertimePending, "hr_overtime.view"},
+	{"employee_overtime_pending_query", httplib.MethodQuery, "/dashboard/hr/employees/{id}/overtime/pending", employeeOvertimePending, "hr_overtime.view"},
+	{"employee_overtime_approved", http.MethodGet, "/dashboard/hr/employees/{id}/overtime/approved", employeeOvertimeApproved, "hr_overtime.view"},
+	{"employee_overtime_approved_query", httplib.MethodQuery, "/dashboard/hr/employees/{id}/overtime/approved", employeeOvertimeApproved, "hr_overtime.view"},
+	{"employee_overtime_rejected", http.MethodGet, "/dashboard/hr/employees/{id}/overtime/rejected", employeeOvertimeRejected, "hr_overtime.view"},
+	{"employee_overtime_rejected_query", httplib.MethodQuery, "/dashboard/hr/employees/{id}/overtime/rejected", employeeOvertimeRejected, "hr_overtime.view"},
+	{"employee_overtime_payouts", http.MethodGet, "/dashboard/hr/employees/{id}/overtime/payouts", employeeOvertimePayouts, "hr_overtime.view"},
 }
 
 // Install registers lariv.hr_overtime migrations, bus services, HTML fragments,
@@ -116,6 +123,38 @@ func Install(app *core.App) error {
 		Order: 1,
 		URL: func(app *core.App, ctx context.Context, id int64) (string, error) {
 			return httplib.Path(app, routeOwner, "employee_overview", fmt.Sprint(id))
+		},
+	})
+	hr.RegisterEmployeeDetailLink(app, hr.EmployeeDetailLink{
+		Key:   "overtime_pending",
+		Title: "Overtime Pending",
+		Order: 30,
+		URL: func(app *core.App, ctx context.Context, id int64) (string, error) {
+			return httplib.Path(app, routeOwner, "employee_overtime_pending", fmt.Sprint(id))
+		},
+	})
+	hr.RegisterEmployeeDetailLink(app, hr.EmployeeDetailLink{
+		Key:   "overtime_approved",
+		Title: "Overtime Approved",
+		Order: 31,
+		URL: func(app *core.App, ctx context.Context, id int64) (string, error) {
+			return httplib.Path(app, routeOwner, "employee_overtime_approved", fmt.Sprint(id))
+		},
+	})
+	hr.RegisterEmployeeDetailLink(app, hr.EmployeeDetailLink{
+		Key:   "overtime_rejected",
+		Title: "Overtime Rejected",
+		Order: 32,
+		URL: func(app *core.App, ctx context.Context, id int64) (string, error) {
+			return httplib.Path(app, routeOwner, "employee_overtime_rejected", fmt.Sprint(id))
+		},
+	})
+	hr.RegisterEmployeeDetailLink(app, hr.EmployeeDetailLink{
+		Key:   "overtime_payouts",
+		Title: "Overtime Payouts",
+		Order: 33,
+		URL: func(app *core.App, ctx context.Context, id int64) (string, error) {
+			return httplib.Path(app, routeOwner, "employee_overtime_payouts", fmt.Sprint(id))
 		},
 	})
 	apps, ok := app.GetItem[*map[string]any]("dashboard", "apps")
