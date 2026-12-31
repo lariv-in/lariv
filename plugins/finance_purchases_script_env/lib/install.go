@@ -71,7 +71,7 @@ func Install(app *core.App) error {
 				if !ok || id <= 0 {
 					return nil, errors.New("delete_draft_purchase requires a positive id")
 				}
-				content := fmt.Sprintf(`<div style="font-size:0.75rem;"><div style="font-weight:600;color:var(--lariv-error,#ef4444);">Delete draft purchase #%d</div><div><span style="opacity:0.7;">Draft purchase ID: </span><span>#%d</span></div></div>`, id, id)
+				content := fmt.Sprintf(`<div style="font-size:0.75rem;"><div style="font-weight:600;color: inherit; font-weight: 700;">Delete draft purchase #%d</div><div><span style="opacity:0.7;">Draft purchase ID: </span><span>#%d</span></div></div>`, id, id)
 				return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
 					_, err := io.WriteString(w, content)
 					return err

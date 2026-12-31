@@ -99,8 +99,8 @@ func TestShadowStyles(t *testing.T) {
 	if !strings.Contains(input, "border-radius: 0.25rem") || !strings.Contains(input, "height: 2.5rem") {
 		t.Fatal("lariv-input-text missing bordered control rule")
 	}
-	if !strings.Contains(input, `label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; padding: 0; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }`) {
-		t.Fatal("lariv-input-text label is not muted")
+	if !strings.Contains(input, `label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; padding: 0; color: inherit; }`) {
+		t.Fatal("lariv-input-text label styling mismatch")
 	}
 	if !strings.Contains(input, `font-family: Satoshi, sans-serif`) || !strings.Contains(input, "api.fontshare.com") {
 		t.Fatal("lariv-input-text missing Satoshi")
@@ -136,12 +136,29 @@ func TestShadowStyles(t *testing.T) {
 	if !strings.Contains(dropdown, "class LarivInputSearchableSelect extends LarivInputSelect") {
 		t.Fatal("lariv-input-searchable-select does not extend LarivInputSelect")
 	}
-	submit := reg["lariv-button-submit"].Source
-	if !strings.Contains(submit, "#422ad5") {
-		t.Fatal("lariv-button-submit missing primary fill")
+	button := reg["lariv-button"].Source
+	if !strings.Contains(button, "var(--lariv-color-5)") {
+		t.Fatal("lariv-button missing default color-5 border/hover priority")
 	}
-	if !strings.Contains(submit, `[part="button"] { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; width: 100%;`) {
-		t.Fatal("lariv-button-submit button is not full width")
+	if !strings.Contains(button, "var(--lariv-selection-4)") {
+		t.Fatal("lariv-button missing primary priority selection fill")
+	}
+	if !strings.Contains(button, `[part="button"] { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; width: 100%;`) {
+		t.Fatal("lariv-button button is not full width")
+	}
+	submit := reg["lariv-button-submit"].Source
+	if !strings.Contains(submit, "class LarivButtonSubmit extends LarivButton") {
+		t.Fatal("lariv-button-submit does not extend LarivButton")
+	}
+	if !strings.Contains(submit, `defaultVariant = "primary"`) {
+		t.Fatal("lariv-button-submit missing defaultVariant primary")
+	}
+	modal := reg["lariv-button-modal"].Source
+	if !strings.Contains(modal, "class LarivButtonModal extends LarivButton") {
+		t.Fatal("lariv-button-modal does not extend LarivButton")
+	}
+	if strings.Contains(modal, "defaultVariant") {
+		t.Fatal("lariv-button-modal must inherit lariv-button default priorities without overriding defaultVariant")
 	}
 	clear := reg["lariv-button-clear"].Source
 	if !strings.Contains(clear, "class LarivButtonClear extends LarivButtonSubmit") {

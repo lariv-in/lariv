@@ -2,8 +2,8 @@ import { LarivFieldText } from "./lariv-field-text.js";
 
 class LarivFieldCheckbox extends LarivFieldText {
   fieldStyle() {
-    return `:host { color: var(--lariv-error, #f87272); }
-:host([checked]) { color: var(--lariv-success, #36d399); }`;
+    return `:host { color: inherit; font-style: italic; }
+:host([checked]) { color: inherit; font-weight: 700; }`;
   }
 }
 

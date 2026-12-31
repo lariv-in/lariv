@@ -12,16 +12,12 @@ class LarivInputPassword extends LarivInputText {
   controlStyle() {
     return `:host { min-width: 0; }
 [part="row"] { display: flex; width: 100%; min-width: 0; align-items: stretch; }
-[part="row"] ::slotted(input) { flex: 1; width: auto; min-width: 0; box-sizing: border-box; padding: 0 0.75rem; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 20%, transparent); border-radius: 0.25rem 0 0 0.25rem; background: var(--lariv-base-100, #fff); color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); font: inherit; font-size: 0.875rem; font-weight: 700; height: 2.5rem; box-shadow: 0 1px 0 color-mix(in srgb, var(--lariv-base-content, #18181b) 2%, transparent) inset, 0 -1px 0 rgb(255 255 255 / 0.1) inset; }
-:host-context([data-theme="dark"]) [part="row"] ::slotted(input) { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); background: var(--lariv-base-100, #1d232a); color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
-[part="row"] ::slotted(input:focus) { outline: 2px solid var(--lariv-primary, #422ad5); outline-offset: 2px; position: relative; z-index: 1; }
-:host-context([data-theme="dark"]) [part="row"] ::slotted(input:focus) { outline-color: var(--lariv-primary, #661ae6); }
+[part="row"] ::slotted(input) { flex: 1; width: auto; min-width: 0; box-sizing: border-box; padding: 0 0.75rem; border: 1px solid var(--lariv-color-3); border-radius: 0.25rem 0 0 0.25rem; background: var(--lariv-color-0); color: inherit; font: inherit; font-size: 0.875rem; font-weight: 700; height: 2.5rem; box-shadow: 0 1px 0 var(--lariv-color-1) inset, 0 -1px 0 color-mix(in oklab, var(--lariv-color-0) 10%, transparent) inset; }
+[part="row"] ::slotted(input:focus) { outline: 2px solid var(--lariv-selection-4); outline-offset: 2px; position: relative; z-index: 1; }
 [part="row"] ::slotted(input::-ms-reveal),
 [part="row"] ::slotted(input::-ms-clear) { display: none; }
-[part="toggle"] { display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; width: 2.5rem; height: 2.5rem; margin-inline-start: -1px; padding: 0; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 20%, transparent); border-radius: 0 0.25rem 0.25rem 0; background: var(--lariv-base-200, #f2f2f2); color: var(--lariv-base-content, #18181b); font: inherit; cursor: pointer; }
-:host-context([data-theme="dark"]) [part="toggle"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); background: var(--lariv-base-200, #191e24); color: var(--lariv-base-content, #a6adbb); }
-[part="toggle"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, var(--lariv-base-200, #f2f2f2)); }
-:host-context([data-theme="dark"]) [part="toggle"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 10%, var(--lariv-base-200, #191e24)); }
+[part="toggle"] { display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; width: 2.5rem; height: 2.5rem; margin-inline-start: -1px; padding: 0; border: 1px solid var(--lariv-color-3); border-radius: 0 0.25rem 0.25rem 0; background: var(--lariv-color-1); color: var(--lariv-color-0-text); font: inherit; cursor: pointer; }
+[part="toggle"]:hover { background: color-mix(in oklab, var(--lariv-color-0-text) 10%, var(--lariv-color-1)); }
 [part="toggle"]:hover, [part="toggle"]:focus-visible { position: relative; z-index: 1; }
 [part="toggle"] lariv-icon { width: 1.25rem; height: 1.25rem; }`;
   }

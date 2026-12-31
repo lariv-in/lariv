@@ -22,14 +22,12 @@ class LarivTableButtonFilter extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>
 :host { display: inline-block; position: relative; flex: none; font-family: Satoshi, sans-serif; }
 [part="menu"] { position: relative; }
-[part="button"] { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; list-style: none; cursor: pointer; border-radius: 0.25rem; border: 1px solid color-mix(in srgb, var(--lariv-primary, #422ad5) 92%, black); background: var(--lariv-primary, #422ad5); color: var(--lariv-primary-content, #e0e7ff); }
-:host-context([data-theme="dark"]) [part="button"] { background: var(--lariv-primary, #661ae6); border-color: var(--lariv-primary, #661ae6); }
+[part="button"] { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; list-style: none; cursor: pointer; border-radius: 0.25rem; border: 1px solid var(--lariv-selection-6); background: var(--lariv-selection-4); color: var(--lariv-selection-4-text); }
 [part="button"]::-webkit-details-marker { display: none; }
 [part="button"]::marker { content: ""; }
-[part="button"]:hover { background: color-mix(in srgb, var(--lariv-primary, #422ad5) 90%, black); }
-[part="panel"] { display: none; position: fixed; z-index: 50; flex-direction: column; align-items: stretch; gap: 0.75rem; width: min(36rem, calc(100vw - 2rem)); box-sizing: border-box; background: var(--lariv-base-100, #fff); border: 1px solid var(--lariv-base-300, #eeeeee); border-radius: 0.5rem; padding: 1rem; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1); }
+[part="button"]:hover { background: var(--lariv-selection-6); }
+[part="panel"] { display: none; position: fixed; z-index: 50; flex-direction: column; align-items: stretch; gap: 0.75rem; width: min(36rem, calc(100vw - 2rem)); box-sizing: border-box; background: var(--lariv-color-0); border: 1px solid var(--lariv-color-2); border-radius: 0.5rem; padding: 1rem; box-shadow: 0 20px 25px -5px color-mix(in oklab, var(--lariv-color-20) 10%, transparent), 0 8px 10px -6px color-mix(in oklab, var(--lariv-color-20) 10%, transparent); }
 [part="menu"][open] [part="panel"] { display: flex; }
-:host-context([data-theme="dark"]) [part="panel"] { background: var(--lariv-base-100, #1d232a); border-color: var(--lariv-base-300, #15191e); color: var(--lariv-base-content, #a6adbb); }
 [part="bar"] { display: flex; gap: 0.5rem; align-items: center; }
 </style>
 <details part="menu">

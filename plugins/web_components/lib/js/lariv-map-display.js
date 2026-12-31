@@ -1,4 +1,5 @@
 import { LarivMapBase, frameMap, num, syncZone, validPoint } from "./lariv-map-base.js";
+import { priorityHex } from "./lariv-theme.js";
 
 // Read-only map of one location.
 //
@@ -89,7 +90,7 @@ export class LarivMapDisplay extends LarivMapBase {
     const meters = center ? this.#range() : null;
 
     this.#centerMarker = this.#place(this.#centerMarker, center, {}, this.getAttribute("label"));
-    this.#userMarker = this.#place(this.#userMarker, other, { color: "#dc2626" }, this.getAttribute("user-label"));
+    this.#userMarker = this.#place(this.#userMarker, other, { color: priorityHex(4, "danger") }, this.getAttribute("user-label"));
 
     if (this.styleLoaded) {
       syncZone(map, center?.[0] ?? null, center?.[1] ?? null, meters);

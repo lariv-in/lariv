@@ -35,7 +35,7 @@ func formatDeleteWebsiteRouteHITL(ctx context.Context, app *core.App, args []any
 		)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, `<div style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.75rem;"><div style="font-weight:600;color:var(--lariv-error,#ef4444);">Delete website route #%d</div><div style="opacity:0.85;">Removes the URL mapping without deleting the page VNode.</div>`, id)
+	fmt.Fprintf(&b, `<div style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.75rem;"><div style="font-weight:600;color: inherit; font-weight: 700;">Delete website route #%d</div><div style="opacity:0.85;">Removes the URL mapping without deleting the page VNode.</div>`, id)
 	for _, r := range rows {
 		if r[1] == "" {
 			continue

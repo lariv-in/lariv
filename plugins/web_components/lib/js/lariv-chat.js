@@ -80,12 +80,8 @@ class LarivChat extends HTMLElement {
   min-height: 0;
   overflow: hidden;
   font-family: Satoshi, sans-serif;
-  color: var(--lariv-base-content, #18181b);
-  background: var(--lariv-base-100, #fff);
-}
-:host-context([data-theme="dark"]) {
-  color: var(--lariv-base-content, #a6adbb);
-  background: var(--lariv-base-100, #1d232a);
+  color: var(--lariv-color-0-text);
+  background: var(--lariv-color-0);
 }
 [hidden] { display: none !important; }
 [part="header"] {
@@ -95,10 +91,7 @@ class LarivChat extends HTMLElement {
   justify-content: space-between;
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--lariv-base-300, #e5e7eb);
-}
-:host-context([data-theme="dark"]) [part="header"] {
-  border-bottom-color: var(--lariv-base-300, #15191e);
+  border-bottom: 1px solid var(--lariv-color-4);
 }
 [part="title"] {
   font-size: 0.875rem;
@@ -136,15 +129,11 @@ class LarivChat extends HTMLElement {
 [part="composer"] {
   flex: none;
   padding: 0.625rem 0.75rem;
-  border-top: 1px solid var(--lariv-base-300, #e5e7eb);
+  border-top: 1px solid var(--lariv-color-4);
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  background: var(--lariv-base-100, #fff);
-}
-:host-context([data-theme="dark"]) [part="composer"] {
-  border-top-color: var(--lariv-base-300, #15191e);
-  background: var(--lariv-base-100, #1d232a);
+  background: var(--lariv-color-2);
 }
 [part="status"] {
   font-size: 0.75rem;
@@ -157,17 +146,13 @@ class LarivChat extends HTMLElement {
   width: 100%;
   box-sizing: border-box;
   padding: 0.5rem 0.625rem;
-  border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 20%, transparent);
+  border: 1px solid var(--lariv-color-3);
   border-radius: 0.375rem;
-  background: var(--lariv-base-100, #fff);
-  color: inherit;
+  background: var(--lariv-color-1);
+  color: var(--lariv-color-1-text);
   font: inherit;
   font-size: 0.875rem;
   resize: vertical;
-}
-:host-context([data-theme="dark"]) [part="input"] {
-  background: var(--lariv-base-100, #1d232a);
-  border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent);
 }
 [part="attachments"] {
   display: flex;
@@ -188,7 +173,8 @@ class LarivChat extends HTMLElement {
   border-radius: 0.5rem;
   font-size: 0.875rem;
   line-height: 1.45;
-  background: color-mix(in srgb, var(--lariv-base-content, #18181b) 8%, transparent);
+  background: var(--lariv-color-3);
+  color: var(--lariv-color-3-text);
   white-space: pre-wrap;
 }
 .msg-assistant {
@@ -203,7 +189,7 @@ class LarivChat extends HTMLElement {
   font-size: 0.75rem;
   padding: 0.125rem 0.5rem;
   border-radius: 9999px;
-  border: 1px solid var(--lariv-base-300, #e5e7eb);
+  border: 1px solid var(--lariv-color-4);
   opacity: 0.85;
 }
 .chip-remove {
@@ -232,7 +218,7 @@ class LarivChat extends HTMLElement {
   margin: 0.375rem 0;
   padding: 0.5rem;
   border-radius: 0.375rem;
-  border: 1px solid var(--lariv-base-300, #e5e7eb);
+  border: 1px solid var(--lariv-color-4);
   font-size: 0.8125rem;
   box-sizing: border-box;
 }
@@ -522,7 +508,7 @@ class LarivChat extends HTMLElement {
     summary.style.cssText = "cursor:pointer;font-size:0.75rem;opacity:0.7;";
     summary.textContent = "Work";
     const body = document.createElement("div");
-    body.style.cssText = "padding:0.375rem 0 0 0.5rem;display:flex;flex-direction:column;gap:0.375rem;border-left:2px solid var(--lariv-base-300, #e5e7eb);";
+    body.style.cssText = "padding:0.375rem 0 0 0.5rem;display:flex;flex-direction:column;gap:0.375rem;border-left:2px solid var(--lariv-color-4);";
     details.append(summary, body);
     this._transcript.insertBefore(details, this._liveArea);
     this._workDetails = details;
@@ -601,7 +587,7 @@ class LarivChat extends HTMLElement {
       const payloadStr = this.formatPayload(rawPayload);
       if (payloadStr) {
         const pre = document.createElement("pre");
-        pre.style.cssText = "white-space:pre-wrap;word-break:break-word;margin:0;padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-base-300, #e5e7eb);font-size:0.75rem;overflow-x:auto;";
+        pre.style.cssText = "white-space:pre-wrap;word-break:break-word;margin:0;padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-color-4);font-size:0.75rem;overflow-x:auto;";
         pre.textContent = payloadStr;
         body.appendChild(pre);
       }
@@ -630,7 +616,7 @@ class LarivChat extends HTMLElement {
     const container = this.ensureWorkGroup() || this._hitlArea;
     const box = document.createElement("div");
     box.setAttribute("data-hitl-card", p.id || "");
-    box.style.cssText = "border-radius:0.375rem;border:1px solid color-mix(in srgb, var(--lariv-warning, #f59e0b) 50%, transparent);background:color-mix(in srgb, var(--lariv-warning, #f59e0b) 10%, transparent);padding:0.5rem;display:flex;flex-direction:column;gap:0.5rem;";
+    box.style.cssText = "border-radius:0.375rem;border:1px solid var(--lariv-danger-5);background:var(--lariv-danger-3);padding:0.5rem;display:flex;flex-direction:column;gap:0.5rem;";
     const header = document.createElement("div");
     header.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:0.5rem;";
     const title = document.createElement("div");
@@ -644,14 +630,14 @@ class LarivChat extends HTMLElement {
     const hasHTML = typeof p.html === "string" && p.html !== "";
     const pre = document.createElement("pre");
     pre.setAttribute("data-hitl-raw", "");
-    pre.style.cssText = "white-space:pre-wrap;word-break:break-word;margin:0;padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-base-300, #e5e7eb);font-size:0.75rem;overflow-x:auto;";
+    pre.style.cssText = "white-space:pre-wrap;word-break:break-word;margin:0;padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-color-4);font-size:0.75rem;overflow-x:auto;";
     pre.textContent = this.formatPayload(p.args);
 
     const bodyNodes = [];
     if (hasHTML) {
       const htmlBox = document.createElement("div");
       htmlBox.setAttribute("data-hitl-html", "");
-      htmlBox.style.cssText = "padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-base-300, #e5e7eb);font-size:0.75rem;background:var(--lariv-base-100, #fff);";
+      htmlBox.style.cssText = "padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-color-4);font-size:0.75rem;background:var(--lariv-color-2);";
       fragmentFromResponse(200, p.html).then(({ nodes }) => {
         htmlBox.replaceChildren(...nodes);
       });
@@ -661,7 +647,7 @@ class LarivChat extends HTMLElement {
       toggle.type = "button";
       toggle.setAttribute("data-hitl-toggle", "");
       toggle.textContent = "Raw JSON";
-      toggle.style.cssText = "height:1.5rem;padding:0 0.5rem;border:1px solid var(--lariv-base-300, #e5e7eb);border-radius:0.25rem;background:transparent;color:inherit;font:inherit;font-size:0.6875rem;font-weight:500;cursor:pointer;flex:none;";
+      toggle.style.cssText = "height:1.5rem;padding:0 0.5rem;border:1px solid var(--lariv-color-4);border-radius:0.25rem;background:transparent;color:inherit;font:inherit;font-size:0.6875rem;font-weight:500;cursor:pointer;flex:none;";
       toggle.addEventListener("click", () => {
         const showingRaw = !pre.hidden;
         pre.hidden = showingRaw;
@@ -679,7 +665,7 @@ class LarivChat extends HTMLElement {
     const approve = document.createElement("button");
     approve.type = "button";
     approve.textContent = "Run";
-    approve.style.cssText = "height:1.75rem;padding:0 0.75rem;border:none;border-radius:0.25rem;background:var(--lariv-primary, #422ad5);color:var(--lariv-primary-content, #fff);font:inherit;font-size:0.75rem;font-weight:600;cursor:pointer;";
+    approve.style.cssText = "height:1.75rem;padding:0 0.75rem;border:none;border-radius:0.25rem;background:var(--lariv-selection-6);color:var(--lariv-selection-6-text);font:inherit;font-size:0.75rem;font-weight:600;cursor:pointer;";
     approve.addEventListener("click", () => {
       if (this._ws && this._ws.readyState === WebSocket.OPEN) {
         this._ws.send(JSON.stringify({ hitl_id: p.id, hitl_approve: true }));
@@ -688,7 +674,7 @@ class LarivChat extends HTMLElement {
     const deny = document.createElement("button");
     deny.type = "button";
     deny.textContent = "Deny";
-    deny.style.cssText = "height:1.75rem;padding:0 0.75rem;border:1px solid var(--lariv-base-300, #e5e7eb);border-radius:0.25rem;background:transparent;color:inherit;font:inherit;font-size:0.75rem;font-weight:600;cursor:pointer;";
+    deny.style.cssText = "height:1.75rem;padding:0 0.75rem;border:1px solid var(--lariv-color-4);border-radius:0.25rem;background:transparent;color:inherit;font:inherit;font-size:0.75rem;font-weight:600;cursor:pointer;";
     deny.addEventListener("click", () => {
       if (this._ws && this._ws.readyState === WebSocket.OPEN) {
         this._ws.send(JSON.stringify({ hitl_id: p.id, hitl_deny: true }));
@@ -748,12 +734,12 @@ class LarivChat extends HTMLElement {
 
     const hasHTML = typeof p.html === "string" && p.html !== "";
     const argsPre = document.createElement("pre");
-    argsPre.style.cssText = "white-space:pre-wrap;word-break:break-word;margin:0;padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-base-300, #e5e7eb);font-size:0.75rem;overflow-x:auto;";
+    argsPre.style.cssText = "white-space:pre-wrap;word-break:break-word;margin:0;padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-color-4);font-size:0.75rem;overflow-x:auto;";
     argsPre.textContent = this.formatPayload(p.args);
 
     if (hasHTML) {
       const htmlBox = document.createElement("div");
-      htmlBox.style.cssText = "padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-base-300, #e5e7eb);font-size:0.75rem;background:var(--lariv-base-100, #fff);";
+      htmlBox.style.cssText = "padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-color-4);font-size:0.75rem;background:var(--lariv-color-2);";
       fragmentFromResponse(200, p.html).then(({ nodes }) => {
         htmlBox.replaceChildren(...nodes);
       });
@@ -761,7 +747,7 @@ class LarivChat extends HTMLElement {
       const toggle = document.createElement("button");
       toggle.type = "button";
       toggle.textContent = "Raw JSON";
-      toggle.style.cssText = "height:1.375rem;padding:0 0.5rem;border:1px solid var(--lariv-base-300, #e5e7eb);border-radius:0.25rem;background:transparent;color:inherit;font:inherit;font-size:0.6875rem;font-weight:500;cursor:pointer;flex:none;";
+      toggle.style.cssText = "height:1.375rem;padding:0 0.5rem;border:1px solid var(--lariv-color-4);border-radius:0.25rem;background:transparent;color:inherit;font:inherit;font-size:0.6875rem;font-weight:500;cursor:pointer;flex:none;";
       toggle.addEventListener("click", () => {
         const showingRaw = !argsPre.hidden;
         argsPre.hidden = showingRaw;
@@ -786,13 +772,13 @@ class LarivChat extends HTMLElement {
 
       if (!p.approved || p.error) {
         const errBox = document.createElement("div");
-        errBox.style.cssText = "padding:0.375rem 0.5rem;border-radius:0.25rem;border:1px solid color-mix(in srgb, var(--lariv-error, #ef4444) 45%, transparent);background:color-mix(in srgb, var(--lariv-error, #ef4444) 8%, transparent);color:var(--lariv-error, #ef4444);font-size:0.75rem;";
+        errBox.style.cssText = "padding:0.375rem 0.5rem;border-radius:0.25rem;border:1px solid var(--lariv-danger-5);background:var(--lariv-danger-2);color:var(--lariv-danger-2-text);font-weight:700;font-size:0.75rem;";
         errBox.textContent = p.error || "action denied by user";
         respSection.appendChild(errBox);
       } else {
         const resStr = this.formatPayload(p.result);
         const resPre = document.createElement("pre");
-        resPre.style.cssText = "white-space:pre-wrap;word-break:break-word;margin:0;padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-base-300, #e5e7eb);font-size:0.75rem;overflow-x:auto;";
+        resPre.style.cssText = "white-space:pre-wrap;word-break:break-word;margin:0;padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-color-4);font-size:0.75rem;overflow-x:auto;";
         resPre.textContent = resStr || "null";
         respSection.appendChild(resPre);
       }
@@ -800,7 +786,7 @@ class LarivChat extends HTMLElement {
     }
 
     det.append(sum, body);
-    card.style.cssText = "border-radius:0.375rem;border:1px solid var(--lariv-base-300, #e5e7eb);padding:0.375rem 0.5rem;font-size:0.75rem;";
+    card.style.cssText = "border-radius:0.375rem;border:1px solid var(--lariv-color-4);padding:0.375rem 0.5rem;font-size:0.75rem;";
     card.replaceChildren(det);
   }
 

@@ -1,7 +1,14 @@
 package fragments
 
-templ InstallButton() {
-	<lariv-pwa-install hidden></lariv-pwa-install>
+templ InstallButton(scriptSrc string) {
+	<lariv-button icon="download" aria-label="Install app" title="Install app" shape="square" size="sm" hidden data-lariv-pwa-install></lariv-button>
+	if scriptSrc != "" {
+		if nonce := templ.GetNonce(ctx); nonce != "" {
+			<script type="module" src={ scriptSrc } nonce={ nonce }></script>
+		} else {
+			<script type="module" src={ scriptSrc }></script>
+		}
+	}
 }
 
 templ DefaultOffline() {

@@ -2097,14 +2097,14 @@ func OvertimeQueue(v OvertimeQueueView) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if v.Notice != "" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 168, "<div style=\"padding:.6rem .9rem;margin-bottom:.75rem;border-radius:.375rem;background:color-mix(in srgb, var(--lariv-primary,#2563eb) 12%, transparent);border:1px solid var(--lariv-primary,#2563eb);font-size:.875rem;\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 168, "<div style=\"padding:.6rem .9rem;margin-bottom:.75rem;border-radius:.375rem;background:var(--lariv-selection-1);border:1px solid var(--lariv-selection-4);font-size:.875rem;\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var98 string
 			templ_7745c5c3_Var98, templ_7745c5c3_Err = templ.JoinStringErrs(v.Notice)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `plugins/hr_overtime/lib/fragments/pages.templ`, Line: 532, Col: 231}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `plugins/hr_overtime/lib/fragments/pages.templ`, Line: 532, Col: 186}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var98))
 			if templ_7745c5c3_Err != nil {

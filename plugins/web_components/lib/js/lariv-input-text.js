@@ -50,16 +50,12 @@ export class LarivInputText extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; margin-block: 0.25rem; color: var(--lariv-base-content, #18181b); font: inherit; font-family: Satoshi, sans-serif; }
+:host { display: block; margin-block: 0.25rem; color: var(--lariv-color-0-text); font: inherit; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
-label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; padding: 0; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }
-:host-context([data-theme="dark"]) label[part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
-[part="control"], ::slotted(input) { width: 100%; box-sizing: border-box; padding: 0 0.75rem; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 20%, transparent); border-radius: 0.25rem; background: var(--lariv-base-100, #fff); color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); font: inherit; font-size: 0.875rem; font-weight: 700; height: 2.5rem; box-shadow: 0 1px 0 color-mix(in srgb, var(--lariv-base-content, #18181b) 2%, transparent) inset, 0 -1px 0 rgb(255 255 255 / 0.1) inset; }
-:host-context([data-theme="dark"]) [part="control"], :host-context([data-theme="dark"]) ::slotted(input) { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); background: var(--lariv-base-100, #1d232a); color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
-[part="control"]:focus, ::slotted(input:focus) { outline: 2px solid var(--lariv-primary, #422ad5); outline-offset: 2px; }
-:host-context([data-theme="dark"]) [part="control"]:focus, :host-context([data-theme="dark"]) ::slotted(input:focus) { outline-color: var(--lariv-primary, #661ae6); }
-[part="error"] { color: var(--lariv-error, #f87272); font-size: 0.875rem; }
+label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; padding: 0; color: inherit; }
+[part="control"], ::slotted(input) { width: 100%; box-sizing: border-box; padding: 0 0.75rem; border: 1px solid var(--lariv-color-3); border-radius: 0.25rem; background: var(--lariv-color-0); color: inherit; font: inherit; font-size: 0.875rem; font-weight: 700; height: 2.5rem; box-shadow: 0 1px 0 var(--lariv-color-1) inset, 0 -1px 0 color-mix(in oklab, var(--lariv-color-0) 10%, transparent) inset; }
+[part="control"]:focus, ::slotted(input:focus) { outline: 2px solid var(--lariv-selection-4); outline-offset: 2px; }
+[part="error"] { color: inherit; font-weight: 700; font-size: 0.875rem; }
 ${this.controlStyle()}
 </style>
 <label part="label"></label>

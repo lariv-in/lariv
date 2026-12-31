@@ -39,16 +39,13 @@ const HOST_STYLE = `
 :host {
   display: block;
   margin-block: 0.25rem;
-  color: var(--lariv-base-content, #18181b);
+  color: var(--lariv-color-0-text);
   font: inherit;
   font-family: Satoshi, sans-serif;
 }
 :host([hidden]) { display: none; }
 :host([no-tabs]) [part="mode-toggle"] { display: none; }
 :host([no-tabs]) [part="header"]:has(label[part="label"]:empty) { display: none; }
-:host-context([data-theme="dark"]) {
-  color: var(--lariv-base-content, #a6adbb);
-}
 [part="header"] {
   display: flex;
   align-items: center;
@@ -67,44 +64,30 @@ label[part="label"] {
   font-size: 0.875rem;
   font-weight: 700;
   padding: 0;
-  color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent);
+  color: inherit; font-style: italic;
 }
 label[part="label"]:empty { display: none; }
-:host-context([data-theme="dark"]) label[part="label"] {
-  color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent);
-}
 [part="mode-toggle"] {
   display: inline-flex;
   align-items: center;
-  border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 15%, transparent);
+  border: 1px solid var(--lariv-color-2);
   border-radius: 0.25rem;
   overflow: hidden;
-  background: var(--lariv-base-200, #f4f4f5);
-}
-:host-context([data-theme="dark"]) [part="mode-toggle"] {
-  border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent);
-  background: var(--lariv-base-200, #191e24);
+  background: var(--lariv-color-1);
 }
 [part="mode-toggle"] button {
   border: 0;
   background: transparent;
-  color: color-mix(in srgb, var(--lariv-base-content, #18181b) 70%, transparent);
+  color: inherit; font-style: italic;
   font: inherit;
   font-size: 0.75rem;
   font-weight: 600;
   padding: 0.25rem 0.625rem;
   cursor: pointer;
 }
-:host-context([data-theme="dark"]) [part="mode-toggle"] button {
-  color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 70%, transparent);
-}
 [part="mode-toggle"] button[aria-pressed="true"] {
-  background: var(--lariv-base-100, #fff);
-  color: var(--lariv-primary, #422ad5);
-}
-:host-context([data-theme="dark"]) [part="mode-toggle"] button[aria-pressed="true"] {
-  background: var(--lariv-base-100, #1d232a);
-  color: var(--lariv-primary, #661ae6);
+  background: var(--lariv-color-0);
+  color: inherit; text-decoration: underline;
 }
 [part="control"] {
   width: 100%;
@@ -113,14 +96,10 @@ label[part="label"]:empty { display: none; }
   flex-direction: column;
   min-height: 12rem;
   border-radius: 0.25rem;
-  background: var(--lariv-base-100, #fff);
-  color: var(--lariv-base-content, #18181b);
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--lariv-base-content, #18181b) 2%, transparent) inset,
-              0 -1px 0 rgb(255 255 255 / 0.1) inset;
-}
-:host-context([data-theme="dark"]) [part="control"] {
-  background: var(--lariv-base-100, #1d232a);
-  color: var(--lariv-base-content, #a6adbb);
+  background: var(--lariv-color-0);
+  color: var(--lariv-color-0-text);
+  box-shadow: 0 1px 0 var(--lariv-color-1) inset,
+              0 -1px 0 color-mix(in oklab, var(--lariv-color-0) 10%, transparent) inset;
 }
 [part="editor"],
 [part="source"] {
@@ -150,12 +129,8 @@ label[part="label"]:empty { display: none; }
 }
 [part="source"] .cm-gutters {
   background: transparent;
-  border-right: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 10%, transparent);
-  color: color-mix(in srgb, var(--lariv-base-content, #18181b) 45%, transparent);
-}
-:host-context([data-theme="dark"]) [part="source"] .cm-gutters {
-  border-right-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 15%, transparent);
-  color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 45%, transparent);
+  border-right: 1px solid var(--lariv-color-1);
+  color: inherit; font-style: italic;
 }
 [part="source"] .cm-content {
   padding: 0.625rem 0.5rem;
@@ -180,7 +155,7 @@ label[part="label"]:empty { display: none; }
 }
 .error {
   margin: 0.375rem 0 0;
-  color: #b91c1c;
+  color: inherit; font-weight: 700;
   font-size: 0.875rem;
   white-space: pre-wrap;
 }

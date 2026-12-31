@@ -54,6 +54,41 @@ Address = "0.0.0.0:42069"
 
 [web_components]
 defaultCountry = "IN"
+# Optional priority-based theming (any CSS color format: #hex, rgb(), hsl(), oklch(), oklab(), named colors;
+# increments are % per whole-number priority step):
+# lightColor = "oklab(0.9950 0.0000 0.0000)"
+# darkColor = "oklab(0.2533 -0.0048 -0.0152)"
+# accentColor = "oklab(0.6200 -0.0030 -0.0100)"
+# lightPriorityIncrement = 5
+# darkPriorityIncrement = 5
+#
+# [web_components.danger]
+# lightColor = "oklab(0.9400 0.0300 0.0120)"
+# darkColor = "oklab(0.2800 0.0950 0.0450)"
+# accentColor = "oklab(0.6200 0.2200 0.1100)"
+# # lightPriorityIncrement / darkPriorityIncrement optional (fall back to top-level)
+#
+# [web_components.success]
+# lightColor = "oklab(0.9400 -0.0350 0.0200)"
+# darkColor = "oklab(0.2700 -0.0750 0.0450)"
+# accentColor = "oklab(0.6300 -0.1550 0.0950)"
+#
+# [web_components.selection]
+# lightColor = "oklab(0.9350 0.0050 -0.0400)"
+# darkColor = "oklab(0.2600 0.0450 -0.1450)"
+# accentColor = "oklab(0.5500 0.0850 -0.2200)"
+#
+# [web_components.texture]
+# preset = "paper"          # "none" | "paper" | "noise" | "linen" | "dots" | "grid" | "ruled" | "custom"
+# opacity = 0.12            # 0..1 (0.06–0.15 keeps text contrast crisp)
+# scale = 1.0               # tile size multiplier (1.0 = native 1:1 toroidal tile)
+# blendMode = "overlay"     # optional; auto multiply (light) / screen (dark) if omitted
+# frequency = 0.65          # grain frequency for "paper" / "noise"
+# octaves = 4               # detail level (1–5)
+# tileSize = 256            # px (16–1024)
+# seed = 1                  # reproducible grain pattern
+# surfaces = ["background"] # "background", "tables", "left-sidebar", "right-sidebar", "topbar", or "all"
+# css = "url('/static/paper.png')" # required only for preset = "custom"
 
 [users]
 # Optional: leave empty to generate ephemeral keys per process in dev.

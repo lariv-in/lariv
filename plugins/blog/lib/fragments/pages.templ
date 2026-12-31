@@ -117,7 +117,7 @@ templ PostDetailPage(v PostDetailView) {
 			<lariv-field-text label="Updated">{ v.UpdatedAt }</lariv-field-text>
 			if v.ContentHTML != "" {
 				<lariv-label-newline title="Preview">
-					<div style="padding: 1rem; border: 1px solid var(--lariv-border, #e5e7eb); border-radius: 0.5rem;">
+					<div style="padding: 1rem; border: 1px solid var(--lariv-color-2); border-radius: 0.5rem;">
 						@templ.Raw(v.ContentHTML)
 					</div>
 				</lariv-label-newline>

@@ -431,7 +431,7 @@ func entryCard(name, title, warning string, danger bool) func(context.Context, *
 func card(title, warning string, rows [][2]string, danger bool) templ.Component {
 	color := ""
 	if danger {
-		color = `color:var(--lariv-error,#ef4444);`
+		color = `color: inherit; font-weight: 700;`
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, `<div style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.75rem;"><div style="font-weight:600;%s">%s</div>`, color, html.EscapeString(title))

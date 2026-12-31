@@ -519,7 +519,7 @@ func installHITLBindings(app *core.App) error {
 
 func deleteCard(title string, rows [][2]string) templ.Component {
 	var b strings.Builder
-	fmt.Fprintf(&b, `<div style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.75rem;"><div style="font-weight:600;color:var(--lariv-error,#ef4444);">%s</div>`, html.EscapeString(title))
+	fmt.Fprintf(&b, `<div style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.75rem;"><div style="font-weight:600;color: inherit; font-weight: 700;">%s</div>`, html.EscapeString(title))
 	for _, r := range rows {
 		if r[1] == "" {
 			continue

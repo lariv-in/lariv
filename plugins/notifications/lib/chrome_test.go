@@ -19,14 +19,17 @@ func TestSignedInTopbarRendersPermissionButton(t *testing.T) {
 		return 7, "admin", false, true
 	})
 	out := renderTopbar(t, app)
-	if !strings.Contains(out, `<lariv-notifications-button hidden></lariv-notifications-button>`) {
+	if !strings.Contains(out, `<lariv-button icon="bell" aria-label="Enable notifications" title="Enable notifications" shape="square" size="sm" hidden data-lariv-notifications-button></lariv-button>`) {
 		t.Fatalf("signed-in topbar missing permission button:\n%s", out)
 	}
 	if strings.Contains(out, "<button") {
 		t.Fatalf("permission control must be a lariv component, not a button tag:\n%s", out)
 	}
-	if !strings.Contains(out, `lariv-runtime.js?v=`) || !strings.Contains(out, `"lariv-notifications-button"`) {
+	if !strings.Contains(out, `lariv-runtime.js?v=`) || !strings.Contains(out, `"lariv-notifications-init"`) {
 		t.Fatalf("document missing runtime script or component version:\n%s", out)
+	}
+	if !strings.Contains(out, `/web-components/lariv-notifications-init.js?v=`) {
+		t.Fatalf("signed-in topbar missing notifications init script:\n%s", out)
 	}
 }
 
@@ -36,7 +39,7 @@ func TestGuestTopbarOmitsPermissionButton(t *testing.T) {
 		return 0, "", false, false
 	})
 	out := renderTopbar(t, app)
-	if strings.Contains(out, "<lariv-notifications-button") {
+	if strings.Contains(out, "data-lariv-notifications-button") {
 		t.Fatalf("guest topbar included the permission button:\n%s", out)
 	}
 }
@@ -50,15 +53,14 @@ func TestPermissionButtonRequestsNotificationPermission(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FromApp: %v", err)
 	}
-	source := reg[notificationsButtonTag].Source
+	source := reg[notificationsInitTag].Source
 	for _, want := range []string{
-		`import { LarivButtonSubmit } from "./lariv-button-submit.js"`,
-		"extends LarivButtonSubmit",
+		`[data-lariv-notifications-button]`,
 		"Notification.requestPermission",
 		"lariv:notifications-permission",
 	} {
 		if !strings.Contains(source, want) {
-			t.Fatalf("component source missing %q", want)
+			t.Fatalf("script source missing %q", want)
 		}
 	}
 }

@@ -1,5 +1,12 @@
 package fragments
 
-templ Button() {
-	<lariv-location-button hidden></lariv-location-button>
+templ Button(scriptSrc string) {
+	<lariv-button icon="map-pin" aria-label="Enable location" title="Enable location" shape="square" size="sm" hidden data-lariv-location-button></lariv-button>
+	if scriptSrc != "" {
+		if nonce := templ.GetNonce(ctx); nonce != "" {
+			<script type="module" src={ scriptSrc } nonce={ nonce }></script>
+		} else {
+			<script type="module" src={ scriptSrc }></script>
+		}
+	}
 }

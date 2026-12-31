@@ -81,7 +81,7 @@ func ToolErrorView(errMsg string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div style=\"padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid color-mix(in srgb, var(--lariv-error, #ef4444) 45%, transparent); background: color-mix(in srgb, var(--lariv-error, #ef4444) 8%, transparent); color: var(--lariv-error, #ef4444); font-size: 0.75rem;\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div style=\"padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-danger-3); background: var(--lariv-danger-0); color: var(--lariv-danger-0-text); font-weight: 700; font-size: 0.75rem;\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -375,12 +375,12 @@ func ToolAttachedFiles(files []AttachedFileRow) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "<div style=\"overflow-x: auto;\"><table style=\"width: 100%; border-collapse: collapse; font-size: 0.75rem;\"><thead><tr style=\"border-bottom: 1px solid var(--lariv-base-300, #e5e7eb); text-align: left;\"><th style=\"padding: 0.25rem 0.375rem;\">Name</th><th style=\"padding: 0.25rem 0.375rem;\">MIME Type</th><th style=\"padding: 0.25rem 0.375rem;\">ID</th></tr></thead> <tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "<div style=\"overflow-x: auto;\"><table style=\"width: 100%; border-collapse: collapse; font-size: 0.75rem;\"><thead><tr style=\"border-bottom: 1px solid var(--lariv-color-2); text-align: left;\"><th style=\"padding: 0.25rem 0.375rem;\">Name</th><th style=\"padding: 0.25rem 0.375rem;\">MIME Type</th><th style=\"padding: 0.25rem 0.375rem;\">ID</th></tr></thead> <tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, f := range files {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "<tr style=\"border-bottom: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);\"><td style=\"padding: 0.25rem 0.375rem;\"><a href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "<tr style=\"border-bottom: 1px solid var(--lariv-color-2);\"><td style=\"padding: 0.25rem 0.375rem;\"><a href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -393,7 +393,7 @@ func ToolAttachedFiles(files []AttachedFileRow) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "\" style=\"color: var(--lariv-primary, #422ad5); text-decoration: underline;\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 29, "\" style=\"color: inherit; text-decoration: underline; text-decoration: underline;\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -488,14 +488,14 @@ func ToolDownloadFileArgs(rawURL string, destPath string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: var(--lariv-primary, #422ad5); text-decoration: underline; word-break: break-all;\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: inherit; text-decoration: underline; text-decoration: underline; word-break: break-all;\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var23 string
 		templ_7745c5c3_Var23, templ_7745c5c3_Err = templ.JoinStringErrs(rawURL)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 161, Col: 184}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 161, Col: 190}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var23))
 		if templ_7745c5c3_Err != nil {
@@ -552,7 +552,7 @@ func ToolDownloadFileResult(id int64, vnodePath string, sizeText string, href st
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "\" style=\"color: var(--lariv-primary, #422ad5); text-decoration: underline;\"><code>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 39, "\" style=\"color: inherit; text-decoration: underline; text-decoration: underline;\"><code>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -636,14 +636,14 @@ func ToolGoogleSearchArgs(query string, num int) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<div style=\"display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; font-size: 0.75rem;\"><span style=\"opacity: 0.7;\">Query:</span> <span style=\"padding: 0.125rem 0.375rem; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #e5e7eb); font-weight: 500;\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 47, "<div style=\"display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; font-size: 0.75rem;\"><span style=\"opacity: 0.7;\">Query:</span> <span style=\"padding: 0.125rem 0.375rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); font-weight: 500;\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var31 string
 		templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(query)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 193, Col: 143}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 193, Col: 133}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var31))
 		if templ_7745c5c3_Err != nil {
@@ -708,7 +708,7 @@ func ToolGoogleSearchResult(items []GoogleSearchResultRow) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			for _, item := range items {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 54, "<div style=\"padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #e5e7eb); display: flex; flex-direction: column; gap: 0.125rem;\"><a href=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 54, "<div style=\"padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); display: flex; flex-direction: column; gap: 0.125rem;\"><a href=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -721,7 +721,7 @@ func ToolGoogleSearchResult(items []GoogleSearchResultRow) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: var(--lariv-primary, #422ad5); font-weight: 600; text-decoration: underline;\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: inherit; text-decoration: underline; font-weight: 600; text-decoration: underline;\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -832,14 +832,14 @@ func ToolReadWebpageArgs(rawURL string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: var(--lariv-primary, #422ad5); text-decoration: underline; word-break: break-all;\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 64, "\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: inherit; text-decoration: underline; text-decoration: underline; word-break: break-all;\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var41 string
 		templ_7745c5c3_Var41, templ_7745c5c3_Err = templ.JoinStringErrs(rawURL)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 229, Col: 183}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 229, Col: 189}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var41))
 		if templ_7745c5c3_Err != nil {
@@ -888,14 +888,14 @@ func ToolReadWebpageResult(rawURL string, text string) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: var(--lariv-primary, #422ad5); text-decoration: underline; word-break: break-all;\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 68, "\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: inherit; text-decoration: underline; text-decoration: underline; word-break: break-all;\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var44 string
 			templ_7745c5c3_Var44, templ_7745c5c3_Err = templ.JoinStringErrs(rawURL)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 238, Col: 185}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 238, Col: 191}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var44))
 			if templ_7745c5c3_Err != nil {
@@ -907,14 +907,14 @@ func ToolReadWebpageResult(rawURL string, text string) templ.Component {
 			}
 		}
 		if text != "" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "<div style=\"white-space: pre-wrap; word-break: break-word; line-height: 1.45; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #e5e7eb); max-height: 20rem; overflow-y: auto;\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 70, "<div style=\"white-space: pre-wrap; word-break: break-word; line-height: 1.45; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); max-height: 20rem; overflow-y: auto;\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var45 string
 			templ_7745c5c3_Var45, templ_7745c5c3_Err = templ.JoinStringErrs(text)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 242, Col: 225}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 242, Col: 215}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var45))
 			if templ_7745c5c3_Err != nil {
@@ -961,12 +961,12 @@ func ToolListScriptEnv(rows []ScriptEnvRow) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, "<div style=\"overflow-x: auto; max-height: 20rem; overflow-y: auto;\"><table style=\"width: 100%; border-collapse: collapse; font-size: 0.75rem;\"><thead><tr style=\"border-bottom: 1px solid var(--lariv-base-300, #e5e7eb); text-align: left;\"><th style=\"padding: 0.25rem 0.375rem;\">Binding</th><th style=\"padding: 0.25rem 0.375rem;\">Documentation</th></tr></thead> <tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 75, "<div style=\"overflow-x: auto; max-height: 20rem; overflow-y: auto;\"><table style=\"width: 100%; border-collapse: collapse; font-size: 0.75rem;\"><thead><tr style=\"border-bottom: 1px solid var(--lariv-color-2); text-align: left;\"><th style=\"padding: 0.25rem 0.375rem;\">Binding</th><th style=\"padding: 0.25rem 0.375rem;\">Documentation</th></tr></thead> <tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, r := range rows {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "<tr style=\"border-bottom: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);\"><td style=\"padding: 0.25rem 0.375rem; white-space: nowrap; vertical-align: top;\"><code>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 76, "<tr style=\"border-bottom: 1px solid var(--lariv-color-2);\"><td style=\"padding: 0.25rem 0.375rem; white-space: nowrap; vertical-align: top;\"><code>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1085,14 +1085,14 @@ func ToolGetScriptEnvResult(name string, doc string) templ.Component {
 			}
 		}
 		if doc != "" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 85, "<div style=\"white-space: pre-wrap; word-break: break-word; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #e5e7eb); line-height: 1.4;\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 85, "<div style=\"white-space: pre-wrap; word-break: break-word; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); line-height: 1.4;\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var53 string
 			templ_7745c5c3_Var53, templ_7745c5c3_Err = templ.JoinStringErrs(doc)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 287, Col: 186}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 287, Col: 176}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var53))
 			if templ_7745c5c3_Err != nil {
@@ -1222,19 +1222,19 @@ func renderJSONTableNode(node JSONTableView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 97, "<div style=\"overflow-x: auto;\"><table style=\"width: 100%; border-collapse: collapse; font-size: 0.75rem; border: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 70%, transparent);\"><tbody>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 97, "<div style=\"overflow-x: auto;\"><table style=\"width: 100%; border-collapse: collapse; font-size: 0.75rem; border: 1px solid var(--lariv-color-2);\"><tbody>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				for i, k := range node.Keys {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 98, "<tr style=\"border-bottom: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);\"><th style=\"padding: 0.25rem 0.375rem; text-align: left; font-weight: 600; white-space: nowrap; vertical-align: top; width: 1%; background: color-mix(in srgb, var(--lariv-base-200, #f3f4f6) 55%, transparent); border-right: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);\"><code>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 98, "<tr style=\"border-bottom: 1px solid var(--lariv-color-2);\"><th style=\"padding: 0.25rem 0.375rem; text-align: left; font-weight: 600; white-space: nowrap; vertical-align: top; width: 1%; background: var(--lariv-color-1); border-right: 1px solid var(--lariv-color-2);\"><code>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var59 string
 					templ_7745c5c3_Var59, templ_7745c5c3_Err = templ.JoinStringErrs(k)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 319, Col: 320}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 319, Col: 226}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var59))
 					if templ_7745c5c3_Err != nil {
@@ -1265,7 +1265,7 @@ func renderJSONTableNode(node JSONTableView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 103, "<div style=\"overflow-x: auto;\"><table style=\"width: 100%; border-collapse: collapse; font-size: 0.75rem; border: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 70%, transparent);\"><thead><tr style=\"border-bottom: 1px solid var(--lariv-base-300, #e5e7eb); text-align: left; background: color-mix(in srgb, var(--lariv-base-200, #f3f4f6) 55%, transparent);\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 103, "<div style=\"overflow-x: auto;\"><table style=\"width: 100%; border-collapse: collapse; font-size: 0.75rem; border: 1px solid var(--lariv-color-2);\"><thead><tr style=\"border-bottom: 1px solid var(--lariv-color-2); text-align: left; background: var(--lariv-color-1);\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1293,7 +1293,7 @@ func renderJSONTableNode(node JSONTableView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 				for _, row := range node.Rows {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 107, "<tr style=\"border-bottom: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 107, "<tr style=\"border-bottom: 1px solid var(--lariv-color-2);\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -1328,19 +1328,19 @@ func renderJSONTableNode(node JSONTableView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			} else {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 113, "<div style=\"overflow-x: auto;\"><table style=\"width: 100%; border-collapse: collapse; font-size: 0.75rem; border: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 70%, transparent);\"><tbody>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 113, "<div style=\"overflow-x: auto;\"><table style=\"width: 100%; border-collapse: collapse; font-size: 0.75rem; border: 1px solid var(--lariv-color-2);\"><tbody>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				for i, item := range node.Values {
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 114, "<tr style=\"border-bottom: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);\"><th style=\"padding: 0.25rem 0.375rem; text-align: left; font-weight: 500; opacity: 0.7; white-space: nowrap; vertical-align: top; width: 1%; background: color-mix(in srgb, var(--lariv-base-200, #f3f4f6) 40%, transparent); border-right: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);\"><code>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 114, "<tr style=\"border-bottom: 1px solid var(--lariv-color-2);\"><th style=\"padding: 0.25rem 0.375rem; text-align: left; font-weight: 500; opacity: 0.7; white-space: nowrap; vertical-align: top; width: 1%; background: var(--lariv-color-1); border-right: 1px solid var(--lariv-color-2);\"><code>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var61 string
 					templ_7745c5c3_Var61, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", i))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 365, Col: 353}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 365, Col: 259}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var61))
 					if templ_7745c5c3_Err != nil {
@@ -1432,12 +1432,12 @@ func ToolListSkills(rows []SkillSummaryRow) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 122, "<div style=\"overflow-x: auto;\"><table style=\"width: 100%; border-collapse: collapse; font-size: 0.75rem;\"><thead><tr style=\"border-bottom: 1px solid var(--lariv-base-300, #e5e7eb); text-align: left;\"><th style=\"padding: 0.25rem 0.375rem;\">ID</th><th style=\"padding: 0.25rem 0.375rem;\">Name</th><th style=\"padding: 0.25rem 0.375rem;\">Description</th></tr></thead> <tbody>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 122, "<div style=\"overflow-x: auto;\"><table style=\"width: 100%; border-collapse: collapse; font-size: 0.75rem;\"><thead><tr style=\"border-bottom: 1px solid var(--lariv-color-2); text-align: left;\"><th style=\"padding: 0.25rem 0.375rem;\">ID</th><th style=\"padding: 0.25rem 0.375rem;\">Name</th><th style=\"padding: 0.25rem 0.375rem;\">Description</th></tr></thead> <tbody>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			for _, s := range rows {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 123, "<tr style=\"border-bottom: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);\"><td style=\"padding: 0.25rem 0.375rem;\"><code>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 123, "<tr style=\"border-bottom: 1px solid var(--lariv-color-2);\"><td style=\"padding: 0.25rem 0.375rem;\"><code>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1468,14 +1468,14 @@ func ToolListSkills(rows []SkillSummaryRow) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 126, "\" style=\"color: var(--lariv-primary, #422ad5); text-decoration: underline;\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 126, "\" style=\"color: inherit; text-decoration: underline; text-decoration: underline;\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					var templ_7745c5c3_Var66 string
 					templ_7745c5c3_Var66, templ_7745c5c3_Err = templ.JoinStringErrs(s.Name)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 407, Col: 125}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 407, Col: 131}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var66))
 					if templ_7745c5c3_Err != nil {
@@ -1566,7 +1566,7 @@ func ToolSkillIDArgs(id int64, href string) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 135, "\" style=\"color: var(--lariv-primary, #422ad5); text-decoration: underline;\"><code>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 135, "\" style=\"color: inherit; text-decoration: underline; text-decoration: underline;\"><code>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1627,7 +1627,7 @@ func ToolSkillDetail(v SkillDetailToolView) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 140, "<div style=\"display: flex; flex-direction: column; gap: 0.375rem; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #e5e7eb); font-size: 0.75rem;\"><div style=\"display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem;\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 140, "<div style=\"display: flex; flex-direction: column; gap: 0.375rem; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); font-size: 0.75rem;\"><div style=\"display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem;\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1645,14 +1645,14 @@ func ToolSkillDetail(v SkillDetailToolView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 142, "\" style=\"color: var(--lariv-primary, #422ad5); font-weight: 600; text-decoration: underline;\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 142, "\" style=\"color: inherit; text-decoration: underline; font-weight: 600; text-decoration: underline;\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var75 string
 			templ_7745c5c3_Var75, templ_7745c5c3_Err = templ.JoinStringErrs(v.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 438, Col: 138}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 438, Col: 144}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var75))
 			if templ_7745c5c3_Err != nil {
@@ -1718,7 +1718,7 @@ func ToolSkillDetail(v SkillDetailToolView) templ.Component {
 			}
 		}
 		if v.RenderedContent != "" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 150, "<div class=\"llm-md\" style=\"border-top: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 60%, transparent); padding-top: 0.375rem;\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 150, "<div class=\"llm-md\" style=\"border-top: 1px solid var(--lariv-color-2); padding-top: 0.375rem;\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1732,7 +1732,7 @@ func ToolSkillDetail(v SkillDetailToolView) templ.Component {
 			}
 		}
 		if len(v.Files) > 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 152, "<div style=\"border-top: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 60%, transparent); padding-top: 0.375rem; display: flex; flex-direction: column; gap: 0.125rem;\"><span style=\"opacity: 0.7;\">Linked Files:</span> ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 152, "<div style=\"border-top: 1px solid var(--lariv-color-2); padding-top: 0.375rem; display: flex; flex-direction: column; gap: 0.125rem;\"><span style=\"opacity: 0.7;\">Linked Files:</span> ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1750,7 +1750,7 @@ func ToolSkillDetail(v SkillDetailToolView) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 154, "\" style=\"color: var(--lariv-primary, #422ad5); text-decoration: underline;\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 154, "\" style=\"color: inherit; text-decoration: underline; text-decoration: underline;\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1820,7 +1820,7 @@ func ToolSkillMutationArgs(id int64, hasID bool, idHref string, name string, des
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 158, "<div style=\"display: flex; flex-direction: column; gap: 0.25rem; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #e5e7eb); font-size: 0.75rem;\"><div style=\"display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem;\"><strong>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 158, "<div style=\"display: flex; flex-direction: column; gap: 0.25rem; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); font-size: 0.75rem;\"><div style=\"display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem;\"><strong>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -1852,7 +1852,7 @@ func ToolSkillMutationArgs(id int64, hasID bool, idHref string, name string, des
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 161, "\" style=\"color: var(--lariv-primary, #422ad5); text-decoration: underline;\"><code>#")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 161, "\" style=\"color: inherit; text-decoration: underline; text-decoration: underline;\"><code>#")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -1913,7 +1913,7 @@ func ToolSkillMutationArgs(id int64, hasID bool, idHref string, name string, des
 			}
 		}
 		if renderedContent != "" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 168, "<div class=\"llm-md\" style=\"border-top: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 60%, transparent); padding-top: 0.375rem;\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 168, "<div class=\"llm-md\" style=\"border-top: 1px solid var(--lariv-color-2); padding-top: 0.375rem;\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1982,7 +1982,7 @@ func ToolSkillMutationResult(id int64, name string, href string, action string) 
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 174, "\" style=\"color: var(--lariv-primary, #422ad5); text-decoration: underline;\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 174, "\" style=\"color: inherit; text-decoration: underline; text-decoration: underline;\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -2135,12 +2135,12 @@ func HITLSendEmailPreview(v HITLSendEmailView) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 186, "<div style=\"display: flex; flex-direction: column; gap: 0.375rem; font-size: 0.75rem;\"><div style=\"font-weight: 600; color: var(--lariv-primary, #422ad5);\">Send email</div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 186, "<div style=\"display: flex; flex-direction: column; gap: 0.375rem; font-size: 0.75rem;\"><div style=\"font-weight: 600; color: inherit; text-decoration: underline;\">Send email</div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if v.Warning != "" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 187, "<div style=\"padding: 0.25rem 0.5rem; border-radius: 0.25rem; border: 1px solid color-mix(in srgb, var(--lariv-error, #ef4444) 45%, transparent); background: color-mix(in srgb, var(--lariv-error, #ef4444) 8%, transparent); color: var(--lariv-error, #ef4444);\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 187, "<div style=\"padding: 0.25rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-danger-3); background: var(--lariv-danger-0); color: var(--lariv-danger-0-text); font-weight: 700;\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -2273,14 +2273,14 @@ func HITLSendEmailPreview(v HITLSendEmailView) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if v.Body != "" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 202, "<div style=\"display: flex; flex-direction: column; gap: 0.125rem;\"><span style=\"opacity: 0.7;\">Text Body:</span><pre style=\"margin: 0; white-space: pre-wrap; word-break: break-word; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #e5e7eb); max-height: 16rem; overflow-y: auto; font-family: inherit; line-height: 1.4;\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 202, "<div style=\"display: flex; flex-direction: column; gap: 0.125rem;\"><span style=\"opacity: 0.7;\">Text Body:</span><pre style=\"margin: 0; white-space: pre-wrap; word-break: break-word; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); max-height: 16rem; overflow-y: auto; font-family: inherit; line-height: 1.4;\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var106 string
 			templ_7745c5c3_Var106, templ_7745c5c3_Err = templ.JoinStringErrs(v.Body)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 562, Col: 260}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 562, Col: 250}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var106))
 			if templ_7745c5c3_Err != nil {
@@ -2292,14 +2292,14 @@ func HITLSendEmailPreview(v HITLSendEmailView) templ.Component {
 			}
 		}
 		if v.HTML != "" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 204, "<div style=\"display: flex; flex-direction: column; gap: 0.125rem;\"><span style=\"opacity: 0.7;\">HTML Body (source):</span><pre style=\"margin: 0; white-space: pre-wrap; word-break: break-word; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #e5e7eb); max-height: 16rem; overflow-y: auto; font-size: 0.7rem; line-height: 1.4;\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 204, "<div style=\"display: flex; flex-direction: column; gap: 0.125rem;\"><span style=\"opacity: 0.7;\">HTML Body (source):</span><pre style=\"margin: 0; white-space: pre-wrap; word-break: break-word; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); max-height: 16rem; overflow-y: auto; font-size: 0.7rem; line-height: 1.4;\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var107 string
 			templ_7745c5c3_Var107, templ_7745c5c3_Err = templ.JoinStringErrs(v.HTML)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 568, Col: 257}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `tool_formatters.templ`, Line: 568, Col: 247}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var107))
 			if templ_7745c5c3_Err != nil {
@@ -2347,7 +2347,7 @@ func HITLSendEmailPreview(v HITLSendEmailView) templ.Component {
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 210, "\" style=\"color: var(--lariv-primary, #422ad5); text-decoration: underline;\">")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 210, "\" style=\"color: inherit; text-decoration: underline; text-decoration: underline;\">")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

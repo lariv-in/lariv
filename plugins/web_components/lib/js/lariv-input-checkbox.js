@@ -1,3 +1,5 @@
+import { priorityTextColor } from "./lariv-theme.js";
+
 {
   const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
   if (!document.querySelector("link[data-lariv-font='satoshi']")) {
@@ -9,6 +11,11 @@
   }
 }
 
+const checkmark = (color) =>
+  `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="${color}" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-6.5"/></svg>`
+  )}")`;
+
 class LarivInputCheckbox extends HTMLElement {
   static formAssociated = true;
 
@@ -19,42 +26,74 @@ class LarivInputCheckbox extends HTMLElement {
   }
 
   connectedCallback() {
-    if (this.shadowRoot.childElementCount > 0) return;
-    this.shadowRoot.innerHTML = `<style>
-:host { display: block; margin-block: 0.25rem; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
-:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
-label[part="label"] { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; font-size: 0.875rem; font-weight: 700; cursor: pointer; color: color-mix(in srgb, var(--lariv-base-content, #1f2937) 70%, transparent); }
-:host-context([data-theme="dark"]) label[part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 70%, transparent); }
-[part="control"] { appearance: none; width: 1.5rem; height: 1.5rem; margin: 0; flex: none; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); border-radius: 0.25rem; background: var(--lariv-base-100, #fff); display: grid; place-content: center; }
-:host-context([data-theme="dark"]) [part="control"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); background: var(--lariv-base-100, #1d232a); }
-[part="control"]:checked { background: var(--lariv-primary, #570df8); border-color: var(--lariv-primary, #570df8); }
-:host-context([data-theme="dark"]) [part="control"]:checked { background: var(--lariv-primary, #661ae6); border-color: var(--lariv-primary, #661ae6); }
-[part="control"]:checked::after { content: ""; width: 0.3rem; height: 0.55rem; border: solid var(--lariv-primary-content, #fff); border-width: 0 2px 2px 0; transform: rotate(45deg); margin-bottom: 0.15rem; }
-[part="control"]:focus { outline: 2px solid var(--lariv-primary, #570df8); outline-offset: 2px; }
-:host-context([data-theme="dark"]) [part="control"]:focus { outline-color: var(--lariv-primary, #661ae6); }
+    if (this.shadowRoot.childElementCount === 0) {
+      this.shadowRoot.innerHTML = `<style>
+:host { display: block; margin-block: 0.25rem; color: var(--lariv-color-0-text); font: inherit; font-family: Satoshi, sans-serif; }
+label[part="label"] { display: flex; flex-direction: row; align-items: center; gap: 0.5rem; font-size: 0.875rem; font-weight: 700; cursor: pointer; color: inherit; }
+[part="control"] { -webkit-appearance: none; appearance: none; width: 1.5rem; height: 1.5rem; margin: 0; flex: none; box-sizing: border-box; border: 1.5px solid var(--lariv-color-4); border-radius: 0.25rem; background-color: var(--lariv-color-0); background-repeat: no-repeat; background-position: center; background-size: 0.95rem; cursor: pointer; }
+[part="control"]:hover { border-color: var(--lariv-selection-6); }
+[part="control"]:checked { background-color: var(--lariv-selection-6); border-color: var(--lariv-selection-6); background-image: var(--lariv-checkbox-check); }
+[part="control"]:focus-visible { outline: 2px solid var(--lariv-selection-6); outline-offset: 2px; }
+[part="control"]:disabled { opacity: 0.5; cursor: not-allowed; }
 </style>
 <label part="label">
   <input part="control" type="checkbox" value="true">
   <span part="label-text"></span>
 </label>`;
 
-    const control = this.shadowRoot.querySelector('[part="control"]');
-    this.shadowRoot.querySelector('[part="label-text"]').textContent = this.getAttribute("label") || "";
-    if (this.hasAttribute("checked")) control.checked = true;
-    if (this.hasAttribute("name")) control.name = this.getAttribute("name");
-    if (this.hasAttribute("required")) control.required = true;
+      const control = this.shadowRoot.querySelector('[part="control"]');
+      this.shadowRoot.querySelector('[part="label-text"]').textContent = this.getAttribute("label") || "";
+      if (this.hasAttribute("checked")) control.checked = true;
+      if (this.hasAttribute("name")) control.name = this.getAttribute("name");
+      if (this.hasAttribute("required")) control.required = true;
+      if (this.hasAttribute("disabled")) control.disabled = true;
 
-    const sync = () => {
-      this.internals_.setFormValue(control.checked ? (control.value || "true") : null);
-      if (this.hasAttribute("state")) {
-        this.dispatchEvent(new CustomEvent("lariv-state-change", {
-          bubbles: true,
-          detail: { field: this.getAttribute("state"), value: control.checked },
-        }));
+      const syncFormValue = () => {
+        this.internals_.setFormValue(control.checked ? (control.value || "true") : null);
+      };
+      control.addEventListener("change", () => {
+        this.toggleAttribute("checked", control.checked);
+        syncFormValue();
+        this.dispatchEvent(new Event("change", { bubbles: true }));
+        if (this.hasAttribute("state")) {
+          this.dispatchEvent(new CustomEvent("lariv-state-change", {
+            bubbles: true,
+            detail: { field: this.getAttribute("state"), value: control.checked },
+          }));
+        }
+      });
+      syncFormValue();
+    }
+
+    const control = this.shadowRoot.querySelector('[part="control"]');
+    if (control) {
+      if (!this._onThemeChanged) {
+        this._onThemeChanged = () => {
+          control.style.setProperty("--lariv-checkbox-check", checkmark(priorityTextColor(6, "selection")));
+        };
       }
-    };
-    control.addEventListener("change", sync);
-    sync();
+      this._onThemeChanged();
+      document.addEventListener("lariv-theme-changed", this._onThemeChanged);
+    }
+  }
+
+  disconnectedCallback() {
+    if (this._onThemeChanged) document.removeEventListener("lariv-theme-changed", this._onThemeChanged);
+  }
+
+  get checked() {
+    const control = this.shadowRoot?.querySelector('[part="control"]');
+    return control ? control.checked : this.hasAttribute("checked");
+  }
+
+  set checked(v) {
+    const next = Boolean(v);
+    this.toggleAttribute("checked", next);
+    const control = this.shadowRoot?.querySelector('[part="control"]');
+    if (control) {
+      control.checked = next;
+      this.internals_.setFormValue(next ? (control.value || "true") : null);
+    }
   }
 
   get value() {

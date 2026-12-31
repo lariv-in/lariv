@@ -76,49 +76,33 @@ function readOnlyExtensions(disabled) {
 }
 
 const hostStyle = `<style>
-:host { display: block; margin-block: 0.25rem; color: var(--lariv-base-content, #18181b); font: inherit; font-family: Satoshi, sans-serif; }
+:host { display: block; margin-block: 0.25rem; color: var(--lariv-color-0-text); font: inherit; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
-label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; padding: 0; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }
-:host-context([data-theme="dark"]) label[part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
-[part="control"] { width: 100%; box-sizing: border-box; display: flex; flex-direction: column; height: 8rem; min-height: 6rem; overflow: hidden; resize: vertical; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 20%, transparent); border-radius: 0.25rem; background: var(--lariv-base-100, #fff); color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); font: inherit; font-size: 0.875rem; font-weight: 700; box-shadow: 0 1px 0 color-mix(in srgb, var(--lariv-base-content, #18181b) 2%, transparent) inset, 0 -1px 0 rgb(255 255 255 / 0.1) inset; }
-:host-context([data-theme="dark"]) [part="control"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); background: var(--lariv-base-100, #1d232a); color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
-[part="control"]:focus-within { outline: 2px solid var(--lariv-primary, #422ad5); outline-offset: 2px; }
-:host-context([data-theme="dark"]) [part="control"]:focus-within { outline-color: var(--lariv-primary, #661ae6); }
+label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; padding: 0; color: inherit; }
+[part="control"] { width: 100%; box-sizing: border-box; display: flex; flex-direction: column; height: 8rem; min-height: 6rem; overflow: hidden; resize: vertical; border: 1px solid var(--lariv-color-3); border-radius: 0.25rem; background: var(--lariv-color-0); color: inherit; font: inherit; font-size: 0.875rem; font-weight: 700; box-shadow: 0 1px 0 var(--lariv-color-1) inset, 0 -1px 0 color-mix(in oklab, var(--lariv-color-0) 10%, transparent) inset; }
+[part="control"]:focus-within { outline: 2px solid var(--lariv-selection-4); outline-offset: 2px; }
 [part="control"] .cm-editor { flex: 1 1 auto; min-height: 0; height: 100%; background: transparent; color: inherit; }
 [part="control"] .cm-editor.cm-focused { outline: none; }
 [part="control"] .cm-scroller { overflow: auto; font-family: Satoshi, sans-serif; line-height: 1.5; }
 [part="control"] .cm-content { padding: 0.5rem 0.75rem; caret-color: currentColor; font-family: inherit; font-size: 0.875rem; font-weight: 700; }
 [part="control"] .cm-line { padding: 0; }
-[part="control"] .cm-gutters { background: transparent; border: none; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 40%, transparent); font-size: 0.875rem; }
-:host-context([data-theme="dark"]) [part="control"] .cm-gutters { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 40%, transparent); }
+[part="control"] .cm-gutters { background: transparent; border: none; color: inherit; font-size: 0.875rem; }
 [part="control"] .cm-lineNumbers .cm-gutterElement { min-width: 2.5ch; padding: 0 0.5rem 0 0.75rem; font-variant-numeric: tabular-nums; }
 [part="control"] .cm-foldGutter .cm-gutterElement { cursor: pointer; padding: 0 0.25rem; }
-[part="control"] .cm-foldPlaceholder { background: transparent; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 20%, transparent); border-radius: 0.25rem; color: inherit; padding: 0 0.25rem; }
-:host-context([data-theme="dark"]) [part="control"] .cm-foldPlaceholder { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); }
-[part="control"] .cm-placeholder { color: color-mix(in srgb, var(--lariv-base-content, #18181b) 40%, transparent); font-weight: 700; }
-:host-context([data-theme="dark"]) [part="control"] .cm-placeholder { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 40%, transparent); }
-[part="control"] .cm-tooltip { z-index: 30; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 20%, transparent); border-radius: 0.25rem; background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #18181b); font-family: Satoshi, sans-serif; font-size: 0.875rem; }
-:host-context([data-theme="dark"]) [part="control"] .cm-tooltip { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
-[part="control"] .cm-tooltip-autocomplete ul li[aria-selected] { background: var(--lariv-primary, #422ad5); color: var(--lariv-primary-content, #e0e7ff); }
-/* Token colors for every language. Highlighter classes are joined, so a language with
-   its own style can add classes to the same span. These selectors are more specific than
-   that style and take precedence, which keeps one palette across languages. */
-[part="control"] .tok-keyword, [part="control"] .tok-operator, [part="control"] .tok-invalid { color: #cf222e; }
-[part="control"] .tok-string, [part="control"] .tok-string2, [part="control"] .tok-link, [part="control"] .tok-url { color: #0a3069; }
-[part="control"] .tok-number, [part="control"] .tok-bool, [part="control"] .tok-atom, [part="control"] .tok-propertyName, [part="control"] .tok-heading { color: #0550ae; }
-[part="control"] .tok-typeName, [part="control"] .tok-className { color: #116329; }
-[part="control"] .tok-meta { color: #8250df; }
-[part="control"] .tok-comment { color: #6e7781; font-style: italic; }
-[part="control"] .tok-emphasis { font-style: italic; }
+[part="control"] .cm-foldPlaceholder { background: transparent; border: 1px solid var(--lariv-color-3); border-radius: 0.25rem; color: inherit; padding: 0 0.25rem; }
+[part="control"] .cm-placeholder { color: inherit; font-weight: 700; }
+[part="control"] .cm-tooltip { z-index: 30; border: 1px solid var(--lariv-color-3); border-radius: 0.25rem; background: var(--lariv-color-0); color: var(--lariv-color-0-text); font-family: Satoshi, sans-serif; font-size: 0.875rem; }
+[part="control"] .cm-tooltip-autocomplete ul li[aria-selected] { background: var(--lariv-selection-4); color: var(--lariv-selection-4-text); }
+/* Token styling uses strictly black/white text matching the surface plus typographic emphasis. */
+[part="control"] .tok-keyword, [part="control"] .tok-operator, [part="control"] .tok-invalid { color: inherit; font-weight: 700; }
+[part="control"] .tok-string, [part="control"] .tok-string2, [part="control"] .tok-link, [part="control"] .tok-url { color: inherit; text-decoration: underline; }
+[part="control"] .tok-number, [part="control"] .tok-bool, [part="control"] .tok-atom, [part="control"] .tok-propertyName, [part="control"] .tok-heading { color: inherit; font-weight: 600; }
+[part="control"] .tok-typeName, [part="control"] .tok-className { color: inherit; font-weight: 600; }
+[part="control"] .tok-meta { color: inherit; }
+[part="control"] .tok-comment { color: inherit; }
+[part="control"] .tok-emphasis { }
 [part="control"] .tok-strong, [part="control"] .tok-heading { font-weight: 700; }
 [part="control"] .tok-link, [part="control"] .tok-url, [part="control"] .tok-invalid { text-decoration: underline; }
-:host-context([data-theme="dark"]) [part="control"] .tok-keyword, :host-context([data-theme="dark"]) [part="control"] .tok-operator, :host-context([data-theme="dark"]) [part="control"] .tok-invalid { color: #ff7b72; }
-:host-context([data-theme="dark"]) [part="control"] .tok-string, :host-context([data-theme="dark"]) [part="control"] .tok-string2, :host-context([data-theme="dark"]) [part="control"] .tok-link, :host-context([data-theme="dark"]) [part="control"] .tok-url { color: #a5d6ff; }
-:host-context([data-theme="dark"]) [part="control"] .tok-number, :host-context([data-theme="dark"]) [part="control"] .tok-bool, :host-context([data-theme="dark"]) [part="control"] .tok-atom, :host-context([data-theme="dark"]) [part="control"] .tok-propertyName, :host-context([data-theme="dark"]) [part="control"] .tok-heading { color: #79c0ff; }
-:host-context([data-theme="dark"]) [part="control"] .tok-typeName, :host-context([data-theme="dark"]) [part="control"] .tok-className { color: #7ee787; }
-:host-context([data-theme="dark"]) [part="control"] .tok-meta { color: #d2a8ff; }
-:host-context([data-theme="dark"]) [part="control"] .tok-comment { color: #8b949e; }
 </style>`;
 
 export class LarivInputCodeTextarea extends HTMLElement {

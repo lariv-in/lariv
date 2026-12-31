@@ -53,10 +53,7 @@ export class LarivDocumentEditorLayout extends HTMLElement {
   font-size: 0.875rem;
   font-weight: 700;
   line-height: 1.5rem;
-  color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent);
-}
-:host-context([data-theme="dark"]) [part="preview-label"] {
-  color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent);
+  color: inherit; font-style: italic;
 }
 [part="preview-card"] {
   flex: 1 1 auto;
@@ -65,11 +62,8 @@ export class LarivDocumentEditorLayout extends HTMLElement {
   flex-direction: column;
   border-radius: 0.25rem;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 15%, transparent);
-  background: #ffffff;
-}
-:host-context([data-theme="dark"]) [part="preview-card"] {
-  border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent);
+  border: 1px solid var(--lariv-color-2);
+  background: var(--lariv-color-0);
 }
 ::slotted([slot="preview"]) {
   flex: 1 1 auto;

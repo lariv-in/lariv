@@ -18,9 +18,8 @@ class LarivAccordion extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: flex; flex-direction: column; width: 100%; border: 1px solid var(--lariv-base-300, #e5e6e6); border-radius: 1rem; overflow: hidden; background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #1f2937); font-family: Satoshi, sans-serif; }
+:host { display: flex; flex-direction: column; width: 100%; border: 1px solid var(--lariv-color-2); border-radius: 1rem; overflow: hidden; background: var(--lariv-color-0); color: var(--lariv-color-0-text); font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-:host-context([data-theme="dark"]) { border-color: var(--lariv-base-300, #15191e); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
 </style>
 <div part="body"><slot></slot></div>`;
 

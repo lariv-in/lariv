@@ -32,8 +32,7 @@ class LarivWebsitePageSource extends HTMLElement {
     this.#mode = this.#normalizeMode(this.getAttribute("value") || "existing");
 
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; font: inherit; color: var(--lariv-base-content, #1f2937); }
-:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
+:host { display: block; font: inherit; color: var(--lariv-color-0-text); }
 .tabs { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; flex-wrap: wrap; }
 button[part="tab"] {
   display: inline-flex;
@@ -41,7 +40,7 @@ button[part="tab"] {
   gap: 0.35rem;
   padding: 0.35rem 0.75rem;
   border-radius: 0.5rem;
-  border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent);
+  border: 1px solid var(--lariv-color-3);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -49,17 +48,10 @@ button[part="tab"] {
   font-weight: 600;
   cursor: pointer;
 }
-:host-context([data-theme="dark"]) button[part="tab"] {
-  border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent);
-}
 button[part="tab"][aria-pressed="true"] {
-  background: var(--lariv-primary, #422ad5);
-  border-color: var(--lariv-primary, #422ad5);
-  color: var(--lariv-primary-content, #fff);
-}
-:host-context([data-theme="dark"]) button[part="tab"][aria-pressed="true"] {
-  background: var(--lariv-primary, #661ae6);
-  border-color: var(--lariv-primary, #661ae6);
+  background: var(--lariv-selection-4);
+  border-color: var(--lariv-selection-4);
+  color: var(--lariv-selection-4-text);
 }
 .panel[hidden] { display: none; }
 </style>

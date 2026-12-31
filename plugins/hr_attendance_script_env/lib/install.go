@@ -273,7 +273,7 @@ func formatDeleteAttendanceHITL(ctx context.Context, a *core.App, args []any) (t
 			}
 		}
 	}
-	return htmlComponent(`<div style="font-weight:600;color:var(--lariv-error,#ef4444);margin-bottom:0.25rem;">Delete attendance</div>` + renderKVRows(rows)), nil
+	return htmlComponent(`<div style="font-weight:600;color: inherit; font-weight: 700;margin-bottom:0.25rem;">Delete attendance</div>` + renderKVRows(rows)), nil
 }
 
 func htmlComponent(content string) templ.Component {

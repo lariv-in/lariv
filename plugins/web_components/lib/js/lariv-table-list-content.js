@@ -20,8 +20,7 @@ class LarivTableListContent extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>
 :host { display: block; width: 100%; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-[part="body"] { background: var(--lariv-base-100, #fff); border: 1px solid var(--lariv-base-300, #eeeeee); border-radius: 0.5rem; overflow-x: auto; }
-:host-context([data-theme="dark"]) [part="body"] { background: var(--lariv-base-100, #1d232a); border-color: var(--lariv-base-300, #15191e); }
+[part="body"] { background-color: var(--lariv-color-1); background-image: var(--lariv-texture-tables-image, none); background-size: var(--lariv-texture-tables-size, auto); background-repeat: repeat; background-blend-mode: var(--lariv-texture-tables-blend, normal); color: var(--lariv-color-1-text); border: 1px solid var(--lariv-color-3); border-radius: 0.5rem; overflow-x: auto; }
 </style>
 <div part="body"><slot></slot></div>`;
 

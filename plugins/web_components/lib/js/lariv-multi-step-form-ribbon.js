@@ -21,10 +21,8 @@ class LarivMultiStepFormRibbon extends HTMLElement {
 :host { display: block; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
 [part="body"] { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-::slotted(button) { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.5rem; border: 1px solid var(--lariv-primary, #570df8); background: transparent; color: var(--lariv-primary, #570df8); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
-:host-context([data-theme="dark"]) ::slotted(button) { border-color: var(--lariv-primary, #661ae6); color: var(--lariv-primary, #661ae6); }
-::slotted(button[data-active]), ::slotted(button[data-current]) { background: var(--lariv-primary, #570df8); color: var(--lariv-primary-content, #fff); border-color: transparent; }
-:host-context([data-theme="dark"]) ::slotted(button[data-active]), :host-context([data-theme="dark"]) ::slotted(button[data-current]) { background: var(--lariv-primary, #661ae6); color: var(--lariv-primary-content, #fff); }
+::slotted(button) { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.5rem; border: 1px solid var(--lariv-selection-4); background: transparent; color: inherit; text-decoration: underline; font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+::slotted(button[data-active]), ::slotted(button[data-current]) { background: var(--lariv-selection-4); color: var(--lariv-selection-4-text); border-color: transparent; }
 ::slotted(button:disabled) { opacity: 0.5; pointer-events: none; }
 </style>
 <div part="body"><slot></slot></div>`;

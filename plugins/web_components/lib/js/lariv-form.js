@@ -23,8 +23,7 @@ class LarivForm extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
-:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
+:host { display: block; color: var(--lariv-color-0-text); font: inherit; font-family: Satoshi, sans-serif; }
 [part="form"] { display: flex; flex-direction: column; gap: 0.5rem; }
 [part="fields"] { display: flex; flex-direction: column; gap: 0.5rem; }
 :host([layout="inline"]) [part="fields"] { flex-direction: row; flex-wrap: wrap; align-items: flex-end; }
@@ -32,11 +31,10 @@ class LarivForm extends HTMLElement {
 :host([layout="inline"]) ::slotted([slot="inputs"]) { flex: 1 1 14rem; min-width: 0; }
 :host([layout="inline"]) slot[name="actions"] { flex: 0 0 auto; }
 :host([layout="inline"]) ::slotted([slot="actions"]) { width: auto; }
-[part="title"] { font-size: 1.25rem; font-weight: 600; color: var(--lariv-primary, #422ad5); }
+[part="title"] { font-size: 1.25rem; font-weight: 600; color: inherit; text-decoration: underline; }
 [part="title"]:empty, [part="subtitle"]:empty { display: none; }
-[part="subtitle"] { font-size: 0.875rem; color: color-mix(in srgb, var(--lariv-base-content, #1f2937) 60%, transparent); }
-:host-context([data-theme="dark"]) [part="subtitle"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
-[part="error"] { color: var(--lariv-error, #f87272); font-size: 0.875rem; }
+[part="subtitle"] { font-size: 0.875rem; color: inherit; font-style: italic; }
+[part="error"] { color: inherit; font-weight: 700; font-size: 0.875rem; }
 </style>
 <form part="form">
   <div part="heading">

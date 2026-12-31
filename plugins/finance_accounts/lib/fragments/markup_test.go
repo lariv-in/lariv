@@ -79,8 +79,8 @@ func TestShellAndListMarkup(t *testing.T) {
 	if !strings.Contains(phtml, `<lariv-table-row href="/accounts/select?for=parent_id&amp;group=1">`) {
 		t.Fatalf("expected parent-up row in picker HTML: %s", phtml)
 	}
-	if !strings.Contains(phtml, `value="10"`) || !strings.Contains(phtml, `data-lariv-reload>Open</a>`) {
-		t.Fatalf("expected selectable group row with Open drill link in picker HTML: %s", phtml)
+	if !strings.Contains(phtml, `value="10"`) || !strings.Contains(phtml, `data-lariv-reload>Assets</a>`) || strings.Contains(phtml, `>Open<`) {
+		t.Fatalf("expected selectable group row with name drill link in picker HTML: %s", phtml)
 	}
 }
 

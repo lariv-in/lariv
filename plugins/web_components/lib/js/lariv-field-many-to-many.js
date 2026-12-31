@@ -54,24 +54,19 @@ class LarivFieldManyToMany extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; position: relative; padding-bottom: 0.5rem; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
+:host { display: block; position: relative; padding-bottom: 0.5rem; color: inherit; font: inherit; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
 [part="toolbar"] { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-block: 0.25rem; }
 [part="actions"] { display: flex; align-items: center; gap: 0.25rem; margin-left: auto; }
-[part="create"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.5rem; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); background: transparent; color: var(--lariv-base-content, #1f2937); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
-:host-context([data-theme="dark"]) [part="create"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); color: var(--lariv-base-content, #a6adbb); }
-[part="create"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, transparent); }
-:host-context([data-theme="dark"]) [part="create"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 10%, transparent); }
+[part="create"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.5rem; border: 1px solid var(--lariv-color-3); background: transparent; color: inherit; font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+[part="create"]:hover { background: var(--lariv-color-1); }
 [part="create"][hidden] { display: none; }
-[part="label"] { font-size: 0.875rem; font-weight: 700; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }
-:host-context([data-theme="dark"]) [part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
+[part="label"] { font-size: 0.875rem; font-weight: 700; color: inherit; }
 [part="label"][hidden], [part="toolbar"][hidden] { display: none; }
 [part="label"]:empty { display: none; }
-[part="empty"] { box-sizing: border-box; min-height: 3rem; padding: 0.75rem; display: flex; align-items: center; border: 1px dashed color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); border-radius: 0.5rem; opacity: 0.6; }
-:host-context([data-theme="dark"]) [part="empty"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); }
+[part="empty"] { box-sizing: border-box; min-height: 3rem; padding: 0.75rem; display: flex; align-items: center; border: 1px dashed var(--lariv-color-3); border-radius: 0.5rem; opacity: 0.6; }
 [part="empty"][hidden], [part="status"][hidden] { display: none; }
-[part="status"] { margin-top: 0.25rem; font-size: 0.8125rem; color: var(--lariv-error, #dc2626); }
+[part="status"] { margin-top: 0.25rem; font-size: 0.8125rem; color: inherit; font-weight: 700; }
 </style>
 <div part="toolbar">
   <span part="label"></span>

@@ -49,7 +49,15 @@ func renderAssistantTopbarButton(app *core.App, ctx context.Context) templ.Compo
 	if panelURL == "" {
 		return nil
 	}
-	return fragments.AssistantTopbarButton(panelURL)
+	var scriptSrc string
+	if reg, err := webcomponents.FromApp(app); err == nil {
+		if comp, ok := reg["lariv-llm-chat-init"]; ok {
+			if src, err := webcomponents.ScriptPath(app, comp); err == nil {
+				scriptSrc = src
+			}
+		}
+	}
+	return fragments.AssistantTopbarButton(panelURL, scriptSrc)
 }
 
 // handleChat redirects to History since the full-page chat UI moved to the sidebar drawer.

@@ -21,7 +21,7 @@ class LarivInputPhone extends LarivInputText {
 
   controlStyle() {
     return `
-[part="control"][aria-invalid="true"] { border-color: var(--lariv-error, #f87272); }
+[part="control"][aria-invalid="true"] { border-color: var(--lariv-danger-4); }
 [part="error"] { margin-top: 0.25rem; }
 [part="error"][hidden] { display: none; }`;
   }

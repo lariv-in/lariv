@@ -65,8 +65,9 @@ func TestFullDocumentInjectsHeadChromeAndInstallButton(t *testing.T) {
 		`<script nonce="csp-123">`,
 		`navigator.serviceWorker.register("/serviceworker.js",opts)`,
 		`opts.scope="/kiosk/"`,
-		`<lariv-pwa-install hidden></lariv-pwa-install>`,
-		`"lariv-pwa-install":"` + reg["lariv-pwa-install"].Version + `"`,
+		`<lariv-button icon="download" aria-label="Install app" title="Install app" shape="square" size="sm" hidden data-lariv-pwa-install></lariv-button>`,
+		`"lariv-pwa-init":"` + reg["lariv-pwa-init"].Version + `"`,
+		`/web-components/lariv-pwa-init.js?v=`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("rendered document missing %q:\n%s", want, out)
@@ -78,7 +79,7 @@ func TestFullDocumentInjectsHeadChromeAndInstallButton(t *testing.T) {
 
 	// Verify partial fragment does NOT inject PWA <head> tags or boot script.
 	partial := templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
-		_, err := io.WriteString(w, `<lariv-pwa-install hidden></lariv-pwa-install>`)
+		_, err := io.WriteString(w, `<lariv-button icon="download" aria-label="Install app" title="Install app" shape="square" size="sm" hidden data-lariv-pwa-install></lariv-button>`)
 		return err
 	})
 	var pbuf bytes.Buffer

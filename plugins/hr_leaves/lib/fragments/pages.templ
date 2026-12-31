@@ -365,7 +365,7 @@ templ EmployeeLeaveAllocations(v EmployeeLeaveAllocationsView) {
 			}
 		</lariv-detail-header>
 		if v.Notice != "" {
-			<div style="padding:.6rem .9rem;border-radius:.375rem;background:color-mix(in srgb, var(--lariv-primary,#2563eb) 12%, transparent);border:1px solid var(--lariv-primary,#2563eb);font-size:.875rem;">{ v.Notice }</div>
+			<div style="padding:.6rem .9rem;border-radius:.375rem;background:var(--lariv-selection-1);border:1px solid var(--lariv-selection-4);font-size:.875rem;">{ v.Notice }</div>
 		}
 		<lariv-detail>
 			<lariv-container-column>
@@ -465,7 +465,7 @@ templ LeaveJournalList(v LeaveJournalListView) {
 				}
 			</lariv-detail-header>
 			if v.Notice != "" {
-				<div style="padding:.6rem .9rem;border-radius:.375rem;background:color-mix(in srgb, var(--lariv-primary,#2563eb) 12%, transparent);border:1px solid var(--lariv-primary,#2563eb);font-size:.875rem;">{ v.Notice }</div>
+				<div style="padding:.6rem .9rem;border-radius:.375rem;background:var(--lariv-selection-1);border:1px solid var(--lariv-selection-4);font-size:.875rem;">{ v.Notice }</div>
 			}
 			<lariv-detail>
 				<lariv-container-column>
@@ -473,7 +473,7 @@ templ LeaveJournalList(v LeaveJournalListView) {
 				</lariv-container-column>
 			</lariv-detail>
 		} else if v.Notice != "" {
-			<div style="padding:.6rem .9rem;border-radius:.375rem;background:color-mix(in srgb, var(--lariv-primary,#2563eb) 12%, transparent);border:1px solid var(--lariv-primary,#2563eb);font-size:.875rem;">{ v.Notice }</div>
+			<div style="padding:.6rem .9rem;border-radius:.375rem;background:var(--lariv-selection-1);border:1px solid var(--lariv-selection-4);font-size:.875rem;">{ v.Notice }</div>
 		}
 		<lariv-form method="QUERY" action={ v.Action }>
 			<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>

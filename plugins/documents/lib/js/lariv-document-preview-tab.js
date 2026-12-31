@@ -42,7 +42,7 @@ export class LarivDocumentPreviewTab extends HTMLElement {
 .status {
   padding: 0.5rem 0.75rem;
   font-size: 0.875rem;
-  color: color-mix(in srgb, var(--lariv-base-content, #18181b) 70%, transparent);
+  color: inherit; font-style: italic;
 }
 .status[hidden] { display: none; }
 iframe {
@@ -50,7 +50,7 @@ iframe {
   width: 100%;
   min-height: 24rem;
   border: 0;
-  background: #ffffff;
+  background: var(--lariv-color-0);
 }
 :host([slot="preview"]) iframe {
   min-height: 0;

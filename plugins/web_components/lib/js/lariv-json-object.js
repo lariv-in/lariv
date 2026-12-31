@@ -32,12 +32,10 @@ class LarivJsonObject extends HTMLElement {
     const initialChildren = [...this.children];
 
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; margin-block: 0.25rem; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
+:host { display: block; margin-block: 0.25rem; color: var(--lariv-color-0-text); font: inherit; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
-label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; margin-bottom: 0.25rem; color: color-mix(in srgb, var(--lariv-base-content, #1f2937) 70%, transparent); }
+label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; margin-bottom: 0.25rem; color: inherit; }
 label[part="label"]:empty { display: none; }
-:host-context([data-theme="dark"]) label[part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 70%, transparent); }
 [part="fields"] { display: flex; flex-direction: column; gap: 0.5rem; }
 :host([layout="row"]) [part="fields"] { flex-direction: row; flex-wrap: wrap; align-items: flex-end; }
 :host([layout="row"]) [part="fields"] > * { flex: 1 1 12rem; min-width: 0; }

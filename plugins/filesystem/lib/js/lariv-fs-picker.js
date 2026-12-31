@@ -37,22 +37,17 @@ class LarivFsPicker extends HTMLElement {
 
     if (this.shadowRoot.childElementCount === 0) {
       this.shadowRoot.innerHTML = `<style>
-:host { display: block; width: 100%; font-family: Satoshi, sans-serif; color: var(--lariv-base-content, #1f2937); }
-:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
+:host { display: block; width: 100%; font-family: Satoshi, sans-serif; color: var(--lariv-color-0-text); }
 [part="bar"] { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem; }
 [part="bar"][hidden] { display: none; }
-[part="up"] { display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; height: 2rem; padding-inline: 0.625rem; border-radius: 0.375rem; border: 1px solid var(--lariv-base-300, #eeeeee); background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #18181b); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+[part="up"] { display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; height: 2rem; padding-inline: 0.625rem; border-radius: 0.375rem; border: 1px solid var(--lariv-color-2); background: var(--lariv-color-0); color: var(--lariv-color-0-text); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
 [part="up"][hidden] { display: none; }
-[part="up"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #18181b) 8%, transparent); }
+[part="up"]:hover { background: var(--lariv-color-1); }
 [part="up"] lariv-icon { width: 1rem; height: 1rem; }
-:host-context([data-theme="dark"]) [part="up"] { border-color: var(--lariv-base-300, #15191e); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
-:host-context([data-theme="dark"]) [part="up"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 10%, transparent); }
 [part="crumbs"] { flex: 1 1 auto; min-width: 0; }
-[part="choose"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.375rem; border: 1px solid var(--lariv-primary, #422ad5); background: transparent; color: var(--lariv-primary, #422ad5); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+[part="choose"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.375rem; border: 1px solid var(--lariv-selection-4); background: transparent; color: inherit; text-decoration: underline; font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
 [part="choose"][hidden] { display: none; }
-[part="choose"]:hover { background: color-mix(in srgb, var(--lariv-primary, #422ad5) 10%, transparent); }
-:host-context([data-theme="dark"]) [part="choose"] { border-color: var(--lariv-primary, #661ae6); color: var(--lariv-primary, #661ae6); }
-:host-context([data-theme="dark"]) [part="choose"]:hover { background: color-mix(in srgb, var(--lariv-primary, #661ae6) 15%, transparent); }
+[part="choose"]:hover { background: var(--lariv-selection-1); }
 </style>
 <div part="bar">
   <button part="up" type="button" aria-label="Up a level"><lariv-icon name="arrow-up"></lariv-icon><span>Up</span></button>

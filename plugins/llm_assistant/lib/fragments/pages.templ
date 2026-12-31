@@ -7,8 +7,15 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
-templ AssistantTopbarButton(panelURL string) {
-	<lariv-llm-chat-toggle panel-url={ panelURL }></lariv-llm-chat-toggle>
+templ AssistantTopbarButton(panelURL string, scriptSrc string) {
+	<lariv-button icon="sparkles" aria-label="Assistant" title="Assistant" shape="square" size="sm" data-lariv-llm-chat-toggle data-panel-url={ panelURL }></lariv-button>
+	if scriptSrc != "" {
+		if nonce := templ.GetNonce(ctx); nonce != "" {
+			<script type="module" src={ scriptSrc } nonce={ nonce }></script>
+		} else {
+			<script type="module" src={ scriptSrc }></script>
+		}
+	}
 }
 
 templ chatView(v *ChatView) {
@@ -48,7 +55,7 @@ templ chatView(v *ChatView) {
 							if m.Thought != "" || len(m.Tools) > 0 {
 								<details style="margin-bottom: 0.5rem; font-size: 0.8125rem;">
 									<summary style="cursor: pointer; font-size: 0.75rem; opacity: 0.7;">Work</summary>
-									<div style="padding: 0.375rem 0 0 0.5rem; display: flex; flex-direction: column; gap: 0.375rem; border-left: 2px solid var(--lariv-base-300, #e5e7eb);">
+									<div style="padding: 0.375rem 0 0 0.5rem; display: flex; flex-direction: column; gap: 0.375rem; border-left: 2px solid var(--lariv-color-4);">
 										if m.Thought != "" {
 											<details>
 												<summary style="cursor: pointer; font-size: 0.75rem; opacity: 0.7;">Thinking</summary>
@@ -71,7 +78,7 @@ templ chatView(v *ChatView) {
 													if t.Body != nil {
 														<div>@t.Body</div>
 													} else if t.PayloadJSON != "" {
-														<pre style="white-space: pre-wrap; word-break: break-word; margin: 0; padding: 0.375rem; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #e5e7eb); font-size: 0.75rem; overflow-x: auto;">{ t.PayloadJSON }</pre>
+														<pre style="white-space: pre-wrap; word-break: break-word; margin: 0; padding: 0.375rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-4); font-size: 0.75rem; overflow-x: auto;">{ t.PayloadJSON }</pre>
 													}
 												</div>
 											</details>
@@ -108,9 +115,7 @@ templ chatView(v *ChatView) {
 		<div slot="message-actions" style="display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 0.5rem;">
 			<div style="display: flex; align-items: center; gap: 0.375rem;">
 				<input data-file-input data-upload-url={ v.UploadURL } type="file" multiple hidden/>
-				<button type="button" data-attach title="Attach files" aria-label="Attach files" style="display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--lariv-base-300, #e5e7eb); border-radius: 0.375rem; background: transparent; color: inherit; cursor: pointer;">
-					<lariv-icon name="paperclip"></lariv-icon>
-				</button>
+				<lariv-button data-attach icon="paperclip" shape="square" size="sm" aria-label="Attach files" title="Attach files"></lariv-button>
 				<input type="hidden" data-vnode-target/>
 				<lariv-button-modal data-vnode-picker href="/dashboard/filesystem/file-select" icon="folder" shape="square" size="sm" variant="plain" aria-label="Attach from filesystem" title="Attach from filesystem"></lariv-button-modal>
 			</div>
@@ -119,14 +124,14 @@ templ chatView(v *ChatView) {
 					lariv-chat [data-chat-action="toggle"] {
 						display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem;
 						height: 2rem; padding: 0 0.875rem; border-radius: 0.375rem; font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer;
-						border: 1px solid color-mix(in srgb, var(--lariv-primary, #422ad5) 92%, black);
-						background: var(--lariv-primary, #422ad5);
-						color: var(--lariv-primary-content, #fff);
+						border: 1px solid var(--lariv-selection-6);
+						background: var(--lariv-selection-4);
+						color: var(--lariv-selection-4-text);
 					}
 					lariv-chat[state="running"] [data-chat-action="toggle"] {
 						border-color: transparent;
-						background: var(--lariv-error, #ef4444);
-						color: #fff;
+						background: var(--lariv-danger-4);
+						color: var(--lariv-danger-4-text);
 					}
 				</style>
 				<button type="button" data-chat-action="toggle" data-idle-icon="send" data-idle-label="Send" data-running-icon="player-stop" data-running-label="Cancel">
@@ -140,7 +145,7 @@ templ chatView(v *ChatView) {
 
 templ historyPanelView(v *HistoryPanelView) {
 	<div data-llm-sidebar-panel data-sidebar-prefix={ v.SidebarChatPrefix } data-draft-url={ v.DraftURL } style="display: flex; flex-direction: column; height: 100%; overflow: hidden;">
-		<div style="flex: none; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--lariv-base-300, #e5e7eb);">
+		<div style="flex: none; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--lariv-color-4);">
 			<div id="session-name-container" style="font-size: 0.875rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;">
 				{ v.Chat.SessionTitle }
 			</div>
@@ -149,9 +154,9 @@ templ historyPanelView(v *HistoryPanelView) {
 					data-llm-export-chat
 					if v.Chat.ExportURL != "" {
 						href={ v.Chat.ExportURL }
-						style="display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--lariv-base-300, #e5e7eb); border-radius: 0.375rem; background: transparent; color: inherit; cursor: pointer; text-decoration: none;"
+						style="display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--lariv-color-4); border-radius: 0.375rem; background: transparent; color: inherit; cursor: pointer; text-decoration: none;"
 					} else {
-						style="display: none; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--lariv-base-300, #e5e7eb); border-radius: 0.375rem; background: transparent; color: inherit; cursor: pointer; text-decoration: none;"
+						style="display: none; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--lariv-color-4); border-radius: 0.375rem; background: transparent; color: inherit; cursor: pointer; text-decoration: none;"
 					}
 					download
 					aria-label="Export Chat"
@@ -160,14 +165,16 @@ templ historyPanelView(v *HistoryPanelView) {
 					<lariv-icon name="download"></lariv-icon>
 				</a>
 				if v.PreferencesURL != "" {
-					<lariv-button-link href={ v.PreferencesURL } icon="settings" aria-label="Preferences" shape="square" size="sm" variant="plain"></lariv-button-link>
+					<a href={ v.PreferencesURL } aria-label="Preferences" title="Preferences" style="display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--lariv-color-4); border-radius: 0.375rem; background: transparent; color: inherit; cursor: pointer; text-decoration: none;">
+						<lariv-icon name="settings"></lariv-icon>
+					</a>
 				}
 				if v.RefreshCacheURL != "" {
-					<button type="button" data-llm-refresh-cache data-refresh-url={ v.RefreshCacheURL } aria-label="Refresh Cache" title="Refresh Cache" style="display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--lariv-base-300, #e5e7eb); border-radius: 0.375rem; background: transparent; color: inherit; cursor: pointer;">
+					<button type="button" data-llm-refresh-cache data-refresh-url={ v.RefreshCacheURL } aria-label="Refresh Cache" title="Refresh Cache" style="display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--lariv-color-4); border-radius: 0.375rem; background: transparent; color: inherit; cursor: pointer;">
 						<lariv-icon name="refresh"></lariv-icon>
 					</button>
 				}
-				<button type="button" data-llm-new-chat aria-label="New Chat" title="New Chat" style="display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--lariv-base-300, #e5e7eb); border-radius: 0.375rem; background: transparent; color: inherit; cursor: pointer;">
+				<button type="button" data-llm-new-chat aria-label="New Chat" title="New Chat" style="display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--lariv-color-4); border-radius: 0.375rem; background: transparent; color: inherit; cursor: pointer;">
 					<lariv-icon name="plus"></lariv-icon>
 				</button>
 			</div>
@@ -433,7 +440,7 @@ templ usageView(v *UsageView) {
 				for _, w := range v.Weeks {
 					<tr>
 						for _, d := range w.Days {
-							<td style="border: 1px solid var(--lariv-border, #e5e7eb); padding: 0.5rem; vertical-align: top;">
+							<td style="border: 1px solid var(--lariv-color-2); padding: 0.5rem; vertical-align: top;">
 								if d.InMonth {
 									<div><strong>{ fmt.Sprintf("%d", d.Day) }</strong></div>
 									<div style="font-size: 0.85rem; opacity: 0.8;">{ fmt.Sprintf("%d", d.Tokens) }</div>

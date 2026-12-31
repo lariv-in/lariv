@@ -40,22 +40,18 @@ class LarivInputFile extends LarivInputText {
 [part="control"]::file-selector-button {
   margin-inline-end: 0.75rem;
   padding: 0.375rem 0.875rem;
-  border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 20%, transparent);
+  border: 1px solid var(--lariv-color-3);
   border-radius: 0.25rem;
-  background: color-mix(in srgb, var(--lariv-base-content, #18181b) 8%, transparent);
-  color: var(--lariv-base-content, #18181b);
+  background: var(--lariv-color-1);
+  color: var(--lariv-color-0-text);
   font: inherit;
   font-size: 0.8125rem;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 150ms ease;
 }
-:host-context([data-theme="dark"]) [part="control"]::file-selector-button {
-  border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent);
-  color: var(--lariv-base-content, #a6adbb);
-}
 [part="control"]::file-selector-button:hover {
-  background: color-mix(in srgb, var(--lariv-base-content, #18181b) 14%, transparent);
+  background: var(--lariv-color-2);
 }
 [part="control"]:disabled,
 [part="control"]:disabled::file-selector-button {
@@ -64,10 +60,10 @@ class LarivInputFile extends LarivInputText {
 }
 [part="upload"] { margin-top: 0.375rem; }
 [part="upload"][hidden] { display: none; }
-[part="upload-track"] { height: 0.375rem; border-radius: 9999px; overflow: hidden; background: color-mix(in srgb, var(--lariv-base-content, #18181b) 12%, transparent); }
-[part="upload-bar"] { height: 100%; width: 0%; background: var(--lariv-primary, #422ad5); transition: width 120ms linear; }
-[part="upload-text"] { margin-top: 0.25rem; font-size: 0.75rem; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }
-:host-context([data-theme="dark"]) [part="upload-text"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }`;
+[part="upload-track"] { height: 0.375rem; border-radius: 9999px; overflow: hidden; background: var(--lariv-color-2); }
+[part="upload-bar"] { height: 100%; width: 0%; background: var(--lariv-selection-4); transition: width 120ms linear; }
+[part="upload-text"] { margin-top: 0.25rem; font-size: 0.75rem; color: inherit; font-style: italic; }
+`;
   }
 
   #renderUpload({ loaded, total }) {

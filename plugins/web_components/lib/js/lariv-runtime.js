@@ -1,3 +1,5 @@
+import "./lariv-theme.js";
+
 export function partialURL(url) {
   const u = new URL(url, location.href);
   if (u.origin === location.origin && !u.pathname.startsWith("/partials/")) {

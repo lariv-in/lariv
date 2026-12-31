@@ -168,20 +168,19 @@ export class LarivInputLocation extends LarivMapBase {
 
   componentStyle() {
     return `
-:host-context([data-theme="dark"]) [part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
-[part="label"] { display: block; margin-bottom: 0.25rem; font-size: 0.875rem; font-weight: 700; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }
+[part="label"] { display: block; margin-bottom: 0.25rem; font-size: 0.875rem; font-weight: 700; color: inherit; }
 [part="label"]:empty, [part="hint"]:empty, [part="message"]:empty { display: none; }
-[part="hint"] { margin-bottom: 0.25rem; font-size: 0.8125rem; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }
+[part="hint"] { margin-bottom: 0.25rem; font-size: 0.8125rem; color: inherit; font-style: italic; }
 [part="fields"] { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.5rem; }
-[part="fields"] label { display: flex; flex-direction: column; gap: 0.25rem; flex: 1 1 9rem; font-size: 0.75rem; font-weight: 700; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }
-input { box-sizing: border-box; width: 100%; height: 2rem; padding: 0 0.5rem; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 20%, transparent); border-radius: 0.25rem; background: var(--lariv-base-100, #fff); color: inherit; font: inherit; font-size: 0.875rem; }
+[part="fields"] label { display: flex; flex-direction: column; gap: 0.25rem; flex: 1 1 9rem; font-size: 0.75rem; font-weight: 700; color: inherit; }
+input { box-sizing: border-box; width: 100%; height: 2rem; padding: 0 0.5rem; border: 1px solid var(--lariv-color-3); border-radius: 0.25rem; background: var(--lariv-color-0); color: inherit; font: inherit; font-size: 0.875rem; }
 input:disabled { opacity: 0.6; }
-input:focus-visible, button:focus-visible { outline: 2px solid var(--lariv-primary, #422ad5); outline-offset: 2px; }
+input:focus-visible, button:focus-visible { outline: 2px solid var(--lariv-selection-4); outline-offset: 2px; }
 [part="actions"] { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
-button { height: 2rem; padding: 0 0.75rem; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 20%, transparent); border-radius: 0.25rem; background: var(--lariv-base-100, #fff); color: inherit; font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+button { height: 2rem; padding: 0 0.75rem; border: 1px solid var(--lariv-color-3); border-radius: 0.25rem; background: var(--lariv-color-0); color: inherit; font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
 button:disabled { opacity: 0.5; cursor: default; }
 [part="message"] { margin-top: 0.5rem; font-size: 0.875rem; }
-[part="message"][data-error] { color: var(--lariv-error, #f87272); }
+[part="message"][data-error] { color: inherit; font-weight: 700; }
 `;
   }
 
@@ -455,9 +454,9 @@ button:disabled { opacity: 0.5; cursor: default; }
           width: "14px",
           height: "14px",
           borderRadius: "9999px",
-          background: "#2563eb",
-          border: "2px solid #fff",
-          boxShadow: "0 0 0 1px #1e3a8a",
+          background: "var(--lariv-selection-4)",
+          border: "2px solid var(--lariv-color-0)",
+          boxShadow: "0 0 0 1px var(--lariv-selection-8)",
           cursor: "ew-resize",
         });
         const marker = new lib.Marker({ element: el, draggable: true }).setLngLat(edge).addTo(map);

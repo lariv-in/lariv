@@ -33,14 +33,11 @@ const HOST_STYLE = `
 :host {
   display: block;
   margin-block: 0.25rem;
-  color: var(--lariv-base-content, #18181b);
+  color: var(--lariv-color-0-text);
   font: inherit;
   font-family: Satoshi, sans-serif;
 }
 :host([hidden]) { display: none; }
-:host-context([data-theme="dark"]) {
-  color: var(--lariv-base-content, #a6adbb);
-}
 label[part="label"] {
   display: flex;
   flex-direction: column;
@@ -50,36 +47,25 @@ label[part="label"] {
   font-weight: 700;
   padding: 0;
   margin-bottom: 0.25rem;
-  color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent);
+  color: inherit; font-style: italic;
 }
 label[part="label"]:empty { display: none; }
-:host-context([data-theme="dark"]) label[part="label"] {
-  color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent);
-}
 [part="control"] {
   width: 100%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   min-height: 8rem;
-  border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 20%, transparent);
+  border: 1px solid var(--lariv-color-3);
   border-radius: 0.25rem;
-  background: var(--lariv-base-100, #fff);
-  color: var(--lariv-base-content, #18181b);
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--lariv-base-content, #18181b) 2%, transparent) inset,
-              0 -1px 0 rgb(255 255 255 / 0.1) inset;
-}
-:host-context([data-theme="dark"]) [part="control"] {
-  border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent);
-  background: var(--lariv-base-100, #1d232a);
-  color: var(--lariv-base-content, #a6adbb);
+  background: var(--lariv-color-0);
+  color: var(--lariv-color-0-text);
+  box-shadow: 0 1px 0 var(--lariv-color-1) inset,
+              0 -1px 0 color-mix(in oklab, var(--lariv-color-0) 10%, transparent) inset;
 }
 [part="control"]:focus-within {
-  outline: 2px solid var(--lariv-primary, #422ad5);
+  outline: 2px solid var(--lariv-selection-4);
   outline-offset: 2px;
-}
-:host-context([data-theme="dark"]) [part="control"]:focus-within {
-  outline-color: var(--lariv-primary, #661ae6);
 }
 [part="editor"] {
   flex: 1 1 auto;
@@ -107,7 +93,7 @@ label[part="label"]:empty { display: none; }
 }
 .error {
   margin: 0.375rem 0 0;
-  color: #b91c1c;
+  color: inherit; font-weight: 700;
   font-size: 0.875rem;
   white-space: pre-wrap;
 }

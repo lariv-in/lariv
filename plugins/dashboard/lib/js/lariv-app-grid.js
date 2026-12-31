@@ -21,13 +21,12 @@ class LarivAppGrid extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; box-sizing: border-box; height: 100%; overflow: auto; max-width: 64rem; margin: 0 auto; padding: 1rem; font-family: Satoshi, sans-serif; color: var(--lariv-base-content, #18181b); }
-:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
-[part="search"] { display: block; width: 100%; box-sizing: border-box; margin-bottom: 1rem; padding: 0.5rem 0.75rem; border-radius: 0.5rem; border: 1px solid var(--lariv-base-300, #e5e6e6); background: var(--lariv-base-100, #fff); color: inherit; font: inherit; }
+:host { display: block; box-sizing: border-box; height: 100%; overflow: auto; max-width: 64rem; margin: 0 auto; padding: 1rem; font-family: Satoshi, sans-serif; color: var(--lariv-color-0-text); }
+[part="search"] { display: block; width: 100%; box-sizing: border-box; margin-bottom: 1rem; padding: 0.5rem 0.75rem; border-radius: 0.5rem; border: 1px solid var(--lariv-color-2); background: var(--lariv-color-0); color: inherit; font: inherit; }
 [part="grid"] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
 @media (min-width: 40rem) { [part="grid"] { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); } }
-::slotted(a[data-app-name]) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; height: 7rem; box-sizing: border-box; padding: 0.75rem; min-width: 0; overflow: hidden; border-radius: 0.5rem; color: inherit; text-decoration: none; text-align: center; font-size: 0.875rem; }
-::slotted(a[data-app-name]:hover) { background: color-mix(in srgb, currentColor 8%, transparent); }
+::slotted(a[data-app-name]) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; height: 7rem; box-sizing: border-box; padding: 0.75rem; min-width: 0; overflow: hidden; border-radius: 0.5rem; border: 1px solid var(--lariv-color-3); background-color: var(--lariv-color-1); background-image: var(--lariv-texture-tables-image, none); background-size: var(--lariv-texture-tables-size, auto); background-repeat: repeat; background-blend-mode: var(--lariv-texture-tables-blend, normal); color: var(--lariv-color-1-text); text-decoration: none; text-align: center; font-size: 0.875rem; }
+::slotted(a[data-app-name]:hover) { background: var(--lariv-color-2); color: var(--lariv-color-2-text); }
 ::slotted(a[data-app-name]:focus-visible) { outline: 2px solid currentColor; outline-offset: 2px; }
 ::slotted([hidden]) { display: none !important; }
 </style>

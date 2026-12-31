@@ -7,7 +7,7 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
 li { display: flex; align-items: flex-start; gap: 0.5rem; }
 [data-autogrow] {
   flex: 1; min-width: 0; display: block;
-  border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent);
+  border: 1px solid var(--lariv-color-3);
   border-radius: 0.25rem; padding: 0.35rem 0.5rem;
   white-space: pre-wrap; overflow-wrap: anywhere;
   font: inherit;
@@ -18,7 +18,7 @@ button[data-drag-handle], button[data-delete], button[part="add"] {
 }
 button[data-drag-handle] { cursor: grab; touch-action: none; padding: 0.15rem; }
 button[data-delete] { padding: 0.25rem; }
-button[part="add"] { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.4rem 0.75rem; border-color: color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); }
+button[part="add"] { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.4rem 0.75rem; border-color: var(--lariv-color-3); }
 p { margin: 0; font-size: 0.875rem; opacity: 0.6; }
 lariv-icon { width: 1rem; height: 1rem; }
 `;

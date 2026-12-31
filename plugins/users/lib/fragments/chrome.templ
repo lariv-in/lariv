@@ -12,7 +12,7 @@ templ Topbar(app *core.App, ctx context.Context, v TopbarView) {
 	if !v.LoggedIn {
 		<a href={ v.LoginPath }>Log in</a>
 	} else {
-		<lariv-theme-toggle></lariv-theme-toggle>
+		<lariv-button icon="sun" aria-label="Theme" title="Theme" shape="square" size="sm" data-lariv-theme-toggle></lariv-button>
 		<lariv-account-menu name={ v.Name }>
 			if v.Superuser {
 				<div slot="extra">

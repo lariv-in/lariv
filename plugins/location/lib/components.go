@@ -7,15 +7,15 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
-//go:embed js/lariv-location-button.js
-var locationButtonJS string
+//go:embed js/lariv-location-init.js
+var locationInitJS string
 
-const locationButtonTag = "lariv-location-button"
+const locationInitTag = "lariv-location-init"
 
-// RegisterComponents registers the permission button during the Provide phase.
+// RegisterComponents registers the geolocation permission script during the Provide phase.
 func RegisterComponents(app *core.App) error {
 	return webcomponents.Register(app, webcomponents.Component{
-		Tag:    locationButtonTag,
-		Source: locationButtonJS,
+		Tag:    locationInitTag,
+		Source: locationInitJS,
 	})
 }

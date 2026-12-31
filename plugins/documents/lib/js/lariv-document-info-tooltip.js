@@ -27,7 +27,7 @@ const styles = `
 [part="trigger"]:hover,
 [part="trigger"]:focus-visible {
   opacity: 1;
-  outline: 2px solid color-mix(in srgb, var(--lariv-primary, #422ad5) 45%, transparent);
+  outline: 2px solid var(--lariv-selection-1);
   outline-offset: 1px;
 }
 [part="trigger"] lariv-icon {
@@ -43,10 +43,10 @@ const styles = `
   max-width: min(28rem, 80vw);
   padding: 0.5rem 0.75rem;
   border-radius: 0.375rem;
-  border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 18%, transparent);
-  background: var(--lariv-base-100, #ffffff);
-  color: var(--lariv-base-content, #18181b);
-  box-shadow: 0 8px 24px color-mix(in srgb, #000000 14%, transparent);
+  border: 1px solid var(--lariv-color-3);
+  background: var(--lariv-color-0);
+  color: var(--lariv-color-0-text);
+  box-shadow: 0 8px 24px color-mix(in oklab, var(--lariv-color-20) 14%, transparent);
   font-size: 0.75rem;
   font-weight: 400;
   line-height: 1.45;
@@ -57,12 +57,6 @@ const styles = `
   visibility: hidden;
   pointer-events: none;
   transition: opacity 0.12s ease;
-}
-:host-context([data-theme="dark"]) [part="tooltip"] {
-  border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 22%, transparent);
-  background: var(--lariv-base-200, #191e24);
-  color: var(--lariv-base-content, #a6adbb);
-  box-shadow: 0 8px 24px color-mix(in srgb, #000000 45%, transparent);
 }
 [part="anchor"]:hover [part="tooltip"],
 [part="anchor"]:focus-within [part="tooltip"] {

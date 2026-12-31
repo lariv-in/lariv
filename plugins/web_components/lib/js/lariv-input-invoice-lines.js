@@ -22,16 +22,13 @@ class LarivInputInvoiceLines extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; margin-block: 0.25rem; color: var(--lariv-base-content, #18181b); font: inherit; font-family: Satoshi, sans-serif; }
-:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
-label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; padding: 0; margin-bottom: 0.25rem; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }
-:host-context([data-theme="dark"]) label[part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
+:host { display: block; margin-block: 0.25rem; color: var(--lariv-color-0-text); font: inherit; font-family: Satoshi, sans-serif; }
+label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; padding: 0; margin-bottom: 0.25rem; color: inherit; }
 [part="rows"] { display: flex; flex-direction: column; gap: 0.75rem; }
-::slotted([data-row]) { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem; border: 1px solid color-mix(in srgb, currentColor 15%, transparent); border-radius: 0.375rem; }
+::slotted([data-row]) { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem; border: 1px solid color-mix(in oklab, currentColor 15%, transparent); border-radius: 0.375rem; }
 [part="footer"] { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.5rem; }
-[part="add"] { display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; height: 2rem; padding-inline: 0.75rem; border-radius: 0.25rem; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 20%, transparent); background: transparent; color: var(--lariv-base-content, #18181b); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
-:host-context([data-theme="dark"]) [part="add"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); color: var(--lariv-base-content, #a6adbb); }
-[part="add"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #18181b) 10%, transparent); }
+[part="add"] { display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; height: 2rem; padding-inline: 0.75rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-3); background: transparent; color: var(--lariv-color-0-text); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+[part="add"]:hover { background: var(--lariv-color-1); }
 [part="summary"] { font-size: 0.8125rem; font-weight: 600; opacity: 0.85; }
 </style>
 <label part="label"></label>
@@ -296,7 +293,7 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
       wrap.style.cssText = "flex:0 1 6.5rem;display:flex;flex-direction:column;align-items:flex-start;gap:0.25rem;min-width:0;";
       const lab = document.createElement("span");
       lab.textContent = ["Pre-tax", "Tax", "Post-tax"][i];
-      lab.style.cssText = "font-size:0.875rem;font-weight:700;color:color-mix(in srgb, currentColor 60%, transparent);";
+      lab.style.cssText = "font-size:0.875rem;font-weight:700;color:color-mix(in oklab, currentColor 60%, transparent);";
       const val = document.createElement("span");
       val.setAttribute("data-field", field);
       val.textContent = "0.00";
@@ -315,7 +312,7 @@ label[part="label"] { display: flex; flex-direction: column; align-items: flex-s
     const remove = document.createElement("button");
     remove.type = "button";
     remove.setAttribute("aria-label", "Remove line");
-    remove.style.cssText = "display:inline-flex;align-items:center;justify-content:center;flex:none;width:2.5rem;height:2.5rem;margin-left:auto;padding:0;border-radius:0.25rem;border:1px solid color-mix(in srgb, currentColor 20%, transparent);background:transparent;color:inherit;cursor:pointer;";
+    remove.style.cssText = "display:inline-flex;align-items:center;justify-content:center;flex:none;width:2.5rem;height:2.5rem;margin-left:auto;padding:0;border-radius:0.25rem;border:1px solid color-mix(in oklab, currentColor 20%, transparent);background:transparent;color:inherit;cursor:pointer;";
     const icon = document.createElement("lariv-icon");
     icon.setAttribute("name", "x");
     icon.style.cssText = "width:1.25rem;height:1.25rem;";

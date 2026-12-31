@@ -23,27 +23,18 @@ class LarivInputKeyValue extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
-:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
-label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; margin-bottom: 0.25rem; color: color-mix(in srgb, var(--lariv-base-content, #1f2937) 70%, transparent); }
-:host-context([data-theme="dark"]) label[part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 70%, transparent); }
+:host { display: block; color: var(--lariv-color-0-text); font: inherit; font-family: Satoshi, sans-serif; }
+label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; margin-bottom: 0.25rem; color: inherit; }
 [part="rows"] { display: flex; flex-direction: column; gap: 0.375rem; }
 [part="row"] { display: flex; gap: 0.375rem; align-items: center; }
-[part="control"], [part="key"], [part="value"] { flex: 1; min-width: 0; box-sizing: border-box; height: 2.5rem; padding: 0.5rem 0.75rem; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); border-radius: 0.375rem; background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #1f2937); font: inherit; }
-:host-context([data-theme="dark"]) [part="control"], :host-context([data-theme="dark"]) [part="key"], :host-context([data-theme="dark"]) [part="value"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
-[part="key"]:focus, [part="value"]:focus { outline: 2px solid var(--lariv-primary, #570df8); outline-offset: 2px; }
-:host-context([data-theme="dark"]) [part="key"]:focus, :host-context([data-theme="dark"]) [part="value"]:focus { outline-color: var(--lariv-primary, #661ae6); }
-[part="add"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; margin-top: 0.375rem; padding-inline: 0.75rem; border-radius: 0.375rem; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); background: transparent; color: var(--lariv-base-content, #1f2937); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
-:host-context([data-theme="dark"]) [part="add"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); color: var(--lariv-base-content, #a6adbb); }
-[part="action"] { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2.25rem; height: 2.25rem; padding: 0; border-radius: 0.375rem; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); background: transparent; color: var(--lariv-base-content, #1f2937); cursor: pointer; }
-:host-context([data-theme="dark"]) [part="action"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); color: var(--lariv-base-content, #a6adbb); }
-[part="add"]:hover, [part="action"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, transparent); }
-:host-context([data-theme="dark"]) [part="add"]:hover, :host-context([data-theme="dark"]) [part="action"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 10%, transparent); }
+[part="control"], [part="key"], [part="value"] { flex: 1; min-width: 0; box-sizing: border-box; height: 2.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--lariv-color-3); border-radius: 0.375rem; background: var(--lariv-color-0); color: var(--lariv-color-0-text); font: inherit; }
+[part="key"]:focus, [part="value"]:focus { outline: 2px solid var(--lariv-selection-4); outline-offset: 2px; }
+[part="add"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; margin-top: 0.375rem; padding-inline: 0.75rem; border-radius: 0.375rem; border: 1px solid var(--lariv-color-3); background: transparent; color: var(--lariv-color-0-text); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+[part="action"] { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2.25rem; height: 2.25rem; padding: 0; border-radius: 0.375rem; border: 1px solid var(--lariv-color-3); background: transparent; color: var(--lariv-color-0-text); cursor: pointer; }
+[part="add"]:hover, [part="action"]:hover { background: var(--lariv-color-1); }
 [part="action"] lariv-icon, [part="handle"] lariv-icon { width: 1.125rem; height: 1.125rem; }
-[part="handle"] { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.75rem; height: 2.25rem; padding: 0; border: 0; background: transparent; color: color-mix(in srgb, var(--lariv-base-content, #1f2937) 50%, transparent); cursor: grab; touch-action: none; }
-:host-context([data-theme="dark"]) [part="handle"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 50%, transparent); }
-[part="handle"]:hover { color: var(--lariv-base-content, #1f2937); }
-:host-context([data-theme="dark"]) [part="handle"]:hover { color: var(--lariv-base-content, #a6adbb); }
+[part="handle"] { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.75rem; height: 2.25rem; padding: 0; border: 0; background: transparent; color: inherit; font-style: italic; cursor: grab; touch-action: none; }
+[part="handle"]:hover { color: var(--lariv-color-0-text); }
 [part="handle"]:active { cursor: grabbing; }
 [part="row"][data-dragging] { opacity: 0.4; }
 </style>

@@ -33,13 +33,12 @@ class LarivZipProgress extends HTMLElement {
   connectedCallback() {
     if (!this.shadowRoot.childElementCount) {
       this.shadowRoot.innerHTML = `<style>
-:host { display: block; margin-block: 0.25rem; font-family: Satoshi, sans-serif; color: var(--lariv-base-content, #18181b); }
+:host { display: block; margin-block: 0.25rem; font-family: Satoshi, sans-serif; color: var(--lariv-color-0-text); }
 :host([hidden]) { display: none; }
 [part="phase"] { font-size: 0.875rem; font-weight: 700; }
-[part="track"] { height: 0.5rem; margin-block: 0.375rem; border-radius: 9999px; overflow: hidden; background: color-mix(in srgb, var(--lariv-base-content, #18181b) 12%, transparent); }
-[part="bar"] { height: 100%; width: 0%; background: var(--lariv-primary, #422ad5); transition: width 150ms linear; }
-[part="detail"], [part="note"] { font-size: 0.8125rem; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }
-:host-context([data-theme="dark"]) [part="detail"], :host-context([data-theme="dark"]) [part="note"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
+[part="track"] { height: 0.5rem; margin-block: 0.375rem; border-radius: 9999px; overflow: hidden; background: var(--lariv-color-2); }
+[part="bar"] { height: 100%; width: 0%; background: var(--lariv-selection-4); transition: width 150ms linear; }
+[part="detail"], [part="note"] { font-size: 0.8125rem; color: inherit; font-style: italic; }
 </style>
 <div part="phase"></div>
 <div part="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div part="bar"></div></div>

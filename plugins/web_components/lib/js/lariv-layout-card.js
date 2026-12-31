@@ -18,11 +18,9 @@ class LarivLayoutCard extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: flex; align-items: center; justify-content: center; min-height: 100vh; box-sizing: border-box; padding: 1rem; background: var(--lariv-base-200, #f8f8f8); font-family: Satoshi, sans-serif; }
+:host { display: flex; align-items: center; justify-content: center; min-height: 100vh; box-sizing: border-box; padding: 1rem; background: var(--lariv-color-1); font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-:host-context([data-theme="dark"]) { background: var(--lariv-base-200, #191e24); }
-[part="body"] { background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #18181b); border-radius: 0.5rem; padding: 1.5rem; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1); }
-:host-context([data-theme="dark"]) [part="body"] { background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
+[part="body"] { background: var(--lariv-color-0); color: var(--lariv-color-0-text); border-radius: 0.5rem; padding: 1.5rem; box-shadow: 0 20px 25px -5px color-mix(in oklab, var(--lariv-color-20) 10%, transparent), 0 8px 10px -6px color-mix(in oklab, var(--lariv-color-20) 10%, transparent); }
 </style>
 <div part="body"><slot></slot></div>`;
 

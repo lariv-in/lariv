@@ -64,15 +64,12 @@ class LarivChatContext extends HTMLElement {
   height: 0.375rem;
   border-radius: 9999px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--lariv-base-content, #18181b) 12%, transparent);
-}
-:host-context([data-theme="dark"]) [part="progressbar"] {
-  background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 12%, transparent);
+  background: var(--lariv-color-4);
 }
 [part="progressbar-fill"] {
   height: 100%;
   width: 0%;
-  background: var(--lariv-primary, #422ad5);
+  background: var(--lariv-selection-6);
   transition: width 150ms ease;
 }
 </style>
@@ -138,11 +135,11 @@ class LarivChatContext extends HTMLElement {
     this._progressbar.setAttribute("aria-valuenow", String(pct));
 
     const variant = this.getAttribute("variant") || "";
-    let color = "var(--lariv-primary, #422ad5)";
+    let color = "var(--lariv-selection-6)";
     if (variant === "error" || variant === "progress-error") {
-      color = "var(--lariv-error, #ef4444)";
+      color = "var(--lariv-danger-6)";
     } else if (variant === "warning" || variant === "progress-warning") {
-      color = "var(--lariv-warning, #f59e0b)";
+      color = "var(--lariv-danger-4)";
     }
     this._fill.style.width = `${pct}%`;
     this._fill.style.background = color;

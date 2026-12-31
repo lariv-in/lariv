@@ -14,7 +14,7 @@ import (
 
 func renderDocDeleteCard(title string, id int64, warning string, rows [][2]string) templ.Component {
 	var b strings.Builder
-	fmt.Fprintf(&b, `<div style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.75rem;"><div style="font-weight:600;color:var(--lariv-error,#ef4444);">%s #%d</div>`, html.EscapeString(title), id)
+	fmt.Fprintf(&b, `<div style="display:flex;flex-direction:column;gap:0.25rem;font-size:0.75rem;"><div style="font-weight:600;color: inherit; font-weight: 700;">%s #%d</div>`, html.EscapeString(title), id)
 	if warning != "" {
 		fmt.Fprintf(&b, `<div style="opacity:0.85;">%s</div>`, html.EscapeString(warning))
 	}

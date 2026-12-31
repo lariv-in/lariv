@@ -1,4 +1,5 @@
 import { LarivInputText } from "./lariv-input-text.js";
+import { priorityTextColor } from "./lariv-theme.js";
 
 const chevron = (color) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8l4 4 4-4"/></svg>`)}")`;
 
@@ -9,18 +10,17 @@ export class LarivInputSelect extends LarivInputText {
 
   listStyle() {
     return `:host { position: relative; }
-[part="list"] { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 0.25rem 0 0; padding: 0.25rem; list-style: none; max-height: 15rem; overflow: auto; font-size: 0.875rem; font-weight: 700; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); border-radius: 0.5rem; background: var(--lariv-base-100, #fff); box-shadow: 0 8px 16px rgb(0 0 0 / 0.08); }
-:host-context([data-theme="dark"]) [part="list"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); background: var(--lariv-base-100, #1d232a); }
+[part="list"] { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 0.25rem 0 0; padding: 0.25rem; list-style: none; max-height: 15rem; overflow: auto; font-size: 0.875rem; font-weight: 700; border: 1px solid var(--lariv-color-3); border-radius: 0.5rem; background: var(--lariv-color-0); box-shadow: 0 8px 16px color-mix(in oklab, var(--lariv-color-20) 8%, transparent); }
 [part="list"][hidden] { display: none; }
 [part="option"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.125rem; width: 100%; text-align: start; border: 0; background: transparent; color: inherit; font: inherit; padding: 0.5rem 0.75rem; border-radius: 0.25rem; cursor: pointer; }
 [part="option-description"] { font-size: 0.75rem; font-weight: 400; line-height: 1.25; opacity: 0.65; }
-[part="option"][data-active], [part="option"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, transparent); }`;
+[part="option"][data-active], [part="option"]:hover { background: var(--lariv-color-1); }`;
   }
 
   controlStyle() {
     return `${this.listStyle()}
-[part="control"] { cursor: pointer; caret-color: transparent; padding-inline-end: 2.25rem; background-image: ${chevron("#18181b")}; background-repeat: no-repeat; background-position: right 0.75rem center; background-size: 1rem; }
-:host-context([data-theme="dark"]) [part="control"] { cursor: pointer; caret-color: transparent; padding-inline-end: 2.25rem; background-image: ${chevron("#a6adbb")}; background-repeat: no-repeat; background-position: right 0.75rem center; background-size: 1rem; }`;
+[part="control"] { cursor: pointer; caret-color: transparent; padding-inline-end: 2.25rem; background-image: var(--lariv-select-chevron); background-repeat: no-repeat; background-position: right 0.75rem center; background-size: 1rem; }
+`;
   }
 
   formValueFor() {
@@ -34,6 +34,16 @@ export class LarivInputSelect extends LarivInputText {
       else this.#selected = this.querySelector("option[selected]")?.value || "";
     }
     super.connectedCallback();
+    const control = this.shadowRoot?.querySelector('[part="control"]');
+    if (control) {
+      if (!this._onThemeChanged) {
+        this._onThemeChanged = () => {
+          control.style.setProperty("--lariv-select-chevron", chevron(priorityTextColor(0, "color")));
+        };
+      }
+      this._onThemeChanged();
+      document.addEventListener("lariv-theme-changed", this._onThemeChanged);
+    }
     if (!first) {
       if (this.#onDoc) document.addEventListener("pointerdown", this.#onDoc);
       return;
@@ -46,7 +56,6 @@ export class LarivInputSelect extends LarivInputText {
     list.setAttribute("role", "listbox");
     this.shadowRoot.append(list);
 
-    const control = this.shadowRoot.querySelector('[part="control"]');
     control.setAttribute("role", "combobox");
     control.setAttribute("aria-haspopup", "listbox");
     control.setAttribute("aria-controls", "choices");
@@ -71,6 +80,7 @@ export class LarivInputSelect extends LarivInputText {
 
   disconnectedCallback() {
     if (this.#onDoc) document.removeEventListener("pointerdown", this.#onDoc);
+    if (this._onThemeChanged) document.removeEventListener("lariv-theme-changed", this._onThemeChanged);
   }
 
   get value() {

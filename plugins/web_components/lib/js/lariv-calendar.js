@@ -67,7 +67,7 @@ const SHADOW_OVERRIDES = `
   flex-direction: column;
   gap: 0.9rem;
   font-family: Satoshi, sans-serif;
-  color: var(--lariv-base-content, #18181b);
+  color: var(--lariv-color-0-text);
 }
 :host([hidden]) { display: none; }
 [part="mount"] {
@@ -77,33 +77,33 @@ const SHADOW_OVERRIDES = `
   font-family: Satoshi, sans-serif;
   width: 100%;
   min-width: 700px;
-  background: var(--lariv-base-100, #ffffff);
-  color: var(--lariv-base-content, #18181b);
-  --lm-border-color: color-mix(in srgb, var(--lariv-base-content, #18181b) 14%, transparent);
-  --lm-border-color-light: color-mix(in srgb, var(--lariv-base-content, #18181b) 10%, transparent);
-  --lm-font-color: var(--lariv-base-content, #18181b);
-  --lm-background-color-highlight: color-mix(in srgb, var(--lariv-base-content, #18181b) 7%, transparent);
-  --lm-background-color-active: color-mix(in srgb, var(--lariv-base-content, #18181b) 12%, transparent);
-  --lm-main-color: var(--lariv-primary, #422ad5);
+  background: var(--lariv-color-0);
+  color: var(--lariv-color-0-text);
+  --lm-border-color: var(--lariv-color-2);
+  --lm-border-color-light: var(--lariv-color-1);
+  --lm-font-color: var(--lariv-color-0-text);
+  --lm-background-color-highlight: var(--lariv-color-1);
+  --lm-background-color-active: var(--lariv-color-2);
+  --lm-main-color: var(--lariv-selection-4);
 }
 :host .lm-calendar.lm-dark-mode {
-  background: var(--lariv-base-100, #1d232a);
-  color: var(--lariv-base-content, #e4e7ec);
-  --lm-border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 18%, transparent);
-  --lm-border-color-light: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 14%, transparent);
-  --lm-font-color: var(--lariv-base-content, #e4e7ec);
-  --lm-background-color-highlight: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 12%, transparent);
-  --lm-background-color-active: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 18%, transparent);
-  --lm-main-color: var(--lariv-primary, #661ae6);
+  background: var(--lariv-color-0);
+  color: var(--lariv-color-0-text);
+  --lm-border-color: var(--lariv-color-3);
+  --lm-border-color-light: var(--lariv-color-2);
+  --lm-font-color: var(--lariv-color-0-text);
+  --lm-background-color-highlight: var(--lariv-color-2);
+  --lm-background-color-active: var(--lariv-color-3);
+  --lm-main-color: var(--lariv-selection-4);
 }
 :host .lm-calendar-container {
   border: 1px solid var(--lm-border-color);
   border-radius: 0.75rem;
   overflow: hidden;
-  background: var(--lariv-base-100, #ffffff);
+  background: var(--lariv-color-0);
 }
 :host .lm-calendar.lm-dark-mode .lm-calendar-container {
-  background: var(--lariv-base-100, #1d232a);
+  background: var(--lariv-color-0);
 }
 :host .lm-calendar-header > div:first-child {
   padding: 0.65rem 0.85rem;
@@ -155,7 +155,7 @@ const SHADOW_OVERRIDES = `
   font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: color-mix(in srgb, var(--lm-font-color) 65%, transparent);
+  color: color-mix(in oklab, var(--lm-font-color) 65%, transparent);
 }
 :host .lm-calendar[data-grid="true"] .lm-calendar-weekdays > div {
   padding: 0.45rem 0.5rem;
@@ -195,8 +195,8 @@ const SHADOW_OVERRIDES = `
   color: inherit;
 }
 :host .lm-calendar-content > div[data-grey="true"] {
-  color: color-mix(in srgb, currentColor 32%, transparent);
-  background-color: color-mix(in srgb, currentColor 2.5%, transparent);
+  color: color-mix(in oklab, currentColor 32%, transparent);
+  background-color: color-mix(in oklab, currentColor 2.5%, transparent);
 }
 :host .lm-calendar-content > div[data-event="true"]::before {
   display: none;
@@ -208,23 +208,31 @@ const SHADOW_OVERRIDES = `
 }
 :host .lm-calendar-content > div.status-weekend,
 :host .lm-calendar-content > div.status-pre_joining {
-  background-color: color-mix(in srgb, currentColor 4%, transparent);
+  background-color: color-mix(in oklab, currentColor 4%, transparent);
 }
 :host .lm-calendar-content > div.status-present {
-  background-color: color-mix(in srgb, #16a34a 9%, transparent);
+  background-color: var(--lariv-success-0);
+  color: var(--lariv-success-0-text);
 }
 :host .lm-calendar-content > div.status-open {
-  background-color: color-mix(in srgb, #f59e0b 10%, transparent);
+  background-color: var(--lariv-danger-0);
+  color: var(--lariv-danger-0-text);
+  font-style: italic;
 }
 :host .lm-calendar-content > div.status-leave {
-  background-color: color-mix(in srgb, #2563eb 9%, transparent);
+  background-color: var(--lariv-selection-0);
+  color: var(--lariv-selection-0-text);
 }
 :host .lm-calendar-content > div.status-holiday,
 :host .lm-calendar-content > div.status-off_day {
-  background-color: color-mix(in srgb, #ea580c 9%, transparent);
+  background-color: var(--lariv-color-1);
+  color: var(--lariv-color-1-text);
+  font-style: italic;
 }
 :host .lm-calendar-content > div.status-absent {
-  background-color: color-mix(in srgb, #dc2626 9%, transparent);
+  background-color: var(--lariv-danger-2);
+  color: var(--lariv-danger-2-text);
+  font-weight: 700;
 }
 :host .lm-calendar-content > div.is-today {
   box-shadow: inset 0 0 0 2px var(--lm-main-color);
@@ -262,15 +270,15 @@ a.lariv-cal-day:hover { text-decoration: underline; }
   max-width: 100%;
 }
 a.lariv-cal-badge:hover { filter: brightness(0.95); }
-.badge-present { background: color-mix(in srgb, #16a34a 22%, transparent); }
-.badge-open { background: color-mix(in srgb, #f59e0b 26%, transparent); }
-.badge-leave { background: color-mix(in srgb, #2563eb 22%, transparent); }
+.badge-present { background: var(--lariv-success-2); color: var(--lariv-success-2-text); }
+.badge-open { background: var(--lariv-danger-1); color: var(--lariv-danger-1-text); font-style: italic; }
+.badge-leave { background: var(--lariv-selection-2); color: var(--lariv-selection-2-text); }
 .badge-holiday,
-.badge-off_day { background: color-mix(in srgb, #ea580c 22%, transparent); }
+.badge-off_day { background: var(--lariv-color-2); color: var(--lariv-color-2-text); font-style: italic; }
 .badge-weekend,
 .badge-pre_joining,
-.badge-upcoming { background: color-mix(in srgb, currentColor 11%, transparent); }
-.badge-absent { background: color-mix(in srgb, #dc2626 22%, transparent); }
+.badge-upcoming { background: var(--lariv-color-1); color: var(--lariv-color-1-text); }
+.badge-absent { background: var(--lariv-danger-4); color: var(--lariv-danger-4-text); font-weight: 700; }
 [part="legend"] {
   display: flex;
   flex-wrap: wrap;

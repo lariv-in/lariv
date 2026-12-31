@@ -19,8 +19,8 @@ export class LarivFieldText extends HTMLElement {
   }
 
   fieldStyle() {
-    return `:host { color: var(--lariv-base-content, #1f2937); }
-:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }`;
+    return `:host { color: inherit; }
+`;
   }
 
   decorateLabel() {}
@@ -34,8 +34,7 @@ export class LarivFieldText extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>
 :host { display: block; font-family: Satoshi, sans-serif; padding-bottom: 0.5rem; }
 :host([hidden]) { display: none; }
-[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; padding: 0; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }
-:host-context([data-theme="dark"]) [part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
+[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; padding: 0; color: inherit; }
 [part="label"]:empty { display: none; }
 ${this.fieldStyle()}
 </style>

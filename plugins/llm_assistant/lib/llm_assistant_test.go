@@ -805,7 +805,7 @@ func TestBuiltinToolFormatters(t *testing.T) {
 		t.Fatalf("unexpected run_script args html: %s", rsArgs)
 	}
 	rsErr := renderToolHTML(ctx, app, "run_script", true, json.RawMessage(`{"error":"script:1: attempt to index a nil value"}`))
-	if !strings.Contains(rsErr, "--lariv-error") || !strings.Contains(rsErr, "attempt to index a nil value") {
+	if !strings.Contains(rsErr, "--lariv-danger-0") || !strings.Contains(rsErr, "attempt to index a nil value") {
 		t.Fatalf("unexpected run_script error html: %s", rsErr)
 	}
 	rsObj := renderToolHTML(ctx, app, "run_script", true, json.RawMessage(`{"result":{"user":{"name":"Alice","roles":["admin","editor"]},"count":42}}`))

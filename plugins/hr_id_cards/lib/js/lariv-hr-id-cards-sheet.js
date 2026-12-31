@@ -220,7 +220,7 @@ class LarivHrIdCardsSheet extends HTMLElement {
       this.#zipButton.type = "button";
       this.#zipButton.textContent = "Download ZIP";
       this.#zipButton.style.cssText =
-        "margin-left:auto;font:inherit;font-size:0.875rem;font-weight:700;padding:0.375rem 0.75rem;border-radius:0.25rem;border:1px solid rgb(0 0 0 / 0.2);background:#fff;color:inherit;";
+        "margin-left:auto;font:inherit;font-size:0.875rem;font-weight:700;padding:0.375rem 0.75rem;border-radius:0.25rem;border:1px solid var(--lariv-color-3);background:var(--lariv-color-0);color:var(--lariv-color-0-text);";
       this.#setZipDisabled(true);
       this.#zipButton.addEventListener("click", () => this.#downloadZip());
 

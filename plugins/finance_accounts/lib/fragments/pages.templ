@@ -136,7 +136,7 @@ templ PickerPage(v PickerView) {
 								for i, col := range v.ColHeaders {
 									if colEnabled(v.Enabled, col.Key) && i < len(row.Cells) {
 										if i == 1 && row.DrillHref != "" {
-											<span>{ row.Cells[i] } <a href={ row.DrillHref } data-lariv-reload>Open</a></span>
+											<a href={ row.DrillHref } data-lariv-reload>{ row.Cells[i] }</a>
 										} else {
 											<span>{ row.Cells[i] }</span>
 										}

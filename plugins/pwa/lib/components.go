@@ -7,13 +7,15 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
-//go:embed js/lariv-pwa-install.js
-var larivPwaInstallJS string
+//go:embed js/lariv-pwa-init.js
+var larivPwaInitJS string
 
-// RegisterComponents registers the PWA custom elements during the Provide phase.
+const pwaInitTag = "lariv-pwa-init"
+
+// RegisterComponents registers the PWA install prompt script during the Provide phase.
 func RegisterComponents(app *core.App) error {
 	return webcomponents.Register(app, webcomponents.Component{
-		Tag:    "lariv-pwa-install",
-		Source: larivPwaInstallJS,
+		Tag:    pwaInitTag,
+		Source: larivPwaInitJS,
 	})
 }

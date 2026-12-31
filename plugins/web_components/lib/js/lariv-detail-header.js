@@ -12,6 +12,7 @@ import "./lariv-icon.js";
 }
 
 const ACTION_SELECTOR = [
+  "lariv-button",
   "lariv-button-submit",
   "lariv-button-link",
   "lariv-button-download",
@@ -59,21 +60,17 @@ class LarivDetailHeader extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>
 :host { display: flex; align-items: center; gap: 0.5rem 1rem; width: 100%; box-sizing: border-box; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-[part="title"] { flex: 1; min-width: 0; font-size: 1.25rem; font-weight: 600; color: var(--lariv-primary, #422ad5); overflow-wrap: anywhere; }
-:host-context([data-theme="dark"]) [part="title"] { color: var(--lariv-primary, #661ae6); }
+[part="title"] { flex: 1; min-width: 0; font-size: 1.25rem; font-weight: 600; color: inherit; text-decoration: underline; overflow-wrap: anywhere; }
 [part="title"]:empty { display: none; }
 [part="menu"] { position: relative; flex: none; margin-left: auto; }
 [part="menu"][hidden] { display: none; }
-[part="button"] { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 2rem; height: 2rem; padding: 0; list-style: none; cursor: pointer; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #eeeeee); background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #18181b); }
-:host-context([data-theme="dark"]) [part="button"] { border-color: var(--lariv-base-300, #15191e); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
+[part="button"] { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 2rem; height: 2rem; padding: 0; list-style: none; cursor: pointer; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); background: var(--lariv-color-0); color: var(--lariv-color-0-text); }
 [part="button"]::-webkit-details-marker { display: none; }
 [part="button"]::marker { content: ""; }
-[part="button"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #18181b) 8%, transparent); }
-[part="button"]:focus-visible { outline: 2px solid var(--lariv-primary, #422ad5); outline-offset: 2px; }
-:host-context([data-theme="dark"]) [part="button"]:focus-visible { outline-color: var(--lariv-primary, #661ae6); }
-[part="panel"] { display: none; position: fixed; z-index: 50; min-width: 12rem; max-width: calc(100vw - 1rem); width: max-content; box-sizing: border-box; flex-direction: column; gap: 0.25rem; background: var(--lariv-base-100, #fff); border: 1px solid var(--lariv-base-300, #eeeeee); border-radius: 0.5rem; padding: 0.375rem; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1); }
+[part="button"]:hover { background: var(--lariv-color-1); }
+[part="button"]:focus-visible { outline: 2px solid var(--lariv-selection-4); outline-offset: 2px; }
+[part="panel"] { display: none; position: fixed; z-index: 50; min-width: 12rem; max-width: calc(100vw - 1rem); width: max-content; box-sizing: border-box; flex-direction: column; gap: 0.25rem; background: var(--lariv-color-0); border: 1px solid var(--lariv-color-2); border-radius: 0.5rem; padding: 0.375rem; box-shadow: 0 20px 25px -5px color-mix(in oklab, var(--lariv-color-20) 10%, transparent), 0 8px 10px -6px color-mix(in oklab, var(--lariv-color-20) 10%, transparent); }
 [part="menu"][open] [part="panel"] { display: flex; }
-:host-context([data-theme="dark"]) [part="panel"] { background: var(--lariv-base-100, #1d232a); border-color: var(--lariv-base-300, #15191e); color: var(--lariv-base-content, #a6adbb); }
 ::slotted(*) { display: block; width: 100%; box-sizing: border-box; }
 ::slotted(span:empty) { display: none; }
 </style>

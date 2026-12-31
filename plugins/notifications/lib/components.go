@@ -7,15 +7,15 @@ import (
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
-//go:embed js/lariv-notifications-button.js
-var notificationsButtonJS string
+//go:embed js/lariv-notifications-init.js
+var notificationsInitJS string
 
-const notificationsButtonTag = "lariv-notifications-button"
+const notificationsInitTag = "lariv-notifications-init"
 
-// RegisterComponents registers the permission button during the Provide phase.
+// RegisterComponents registers the notifications permission script during the Provide phase.
 func RegisterComponents(app *core.App) error {
 	return webcomponents.Register(app, webcomponents.Component{
-		Tag:    notificationsButtonTag,
-		Source: notificationsButtonJS,
+		Tag:    notificationsInitTag,
+		Source: notificationsInitJS,
 	})
 }

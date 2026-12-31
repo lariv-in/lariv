@@ -56,7 +56,7 @@ type SkillDetailToolView struct {
 }
 
 templ ToolErrorView(errMsg string) {
-	<div style="padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid color-mix(in srgb, var(--lariv-error, #ef4444) 45%, transparent); background: color-mix(in srgb, var(--lariv-error, #ef4444) 8%, transparent); color: var(--lariv-error, #ef4444); font-size: 0.75rem;">
+	<div style="padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-danger-3); background: var(--lariv-danger-0); color: var(--lariv-danger-0-text); font-weight: 700; font-size: 0.75rem;">
 		{ errMsg }
 	</div>
 }
@@ -126,7 +126,7 @@ templ ToolAttachedFiles(files []AttachedFileRow) {
 		<div style="overflow-x: auto;">
 			<table style="width: 100%; border-collapse: collapse; font-size: 0.75rem;">
 				<thead>
-					<tr style="border-bottom: 1px solid var(--lariv-base-300, #e5e7eb); text-align: left;">
+					<tr style="border-bottom: 1px solid var(--lariv-color-2); text-align: left;">
 						<th style="padding: 0.25rem 0.375rem;">Name</th>
 						<th style="padding: 0.25rem 0.375rem;">MIME Type</th>
 						<th style="padding: 0.25rem 0.375rem;">ID</th>
@@ -134,9 +134,9 @@ templ ToolAttachedFiles(files []AttachedFileRow) {
 				</thead>
 				<tbody>
 					for _, f := range files {
-						<tr style="border-bottom: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);">
+						<tr style="border-bottom: 1px solid var(--lariv-color-2);">
 							<td style="padding: 0.25rem 0.375rem;">
-								<a href={ templ.SafeURL(f.Href) } style="color: var(--lariv-primary, #422ad5); text-decoration: underline;">
+								<a href={ templ.SafeURL(f.Href) } style="color: inherit; text-decoration: underline; text-decoration: underline;">
 									if f.Name != "" {
 										{ f.Name }
 									} else {
@@ -158,7 +158,7 @@ templ ToolDownloadFileArgs(rawURL string, destPath string) {
 	<div style="display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.75rem;">
 		<div>
 			<span style="opacity: 0.7;">Source: </span>
-			<a href={ templ.SafeURL(rawURL) } target="_blank" rel="noopener noreferrer" style="color: var(--lariv-primary, #422ad5); text-decoration: underline; word-break: break-all;">{ rawURL }</a>
+			<a href={ templ.SafeURL(rawURL) } target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: underline; text-decoration: underline; word-break: break-all;">{ rawURL }</a>
 		</div>
 		<div>
 			<span style="opacity: 0.7;">Destination: </span>
@@ -171,7 +171,7 @@ templ ToolDownloadFileResult(id int64, vnodePath string, sizeText string, href s
 	<div style="display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.75rem;">
 		<div>
 			<span style="opacity: 0.7;">VNode: </span>
-			<a href={ templ.SafeURL(href) } style="color: var(--lariv-primary, #422ad5); text-decoration: underline;">
+			<a href={ templ.SafeURL(href) } style="color: inherit; text-decoration: underline; text-decoration: underline;">
 				<code>{ fmt.Sprintf("#%d", id) }</code>
 			</a>
 			if vnodePath != "" {
@@ -190,7 +190,7 @@ templ ToolDownloadFileResult(id int64, vnodePath string, sizeText string, href s
 templ ToolGoogleSearchArgs(query string, num int) {
 	<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; font-size: 0.75rem;">
 		<span style="opacity: 0.7;">Query:</span>
-		<span style="padding: 0.125rem 0.375rem; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #e5e7eb); font-weight: 500;">{ query }</span>
+		<span style="padding: 0.125rem 0.375rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); font-weight: 500;">{ query }</span>
 		if num > 0 {
 			<span style="opacity: 0.65; font-size: 0.7rem;">(max { fmt.Sprintf("%d", num) })</span>
 		}
@@ -203,8 +203,8 @@ templ ToolGoogleSearchResult(items []GoogleSearchResultRow) {
 	} else {
 		<div style="display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.75rem;">
 			for _, item := range items {
-				<div style="padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #e5e7eb); display: flex; flex-direction: column; gap: 0.125rem;">
-					<a href={ templ.SafeURL(item.Link) } target="_blank" rel="noopener noreferrer" style="color: var(--lariv-primary, #422ad5); font-weight: 600; text-decoration: underline;">
+				<div style="padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); display: flex; flex-direction: column; gap: 0.125rem;">
+					<a href={ templ.SafeURL(item.Link) } target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: underline; font-weight: 600; text-decoration: underline;">
 						if item.Title != "" {
 							{ item.Title }
 						} else {
@@ -226,7 +226,7 @@ templ ToolGoogleSearchResult(items []GoogleSearchResultRow) {
 templ ToolReadWebpageArgs(rawURL string) {
 	<div style="font-size: 0.75rem;">
 		<span style="opacity: 0.7;">URL: </span>
-		<a href={ templ.SafeURL(rawURL) } target="_blank" rel="noopener noreferrer" style="color: var(--lariv-primary, #422ad5); text-decoration: underline; word-break: break-all;">{ rawURL }</a>
+		<a href={ templ.SafeURL(rawURL) } target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: underline; text-decoration: underline; word-break: break-all;">{ rawURL }</a>
 	</div>
 }
 
@@ -235,11 +235,11 @@ templ ToolReadWebpageResult(rawURL string, text string) {
 		if rawURL != "" {
 			<div>
 				<span style="opacity: 0.7;">URL: </span>
-				<a href={ templ.SafeURL(rawURL) } target="_blank" rel="noopener noreferrer" style="color: var(--lariv-primary, #422ad5); text-decoration: underline; word-break: break-all;">{ rawURL }</a>
+				<a href={ templ.SafeURL(rawURL) } target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: underline; text-decoration: underline; word-break: break-all;">{ rawURL }</a>
 			</div>
 		}
 		if text != "" {
-			<div style="white-space: pre-wrap; word-break: break-word; line-height: 1.45; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #e5e7eb); max-height: 20rem; overflow-y: auto;">{ text }</div>
+			<div style="white-space: pre-wrap; word-break: break-word; line-height: 1.45; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); max-height: 20rem; overflow-y: auto;">{ text }</div>
 		} else {
 			<div style="opacity: 0.7;">No text extracted.</div>
 		}
@@ -253,14 +253,14 @@ templ ToolListScriptEnv(rows []ScriptEnvRow) {
 		<div style="overflow-x: auto; max-height: 20rem; overflow-y: auto;">
 			<table style="width: 100%; border-collapse: collapse; font-size: 0.75rem;">
 				<thead>
-					<tr style="border-bottom: 1px solid var(--lariv-base-300, #e5e7eb); text-align: left;">
+					<tr style="border-bottom: 1px solid var(--lariv-color-2); text-align: left;">
 						<th style="padding: 0.25rem 0.375rem;">Binding</th>
 						<th style="padding: 0.25rem 0.375rem;">Documentation</th>
 					</tr>
 				</thead>
 				<tbody>
 					for _, r := range rows {
-						<tr style="border-bottom: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);">
+						<tr style="border-bottom: 1px solid var(--lariv-color-2);">
 							<td style="padding: 0.25rem 0.375rem; white-space: nowrap; vertical-align: top;"><code>{ r.Name }</code></td>
 							<td style="padding: 0.25rem 0.375rem; white-space: pre-wrap; word-break: break-word;">{ r.Doc }</td>
 						</tr>
@@ -284,7 +284,7 @@ templ ToolGetScriptEnvResult(name string, doc string) {
 			<div><code>{ name }</code></div>
 		}
 		if doc != "" {
-			<div style="white-space: pre-wrap; word-break: break-word; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #e5e7eb); line-height: 1.4;">{ doc }</div>
+			<div style="white-space: pre-wrap; word-break: break-word; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); line-height: 1.4;">{ doc }</div>
 		}
 	</div>
 }
@@ -312,11 +312,11 @@ templ renderJSONTableNode(node JSONTableView) {
 				<span style="opacity: 0.6; font-style: italic;">&#123;&#125;</span>
 			} else {
 				<div style="overflow-x: auto;">
-					<table style="width: 100%; border-collapse: collapse; font-size: 0.75rem; border: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 70%, transparent);">
+					<table style="width: 100%; border-collapse: collapse; font-size: 0.75rem; border: 1px solid var(--lariv-color-2);">
 						<tbody>
 							for i, k := range node.Keys {
-								<tr style="border-bottom: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);">
-									<th style="padding: 0.25rem 0.375rem; text-align: left; font-weight: 600; white-space: nowrap; vertical-align: top; width: 1%; background: color-mix(in srgb, var(--lariv-base-200, #f3f4f6) 55%, transparent); border-right: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);"><code>{ k }</code></th>
+								<tr style="border-bottom: 1px solid var(--lariv-color-2);">
+									<th style="padding: 0.25rem 0.375rem; text-align: left; font-weight: 600; white-space: nowrap; vertical-align: top; width: 1%; background: var(--lariv-color-1); border-right: 1px solid var(--lariv-color-2);"><code>{ k }</code></th>
 									<td style="padding: 0.25rem 0.375rem; vertical-align: top;">
 										@renderJSONTableNode(node.Values[i])
 									</td>
@@ -331,9 +331,9 @@ templ renderJSONTableNode(node JSONTableView) {
 				<span style="opacity: 0.6; font-style: italic;">[]</span>
 			} else {
 				<div style="overflow-x: auto;">
-					<table style="width: 100%; border-collapse: collapse; font-size: 0.75rem; border: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 70%, transparent);">
+					<table style="width: 100%; border-collapse: collapse; font-size: 0.75rem; border: 1px solid var(--lariv-color-2);">
 						<thead>
-							<tr style="border-bottom: 1px solid var(--lariv-base-300, #e5e7eb); text-align: left; background: color-mix(in srgb, var(--lariv-base-200, #f3f4f6) 55%, transparent);">
+							<tr style="border-bottom: 1px solid var(--lariv-color-2); text-align: left; background: var(--lariv-color-1);">
 								for _, k := range node.Keys {
 									<th style="padding: 0.25rem 0.375rem; font-weight: 600; white-space: nowrap;"><code>{ k }</code></th>
 								}
@@ -341,7 +341,7 @@ templ renderJSONTableNode(node JSONTableView) {
 						</thead>
 						<tbody>
 							for _, row := range node.Rows {
-								<tr style="border-bottom: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);">
+								<tr style="border-bottom: 1px solid var(--lariv-color-2);">
 									for _, cell := range row {
 										<td style="padding: 0.25rem 0.375rem; vertical-align: top;">
 											@renderJSONTableNode(cell)
@@ -358,11 +358,11 @@ templ renderJSONTableNode(node JSONTableView) {
 				<span style="opacity: 0.6; font-style: italic;">[]</span>
 			} else {
 				<div style="overflow-x: auto;">
-					<table style="width: 100%; border-collapse: collapse; font-size: 0.75rem; border: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 70%, transparent);">
+					<table style="width: 100%; border-collapse: collapse; font-size: 0.75rem; border: 1px solid var(--lariv-color-2);">
 						<tbody>
 							for i, item := range node.Values {
-								<tr style="border-bottom: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);">
-									<th style="padding: 0.25rem 0.375rem; text-align: left; font-weight: 500; opacity: 0.7; white-space: nowrap; vertical-align: top; width: 1%; background: color-mix(in srgb, var(--lariv-base-200, #f3f4f6) 40%, transparent); border-right: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);"><code>{ fmt.Sprintf("%d", i) }</code></th>
+								<tr style="border-bottom: 1px solid var(--lariv-color-2);">
+									<th style="padding: 0.25rem 0.375rem; text-align: left; font-weight: 500; opacity: 0.7; white-space: nowrap; vertical-align: top; width: 1%; background: var(--lariv-color-1); border-right: 1px solid var(--lariv-color-2);"><code>{ fmt.Sprintf("%d", i) }</code></th>
 									<td style="padding: 0.25rem 0.375rem; vertical-align: top;">
 										@renderJSONTableNode(item)
 									</td>
@@ -392,7 +392,7 @@ templ ToolListSkills(rows []SkillSummaryRow) {
 		<div style="overflow-x: auto;">
 			<table style="width: 100%; border-collapse: collapse; font-size: 0.75rem;">
 				<thead>
-					<tr style="border-bottom: 1px solid var(--lariv-base-300, #e5e7eb); text-align: left;">
+					<tr style="border-bottom: 1px solid var(--lariv-color-2); text-align: left;">
 						<th style="padding: 0.25rem 0.375rem;">ID</th>
 						<th style="padding: 0.25rem 0.375rem;">Name</th>
 						<th style="padding: 0.25rem 0.375rem;">Description</th>
@@ -400,11 +400,11 @@ templ ToolListSkills(rows []SkillSummaryRow) {
 				</thead>
 				<tbody>
 					for _, s := range rows {
-						<tr style="border-bottom: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 50%, transparent);">
+						<tr style="border-bottom: 1px solid var(--lariv-color-2);">
 							<td style="padding: 0.25rem 0.375rem;"><code>{ fmt.Sprintf("%d", s.ID) }</code></td>
 							<td style="padding: 0.25rem 0.375rem;">
 								if s.Href != "" {
-									<a href={ templ.SafeURL(s.Href) } style="color: var(--lariv-primary, #422ad5); text-decoration: underline;">{ s.Name }</a>
+									<a href={ templ.SafeURL(s.Href) } style="color: inherit; text-decoration: underline; text-decoration: underline;">{ s.Name }</a>
 								} else {
 									<span>{ s.Name }</span>
 								}
@@ -422,7 +422,7 @@ templ ToolSkillIDArgs(id int64, href string) {
 	<div style="font-size: 0.75rem;">
 		<span style="opacity: 0.7;">Skill ID: </span>
 		if href != "" {
-			<a href={ templ.SafeURL(href) } style="color: var(--lariv-primary, #422ad5); text-decoration: underline;">
+			<a href={ templ.SafeURL(href) } style="color: inherit; text-decoration: underline; text-decoration: underline;">
 				<code>{ fmt.Sprintf("%d", id) }</code>
 			</a>
 		} else {
@@ -432,10 +432,10 @@ templ ToolSkillIDArgs(id int64, href string) {
 }
 
 templ ToolSkillDetail(v SkillDetailToolView) {
-	<div style="display: flex; flex-direction: column; gap: 0.375rem; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #e5e7eb); font-size: 0.75rem;">
+	<div style="display: flex; flex-direction: column; gap: 0.375rem; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); font-size: 0.75rem;">
 		<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem;">
 			if v.Href != "" {
-				<a href={ templ.SafeURL(v.Href) } style="color: var(--lariv-primary, #422ad5); font-weight: 600; text-decoration: underline;">{ v.Name }</a>
+				<a href={ templ.SafeURL(v.Href) } style="color: inherit; text-decoration: underline; font-weight: 600; text-decoration: underline;">{ v.Name }</a>
 			} else {
 				<strong>{ v.Name }</strong>
 			}
@@ -445,13 +445,13 @@ templ ToolSkillDetail(v SkillDetailToolView) {
 			<div style="opacity: 0.85;">{ v.Description }</div>
 		}
 		if v.RenderedContent != "" {
-			<div class="llm-md" style="border-top: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 60%, transparent); padding-top: 0.375rem;">@templ.Raw(v.RenderedContent)</div>
+			<div class="llm-md" style="border-top: 1px solid var(--lariv-color-2); padding-top: 0.375rem;">@templ.Raw(v.RenderedContent)</div>
 		}
 		if len(v.Files) > 0 {
-			<div style="border-top: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 60%, transparent); padding-top: 0.375rem; display: flex; flex-direction: column; gap: 0.125rem;">
+			<div style="border-top: 1px solid var(--lariv-color-2); padding-top: 0.375rem; display: flex; flex-direction: column; gap: 0.125rem;">
 				<span style="opacity: 0.7;">Linked Files:</span>
 				for _, f := range v.Files {
-					<a href={ templ.SafeURL(f.Href) } style="color: var(--lariv-primary, #422ad5); text-decoration: underline;">
+					<a href={ templ.SafeURL(f.Href) } style="color: inherit; text-decoration: underline; text-decoration: underline;">
 						if f.Path != "" {
 							{ f.Path }
 						} else if f.Name != "" {
@@ -467,12 +467,12 @@ templ ToolSkillDetail(v SkillDetailToolView) {
 }
 
 templ ToolSkillMutationArgs(id int64, hasID bool, idHref string, name string, description string, renderedContent string) {
-	<div style="display: flex; flex-direction: column; gap: 0.25rem; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #e5e7eb); font-size: 0.75rem;">
+	<div style="display: flex; flex-direction: column; gap: 0.25rem; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); font-size: 0.75rem;">
 		<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem;">
 			<strong>{ name }</strong>
 			if hasID {
 				if idHref != "" {
-					<a href={ templ.SafeURL(idHref) } style="color: var(--lariv-primary, #422ad5); text-decoration: underline;">
+					<a href={ templ.SafeURL(idHref) } style="color: inherit; text-decoration: underline; text-decoration: underline;">
 						<code>#{ fmt.Sprintf("%d", id) }</code>
 					</a>
 				} else {
@@ -484,7 +484,7 @@ templ ToolSkillMutationArgs(id int64, hasID bool, idHref string, name string, de
 			<div style="opacity: 0.85;">{ description }</div>
 		}
 		if renderedContent != "" {
-			<div class="llm-md" style="border-top: 1px solid color-mix(in srgb, var(--lariv-base-300, #e5e7eb) 60%, transparent); padding-top: 0.375rem;">@templ.Raw(renderedContent)</div>
+			<div class="llm-md" style="border-top: 1px solid var(--lariv-color-2); padding-top: 0.375rem;">@templ.Raw(renderedContent)</div>
 		}
 	</div>
 }
@@ -493,7 +493,7 @@ templ ToolSkillMutationResult(id int64, name string, href string, action string)
 	<div style="font-size: 0.75rem;">
 		<span>{ action } skill </span>
 		if href != "" {
-			<a href={ templ.SafeURL(href) } style="color: var(--lariv-primary, #422ad5); text-decoration: underline;">
+			<a href={ templ.SafeURL(href) } style="color: inherit; text-decoration: underline; text-decoration: underline;">
 				if name != "" {
 					{ name } (<code>#{ fmt.Sprintf("%d", id) }</code>)
 				} else {
@@ -534,9 +534,9 @@ type HITLSendEmailView struct {
 
 templ HITLSendEmailPreview(v HITLSendEmailView) {
 	<div style="display: flex; flex-direction: column; gap: 0.375rem; font-size: 0.75rem;">
-		<div style="font-weight: 600; color: var(--lariv-primary, #422ad5);">Send email</div>
+		<div style="font-weight: 600; color: inherit; text-decoration: underline;">Send email</div>
 		if v.Warning != "" {
-			<div style="padding: 0.25rem 0.5rem; border-radius: 0.25rem; border: 1px solid color-mix(in srgb, var(--lariv-error, #ef4444) 45%, transparent); background: color-mix(in srgb, var(--lariv-error, #ef4444) 8%, transparent); color: var(--lariv-error, #ef4444);">
+			<div style="padding: 0.25rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-danger-3); background: var(--lariv-danger-0); color: var(--lariv-danger-0-text); font-weight: 700;">
 				{ v.Warning }
 			</div>
 		}
@@ -559,13 +559,13 @@ templ HITLSendEmailPreview(v HITLSendEmailView) {
 		if v.Body != "" {
 			<div style="display: flex; flex-direction: column; gap: 0.125rem;">
 				<span style="opacity: 0.7;">Text Body:</span>
-				<pre style="margin: 0; white-space: pre-wrap; word-break: break-word; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #e5e7eb); max-height: 16rem; overflow-y: auto; font-family: inherit; line-height: 1.4;">{ v.Body }</pre>
+				<pre style="margin: 0; white-space: pre-wrap; word-break: break-word; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); max-height: 16rem; overflow-y: auto; font-family: inherit; line-height: 1.4;">{ v.Body }</pre>
 			</div>
 		}
 		if v.HTML != "" {
 			<div style="display: flex; flex-direction: column; gap: 0.125rem;">
 				<span style="opacity: 0.7;">HTML Body (source):</span>
-				<pre style="margin: 0; white-space: pre-wrap; word-break: break-word; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #e5e7eb); max-height: 16rem; overflow-y: auto; font-size: 0.7rem; line-height: 1.4;">{ v.HTML }</pre>
+				<pre style="margin: 0; white-space: pre-wrap; word-break: break-word; padding: 0.375rem 0.5rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); max-height: 16rem; overflow-y: auto; font-size: 0.7rem; line-height: 1.4;">{ v.HTML }</pre>
 			</div>
 		}
 		if len(v.Attachments) > 0 {
@@ -575,7 +575,7 @@ templ HITLSendEmailPreview(v HITLSendEmailView) {
 					for _, a := range v.Attachments {
 						<li>
 							if a.Href != "" {
-								<a href={ templ.SafeURL(a.Href) } style="color: var(--lariv-primary, #422ad5); text-decoration: underline;">
+								<a href={ templ.SafeURL(a.Href) } style="color: inherit; text-decoration: underline; text-decoration: underline;">
 									if a.Path != "" {
 										{ a.Path }
 									} else {

@@ -18,16 +18,15 @@ class LarivDeleteConfirmation extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
+:host { display: block; color: var(--lariv-color-0-text); font: inherit; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
 [part="body"] { display: flex; flex-direction: column; gap: 0.5rem; }
-[part="title"] { margin: 0; font-size: 1.25rem; font-weight: 700; color: var(--lariv-error, #f87272); }
+[part="title"] { margin: 0; font-size: 1.25rem; font-weight: 700; color: inherit; font-weight: 700; }
 [part="title"]:empty { display: none; }
-[part="error"] { background: var(--lariv-error, #f87272); color: var(--lariv-error-content, #fff); border-radius: 0.5rem; padding: 0.5rem; font-size: 0.875rem; }
+[part="error"] { background: var(--lariv-danger-4); color: var(--lariv-danger-4-text); border-radius: 0.5rem; padding: 0.5rem; font-size: 0.875rem; }
 [part="error"]:empty { display: none; }
-::slotted(button) { display: inline-flex; align-items: center; justify-content: center; height: 3rem; padding-inline: 1rem; border-radius: 0.5rem; border: 1px solid transparent; background: var(--lariv-error, #f87272); color: var(--lariv-error-content, #fff); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
-::slotted(button):hover { background: color-mix(in srgb, var(--lariv-error, #f87272) 90%, black); }
+::slotted(button) { display: inline-flex; align-items: center; justify-content: center; height: 3rem; padding-inline: 1rem; border-radius: 0.5rem; border: 1px solid transparent; background: var(--lariv-danger-4); color: var(--lariv-danger-4-text); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+::slotted(button):hover { background: var(--lariv-danger-6); }
 </style>
 <div part="body">
   <h2 part="title"></h2>

@@ -29,13 +29,10 @@ class LarivSidebarMenuModalItem extends HTMLElement {
 :host { display: block; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
 [part="link"] { box-sizing: border-box; width: 100%; margin: 0; border: 0; background: transparent; font: inherit; text-align: left; }
-[part="link"] { display: flex; align-items: center; gap: 0.5rem; padding: 6px 12px; border-radius: 0.25rem; color: var(--lariv-base-content, #18181b); font-size: 0.875rem; text-decoration: none; cursor: pointer; }
-:host-context([data-theme="dark"]) [part="link"] { color: var(--lariv-base-content, #a6adbb); }
-[part="link"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #18181b) 10%, transparent); }
-:host-context([data-theme="dark"]) [part="link"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 10%, transparent); }
+[part="link"] { display: flex; align-items: center; gap: 0.5rem; padding: 6px 12px; border-radius: 0.25rem; color: inherit; font-size: 0.875rem; text-decoration: none; cursor: pointer; }
+[part="link"]:hover { background: var(--lariv-color-3); color: var(--lariv-color-3-text); }
 [part="title"]:empty { display: none; }
-:host([active]) [part="link"] { background: #242424; color: #e8e8e8; }
-:host([active]):host-context([data-theme="dark"]) [part="link"] { background: #242424; color: #e8e8e8; }
+:host([active]) [part="link"] { background: var(--lariv-selection-2); color: var(--lariv-selection-2-text); font-weight: 600; }
 </style>
 <button part="link" type="button"><span part="title"></span><slot></slot></button>`;
 

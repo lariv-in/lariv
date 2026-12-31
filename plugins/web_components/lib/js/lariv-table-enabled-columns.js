@@ -1,4 +1,5 @@
 import "./lariv-icon.js";
+import "./lariv-input-checkbox.js";
 import { tableDefaultColumns, tableStorageKey } from "./lariv-table.js";
 
 {
@@ -24,8 +25,13 @@ class LarivTableEnabledColumns extends HTMLElement {
     this.internals_ = this.attachInternals();
   }
 
+  #columnControls() {
+    return [...this.querySelectorAll("lariv-input-checkbox[data-column], input[data-column]")];
+  }
+
   get enabledColumns() {
-    return [...this.querySelectorAll("input[data-column]:checked")]
+    return this.#columnControls()
+      .filter((el) => el.checked)
       .map((el) => el.dataset.column)
       .filter(Boolean);
   }
@@ -42,14 +48,12 @@ class LarivTableEnabledColumns extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>
 :host { display: inline-block; position: relative; flex: none; font-family: Satoshi, sans-serif; }
 [part="menu"] { position: relative; }
-[part="button"] { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; list-style: none; cursor: pointer; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #eeeeee); background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #18181b); }
-:host-context([data-theme="dark"]) [part="button"] { border-color: var(--lariv-base-300, #15191e); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
+[part="button"] { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; list-style: none; cursor: pointer; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); background: var(--lariv-color-0); color: var(--lariv-color-0-text); }
 [part="button"]::-webkit-details-marker { display: none; }
 [part="button"]::marker { content: ""; }
-[part="button"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #18181b) 8%, transparent); }
-[part="panel"] { display: none; position: fixed; z-index: 50; width: 16rem; max-width: calc(100vw - 1rem); max-height: min(20rem, calc(100dvh - 6rem)); overflow: auto; box-sizing: border-box; flex-direction: column; gap: 0.35rem; background: var(--lariv-base-100, #fff); border: 1px solid var(--lariv-base-300, #eeeeee); border-radius: 0.5rem; padding: 0.75rem; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1); }
+[part="button"]:hover { background: var(--lariv-color-1); }
+[part="panel"] { display: none; position: fixed; z-index: 50; width: 16rem; max-width: calc(100vw - 1rem); max-height: min(20rem, calc(100dvh - 6rem)); overflow: auto; box-sizing: border-box; flex-direction: column; gap: 0.35rem; background: var(--lariv-color-0); border: 1px solid var(--lariv-color-2); border-radius: 0.5rem; padding: 0.75rem; box-shadow: 0 20px 25px -5px color-mix(in oklab, var(--lariv-color-20) 10%, transparent), 0 8px 10px -6px color-mix(in oklab, var(--lariv-color-20) 10%, transparent); }
 [part="menu"][open] [part="panel"] { display: flex; }
-:host-context([data-theme="dark"]) [part="panel"] { background: var(--lariv-base-100, #1d232a); border-color: var(--lariv-base-300, #15191e); color: var(--lariv-base-content, #a6adbb); }
 [part="heading"] { font-size: 0.875rem; font-weight: 600; margin-bottom: 0.25rem; }
 ::slotted(label) { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; }
 ::slotted(button) { align-self: flex-start; margin-top: 0.25rem; padding: 0.15rem 0.5rem; border: 0; background: transparent; color: inherit; font: inherit; font-size: 0.75rem; cursor: pointer; }
@@ -72,7 +76,7 @@ class LarivTableEnabledColumns extends HTMLElement {
       if (details.open) place();
     });
     this.addEventListener("change", (e) => {
-      const input = e.target.closest("input[data-column]");
+      const input = e.target.closest("lariv-input-checkbox[data-column], input[data-column]");
       if (!input) return;
       if (!input.checked && this.enabledColumns.length === 0) {
         input.checked = true;
@@ -86,7 +90,7 @@ class LarivTableEnabledColumns extends HTMLElement {
     this.addEventListener("click", (e) => {
       const reset = e.target.closest("[data-reset]");
       if (!reset || !this.contains(reset)) return;
-      const inputs = [...this.querySelectorAll("input[data-column]")];
+      const inputs = this.#columnControls();
       const defaults = this.#defaultColumns(inputs);
       for (const input of inputs) {
         input.checked = defaults.has(input.dataset.column);
@@ -97,13 +101,17 @@ class LarivTableEnabledColumns extends HTMLElement {
       this.#columnsChanged("user");
     });
     const init = () => {
+      this.#upgradeCheckboxes();
       this.#restore();
       if (reopenMenus.delete(this.#reopenKey())) {
         details.setAttribute("open", "");
         requestAnimationFrame(() => place());
       }
     };
-    if (this.querySelector("input[data-column]") || document.readyState !== "loading") {
+    this.shadowRoot.querySelector("slot")?.addEventListener("slotchange", () => {
+      this.#upgradeCheckboxes();
+    });
+    if (this.#columnControls().length > 0 || document.readyState !== "loading") {
       init();
     } else {
       document.addEventListener("DOMContentLoaded", init, { once: true });
@@ -158,9 +166,24 @@ class LarivTableEnabledColumns extends HTMLElement {
     return enabled.length === defaults.size && enabled.every((k) => defaults.has(k));
   }
 
+  #upgradeCheckboxes() {
+    for (const input of this.querySelectorAll('input[type="checkbox"][data-column]')) {
+      const cb = document.createElement("lariv-input-checkbox");
+      cb.setAttribute("data-column", input.dataset.column || "");
+      if (input.name) cb.setAttribute("name", input.name);
+      if (input.checked) cb.setAttribute("checked", "");
+      if (input.disabled) cb.setAttribute("disabled", "");
+      const label = input.closest("label");
+      const target = label && this.contains(label) ? label : input;
+      const labelText = label && this.contains(label) ? label.textContent.trim() : "";
+      if (labelText) cb.setAttribute("label", labelText);
+      target.replaceWith(cb);
+    }
+  }
+
   #restore() {
     this.#syncFormValue();
-    const inputs = [...this.querySelectorAll("input[data-column]")];
+    const inputs = this.#columnControls();
     if (inputs.length === 0) return;
     const validKeys = new Set(inputs.map((i) => i.dataset.column).filter(Boolean));
     const key = this.#storageKey();
@@ -217,7 +240,7 @@ class LarivTableEnabledColumns extends HTMLElement {
   #save() {
     const key = this.#storageKey();
     if (!key) return;
-    const inputs = [...this.querySelectorAll("input[data-column]")];
+    const inputs = this.#columnControls();
     const enabled = this.enabledColumns;
     try {
       if (this.#matchesDefault(enabled, inputs)) localStorage.removeItem(key);

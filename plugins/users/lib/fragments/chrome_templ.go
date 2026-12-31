@@ -53,7 +53,7 @@ func Topbar(app *core.App, ctx context.Context, v TopbarView) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		} else {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<lariv-theme-toggle></lariv-theme-toggle> <lariv-account-menu name=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<lariv-button icon=\"sun\" aria-label=\"Theme\" title=\"Theme\" shape=\"square\" size=\"sm\" data-lariv-theme-toggle></lariv-button> <lariv-account-menu name=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

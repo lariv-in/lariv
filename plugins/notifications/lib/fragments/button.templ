@@ -1,5 +1,12 @@
 package fragments
 
-templ Button() {
-	<lariv-notifications-button hidden></lariv-notifications-button>
+templ Button(scriptSrc string) {
+	<lariv-button icon="bell" aria-label="Enable notifications" title="Enable notifications" shape="square" size="sm" hidden data-lariv-notifications-button></lariv-button>
+	if scriptSrc != "" {
+		if nonce := templ.GetNonce(ctx); nonce != "" {
+			<script type="module" src={ scriptSrc } nonce={ nonce }></script>
+		} else {
+			<script type="module" src={ scriptSrc }></script>
+		}
+	}
 }

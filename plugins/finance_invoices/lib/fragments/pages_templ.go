@@ -184,9 +184,9 @@ func HubPage(v HubView) templ.Component {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var12 string
-				templ_7745c5c3_Var12, templ_7745c5c3_Err = templruntime.SanitizeStyleAttributeValues(statusBadgeStyle("#422ad5"))
+				templ_7745c5c3_Var12, templ_7745c5c3_Err = templruntime.SanitizeStyleAttributeValues(statusBadgeStyle("var(--lariv-selection-4)"))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `plugins/finance_invoices/lib/fragments/pages.templ`, Line: 21, Col: 79}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `plugins/finance_invoices/lib/fragments/pages.templ`, Line: 21, Col: 96}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 				if templ_7745c5c3_Err != nil {
@@ -199,7 +199,7 @@ func HubPage(v HubView) templ.Component {
 				var templ_7745c5c3_Var13 string
 				templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(v.PeriodFilter.ActiveLabel)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `plugins/finance_invoices/lib/fragments/pages.templ`, Line: 21, Col: 110}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `plugins/finance_invoices/lib/fragments/pages.templ`, Line: 21, Col: 127}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 				if templ_7745c5c3_Err != nil {
@@ -563,7 +563,7 @@ func HubPage(v HubView) templ.Component {
 			}
 			if v.ShowOverdue && lineColEnabled(v.Enabled, "is_overdue") {
 				if row.IsOverdue {
-					templ_7745c5c3_Err = statusTableBadge(row.OverdueText, "#dc2626").Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = statusTableBadge(row.OverdueText, "var(--lariv-danger-4)").Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -1456,7 +1456,7 @@ func DetailPage(v DetailView) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = statusBadge(v.OverdueText, "#dc2626").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = statusBadge(v.OverdueText, "var(--lariv-danger-4)").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

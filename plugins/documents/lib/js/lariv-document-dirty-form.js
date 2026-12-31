@@ -132,7 +132,7 @@ export class LarivDocumentDirtyForm extends HTMLElement {
     if (!el) return;
     el.textContent = text;
     if (isError) {
-      el.style.color = "var(--lariv-error, #f87272)";
+      el.style.color = "var(--lariv-danger-4)";
       el.style.opacity = "1";
     } else {
       el.style.color = "";

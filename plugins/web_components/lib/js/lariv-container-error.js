@@ -21,7 +21,7 @@ class LarivContainerError extends HTMLElement {
 :host { display: flex; flex-direction: column; gap: 0.25rem; width: 100%; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
 [part="body"] { display: flex; flex-direction: column; gap: 0.25rem; width: 100%; }
-[part="error"] { color: var(--lariv-error, #f87272); font-size: 0.875rem; }
+[part="error"] { color: inherit; font-weight: 700; font-size: 0.875rem; }
 [part="error"]:empty { display: none; }
 </style>
 <div part="body"><slot></slot></div>

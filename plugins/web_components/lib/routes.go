@@ -109,16 +109,28 @@ func versionsScript(app *core.App) (string, error) {
 }
 
 type clientConfig struct {
-	DefaultCountry string `json:"defaultCountry,omitempty"`
+	DefaultCountry string         `json:"defaultCountry,omitempty"`
+	Theme          *ThemeConfig   `json:"theme,omitempty"`
+	Texture        *TextureConfig `json:"texture,omitempty"`
 }
 
-// configScript writes client-side configuration (such as defaultCountry) as a JSON data block.
+// configScript writes client-side configuration (defaultCountry, base OKLab
+// theme scales, and optional texture settings) as a JSON data block. All priority
+// interpolation, contrast, and texture CSS generation happen client-side in lariv-theme.js.
 func configScript(app *core.App) (string, error) {
 	var country string
-	if cfg, ok := app.GetItem[*Config]("config", "web_components"); ok && cfg != nil {
-		country = cfg.DefaultCountry
+	var cfg *Config
+	if c, ok := app.GetItem[*Config]("config", "web_components"); ok && c != nil {
+		cfg = c
+		country = c.DefaultCountry
 	}
-	data, err := json.Marshal(clientConfig{DefaultCountry: country})
+	theme := cfg.ResolvedTheme()
+	texture := cfg.ResolvedTexture()
+	data, err := json.Marshal(clientConfig{
+		DefaultCountry: country,
+		Theme:          &theme,
+		Texture:        &texture,
+	})
 	if err != nil {
 		return "", err
 	}

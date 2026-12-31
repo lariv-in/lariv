@@ -115,7 +115,7 @@ func formatDeleteAccountHITL(ctx context.Context, a *core.App, args []any) (temp
 		)
 	}
 	return htmlComponent(
-		`<div style="font-weight:600;color:var(--lariv-error,#ef4444);margin-bottom:0.25rem;">Delete account</div>` +
+		`<div style="font-weight:600;color: inherit; font-weight: 700;margin-bottom:0.25rem;">Delete account</div>` +
 			renderKVRows(rows),
 	), nil
 }
@@ -167,7 +167,7 @@ func formatDeleteJournalEntryHITL(ctx context.Context, a *core.App, args []any) 
 	previewFn, ok := a.GetItem[financeaccounts.PreviewDeleteJournalEntryFunc]("finance_accounts", "services", "preview_delete_journal_entry")
 	if !ok || previewFn == nil {
 		return htmlComponent(
-			fmt.Sprintf(`<div style="font-weight:600;color:var(--lariv-error,#ef4444);margin-bottom:0.25rem;">Delete journal entry #%d</div>`, id) +
+			fmt.Sprintf(`<div style="font-weight:600;color: inherit; font-weight: 700;margin-bottom:0.25rem;">Delete journal entry #%d</div>`, id) +
 				renderKVRows([][2]string{{"Journal entry", fmt.Sprintf("#%d", id)}}),
 		), nil
 	}
@@ -178,9 +178,9 @@ func formatDeleteJournalEntryHITL(ctx context.Context, a *core.App, args []any) 
 	loc := usersLib.Location(a, ctx)
 	var b strings.Builder
 	fmt.Fprintf(&b, `<div style="display:flex;flex-direction:column;gap:0.375rem;font-size:0.75rem;">`)
-	fmt.Fprintf(&b, `<div style="font-weight:600;color:var(--lariv-error,#ef4444);">Delete journal entry #%d</div>`, p.ID)
+	fmt.Fprintf(&b, `<div style="font-weight:600;color: inherit; font-weight: 700;">Delete journal entry #%d</div>`, p.ID)
 	if !p.JournalIsMutable {
-		b.WriteString(`<div style="padding:0.25rem 0.375rem;border-radius:0.25rem;border:1px solid color-mix(in srgb,var(--lariv-error,#ef4444) 45%,transparent);color:var(--lariv-error,#ef4444);">Journal is immutable — deletion will fail.</div>`)
+		b.WriteString(`<div style="padding:0.25rem 0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-danger-3);background:var(--lariv-danger-0);color:var(--lariv-danger-0-text);font-weight:700;">Journal is immutable — deletion will fail.</div>`)
 	}
 	srcSummary := p.SourceDocType
 	if p.SourceDisplayName != "" {
@@ -203,10 +203,10 @@ func formatDeleteJournalEntryHITL(ctx context.Context, a *core.App, args []any) 
 	}))
 	if len(p.Lines) > 0 {
 		b.WriteString(`<div style="font-weight:600;margin-top:0.125rem;">Lines to delete</div>`)
-		b.WriteString(`<table style="width:100%;border-collapse:collapse;font-size:0.75rem;"><thead><tr style="border-bottom:1px solid var(--lariv-base-300,#e5e7eb);text-align:left;"><th style="padding:0.2rem 0.3rem;">Account</th><th style="padding:0.2rem 0.3rem;text-align:right;">Amount</th></tr></thead><tbody>`)
+		b.WriteString(`<table style="width:100%;border-collapse:collapse;font-size:0.75rem;"><thead><tr style="border-bottom:1px solid var(--lariv-color-2);text-align:left;"><th style="padding:0.2rem 0.3rem;">Account</th><th style="padding:0.2rem 0.3rem;text-align:right;">Amount</th></tr></thead><tbody>`)
 		for _, ln := range p.Lines {
 			fmt.Fprintf(&b,
-				`<tr style="border-bottom:1px solid color-mix(in srgb,var(--lariv-base-300,#e5e7eb) 50%%,transparent);"><td style="padding:0.2rem 0.3rem;">%d — %s</td><td style="padding:0.2rem 0.3rem;text-align:right;font-family:monospace;">%s</td></tr>`,
+				`<tr style="border-bottom:1px solid color-mix(in oklab,var(--lariv-color-2) 50%%,transparent);"><td style="padding:0.2rem 0.3rem;">%d — %s</td><td style="padding:0.2rem 0.3rem;text-align:right;font-family:monospace;">%s</td></tr>`,
 				ln.AccountCode, html.EscapeString(ln.AccountName), html.EscapeString(ln.Amount.String()),
 			)
 		}
@@ -217,7 +217,7 @@ func formatDeleteJournalEntryHITL(ctx context.Context, a *core.App, args []any) 
 		b.WriteString(`<ul style="margin:0;padding-left:1.1rem;">`)
 		for _, d := range p.DependentDocs {
 			if d.Href != "" {
-				fmt.Fprintf(&b, `<li>%s: <a href="%s" style="color:var(--lariv-primary,#422ad5);text-decoration:underline;">%s</a></li>`, html.EscapeString(d.Label), html.EscapeString(d.Href), html.EscapeString(d.Value))
+				fmt.Fprintf(&b, `<li>%s: <a href="%s" style="color: inherit; text-decoration: underline;text-decoration:underline;">%s</a></li>`, html.EscapeString(d.Label), html.EscapeString(d.Href), html.EscapeString(d.Value))
 			} else {
 				fmt.Fprintf(&b, `<li>%s: %s</li>`, html.EscapeString(d.Label), html.EscapeString(d.Value))
 			}

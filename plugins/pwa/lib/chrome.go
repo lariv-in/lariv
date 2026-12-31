@@ -43,8 +43,16 @@ func installChrome(app *core.App) error {
 	})
 }
 
-func renderInstallButtonFrag(_ *core.App, _ context.Context) templ.Component {
-	return fragments.InstallButton()
+func renderInstallButtonFrag(app *core.App, _ context.Context) templ.Component {
+	var scriptSrc string
+	if reg, err := webcomponents.FromApp(app); err == nil {
+		if comp, ok := reg[pwaInitTag]; ok {
+			if src, err := webcomponents.ScriptPath(app, comp); err == nil {
+				scriptSrc = src
+			}
+		}
+	}
+	return fragments.InstallButton(scriptSrc)
 }
 
 // renderHeadFrag emits viewport, PWA head tags, and the SW/install-prompt boot script.

@@ -1,4 +1,5 @@
 import { LarivInputText } from "./lariv-input-text.js";
+import { priorityHex } from "./lariv-theme.js";
 
 class LarivInputColor extends LarivInputText {
   static controlType = "color";
@@ -10,8 +11,8 @@ class LarivInputColor extends LarivInputText {
   controlStyle() {
     return `[part="row"] { display: inline-flex; align-items: center; gap: 0.5rem; }
 [part="control"] { width: 3.5rem; padding: 0.25rem; cursor: pointer; }
-[part="hex"] { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.875rem; font-weight: 600; color: var(--lariv-base-content, #18181b); }
-:host-context([data-theme="dark"]) [part="hex"] { color: var(--lariv-base-content, #a6adbb); }`;
+[part="hex"] { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.875rem; font-weight: 600; color: var(--lariv-color-0-text); }
+`;
   }
 
   connectedCallback() {
@@ -21,7 +22,7 @@ class LarivInputColor extends LarivInputText {
     const control = this.shadowRoot.querySelector('[part="control"]');
     const hex = this.shadowRoot.querySelector('[part="hex"]');
     if (!control || !hex) return;
-    if (!control.value) control.value = "#6366f1";
+    if (!control.value) control.value = priorityHex(4, "selection");
     hex.textContent = control.value;
     if (this.internals_) this.internals_.setFormValue(control.value);
     control.addEventListener("input", () => {

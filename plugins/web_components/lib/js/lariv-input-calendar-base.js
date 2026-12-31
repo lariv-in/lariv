@@ -1,4 +1,5 @@
 import { Calendar } from "./lariv-calendarjs.js";
+import { priorityTextColor } from "./lariv-theme.js";
 
 {
   const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
@@ -114,12 +115,11 @@ const STYLES = `
   display: block;
   position: relative;
   margin-block: 0.25rem;
-  color: var(--lariv-base-content, #18181b);
+  color: var(--lariv-color-0-text);
   font: inherit;
   font-family: Satoshi, sans-serif;
 }
 :host([hidden]) { display: none; }
-:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
 label[part="label"] {
   display: flex;
   flex-direction: column;
@@ -128,96 +128,69 @@ label[part="label"] {
   font-size: 0.875rem;
   font-weight: 700;
   padding: 0;
-  color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent);
-}
-:host-context([data-theme="dark"]) label[part="label"] {
-  color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent);
+  color: inherit;
 }
 [part="control"] {
   width: 100%;
   box-sizing: border-box;
   padding: 0 2.25rem 0 0.75rem;
-  border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 20%, transparent);
+  border: 1px solid var(--lariv-color-3);
   border-radius: 0.25rem;
-  background-color: var(--lariv-base-100, #fff);
-  background-image: ${calendarIcon("#52525b")};
+  background-color: var(--lariv-color-0);
   background-repeat: no-repeat;
   background-position: right 0.65rem center;
   background-size: 1rem;
-  color: var(--lariv-base-content, #18181b);
+  color: var(--lariv-color-0-text);
   font: inherit;
   font-size: 0.875rem;
   font-weight: 600;
   height: 2.5rem;
   cursor: pointer;
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--lariv-base-content, #18181b) 2%, transparent) inset, 0 -1px 0 rgb(255 255 255 / 0.1) inset;
-}
-[part="control"].is-time {
-  background-image: ${clockIcon("#52525b")};
-}
-:host-context([data-theme="dark"]) [part="control"] {
-  border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent);
-  background-color: var(--lariv-base-100, #1d232a);
-  background-image: ${calendarIcon("#a6adbb")};
-  color: var(--lariv-base-content, #e4e7ec);
-}
-:host-context([data-theme="dark"]) [part="control"].is-time {
-  background-image: ${clockIcon("#a6adbb")};
+  box-shadow: 0 1px 0 var(--lariv-color-1) inset, 0 -1px 0 color-mix(in oklab, var(--lariv-color-0) 10%, transparent) inset;
 }
 [part="control"]::placeholder {
-  color: color-mix(in srgb, var(--lariv-base-content, #18181b) 40%, transparent);
+  color: inherit; font-style: italic;
   font-weight: 500;
 }
-:host-context([data-theme="dark"]) [part="control"]::placeholder {
-  color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 45%, transparent);
-}
 [part="control"]:focus {
-  outline: 2px solid var(--lariv-primary, #422ad5);
+  outline: 2px solid var(--lariv-selection-4);
   outline-offset: 2px;
-}
-:host-context([data-theme="dark"]) [part="control"]:focus {
-  outline-color: var(--lariv-primary, #661ae6);
 }
 [part="popover"] {
   position: fixed;
   z-index: 1000;
   width: 296px;
-  border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 16%, transparent);
+  border: 1px solid var(--lariv-color-2);
   border-radius: 0.75rem;
-  background: var(--lariv-base-100, #fff);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.06);
+  background: var(--lariv-color-0);
+  box-shadow: 0 12px 32px color-mix(in oklab, var(--lariv-color-20) 14%, transparent), 0 2px 6px color-mix(in oklab, var(--lariv-color-20) 6%, transparent);
   overflow: hidden;
   padding: 0.5rem;
   box-sizing: border-box;
 }
 [part="popover"][hidden] { display: none; }
-:host-context([data-theme="dark"]) [part="popover"] {
-  border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 18%, transparent);
-  background: var(--lariv-base-100, #1d232a);
-  box-shadow: 0 14px 36px rgb(0 0 0 / 0.48);
-}
 :host([data-mode="time"]) [part="popover"] {
   width: 224px;
 }
 :host .lm-calendar {
   font-family: Satoshi, sans-serif;
   background: transparent;
-  color: var(--lariv-base-content, #18181b);
-  --lm-border-color: color-mix(in srgb, var(--lariv-base-content, #18181b) 14%, transparent);
-  --lm-border-color-light: color-mix(in srgb, var(--lariv-base-content, #18181b) 12%, transparent);
-  --lm-font-color: var(--lariv-base-content, #18181b);
-  --lm-background-color-highlight: color-mix(in srgb, var(--lariv-base-content, #18181b) 8%, transparent);
-  --lm-background-color-active: color-mix(in srgb, var(--lariv-base-content, #18181b) 14%, transparent);
-  --lm-main-color: var(--lariv-primary, #422ad5);
+  color: var(--lariv-color-0-text);
+  --lm-border-color: var(--lariv-color-2);
+  --lm-border-color-light: var(--lariv-color-2);
+  --lm-font-color: var(--lariv-color-0-text);
+  --lm-background-color-highlight: var(--lariv-color-1);
+  --lm-background-color-active: var(--lariv-color-2);
+  --lm-main-color: var(--lariv-selection-4);
 }
 :host .lm-calendar.lm-dark-mode {
-  color: var(--lariv-base-content, #e4e7ec);
-  --lm-border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 18%, transparent);
-  --lm-border-color-light: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 14%, transparent);
-  --lm-font-color: var(--lariv-base-content, #e4e7ec);
-  --lm-background-color-highlight: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 12%, transparent);
-  --lm-background-color-active: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 18%, transparent);
-  --lm-main-color: var(--lariv-primary, #661ae6);
+  color: var(--lariv-color-0-text);
+  --lm-border-color: var(--lariv-color-3);
+  --lm-border-color-light: var(--lariv-color-2);
+  --lm-font-color: var(--lariv-color-0-text);
+  --lm-background-color-highlight: var(--lariv-color-2);
+  --lm-background-color-active: var(--lariv-color-3);
+  --lm-main-color: var(--lariv-selection-4);
 }
 :host .lm-calendar-header > div:first-child {
   padding: 0.25rem 0.25rem 0.5rem;
@@ -295,25 +268,25 @@ label[part="label"] {
   color: inherit;
 }
 :host .lm-calendar-content > div[data-grey="true"] {
-  color: color-mix(in srgb, currentColor 32%, transparent);
+  color: color-mix(in oklab, currentColor 32%, transparent);
 }
 :host .lm-calendar-content > div[data-bold="true"] {
   font-weight: 700;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lm-main-color) 45%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--lm-main-color) 45%, transparent);
 }
 :host .lm-calendar-content > div[data-selected="true"] {
   background-color: var(--lm-main-color);
-  color: #ffffff;
+  color: var(--lariv-selection-4-text);
   font-weight: 700;
   box-shadow: none;
 }
 :host .lm-calendar-content > div[data-selected="true"]:hover {
   background-color: var(--lm-main-color);
-  color: #ffffff;
+  color: var(--lariv-selection-4-text);
   filter: brightness(1.06);
 }
 :host .lm-calendar-content:focus > div[data-selected="true"] {
-  outline: 2px solid color-mix(in srgb, var(--lm-main-color) 45%, transparent);
+  outline: 2px solid color-mix(in oklab, var(--lm-main-color) 45%, transparent);
   outline-offset: 1px;
 }
 :host .lm-calendar-footer {
@@ -398,7 +371,7 @@ label[part="label"] {
   border: 0;
   border-radius: 0.375rem;
   background: var(--lm-main-color);
-  color: #ffffff;
+  color: var(--lariv-selection-4-text);
   font: inherit;
   font-size: 0.8125rem;
   font-weight: 700;
@@ -416,14 +389,11 @@ label[part="label"] {
   gap: 0.5rem;
   margin-top: 0.35rem;
   padding: 0.45rem 0.2rem 0.1rem;
-  border-top: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 12%, transparent);
-}
-:host-context([data-theme="dark"]) [part="popover-footer"] {
-  border-top-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 14%, transparent);
+  border-top: 1px solid var(--lariv-color-2);
 }
 [part="popover-footer"]:empty { display: none; }
 [part="footer-btn"] {
-  border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 16%, transparent);
+  border: 1px solid var(--lariv-color-2);
   border-radius: 0.375rem;
   background: transparent;
   color: inherit;
@@ -434,14 +404,8 @@ label[part="label"] {
   cursor: pointer;
   transition: background-color 120ms ease;
 }
-:host-context([data-theme="dark"]) [part="footer-btn"] {
-  border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 18%, transparent);
-}
 [part="footer-btn"]:hover {
-  background: color-mix(in srgb, var(--lariv-base-content, #18181b) 8%, transparent);
-}
-:host-context([data-theme="dark"]) [part="footer-btn"]:hover {
-  background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 12%, transparent);
+  background: var(--lariv-color-1);
 }
 `;
 
@@ -517,6 +481,12 @@ export class LarivInputCalendarBase extends HTMLElement {
       if (labelText && !input.hasAttribute("aria-label")) input.setAttribute("aria-label", labelText);
       this.shadowRoot.appendChild(input);
       this.#control = input;
+      const syncIcon = () => {
+        const stroke = priorityTextColor(0, "color");
+        input.style.backgroundImage = mode === "time" ? clockIcon(stroke) : calendarIcon(stroke);
+      };
+      syncIcon();
+      document.addEventListener("lariv-theme-changed", syncIcon);
 
       const popover = document.createElement("div");
       popover.setAttribute("part", "popover");

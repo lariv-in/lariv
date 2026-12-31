@@ -111,26 +111,18 @@ class LarivInputManyToMany extends HTMLElement {
 
   #connectChips() {
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; position: relative; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
-:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
-[part="field"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; color: color-mix(in srgb, var(--lariv-base-content, #1f2937) 70%, transparent); }
-:host-context([data-theme="dark"]) [part="field"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 70%, transparent); }
-[part="display"] { width: 100%; cursor: pointer; flex-wrap: wrap; gap: 0.375rem; box-sizing: border-box; min-height: 2.5rem; padding: 0.375rem 0.75rem; display: flex; align-items: center; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); border-radius: 0.25rem; background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #1f2937); height: auto; }
-:host-context([data-theme="dark"]) [part="display"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
-[part="chip"] { display: flex; align-items: center; gap: 0.25rem; max-width: 100%; padding: 0.125rem 0.5rem; background: var(--lariv-base-200, #f2f2f2); color: var(--lariv-base-content, #1f2937); border-radius: 0.375rem; }
-:host-context([data-theme="dark"]) [part="chip"] { background: var(--lariv-base-200, #191e24); color: var(--lariv-base-content, #a6adbb); }
-[part="add"], [part="remove"], [part="clear"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.5rem; border: 1px solid transparent; background: transparent; color: var(--lariv-base-content, #1f2937); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
-:host-context([data-theme="dark"]) [part="add"], :host-context([data-theme="dark"]) [part="remove"], :host-context([data-theme="dark"]) [part="clear"] { color: var(--lariv-base-content, #a6adbb); }
-[part="add"]:hover, [part="remove"]:hover, [part="clear"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, transparent); }
-:host-context([data-theme="dark"]) [part="add"]:hover, :host-context([data-theme="dark"]) [part="remove"]:hover, :host-context([data-theme="dark"]) [part="clear"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 10%, transparent); }
+:host { display: block; position: relative; color: var(--lariv-color-0-text); font: inherit; font-family: Satoshi, sans-serif; }
+[part="field"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; color: inherit; }
+[part="display"] { width: 100%; cursor: pointer; flex-wrap: wrap; gap: 0.375rem; box-sizing: border-box; min-height: 2.5rem; padding: 0.375rem 0.75rem; display: flex; align-items: center; border: 1px solid var(--lariv-color-3); border-radius: 0.25rem; background: var(--lariv-color-0); color: var(--lariv-color-0-text); height: auto; }
+[part="chip"] { display: flex; align-items: center; gap: 0.25rem; max-width: 100%; padding: 0.125rem 0.5rem; background: var(--lariv-color-1); color: var(--lariv-color-0-text); border-radius: 0.375rem; }
+[part="add"], [part="remove"], [part="clear"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.5rem; border: 1px solid transparent; background: transparent; color: var(--lariv-color-0-text); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+[part="add"]:hover, [part="remove"]:hover, [part="clear"]:hover { background: var(--lariv-color-1); }
 [part="clear"] { width: 2rem; padding: 0; }
 [part="chip"] [part="remove"] { width: 1.5rem; height: 1.5rem; padding: 0; }
 [part="placeholder"] { opacity: 0.5; }
 [part="label-row"] { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%; }
-[part="create"] { display: inline-flex; align-items: center; justify-content: center; height: 1.375rem; padding-inline: 0.45rem; border-radius: 0.25rem; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); background: transparent; color: var(--lariv-base-content, #1f2937); font: inherit; font-weight: 600; font-size: 0.75rem; cursor: pointer; line-height: 1; }
-:host-context([data-theme="dark"]) [part="create"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); color: var(--lariv-base-content, #a6adbb); }
-[part="create"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, transparent); }
-:host-context([data-theme="dark"]) [part="create"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 10%, transparent); }
+[part="create"] { display: inline-flex; align-items: center; justify-content: center; height: 1.375rem; padding-inline: 0.45rem; border-radius: 0.25rem; border: 1px solid var(--lariv-color-3); background: transparent; color: var(--lariv-color-0-text); font: inherit; font-weight: 600; font-size: 0.75rem; cursor: pointer; line-height: 1; }
+[part="create"]:hover { background: var(--lariv-color-1); }
 [part="create"][hidden] { display: none; }
 </style>
 <div part="field">
@@ -158,23 +150,18 @@ class LarivInputManyToMany extends HTMLElement {
 
   #connectTable() {
     this.shadowRoot.innerHTML = `<style>
-:host { display: block; position: relative; color: var(--lariv-base-content, #1f2937); font: inherit; font-family: Satoshi, sans-serif; }
-:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
-[part="label"] { font-size: 0.875rem; font-weight: 700; color: color-mix(in srgb, var(--lariv-base-content, #1f2937) 70%, transparent); }
-:host-context([data-theme="dark"]) [part="label"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 70%, transparent); }
+:host { display: block; position: relative; color: var(--lariv-color-0-text); font: inherit; font-family: Satoshi, sans-serif; }
+[part="label"] { font-size: 0.875rem; font-weight: 700; color: inherit; }
 [part="label"]:empty { display: none; }
 [part="toolbar"] { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-block: 0.25rem; }
 [part="actions"] { display: flex; align-items: center; gap: 0.25rem; margin-left: auto; }
-[part="add"], [part="create"], [part="clear"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.5rem; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); background: transparent; color: var(--lariv-base-content, #1f2937); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
-:host-context([data-theme="dark"]) [part="add"], :host-context([data-theme="dark"]) [part="create"], :host-context([data-theme="dark"]) [part="clear"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); color: var(--lariv-base-content, #a6adbb); }
-[part="add"]:hover, [part="create"]:hover, [part="clear"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #1f2937) 10%, transparent); }
-:host-context([data-theme="dark"]) [part="add"]:hover, :host-context([data-theme="dark"]) [part="create"]:hover, :host-context([data-theme="dark"]) [part="clear"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 10%, transparent); }
+[part="add"], [part="create"], [part="clear"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.5rem; border: 1px solid var(--lariv-color-3); background: transparent; color: var(--lariv-color-0-text); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+[part="add"]:hover, [part="create"]:hover, [part="clear"]:hover { background: var(--lariv-color-1); }
 [part="clear"] { border-color: transparent; }
 [part="clear"][hidden], [part="create"][hidden] { display: none; }
-[part="empty"] { box-sizing: border-box; min-height: 3rem; padding: 0.75rem; display: flex; align-items: center; border: 1px dashed color-mix(in srgb, var(--lariv-base-content, #1f2937) 20%, transparent); border-radius: 0.5rem; opacity: 0.6; cursor: pointer; }
-:host-context([data-theme="dark"]) [part="empty"] { border-color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 20%, transparent); }
+[part="empty"] { box-sizing: border-box; min-height: 3rem; padding: 0.75rem; display: flex; align-items: center; border: 1px dashed var(--lariv-color-3); border-radius: 0.5rem; opacity: 0.6; cursor: pointer; }
 [part="empty"][hidden], [part="status"][hidden] { display: none; }
-[part="status"] { margin-top: 0.25rem; font-size: 0.8125rem; color: var(--lariv-error, #dc2626); }
+[part="status"] { margin-top: 0.25rem; font-size: 0.8125rem; color: inherit; font-weight: 700; }
 </style>
 <div part="toolbar">
   <span part="label"></span>

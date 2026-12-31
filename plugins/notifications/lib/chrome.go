@@ -32,7 +32,15 @@ func renderButton(app *core.App, ctx context.Context) templ.Component {
 	if !signedIn(app, ctx) {
 		return nil
 	}
-	return fragments.Button()
+	var scriptSrc string
+	if reg, err := webcomponents.FromApp(app); err == nil {
+		if comp, ok := reg[notificationsInitTag]; ok {
+			if src, err := webcomponents.ScriptPath(app, comp); err == nil {
+				scriptSrc = src
+			}
+		}
+	}
+	return fragments.Button(scriptSrc)
 }
 
 // signedIn resolves users.current_user without importing lariv.users's runtime helpers.

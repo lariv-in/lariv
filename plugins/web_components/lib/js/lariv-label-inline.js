@@ -20,8 +20,7 @@ class LarivLabelInline extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>
 :host { display: flex; flex-direction: row; align-items: baseline; gap: 0.5rem; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-[part="title"] { color: var(--lariv-primary, #570df8); font-weight: 700; }
-:host-context([data-theme="dark"]) [part="title"] { color: var(--lariv-primary, #661ae6); }
+[part="title"] { color: inherit; text-decoration: underline; font-weight: 700; }
 [part="title"]:empty { display: none; }
 [part="title"]:not(:empty)::after { content: ":"; }
 [part="body"] { display: contents; }

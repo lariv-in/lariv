@@ -31,14 +31,12 @@ class LarivActionMenu extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>
 :host { display: inline-block; position: relative; flex: none; font-family: Satoshi, sans-serif; }
 [part="menu"] { position: relative; }
-[part="button"] { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 2rem; height: 2rem; padding: 0; list-style: none; cursor: pointer; border-radius: 0.25rem; border: 1px solid var(--lariv-base-300, #eeeeee); background: var(--lariv-base-100, #fff); color: var(--lariv-base-content, #18181b); }
-:host-context([data-theme="dark"]) [part="button"] { border-color: var(--lariv-base-300, #15191e); background: var(--lariv-base-100, #1d232a); color: var(--lariv-base-content, #a6adbb); }
+[part="button"] { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 2rem; height: 2rem; padding: 0; list-style: none; cursor: pointer; border-radius: 0.25rem; border: 1px solid var(--lariv-color-2); background: var(--lariv-color-0); color: var(--lariv-color-0-text); }
 [part="button"]::-webkit-details-marker { display: none; }
 [part="button"]::marker { content: ""; }
-[part="button"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #18181b) 8%, transparent); }
-[part="panel"] { display: none; position: fixed; z-index: 50; width: 12rem; box-sizing: border-box; flex-direction: column; gap: 0.25rem; background: var(--lariv-base-100, #fff); border: 1px solid var(--lariv-base-300, #eeeeee); border-radius: 0.5rem; padding: 0.375rem; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1); }
+[part="button"]:hover { background: var(--lariv-color-1); }
+[part="panel"] { display: none; position: fixed; z-index: 50; width: 12rem; box-sizing: border-box; flex-direction: column; gap: 0.25rem; background: var(--lariv-color-0); border: 1px solid var(--lariv-color-2); border-radius: 0.5rem; padding: 0.375rem; box-shadow: 0 20px 25px -5px color-mix(in oklab, var(--lariv-color-20) 10%, transparent), 0 8px 10px -6px color-mix(in oklab, var(--lariv-color-20) 10%, transparent); }
 [part="menu"][open] [part="panel"] { display: flex; }
-:host-context([data-theme="dark"]) [part="panel"] { background: var(--lariv-base-100, #1d232a); border-color: var(--lariv-base-300, #15191e); color: var(--lariv-base-content, #a6adbb); }
 ::slotted(*) { display: block; width: 100%; }
 </style>
 <details part="menu">
@@ -64,7 +62,7 @@ class LarivActionMenu extends HTMLElement {
     });
     // Picking an item closes the menu. The item's own click still runs.
     this.addEventListener("click", (e) => {
-      if (e.target.closest?.("lariv-selection-action, lariv-button-submit, lariv-button-modal, a")) {
+      if (e.target.closest?.("lariv-selection-action, lariv-button, lariv-button-submit, lariv-button-modal, a")) {
         details.removeAttribute("open");
       }
     });

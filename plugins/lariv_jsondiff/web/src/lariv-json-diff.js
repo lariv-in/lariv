@@ -1,28 +1,13 @@
 import { diff } from "jsondiffpatch";
 import { format, showUnchanged } from "jsondiffpatch/formatters/html";
 
-// Inject dark-mode CSS custom properties onto document.head so Shadow DOM hosts
-// inherit them cleanly across all browsers when [data-theme="dark"] is active.
-const THEME_STYLE_ID = "lariv-json-diff-theme";
-if (!document.getElementById(THEME_STYLE_ID)) {
-  const style = document.createElement("style");
-  style.id = THEME_STYLE_ID;
-  style.textContent = `[data-theme="dark"] {
-  --lariv-diff-added-bg: #14532d;
-  --lariv-diff-deleted-bg: #7f1d1d;
-  --lariv-diff-moved-bg: #3f3a16;
-  --lariv-diff-moved-fg: #e5e7eb;
-}`;
-  document.head.appendChild(style);
-}
-
 const STYLE = `
 :host {
   display: block;
   white-space: normal;
   overflow-x: auto;
   font-size: 12px;
-  color: var(--lariv-base-content, inherit);
+  color: var(--lariv-color-0-text);
 }
 :host([hidden]) {
   display: none;
@@ -55,18 +40,21 @@ ul.jsondiffpatch-delta {
 .jsondiffpatch-added .jsondiffpatch-value pre,
 .jsondiffpatch-modified .jsondiffpatch-right-value pre,
 .jsondiffpatch-textdiff-added {
-  background: var(--lariv-diff-added-bg, #bbffbb);
+  background: var(--lariv-success-1);
+  color: var(--lariv-success-1-text);
 }
 .jsondiffpatch-deleted .jsondiffpatch-property-name,
 .jsondiffpatch-deleted pre,
 .jsondiffpatch-modified .jsondiffpatch-left-value pre,
 .jsondiffpatch-textdiff-deleted {
-  background: var(--lariv-diff-deleted-bg, #ffbbbb);
+  background: var(--lariv-danger-1);
+  color: var(--lariv-danger-1-text);
   text-decoration: line-through;
 }
 .jsondiffpatch-unchanged,
 .jsondiffpatch-movedestination {
-  color: gray;
+  color: inherit;
+  font-style: italic;
 }
 .jsondiffpatch-unchanged,
 .jsondiffpatch-movedestination > .jsondiffpatch-value {
@@ -148,15 +136,15 @@ li:last-child > .jsondiffpatch-value pre:after,
 }
 .jsondiffpatch-moved .jsondiffpatch-property-name {
   text-decoration: line-through;
-  text-decoration-color: gray;
+  text-decoration-color: currentColor;
 }
 .jsondiffpatch-moved .jsondiffpatch-value {
   display: none;
 }
 .jsondiffpatch-moved .jsondiffpatch-moved-destination {
   display: inline-block;
-  background: var(--lariv-diff-moved-bg, #ffffbb);
-  color: var(--lariv-diff-moved-fg, #888);
+  background: var(--lariv-selection-1);
+  color: var(--lariv-selection-1-text);
 }
 .jsondiffpatch-moved .jsondiffpatch-moved-destination:before {
   content: " => ";
@@ -165,7 +153,8 @@ ul.jsondiffpatch-textdiff {
   padding: 0;
 }
 .jsondiffpatch-textdiff-location {
-  color: #bbb;
+  color: inherit;
+  font-style: italic;
   display: inline-block;
   min-width: 60px;
 }

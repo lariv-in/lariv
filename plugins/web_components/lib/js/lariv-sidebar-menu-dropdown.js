@@ -24,10 +24,8 @@ class LarivSidebarMenuDropdown extends HTMLElement {
       this.shadowRoot.innerHTML = `<style>
 :host { display: block; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-[part="toggle"] { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%; padding: 6px 12px; border: none; border-radius: 0.25rem; background: transparent; color: var(--lariv-base-content, #18181b); font: inherit; font-size: 0.875rem; font-weight: 500; text-align: left; cursor: pointer; }
-:host-context([data-theme="dark"]) [part="toggle"] { color: var(--lariv-base-content, #a6adbb); }
-[part="toggle"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #18181b) 10%, transparent); }
-:host-context([data-theme="dark"]) [part="toggle"]:hover { background: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 10%, transparent); }
+[part="toggle"] { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%; padding: 6px 12px; border: none; border-radius: 0.25rem; background: transparent; color: inherit; font: inherit; font-size: 0.875rem; font-weight: 500; text-align: left; cursor: pointer; }
+[part="toggle"]:hover { background: var(--lariv-color-3); color: var(--lariv-color-3-text); }
 [part="chevron"] { width: 1rem; height: 1rem; flex: none; transition: transform 0.15s ease; }
 :host([open]) [part="chevron"] { transform: rotate(180deg); }
 [part="items"] { display: none; flex-direction: column; gap: 0.125rem; padding-inline-start: 0.75rem; margin-top: 0.125rem; }

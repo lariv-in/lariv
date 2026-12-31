@@ -18,7 +18,7 @@ templ HubPage(v HubView) {
 			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search invoices, e.g. number:INV-1 AND references:PO"></lariv-codemirror-singleline>
 			if v.PeriodFilter.Prefix != "" {
 				if v.PeriodFilter.ActiveLabel != "" {
-					<span slot="actions" data-period-badge style={ statusBadgeStyle("#422ad5") }>{ v.PeriodFilter.ActiveLabel }</span>
+					<span slot="actions" data-period-badge style={ statusBadgeStyle("var(--lariv-selection-4)") }>{ v.PeriodFilter.ActiveLabel }</span>
 				}
 				<lariv-table-button-filter slot="actions">
 					<lariv-environment-period
@@ -99,7 +99,7 @@ templ HubPage(v HubView) {
 							}
 							if v.ShowOverdue && lineColEnabled(v.Enabled, "is_overdue") {
 								if row.IsOverdue {
-									@statusTableBadge(row.OverdueText, "#dc2626")
+									@statusTableBadge(row.OverdueText, "var(--lariv-danger-4)")
 								} else {
 									<span>—</span>
 								}
@@ -233,7 +233,7 @@ templ DetailPage(v DetailView) {
 			}
 			if v.IsOverdue {
 				<lariv-field-text label="Overdue">
-					@statusBadge(v.OverdueText, "#dc2626")
+					@statusBadge(v.OverdueText, "var(--lariv-danger-4)")
 				</lariv-field-text>
 			}
 			for _, ref := range v.References {

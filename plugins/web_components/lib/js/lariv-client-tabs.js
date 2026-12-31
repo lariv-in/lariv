@@ -20,10 +20,8 @@ class LarivClientTabs extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>
 :host { display: flex; flex-direction: column; gap: 1rem; font-family: Satoshi, sans-serif; }
 [part="ribbon"] { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-[part="tab"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.5rem; border: 1px solid var(--lariv-primary, #570df8); background: transparent; color: var(--lariv-primary, #570df8); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
-:host-context([data-theme="dark"]) [part="tab"] { border-color: var(--lariv-primary, #661ae6); color: var(--lariv-primary, #661ae6); }
-[part="tab"][data-active] { background: var(--lariv-primary, #570df8); color: var(--lariv-primary-content, #fff); border-color: transparent; }
-:host-context([data-theme="dark"]) [part="tab"][data-active] { background: var(--lariv-primary, #661ae6); color: var(--lariv-primary-content, #fff); }
+[part="tab"] { display: inline-flex; align-items: center; justify-content: center; height: 2rem; padding-inline: 0.75rem; border-radius: 0.5rem; border: 1px solid var(--lariv-selection-4); background: transparent; color: inherit; text-decoration: underline; font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+[part="tab"][data-active] { background: var(--lariv-selection-4); color: var(--lariv-selection-4-text); border-color: transparent; }
 [part="tab"]:disabled { opacity: 0.5; pointer-events: none; }
 [part="panel"] { min-width: 0; flex: 1; }
 </style>

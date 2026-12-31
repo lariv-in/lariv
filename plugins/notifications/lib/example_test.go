@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/lariv-in/lariv/core"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
@@ -37,12 +38,12 @@ func ExampleInstall() {
 	_ = webcomponents.TopbarButtons(app).Render(httplib.ContextWithApp(context.Background(), app), &guest)
 
 	reg, _ := webcomponents.FromApp(app)
-	_, hasComponent := reg["lariv-notifications-button"]
+	_, hasComponent := reg["lariv-notifications-init"]
 	fmt.Println("component:", hasComponent)
-	fmt.Println("signed-in:", signedIn.String())
+	fmt.Println("signed-in:", strings.TrimSpace(signedIn.String()))
 	fmt.Println("guest:", guest.String() == "")
 	// Output:
 	// component: true
-	// signed-in: <lariv-notifications-button hidden></lariv-notifications-button>
+	// signed-in: <lariv-button icon="bell" aria-label="Enable notifications" title="Enable notifications" shape="square" size="sm" hidden data-lariv-notifications-button></lariv-button>
 	// guest: true
 }

@@ -1,3 +1,5 @@
+import { priorityHex } from "./lariv-theme.js";
+
 // Shared base for the map components.
 //
 // Lifecycle contract:
@@ -93,13 +95,13 @@ export function syncZone(map, lng, lat, meters) {
     id: `${ZONE_SOURCE}-fill`,
     type: "fill",
     source: ZONE_SOURCE,
-    paint: { "fill-color": "#2563eb", "fill-opacity": 0.18 },
+    paint: { "fill-color": priorityHex(4, "selection"), "fill-opacity": 0.18 },
   });
   map.addLayer({
     id: `${ZONE_SOURCE}-line`,
     type: "line",
     source: ZONE_SOURCE,
-    paint: { "line-color": "#1d4ed8", "line-width": 2 },
+    paint: { "line-color": priorityHex(8, "selection"), "line-width": 2 },
   });
 }
 
@@ -150,12 +152,11 @@ export function loadMapLibre() {
 }
 
 const BASE_STYLE = `
-:host { display: block; margin-block: 0.25rem; color: var(--lariv-base-content, #18181b); font: inherit; font-family: Satoshi, sans-serif; }
+:host { display: block; margin-block: 0.25rem; color: var(--lariv-color-0-text); font: inherit; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
-:host-context([data-theme="dark"]) { color: var(--lariv-base-content, #a6adbb); }
 [part="frame"] { position: relative; }
-[part="map"] { width: 100%; height: var(--lariv-map-height, 20rem); overflow: hidden; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--lariv-base-content, #18181b) 20%, transparent); border-radius: 0.25rem; background: var(--lariv-base-200, #f8f8f8); }
-[part="map-status"] { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1rem; text-align: center; font-size: 0.875rem; pointer-events: none; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); }
+[part="map"] { width: 100%; height: var(--lariv-map-height, 20rem); overflow: hidden; box-sizing: border-box; border: 1px solid var(--lariv-color-3); border-radius: 0.25rem; background: var(--lariv-color-1); }
+[part="map-status"] { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1rem; text-align: center; font-size: 0.875rem; pointer-events: none; color: inherit; font-style: italic; }
 [part="map-status"]:empty { display: none; }
 `;
 

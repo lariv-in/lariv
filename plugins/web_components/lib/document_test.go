@@ -74,9 +74,9 @@ func TestSlotRendersDefaultPhoneCountryConfig(t *testing.T) {
 		t.Fatalf("Slot: %v", err)
 	}
 	out := buf.String()
-	want := `<script type="application/json" data-lariv-config>{"defaultCountry":"IN"}</script>`
-	if !strings.Contains(out, want) {
-		t.Fatalf("Slot output missing %q:\n%s", want, out)
+	wantPrefix := `<script type="application/json" data-lariv-config>{"defaultCountry":"IN","theme":`
+	if !strings.Contains(out, wantPrefix) {
+		t.Fatalf("Slot output missing %q:\n%s", wantPrefix, out)
 	}
 }
 

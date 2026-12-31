@@ -122,7 +122,7 @@ func employeeHITLFormatter(name, title, warning string) func(context.Context, *c
 			}
 		}
 		return htmlComponent(
-			fmt.Sprintf(`<div style="font-weight:600;color:var(--lariv-error,#ef4444);margin-bottom:0.25rem;">%s #%d</div>`, html.EscapeString(title), id) +
+			fmt.Sprintf(`<div style="font-weight:600;color: inherit; font-weight: 700;margin-bottom:0.25rem;">%s #%d</div>`, html.EscapeString(title), id) +
 				fmt.Sprintf(`<div style="font-size:0.75rem;opacity:0.85;margin-bottom:0.25rem;">%s</div>`, html.EscapeString(warning)) +
 				renderKVRows(rows),
 		), nil
@@ -184,7 +184,7 @@ func formatDeleteExEmployeeHITL(ctx context.Context, a *core.App, args []any) (t
 		}
 	}
 	return htmlComponent(
-		`<div style="font-weight:600;color:var(--lariv-error,#ef4444);margin-bottom:0.25rem;">Delete ex-employee</div>` +
+		`<div style="font-weight:600;color: inherit; font-weight: 700;margin-bottom:0.25rem;">Delete ex-employee</div>` +
 			renderKVRows(rows),
 	), nil
 }
@@ -244,7 +244,7 @@ func formatDeleteApplicantHITL(ctx context.Context, a *core.App, args []any) (te
 		}
 	}
 	return htmlComponent(
-		`<div style="font-weight:600;color:var(--lariv-error,#ef4444);margin-bottom:0.25rem;">Delete applicant</div>` +
+		`<div style="font-weight:600;color: inherit; font-weight: 700;margin-bottom:0.25rem;">Delete applicant</div>` +
 			renderKVRows(rows),
 	), nil
 }
@@ -261,7 +261,7 @@ func formatDeleteJobFormHITL(ctx context.Context, a *core.App, args []any) (temp
 		}
 	}
 	return htmlComponent(
-		`<div style="font-weight:600;color:var(--lariv-error,#ef4444);margin-bottom:0.25rem;">Delete job form</div>` +
+		`<div style="font-weight:600;color: inherit; font-weight: 700;margin-bottom:0.25rem;">Delete job form</div>` +
 			renderKVRows(rows),
 	), nil
 }

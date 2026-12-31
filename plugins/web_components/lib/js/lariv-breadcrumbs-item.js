@@ -20,18 +20,13 @@ class LarivBreadcrumbsItem extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>
 :host { display: inline-flex; align-items: center; min-width: 0; font-family: Satoshi, sans-serif; font-size: 0.875rem; }
 :host([hidden]) { display: none; }
-[part="separator"] { display: inline-flex; margin-inline: 0.5rem; user-select: none; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 40%, transparent); }
+[part="separator"] { display: inline-flex; margin-inline: 0.5rem; user-select: none; color: inherit; }
 [part="separator"]::before { content: var(--lariv-breadcrumbs-separator, "/"); }
-:host-context([data-theme="dark"]) [part="separator"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 40%, transparent); }
 :host(:first-child) [part="separator"] { display: none; }
-[part="link"] { min-width: 0; color: color-mix(in srgb, var(--lariv-base-content, #18181b) 60%, transparent); text-decoration: none; overflow-wrap: anywhere; border-radius: 0.25rem; }
-:host-context([data-theme="dark"]) [part="link"] { color: color-mix(in srgb, var(--lariv-base-content, #a6adbb) 60%, transparent); }
-[part="link"]:hover { color: var(--lariv-base-content, #18181b); text-decoration: underline; }
-:host-context([data-theme="dark"]) [part="link"]:hover { color: var(--lariv-base-content, #a6adbb); }
-[part="link"]:focus-visible { outline: 2px solid var(--lariv-primary, #422ad5); outline-offset: 2px; }
-:host-context([data-theme="dark"]) [part="link"]:focus-visible { outline-color: var(--lariv-primary, #661ae6); }
-[part="link"][aria-current="page"] { color: var(--lariv-base-content, #18181b); font-weight: 600; }
-:host-context([data-theme="dark"]) [part="link"][aria-current="page"] { color: var(--lariv-base-content, #a6adbb); }
+[part="link"] { min-width: 0; color: inherit; text-decoration: none; overflow-wrap: anywhere; border-radius: 0.25rem; }
+[part="link"]:hover { color: var(--lariv-color-0-text); text-decoration: underline; }
+[part="link"]:focus-visible { outline: 2px solid var(--lariv-selection-4); outline-offset: 2px; }
+[part="link"][aria-current="page"] { color: var(--lariv-color-0-text); font-weight: 600; }
 </style>
 <span part="separator" aria-hidden="true"></span><a part="link"><slot></slot></a>`;
 

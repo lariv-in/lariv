@@ -1,12 +1,16 @@
 import "./lariv-modal.js";
 import { fetchFragment } from "./lariv-runtime.js";
-import { LarivButtonSubmit } from "./lariv-button-submit.js";
+import { LarivButton } from "./lariv-button.js";
 
-export class LarivButtonModal extends LarivButtonSubmit {
+export class LarivButtonModal extends LarivButton {
   static buttonType = "button";
   static defaultLabel = "";
 
-  async onClick() {
+  async onClick(e) {
+    if (this.hasAttribute("disabled")) {
+      e.preventDefault();
+      return;
+    }
     const href = this.getAttribute("href");
     if (!href) return;
     const result = await fetchFragment(href, { method: "GET" });
