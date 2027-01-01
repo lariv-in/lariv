@@ -53,7 +53,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.65; }
 
-.book-shell { display: flex; min-height: 100vh; }
+.book-shell { display: flex; min-height: 100svh; }
 
 .book-sidebar {
   position: fixed;

@@ -20,7 +20,7 @@ function ensureStylesheet() {
     style.id = STYLE_ID;
     style.textContent = `
 html, body { height: 100%; margin: 0; background: var(--lariv-color-0); color: var(--lariv-color-0-text); }
-lariv-grapejs { display: flex; flex-direction: column; height: 100vh; background: var(--lariv-color-0); color: var(--lariv-color-0-text); }
+lariv-grapejs { display: flex; flex-direction: column; height: 100svh; background: var(--lariv-color-0); color: var(--lariv-color-0-text); }
 .gjs-builder-bar { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 1rem; border-bottom: 1px solid var(--lariv-color-2); background: var(--lariv-color-1); flex-shrink: 0; color: var(--lariv-color-1-text); font-family: var(--gjs-main-font, system-ui, sans-serif); }
 .gjs-builder-bar-actions { margin-left: auto; display: flex; align-items: center; gap: 0.75rem; }
 .gjs-builder-path { font-size: 0.875rem; font-style: italic; }

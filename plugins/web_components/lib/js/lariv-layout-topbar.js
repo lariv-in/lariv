@@ -31,7 +31,7 @@ class LarivLayoutTopbar extends HTMLElement {
   connectedCallback() {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
-:host { display: flex; flex-direction: column; height: 100vh; overflow: hidden; color: var(--lariv-color-0-text); font: inherit; font-family: Satoshi, sans-serif; background: var(--lariv-color-0); }
+:host { display: flex; flex-direction: column; height: 100svh; overflow: hidden; color: var(--lariv-color-0-text); font: inherit; font-family: Satoshi, sans-serif; background: var(--lariv-color-0); }
 [part="topbar"] { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; height: 4rem; box-sizing: border-box; padding-inline: 1rem; background-color: var(--lariv-color-4); background-image: var(--lariv-texture-topbar-image, none); background-size: var(--lariv-texture-topbar-size, auto); background-repeat: repeat; background-blend-mode: var(--lariv-texture-topbar-blend, normal); color: var(--lariv-color-4-text); border-bottom: 1px solid var(--lariv-color-5); }
 [part="body"] { flex: 1; display: flex; min-height: 0; position: relative; }
 [part="main"] { flex: 1; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background-color: var(--lariv-color-0); background-image: var(--lariv-texture-background-image, none); background-size: var(--lariv-texture-background-size, auto); background-repeat: repeat; background-blend-mode: var(--lariv-texture-background-blend, normal); color: var(--lariv-color-0-text); }
