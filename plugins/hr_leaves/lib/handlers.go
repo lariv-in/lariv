@@ -131,16 +131,21 @@ func actorMayApprove(ctx context.Context, pool *pgxpool.Pool, actorID int64, isS
 	return *mgr == actorID
 }
 
+func floorDays(v float64) float64 {
+	return math.Floor(v + 1e-9)
+}
+
 func buildLeaveSummaryCards(balances []LeaveBalanceSummary) []fragments.LeaveSummaryCard {
 	var totalEarned, totalUsed, paidUsed, lwpUsed, totalAvailable float64
 	for _, b := range balances {
-		totalUsed += b.Used
+		used := floorDays(b.Used)
+		totalUsed += used
 		if b.IsPaid {
-			totalEarned += b.Earned
-			paidUsed += b.Used
-			totalAvailable += b.Balance
+			totalEarned += floorDays(b.Earned)
+			paidUsed += used
+			totalAvailable += floorDays(b.Balance)
 		} else {
-			lwpUsed += b.Used
+			lwpUsed += used
 		}
 	}
 	usedSubtext := "Paid leaves"
@@ -163,17 +168,18 @@ func buildLeaveSummaryCards(balances []LeaveBalanceSummary) []fragments.LeaveSum
 		},
 	)
 	for _, b := range balances {
+		used := floorDays(b.Used)
 		if b.IsPaid {
 			cards = append(cards, fragments.LeaveSummaryCard{
 				Title:   b.Name,
-				Value:   formatDays(b.Balance),
-				Subtext: fmt.Sprintf("Used: %s · Earned: %s", formatDays(b.Used), formatDays(b.Earned)),
+				Value:   formatDays(floorDays(b.Balance)),
+				Subtext: fmt.Sprintf("Used: %s · Earned: %s", formatDays(used), formatDays(floorDays(b.Earned))),
 				Tone:    "default",
 			})
 		} else {
 			cards = append(cards, fragments.LeaveSummaryCard{
 				Title:   b.Name,
-				Value:   formatDays(b.Used),
+				Value:   formatDays(used),
 				Subtext: "Used · Unpaid (Unlimited)",
 				Tone:    "default",
 			})

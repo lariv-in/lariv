@@ -537,21 +537,50 @@ func TestBuildLeaveSummaryCards(t *testing.T) {
 	if len(cards) != 5 {
 		t.Fatalf("got %d cards, want 5", len(cards))
 	}
-	// Total Available sums paid balances only (4 + 2.5 = 6.5), excluding LWP (-1).
-	if cards[0].Title != "Total Available" || cards[0].Value != "6.5" || cards[0].Subtext != "Earned: 9" || cards[0].Tone != "success" {
+	// Total Available sums floored paid balances only (4 + floor(2.5) = 6), excluding LWP.
+	if cards[0].Title != "Total Available" || cards[0].Value != "6" || cards[0].Subtext != "Earned: 9" || cards[0].Tone != "success" {
 		t.Fatalf("total available card = %+v", cards[0])
 	}
-	// Total Used sums all used days (2 + 0.5 + 1 = 3.5) and breaks out paid vs LWP.
-	if cards[1].Title != "Total Used" || cards[1].Value != "3.5" || cards[1].Subtext != "Paid: 2.5 · LWP: 1" || cards[1].Tone != "selection" {
+	// Total Used sums floored used days (2 + floor(0.5) + 1 = 3) and breaks out paid vs LWP.
+	if cards[1].Title != "Total Used" || cards[1].Value != "3" || cards[1].Subtext != "Paid: 2 · LWP: 1" || cards[1].Tone != "selection" {
 		t.Fatalf("total used card = %+v", cards[1])
 	}
-	// Paid leave type card shows available balance + used/earned.
+	// Paid leave type cards show floored balance, used, and earned.
 	if cards[2].Title != "Casual" || cards[2].Value != "4" || cards[2].Subtext != "Used: 2 · Earned: 6" {
 		t.Fatalf("casual card = %+v", cards[2])
 	}
-	// LWP card shows used count as unpaid/unlimited.
+	if cards[3].Title != "Sick" || cards[3].Value != "2" || cards[3].Subtext != "Used: 0 · Earned: 3" {
+		t.Fatalf("sick card = %+v", cards[3])
+	}
+	// LWP card shows floored used count as unpaid/unlimited.
 	if cards[4].Title != "Leave Without Pay (LWP)" || cards[4].Value != "1" || cards[4].Subtext != "Used · Unpaid (Unlimited)" {
 		t.Fatalf("lwp card = %+v", cards[4])
+	}
+
+	// Verify each balance is floored before summing (not summed then floored).
+	fracCards := buildLeaveSummaryCards([]LeaveBalanceSummary{
+		{Code: LeaveCasual, Name: "Casual", IsPaid: true, Earned: 2.9, Used: 0.7, Balance: 1.8},
+		{Code: LeaveSick, Name: "Sick", IsPaid: true, Earned: 2.9, Used: 0.7, Balance: 1.8},
+		{Code: LeavePrivilege, Name: "Privilege", IsPaid: true, Earned: 2.9999999999999996, Used: 0, Balance: 2.9999999999999996},
+		{Code: LeaveLWP, Name: "Leave Without Pay (LWP)", IsPaid: false, Earned: 0, Used: 0.9, Balance: -0.9},
+	})
+	// Balances: floor(1.8) + floor(1.8) + floor(3.0) = 1 + 1 + 3 = 5 (not floor(6.6) = 6).
+	// Earned: floor(2.9) + floor(2.9) + floor(3.0) = 2 + 2 + 3 = 7 (not floor(8.8) = 8).
+	if fracCards[0].Value != "5" || fracCards[0].Subtext != "Earned: 7" {
+		t.Fatalf("fractional total available card = %+v", fracCards[0])
+	}
+	// Used: floor(0.7) + floor(0.7) + floor(0) + floor(0.9) = 0; LWP rounds to 0 so subtext stays "Paid leaves".
+	if fracCards[1].Value != "0" || fracCards[1].Subtext != "Paid leaves" {
+		t.Fatalf("fractional total used card = %+v", fracCards[1])
+	}
+	if fracCards[2].Value != "1" || fracCards[2].Subtext != "Used: 0 · Earned: 2" {
+		t.Fatalf("fractional casual card = %+v", fracCards[2])
+	}
+	if fracCards[4].Value != "3" || fracCards[4].Subtext != "Used: 0 · Earned: 3" {
+		t.Fatalf("float-tolerance privilege card = %+v", fracCards[4])
+	}
+	if fracCards[5].Value != "0" {
+		t.Fatalf("fractional lwp card = %+v", fracCards[5])
 	}
 }
 
