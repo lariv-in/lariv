@@ -84,14 +84,24 @@ func TestBuildEmployeeCalendar(t *testing.T) {
 	offBlocks := []calendarOffBlock{
 		{Title: "Maintenance Off", Kind: hrholidays.OffBlockUnscheduled, Start: time.Date(2026, 12, 8, 0, 0, 0, 0, ist), End: time.Date(2026, 12, 9, 0, 0, 0, 0, ist)},
 	}
+	overtimes := []calendarOvertimeEntry{
+		{ID: 21, WorkDate: time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), Status: "approved", WeightedOvertime: 2 * time.Hour, Href: "/dashboard/hr/overtime/queue/21"},
+		{ID: 22, WorkDate: time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC), Status: "pending", WeightedOvertime: 90 * time.Minute, Href: "/dashboard/hr/overtime/queue/22"},
+		{ID: 23, WorkDate: time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC), Status: "rejected", WeightedOvertime: time.Hour, Href: "/dashboard/hr/overtime/queue/23"},
+		{ID: 24, WorkDate: time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC), Status: "pending", WeightedOvertime: 0, Href: "/dashboard/hr/overtime/queue/24"},
+		{ID: 25, WorkDate: time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), Status: "approved", WeightedOvertime: 3 * time.Hour, Href: "/dashboard/hr/overtime/queue/25"},
+	}
 
-	weeks, summary := buildEmployeeCalendar(2026, time.December, now, ist, &doj, resolved, atts, leaves, holidayTitles, offBlocks)
+	weeks, summary := buildEmployeeCalendar(2026, time.December, now, ist, &doj, resolved, atts, leaves, holidayTitles, offBlocks, overtimes)
 	if len(weeks) != 5 {
 		t.Fatalf("expected 5 weeks for Dec 2026, got %d", len(weeks))
 	}
 
 	byDate := map[string]string{}
 	badgeByDate := map[string]string{}
+	allBadgesByDate := map[string][]string{}
+	badgeKindByDate := map[string][]string{}
+	badgeHrefByDate := map[string][]string{}
 	for _, w := range weeks {
 		if len(w) != 7 {
 			t.Fatalf("week length = %d, want 7", len(w))
@@ -101,6 +111,11 @@ func TestBuildEmployeeCalendar(t *testing.T) {
 				byDate[c.DateKey] = c.Status
 				if len(c.Badges) > 0 {
 					badgeByDate[c.DateKey] = c.Badges[0].Label
+				}
+				for _, b := range c.Badges {
+					allBadgesByDate[c.DateKey] = append(allBadgesByDate[c.DateKey], b.Label)
+					badgeKindByDate[c.DateKey] = append(badgeKindByDate[c.DateKey], b.Kind)
+					badgeHrefByDate[c.DateKey] = append(badgeHrefByDate[c.DateKey], b.Href)
 				}
 			}
 		}
@@ -137,11 +152,43 @@ func TestBuildEmployeeCalendar(t *testing.T) {
 		t.Fatalf("dec 11 = %q, want upcoming", byDate["2026-12-11"])
 	}
 
+	// Verify approved & pending overtime badges and links, while rejected/zero/out-of-month entries are excluded.
+	foundApproved := false
+	for i, lbl := range allBadgesByDate["2026-12-02"] {
+		if lbl == "OT 2h" && badgeKindByDate["2026-12-02"][i] == "overtime_approved" && badgeHrefByDate["2026-12-02"][i] == "/dashboard/hr/overtime/queue/21" {
+			foundApproved = true
+		}
+	}
+	if !foundApproved {
+		t.Fatalf("dec 2 missing approved overtime badge, got labels=%v kinds=%v hrefs=%v", allBadgesByDate["2026-12-02"], badgeKindByDate["2026-12-02"], badgeHrefByDate["2026-12-02"])
+	}
+	foundPending := false
+	for i, lbl := range allBadgesByDate["2026-12-03"] {
+		if lbl == "OT 1h 30m (pending)" && badgeKindByDate["2026-12-03"][i] == "overtime_pending" && badgeHrefByDate["2026-12-03"][i] == "/dashboard/hr/overtime/queue/22" {
+			foundPending = true
+		}
+	}
+	if !foundPending {
+		t.Fatalf("dec 3 missing pending overtime badge, got labels=%v kinds=%v hrefs=%v", allBadgesByDate["2026-12-03"], badgeKindByDate["2026-12-03"], badgeHrefByDate["2026-12-03"])
+	}
+	for _, k := range badgeKindByDate["2026-12-04"] {
+		if k == "overtime_approved" || k == "overtime_pending" {
+			t.Fatalf("dec 4 should not include rejected overtime, got kinds=%v", badgeKindByDate["2026-12-04"])
+		}
+	}
+	for _, k := range badgeKindByDate["2026-12-05"] {
+		if k == "overtime_approved" || k == "overtime_pending" {
+			t.Fatalf("dec 5 should not include zero-duration overtime, got kinds=%v", badgeKindByDate["2026-12-05"])
+		}
+	}
+
 	// Present: Dec 2, 3, 10 = 3. Absent: Dec 5, 9 = 2. Leave: 0.5 (Dec 3) + 1 (Dec 7) = 1.5.
 	// Holidays/Off: 4 Sundays (6, 13, 20, 27) + Dec 4 holiday + Dec 8 off_day = 6.
 	// Total worked: 8h 30m (Dec 2) + 4h (Dec 3) = 12h 30m.
+	// Approved OT: 2h (Dec 2). Pending OT: 1h 30m (Dec 3).
 	if summary.PresentDays != "3" || summary.AbsentDays != "2" || summary.LeaveDays != "1.5" ||
-		summary.HolidayOffDays != "6" || summary.TotalWorked != "12h 30m" {
+		summary.HolidayOffDays != "6" || summary.TotalWorked != "12h 30m" ||
+		summary.ApprovedOvertime != "2h" || summary.PendingOvertime != "1h 30m" {
 		t.Fatalf("unexpected summary: %+v", summary)
 	}
 }

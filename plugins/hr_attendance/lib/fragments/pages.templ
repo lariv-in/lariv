@@ -441,16 +441,18 @@ templ DeleteConfirm(action string, label string) {
 }
 
 type CalendarSummaryView struct {
-	PresentDays    string
-	AbsentDays     string
-	LeaveDays      string
-	HolidayOffDays string
-	TotalWorked    string
+	PresentDays      string
+	AbsentDays       string
+	LeaveDays        string
+	HolidayOffDays   string
+	TotalWorked      string
+	ApprovedOvertime string
+	PendingOvertime  string
 }
 
 type CalendarBadgeView struct {
 	Label string `json:"label"`
-	Kind  string `json:"kind"` // present | open | leave | holiday | off_day | weekend | absent | upcoming | pre_joining
+	Kind  string `json:"kind"` // present | open | leave | overtime_approved | overtime_pending | holiday | off_day | weekend | absent | upcoming | pre_joining
 	Href  string `json:"href,omitempty"`
 }
 
@@ -496,7 +498,12 @@ func calendarEventsJSON(weeks [][]CalendarDayView) string {
 	return string(data)
 }
 
-const calendarLegendJSON = `[{"label":"Present","kind":"present"},{"label":"In progress","kind":"open"},{"label":"Approved leave","kind":"leave"},{"label":"Holiday / Off day","kind":"holiday"},{"label":"Weekly off","kind":"weekend"},{"label":"Absent","kind":"absent"}]`
+func calendarLegendJSON(showOvertime bool) string {
+	if showOvertime {
+		return `[{"label":"Present","kind":"present"},{"label":"In progress","kind":"open"},{"label":"Approved leave","kind":"leave"},{"label":"Approved overtime","kind":"overtime_approved"},{"label":"Pending overtime","kind":"overtime_pending"},{"label":"Holiday / Off day","kind":"holiday"},{"label":"Weekly off","kind":"weekend"},{"label":"Absent","kind":"absent"}]`
+	}
+	return `[{"label":"Present","kind":"present"},{"label":"In progress","kind":"open"},{"label":"Approved leave","kind":"leave"},{"label":"Holiday / Off day","kind":"holiday"},{"label":"Weekly off","kind":"weekend"},{"label":"Absent","kind":"absent"}]`
+}
 
 type EmployeeCalendarAttendanceRow struct {
 	ID            int64
@@ -601,7 +608,7 @@ templ EmployeeCalendarWidget(v EmployeeCalendarView) {
 		prev-href={ v.PrevMonthHref }
 		next-href={ v.NextMonthHref }
 		events={ calendarEventsJSON(v.Weeks) }
-		legend={ calendarLegendJSON }
+		legend={ calendarLegendJSON(v.Summary.ApprovedOvertime != "" || v.Summary.PendingOvertime != "") }
 	>
 		<div slot="summary" class="hr-cal-summary">
 			<div class="hr-cal-stat">
@@ -624,6 +631,18 @@ templ EmployeeCalendarWidget(v EmployeeCalendarView) {
 				<span class="hr-cal-stat-label">Total Worked</span>
 				<span class="hr-cal-stat-value">{ v.Summary.TotalWorked }</span>
 			</div>
+			if v.Summary.ApprovedOvertime != "" {
+				<div class="hr-cal-stat">
+					<span class="hr-cal-stat-label">Approved OT</span>
+					<span class="hr-cal-stat-value">{ v.Summary.ApprovedOvertime }</span>
+				</div>
+			}
+			if v.Summary.PendingOvertime != "" {
+				<div class="hr-cal-stat">
+					<span class="hr-cal-stat-label">Pending OT</span>
+					<span class="hr-cal-stat-value">{ v.Summary.PendingOvertime }</span>
+				</div>
+			}
 		</div>
 	</lariv-calendar>
 }

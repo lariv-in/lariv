@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/a-h/templ"
+	"github.com/jackc/pgx/v5"
 	"github.com/lariv-in/lariv/core"
 )
 
@@ -71,6 +72,14 @@ type EmployeeBulkAction struct {
 	Allowed func(app *core.App, ctx context.Context) bool
 }
 
+// EmployeeCreatedHook runs inside the employee creation transaction after the
+// hr.hr_employees row has been inserted and initialized.
+type EmployeeCreatedHook struct {
+	Key   string
+	Order uint16
+	Run   func(app *core.App, ctx context.Context, tx pgx.Tx, employeeID int64) error
+}
+
 // Extension bus key constants under the RouteOwner ("hr") namespace.
 const (
 	// SidebarItemsKey stores *map[string]any of SidebarItem entries keyed by Key.
@@ -81,6 +90,8 @@ const (
 	EmployeeDetailActionsKey = "employee_detail_actions"
 	// EmployeeBulkActionsKey stores *map[string]any of EmployeeBulkAction entries keyed by Key.
 	EmployeeBulkActionsKey = "employee_bulk_actions"
+	// EmployeeCreatedHooksKey stores *map[string]any of EmployeeCreatedHook entries keyed by Key.
+	EmployeeCreatedHooksKey = "employee_created_hooks"
 	// PreferencesAddonsKey stores *map[string]any of PreferencesAddon entries keyed by ID.
 	PreferencesAddonsKey = "preferences_addons"
 	// RouteOwner is the httplib route owner and bus namespace for the HR plugin.
@@ -93,6 +104,7 @@ func SeedExtensions(app *core.App) {
 	app.SetItem(&map[string]any{}, RouteOwner, EmployeeDetailLinksKey)
 	app.SetItem(&map[string]any{}, RouteOwner, EmployeeDetailActionsKey)
 	app.SetItem(&map[string]any{}, RouteOwner, EmployeeBulkActionsKey)
+	app.SetItem(&map[string]any{}, RouteOwner, EmployeeCreatedHooksKey)
 	app.SetItem(&map[string]any{}, RouteOwner, PreferencesAddonsKey)
 }
 
@@ -232,6 +244,40 @@ func EmployeeBulkActions(app *core.App) []EmployeeBulkAction {
 	items := make([]EmployeeBulkAction, 0, len(*m))
 	for _, v := range *m {
 		if item, ok := v.(EmployeeBulkAction); ok {
+			items = append(items, item)
+		}
+	}
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].Order != items[j].Order {
+			return items[i].Order < items[j].Order
+		}
+		return items[i].Key < items[j].Key
+	})
+	return items
+}
+
+// RegisterEmployeeCreatedHook registers a hook run inside the employee creation transaction.
+func RegisterEmployeeCreatedHook(app *core.App, hook EmployeeCreatedHook) {
+	if app == nil {
+		return
+	}
+	if m := mapOf(app, EmployeeCreatedHooksKey); m != nil && hook.Key != "" {
+		(*m)[hook.Key] = hook
+	}
+}
+
+// EmployeeCreatedHooks returns employee creation hooks sorted by (Order, Key).
+func EmployeeCreatedHooks(app *core.App) []EmployeeCreatedHook {
+	if app == nil {
+		return nil
+	}
+	m := mapOf(app, EmployeeCreatedHooksKey)
+	if m == nil {
+		return nil
+	}
+	items := make([]EmployeeCreatedHook, 0, len(*m))
+	for _, v := range *m {
+		if item, ok := v.(EmployeeCreatedHook); ok {
 			items = append(items, item)
 		}
 	}

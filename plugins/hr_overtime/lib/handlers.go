@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -120,19 +119,8 @@ func actorMayApprove(ctx context.Context, pool *pgxpool.Pool, actorID int64, isS
 	return *mgr == actorID
 }
 
-func overtimeMenu(p string) string {
-	p = strings.TrimPrefix(p, httplib.NavPrefix)
-	p = strings.TrimPrefix(p, httplib.PartialPrefix)
-	switch {
-	case strings.Contains(p, "/approved"):
-		return "overtime_approved_queue"
-	case strings.Contains(p, "/rejected"):
-		return "overtime_rejected_queue"
-	case strings.Contains(p, "/payouts"):
-		return "overtime_payouts"
-	default:
-		return "overtime_pending"
-	}
+func overtimeMenu(_ string) string {
+	return "overtime"
 }
 
 func path(app *core.App, name string, id int64, extra ...string) string {

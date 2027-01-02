@@ -87,11 +87,8 @@ type Employee struct {
 	AccountIFSCCode          *string
 	AccountType              *string
 	Qualifications           *string
-	DateOfJoining             *time.Time
-	ProbationEndDate          *time.Time
-	BaseSalary                *string
-	NetMonthlySalaryBeforeTax *string
-	HourlyWage                *string
+	DateOfJoining            *time.Time
+	ProbationEndDate         *time.Time
 }
 
 // DisplayName returns the linked user's display name.

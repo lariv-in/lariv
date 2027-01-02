@@ -331,7 +331,7 @@ func installHITLBindings(app *core.App) error {
 	bindings := []scriptenv.HITLBinding{
 		{
 			Name:   "create_employee",
-			Doc:    "create_employee({ user_id, employee_code?, manager_id?, schedule_id?, verified?, present_address_id?, permanent_address_id?, base_salary?, hourly_wage?, date_of_joining?, probation_end_date?, ... }) -> { id, ... }  // requires an existing user_id and human approval; link addresses created via lariv.create_address",
+			Doc:    "create_employee({ user_id, employee_code?, manager_id?, schedule_id?, verified?, present_address_id?, permanent_address_id?, date_of_joining?, probation_end_date?, ... }) -> { id, ... }  // requires an existing user_id and human approval; link addresses created via lariv.create_address",
 			Format: formatCreateEmployeeHITL,
 			Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
 				obj, err := requireObjectArg("create_employee", args)
@@ -355,7 +355,7 @@ func installHITLBindings(app *core.App) error {
 		},
 		{
 			Name:   "update_employee",
-			Doc:    "update_employee({ id, employee_code?, manager_id?, schedule_id?, verified?, present_address_id?, permanent_address_id?, base_salary?, hourly_wage?, ..., clear_fields?: [string] }) -> { id, ... }  // partial update; requires human approval; clear_fields supports present_address_id and permanent_address_id",
+			Doc:    "update_employee({ id, employee_code?, manager_id?, schedule_id?, verified?, present_address_id?, permanent_address_id?, ..., clear_fields?: [string] }) -> { id, ... }  // partial update; requires human approval; clear_fields supports present_address_id and permanent_address_id",
 			Format: formatUpdateEmployeeHITL,
 			Run: func(ctx context.Context, a *core.App, _ *int64, args []any) (any, error) {
 				obj, err := requireObjectArg("update_employee", args)
@@ -715,8 +715,6 @@ func parseEmployeeWrite(obj map[string]any, isCreate bool) (hr.EmployeeWrite, er
 		return hr.EmployeeWrite{}, err
 	}
 	out.ProbationEndDate = ped
-	out.BaseSalary = optStrPtr(obj, "base_salary")
-	out.HourlyWage = optStrPtr(obj, "hourly_wage")
 	if raw, ok := obj["clear_fields"].([]any); ok {
 		for _, item := range raw {
 			if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
@@ -1006,8 +1004,6 @@ func employeeMap(app *core.App, loc *time.Location, e hr.Employee) map[string]an
 		"qualifications":             derefStr(e.Qualifications),
 		"date_of_joining":            formatDatePtr(e.DateOfJoining),
 		"probation_end_date":         formatDatePtr(e.ProbationEndDate),
-		"base_salary":                derefStr(e.BaseSalary),
-		"hourly_wage":                derefStr(e.HourlyWage),
 	}
 }
 

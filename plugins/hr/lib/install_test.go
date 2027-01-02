@@ -94,3 +94,22 @@ func TestInstallRegistersValidAppTileIcon(t *testing.T) {
 		t.Fatalf("app tile icon %q is not a valid Tabler icon", tile.Icon)
 	}
 }
+
+func TestEmployeeCreatedHooksOrdering(t *testing.T) {
+	app := &core.App{}
+	SeedExtensions(app)
+	RegisterEmployeeCreatedHook(app, EmployeeCreatedHook{Key: "b", Order: 20})
+	RegisterEmployeeCreatedHook(app, EmployeeCreatedHook{Key: "a", Order: 20})
+	RegisterEmployeeCreatedHook(app, EmployeeCreatedHook{Key: "first", Order: 5})
+
+	got := EmployeeCreatedHooks(app)
+	if len(got) != 3 {
+		t.Fatalf("len = %d, want 3", len(got))
+	}
+	want := []string{"first", "a", "b"}
+	for i, w := range want {
+		if got[i].Key != w {
+			t.Fatalf("hook[%d].Key = %q, want %q", i, got[i].Key, w)
+		}
+	}
+}

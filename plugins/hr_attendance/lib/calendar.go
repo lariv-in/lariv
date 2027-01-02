@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/a-h/templ"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	hr "github.com/lariv-in/lariv/plugins/hr/lib"
@@ -16,6 +17,7 @@ import (
 	hrholidays "github.com/lariv-in/lariv/plugins/hr_holidays/lib"
 	hrleaves "github.com/lariv-in/lariv/plugins/hr_leaves/lib"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
@@ -44,6 +46,14 @@ type calendarOffBlock struct {
 	Kind  string
 	Start time.Time
 	End   time.Time
+}
+
+type calendarOvertimeEntry struct {
+	ID               int64
+	WorkDate         time.Time
+	Status           string // approved | pending
+	WeightedOvertime time.Duration
+	Href             string
 }
 
 func parseCalendarMonth(raw string, now time.Time, loc *time.Location) (int, time.Month) {
@@ -94,6 +104,7 @@ func buildEmployeeCalendar(
 	leaves []calendarLeaveEntry,
 	holidayTitles map[string]string,
 	offBlocks []calendarOffBlock,
+	overtimes []calendarOvertimeEntry,
 ) ([][]fragments.CalendarDayView, fragments.CalendarSummaryView) {
 	if loc == nil {
 		loc = time.UTC
@@ -130,6 +141,21 @@ func buildEmployeeCalendar(
 		}
 	}
 
+	overtimeByDate := map[string][]calendarOvertimeEntry{}
+	for _, ot := range overtimes {
+		if ot.WeightedOvertime <= 0 {
+			continue
+		}
+		if ot.Status != "approved" && ot.Status != "pending" {
+			continue
+		}
+		wd := time.Date(ot.WorkDate.Year(), ot.WorkDate.Month(), ot.WorkDate.Day(), 0, 0, 0, 0, time.UTC)
+		if wd.Year() == year && wd.Month() == month {
+			dk := wd.Format("2006-01-02")
+			overtimeByDate[dk] = append(overtimeByDate[dk], ot)
+		}
+	}
+
 	firstDay := time.Date(year, month, 1, 0, 0, 0, 0, loc)
 	numDays := time.Date(year, month+1, 0, 0, 0, 0, 0, time.UTC).Day()
 	leading := int(firstDay.Weekday())
@@ -140,7 +166,7 @@ func buildEmployeeCalendar(
 	}
 
 	var presentDays, absentDays, leaveDays, holidayOffDays float64
-	var totalWorked time.Duration
+	var totalWorked, approvedOvertime, pendingOvertime time.Duration
 
 	for d := 1; d <= numDays; d++ {
 		dayUTC := time.Date(year, month, d, 0, 0, 0, 0, time.UTC)
@@ -164,6 +190,7 @@ func buildEmployeeCalendar(
 
 		dayAtts := attByDate[dateKey]
 		dayLeaves := leavesByDate[dateKey]
+		dayOvertimes := overtimeByDate[dateKey]
 
 		var dayDur time.Duration
 		hasOpen := false
@@ -210,6 +237,25 @@ func buildEmployeeCalendar(
 			dayLeaveAmount = 1
 		}
 		leaveDays += dayLeaveAmount
+
+		for _, ot := range dayOvertimes {
+			durLabel := formatCalendarDuration(ot.WeightedOvertime)
+			if ot.Status == "approved" {
+				approvedOvertime += ot.WeightedOvertime
+				badges = append(badges, fragments.CalendarBadgeView{
+					Label: "OT " + durLabel,
+					Kind:  "overtime_approved",
+					Href:  ot.Href,
+				})
+			} else if ot.Status == "pending" {
+				pendingOvertime += ot.WeightedOvertime
+				badges = append(badges, fragments.CalendarBadgeView{
+					Label: "OT " + durLabel + " (pending)",
+					Kind:  "overtime_pending",
+					Href:  ot.Href,
+				})
+			}
+		}
 
 		switch dayType {
 		case hrholidays.DayHoliday:
@@ -291,11 +337,13 @@ func buildEmployeeCalendar(
 	}
 
 	summary := fragments.CalendarSummaryView{
-		PresentDays:    formatSummaryDays(presentDays),
-		AbsentDays:     formatSummaryDays(absentDays),
-		LeaveDays:      formatSummaryDays(leaveDays),
-		HolidayOffDays: formatSummaryDays(holidayOffDays),
-		TotalWorked:    formatCalendarDuration(totalWorked),
+		PresentDays:      formatSummaryDays(presentDays),
+		AbsentDays:       formatSummaryDays(absentDays),
+		LeaveDays:        formatSummaryDays(leaveDays),
+		HolidayOffDays:   formatSummaryDays(holidayOffDays),
+		TotalWorked:      formatCalendarDuration(totalWorked),
+		ApprovedOvertime: formatCalendarDuration(approvedOvertime),
+		PendingOvertime:  formatCalendarDuration(pendingOvertime),
 	}
 	return weeks, summary
 }
@@ -332,6 +380,38 @@ func loadEmployeeScheduleInfo(ctx context.Context, app *core.App, pool *pgxpool.
 	return time.UTC, ""
 }
 
+func loadEmployeeByUserID(ctx context.Context, pool *pgxpool.Pool, userID int64) hr.Employee {
+	var e hr.Employee
+	err := pool.QueryRow(ctx, `
+		SELECT e.id, e.user_id, e.date_of_joining, COALESCE(u.name, ''), u.email
+		FROM hr.hr_employees e
+		LEFT JOIN users.users u ON u.id = e.user_id
+		WHERE e.user_id = $1
+		ORDER BY e.id ASC LIMIT 1`, userID).Scan(&e.ID, &e.UserID, &e.DateOfJoining, &e.User.Name, &e.User.Email)
+	if err == nil {
+		return e
+	}
+	e = hr.Employee{UserID: userID}
+	_ = pool.QueryRow(ctx, `SELECT COALESCE(name, ''), email FROM users.users WHERE id = $1`, userID).Scan(&e.User.Name, &e.User.Email)
+	return e
+}
+
+func myCalendar(app *core.App, w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	actor, ok := hr.CurrentActor(app, ctx)
+	if !ok {
+		http.Error(w, "unauthenticated", http.StatusUnauthorized)
+		return
+	}
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	emp := loadEmployeeByUserID(ctx, pool, actor.UserID)
+	renderCalendarPage(app, w, r, pool, emp, actor, path(app, "my_calendar", 0), nil, "calendar")
+}
+
 func employeeCalendar(app *core.App, w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	empID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -362,7 +442,11 @@ func employeeCalendar(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
+	renderCalendarPage(app, w, r, pool, emp, actor, path(app, "employee_calendar", emp.ID), hr.EmployeeMenu(app, ctx, emp.ID, emp.DisplayName(), "calendar"), "")
+}
 
+func renderCalendarPage(app *core.App, w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, emp hr.Employee, actor usersLib.Actor, basePath string, sidebar templ.Component, menu string) {
+	ctx := r.Context()
 	loc, schedName := loadEmployeeScheduleInfo(ctx, app, pool, emp.UserID)
 	now := time.Now()
 	year, month := parseCalendarMonth(r.URL.Query().Get("month"), now, loc)
@@ -459,9 +543,39 @@ func employeeCalendar(app *core.App, w http.ResponseWriter, r *http.Request) {
 		lRows.Close()
 	}
 
-	weeks, summary := buildEmployeeCalendar(year, month, now, loc, emp.DateOfJoining, resolved, atts, leaves, holidayTitles, offBlocks)
+	// Approved and pending overtime entries in the month (best-effort if hr_overtime is installed).
+	var overtimes []calendarOvertimeEntry
+	hasOvertime := false
+	canViewOvertime := actor.Superuser || hr.Allowed(app, "hr_overtime.view", actor.Role)
+	if otRows, oerr := pool.Query(ctx, `
+		SELECT id, work_date, status, weighted_overtime
+		FROM hr_overtime.hr_overtime_entries
+		WHERE user_id = $1 AND status IN ('approved', 'pending')
+		  AND work_date >= $2::date AND work_date <= $3::date
+		  AND weighted_overtime > 0
+		ORDER BY work_date ASC, id ASC`,
+		emp.UserID, monthStart.Format("2006-01-02"), monthEnd.Format("2006-01-02")); oerr == nil {
+		hasOvertime = true
+		for otRows.Next() {
+			var ot calendarOvertimeEntry
+			var wtNanos int64
+			if err := otRows.Scan(&ot.ID, &ot.WorkDate, &ot.Status, &wtNanos); err == nil {
+				ot.WeightedOvertime = time.Duration(wtNanos)
+				if canViewOvertime {
+					ot.Href, _ = httplib.Path(app, "hr_overtime", "queue_detail", strconv.FormatInt(ot.ID, 10))
+				}
+				overtimes = append(overtimes, ot)
+			}
+		}
+		otRows.Close()
+	}
 
-	basePath := path(app, "employee_calendar", emp.ID)
+	weeks, summary := buildEmployeeCalendar(year, month, now, loc, emp.DateOfJoining, resolved, atts, leaves, holidayTitles, offBlocks, overtimes)
+	if !hasOvertime {
+		summary.ApprovedOvertime = ""
+		summary.PendingOvertime = ""
+	}
+
 	prevMonth := monthStart.AddDate(0, -1, 0).Format("2006-01")
 	nextMonth := monthStart.AddDate(0, 1, 0).Format("2006-01")
 	dojStr := ""
@@ -470,7 +584,11 @@ func employeeCalendar(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	empName := emp.DisplayName()
 	if empName == "" {
-		empName = fmt.Sprintf("Employee #%d", emp.ID)
+		if emp.ID > 0 {
+			empName = fmt.Sprintf("Employee #%d", emp.ID)
+		} else {
+			empName = fmt.Sprintf("User #%d", emp.UserID)
+		}
 	}
 	canMutate := actor.Superuser || hr.Allowed(app, AllowMutate, actor.Role)
 	createHref := ""
@@ -496,9 +614,14 @@ func employeeCalendar(app *core.App, w http.ResponseWriter, r *http.Request) {
 	if httplib.IsPartial(r) {
 		main = fragments.EmployeeCalendarWidget(view)
 	}
+	pageTitle := "Calendar"
+	if empName != "" && sidebar != nil {
+		pageTitle = empName + " - Calendar"
+	}
 	renderPage(app, w, r, http.StatusOK, fragments.Page{
-		Title:   empName + " - Calendar",
-		Sidebar: hr.EmployeeMenu(app, ctx, emp.ID, emp.DisplayName(), "calendar"),
+		Title:   pageTitle,
+		Menu:    menu,
+		Sidebar: sidebar,
 		Main:    main,
 	})
 }

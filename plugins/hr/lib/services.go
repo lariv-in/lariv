@@ -19,7 +19,7 @@ const employeeColumns = `e.id, e.created_at, e.updated_at, e.user_id, e.employee
 	e.emergency_contact_name, e.emergency_contact_relation, e.emergency_contact_mobile,
 	e.pf_number, e.aadhar_number, e.pan_number, e.aadhar_vnode_id, e.pan_vnode_id, e.passport_vnode_id, e.resume_vnode_id,
 	e.bank_account_id, e.account_type, e.qualifications,
-	e.date_of_joining, e.probation_end_date, e.base_salary::text, e.net_monthly_salary_before_tax::text, e.hourly_wage::text,
+	e.date_of_joining, e.probation_end_date,
 	COALESCE(u.id, 0), COALESCE(u.name, ''), COALESCE(u.phone, ''), u.email, COALESCE(u.role, ''), COALESCE(u.timezone, 'Asia/Kolkata'),
 	COALESCE(ba.id, 0), COALESCE(ba.name, ''), COALESCE(ba.account_number, ''), COALESCE(ba.ifsc_code, ''), COALESCE(bk.bank_name, ''), COALESCE(bk.branch_name, ''),
 	COALESCE(pa.id, 0), COALESCE(pa.label, ''), COALESCE(pa.line_1, ''), COALESCE(pa.line_2, ''), COALESCE(pa.landmark, ''), COALESCE(pa.city, ''), COALESCE(pa.pincode, ''), COALESCE(ppc.district, ''), COALESCE(ppc.state_name, ''),
@@ -52,7 +52,7 @@ func scanEmployee(row pgx.Row) (Employee, error) {
 		&e.EmergencyContactName, &e.EmergencyContactRelation, &e.EmergencyContactMobile,
 		&e.PFNumber, &e.AadharNumber, &e.PANNumber, &e.AadharVNodeID, &e.PANVNodeID, &e.PassportVNodeID, &e.ResumeVNodeID,
 		&e.BankAccountID, &e.AccountType, &e.Qualifications,
-		&e.DateOfJoining, &e.ProbationEndDate, &e.BaseSalary, &e.NetMonthlySalaryBeforeTax, &e.HourlyWage,
+		&e.DateOfJoining, &e.ProbationEndDate,
 		&e.User.ID, &e.User.Name, &e.User.Phone, &e.User.Email, &e.User.Role, &e.User.Timezone,
 		&e.BankAccount.ID, &e.BankAccount.Name, &e.BankAccount.AccountNumber, &e.BankAccount.IfscCode, &e.BankAccount.BankName, &e.BankAccount.BranchName,
 		&e.PresentAddr.ID, &e.PresentAddr.Label, &e.PresentAddr.Line1, &e.PresentAddr.Line2, &e.PresentAddr.Landmark, &e.PresentAddr.City, &e.PresentAddr.PinCode, &e.PresentAddr.District, &e.PresentAddr.StateName,
@@ -203,7 +203,7 @@ func installServices(app *core.App) {
 		if err != nil {
 			return Employee{}, err
 		}
-		return createEmployee(ctx, pool, input)
+		return createEmployee(ctx, pool, app, input)
 	}))
 	set("update_employee", UpdateEmployeeFunc(func(ctx context.Context, id int64, input EmployeeWrite) (Employee, error) {
 		pool, err := poolOf(app)

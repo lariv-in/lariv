@@ -43,6 +43,7 @@ var routes = []struct {
 	{"employee_attendance", http.MethodGet, "/dashboard/hr/attendances/employees/{id}/list", employeeAttendance, "hr_attendance.view"},
 	{"employee_attendance_query", httplib.MethodQuery, "/dashboard/hr/attendances/employees/{id}/list", employeeAttendance, "hr_attendance.view"},
 	{"employee_calendar", http.MethodGet, "/dashboard/hr/attendances/employees/{id}/calendar", employeeCalendar, "hr_attendance.view"},
+	{"my_calendar", http.MethodGet, "/dashboard/hr/calendar", myCalendar, "hr_attendance.view"},
 }
 
 func registerComponents(app *core.App) error {
@@ -100,6 +101,7 @@ func Install(app *core.App) error {
 	}
 	_ = usersLib.SetAllowlist(app, AllowView, []string{})
 	_ = usersLib.SetAllowlist(app, AllowMutate, []string{})
+	app.SetItem(hr.SidebarItem{Key: "calendar", Section: "calendar", Label: "Calendar", URL: routePath(app, "my_calendar"), Order: 30, Icon: "calendar", Allow: AllowView, VisibleFor: hr.SelfService}, "hr", "sidebar_items", "calendar")
 	app.SetItem(hr.SidebarItem{Key: "attendance", Section: "attendance", Label: "Attendance", URL: routePath(app, "list"), Order: 40, Icon: "clock", Allow: AllowView}, "hr", "sidebar_items", "attendance")
 	hr.RegisterEmployeeDetailLink(app, hr.EmployeeDetailLink{
 		Key:   "attendance",

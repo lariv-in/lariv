@@ -1,0 +1,339 @@
+package fragments
+
+import (
+	"context"
+
+	"github.com/lariv-in/lariv/core"
+	hr "github.com/lariv-in/lariv/plugins/hr/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
+)
+
+const (
+	FragDocument = "lariv.hr_salary.document"
+	FragNav      = "lariv.hr_salary.nav"
+	FragBody     = "lariv.hr_salary.body"
+)
+
+type pageCtxKey struct{}
+
+type Page struct {
+	Title   string
+	Menu    string
+	Sidebar templ.Component
+	Main    templ.Component
+	Modal   bool
+}
+
+func WithPage(ctx context.Context, p Page) context.Context {
+	return context.WithValue(ctx, pageCtxKey{}, p)
+}
+
+func PageFrom(ctx context.Context) Page {
+	if p, ok := ctx.Value(pageCtxKey{}).(Page); ok {
+		return p
+	}
+	return Page{}
+}
+
+templ Shell(app *core.App, ctx context.Context, page Page) {
+	<!DOCTYPE html>
+	<html>
+		<head><meta charset="utf-8"/><title>{ page.Title } - Lariv</title>@webcomponents.Slot()</head>
+		<body>
+			<lariv-layout-topbar>
+				<div slot="topbar" style="display:flex;align-items:center;gap:0.5rem;">@webcomponents.TopbarButtons(app)</div>
+				@Nav(app, page)
+			</lariv-layout-topbar>
+		</body>
+	</html>
+}
+
+templ Nav(app *core.App, page Page) {
+	<lariv-layout-sidebar slot="main" data-lariv-title={ page.Title + " - Lariv" }>
+		<div slot="sidebar">
+			if page.Sidebar != nil {
+				@page.Sidebar
+			} else {
+				@hr.Menu(app, page.Menu)
+			}
+		</div>
+		<div slot="main">
+			if page.Main != nil {
+				@page.Main
+			}
+		</div>
+	</lariv-layout-sidebar>
+}
+
+templ Body(page Page) {
+	if page.Modal {
+		<lariv-modal>
+			if page.Main != nil {
+				@page.Main
+			}
+		</lariv-modal>
+	} else if page.Main != nil {
+		@page.Main
+	}
+}
+
+templ moneyINR(label string, value string) {
+	if value == "" || value == "-" {
+		if label == "" {
+			<span>{ value }</span>
+		} else {
+			<lariv-field-text label={ label }>{ value }</lariv-field-text>
+		}
+	} else if label == "" {
+		<lariv-field-decimal
+			inline
+			style="currency"
+			currency="INR"
+			minimum-fraction-digits="2"
+			maximum-fraction-digits="2"
+		>{ value }</lariv-field-decimal>
+	} else {
+		<lariv-field-decimal
+			label={ label }
+			style="currency"
+			currency="INR"
+			minimum-fraction-digits="2"
+			maximum-fraction-digits="2"
+		>{ value }</lariv-field-decimal>
+	}
+}
+
+templ SalaryPreferencesSection(jsonValue, defaultHourlySalary, defaultDailySalary string) {
+	<lariv-label-newline slot="inputs" title="Salary structure">
+		<p>Default salary structure applied when creating a new employee. <strong>basic_salary</strong> (from the employee's salary record) and <strong>gender</strong> (from the employee profile) are automatically provided ahead of the rows below. Preferences are validated with basic_salary = 0 and gender = "".</p>
+		<lariv-input-salary-structure name="default_salary_structure" label="Default salary structure" value={ jsonValue }></lariv-input-salary-structure>
+		<lariv-input-text name="default_hourly_salary" label="Default hourly salary (hourly_salary)" value={ defaultHourlySalary } placeholder="e.g. round(gross / (26 * 10))"></lariv-input-text>
+		<lariv-input-text name="default_daily_salary" label="Default daily salary" value={ defaultDailySalary } placeholder="e.g. hourly_salary * 10"></lariv-input-text>
+	</lariv-label-newline>
+}
+
+type SalaryListRow struct {
+	EmployeeID   int64
+	EmployeeCode string
+	EmployeeName string
+	BasicSalary  string
+	SectionCount int
+	RowCount     int
+	HourlySalary string
+	DailySalary  string
+	UpdatedAt    string
+	Href         string
+}
+
+type SalaryListView struct {
+	Title      string
+	Action     string
+	Query      string
+	Rows       []SalaryListRow
+	Page       int
+	Pages      int
+	PageSize   int
+	PrevHref   string
+	NextHref   string
+}
+
+templ SalaryList(v SalaryListView) {
+	<lariv-container-column>
+		<lariv-form method="QUERY" action={ v.Action }>
+			<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+			<lariv-table slot="body" title={ v.Title } views="list" view="list" storage-key="hr_salary_list" page-size={ webcomponents.PageSizeText(v.PageSize) }>
+				<lariv-codemirror-singleline slot="search" name="q" language="lucene" value={ v.Query } placeholder="Search employees"></lariv-codemirror-singleline>
+				<div slot="displays" data-view="list">
+					<lariv-table-list-content>
+						<lariv-table-row header>
+							<span>Code</span>
+							<span>Employee</span>
+							<span>Basic Salary</span>
+							<span>Sections</span>
+							<span>Rows</span>
+							<span>Hourly Salary</span>
+							<span>Daily Salary</span>
+							<span>Updated</span>
+						</lariv-table-row>
+						for _, row := range v.Rows {
+							<lariv-table-row href={ row.Href }>
+								<span>{ row.EmployeeCode }</span>
+								<span>{ row.EmployeeName }</span>
+								@moneyINR("", row.BasicSalary)
+								<span>{ row.SectionCount }</span>
+								<span>{ row.RowCount }</span>
+								@moneyINR("", row.HourlySalary)
+								@moneyINR("", row.DailySalary)
+								<span>{ row.UpdatedAt }</span>
+							</lariv-table-row>
+						}
+					</lariv-table-list-content>
+				</div>
+				<lariv-table-pagination slot="pagination" page={ v.Page } pages={ v.Pages } prev-href={ v.PrevHref } next-href={ v.NextHref }></lariv-table-pagination>
+			</lariv-table>
+		</lariv-form>
+	</lariv-container-column>
+}
+
+type EvaluatedRowView struct {
+	Name         string
+	VariableName string
+	Expression   string
+	Currency     bool
+	Value        string
+	Error        string
+}
+
+type EvaluatedSectionView struct {
+	SectionName string
+	Rows        []EvaluatedRowView
+}
+
+type EmployeeSalaryDetailView struct {
+	Title        string
+	EmployeeName string
+	EmployeeCode string
+	Gender       string
+	BasicSalary  string
+	Sections     []EvaluatedSectionView
+	HourlySet    bool
+	HourlyExpr   string
+	HourlyValue  string
+	HourlyError  string
+	DailySet     bool
+	DailyExpr    string
+	DailyValue   string
+	DailyError   string
+	EditHref     string
+	UpdatedAt    string
+}
+
+templ EmployeeSalaryDetail(v EmployeeSalaryDetailView) {
+	<lariv-container-column>
+		<lariv-detail-header title={ v.Title }>
+			if v.EditHref != "" {
+				<lariv-button-link slot="actions" href={ v.EditHref } label="Edit" variant="primary"></lariv-button-link>
+			}
+		</lariv-detail-header>
+		<lariv-label-newline title="Employee & Inputs">
+			<lariv-field-text label="Employee">{ v.EmployeeName }</lariv-field-text>
+			if v.EmployeeCode != "" {
+				<lariv-field-text label="Employee Code">{ v.EmployeeCode }</lariv-field-text>
+			}
+			<lariv-field-text label="Gender (gender)">{ v.Gender }</lariv-field-text>
+			@moneyINR("Basic Salary (basic_salary)", v.BasicSalary)
+			if v.UpdatedAt != "" {
+				<lariv-field-text label="Last Updated">{ v.UpdatedAt }</lariv-field-text>
+			}
+		</lariv-label-newline>
+		if len(v.Sections) == 0 {
+			<lariv-label-newline title="Salary Structure">
+				<p><em>No salary structure configured for this employee.</em></p>
+			</lariv-label-newline>
+		}
+		for _, sec := range v.Sections {
+			<lariv-label-newline title={ sec.SectionName }>
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						<span>Name</span>
+						<span>Variable</span>
+						<span>Expression</span>
+						<span>Value</span>
+					</lariv-table-row>
+					for _, row := range sec.Rows {
+						<lariv-table-row>
+							<span>{ row.Name }</span>
+							<span><code>{ row.VariableName }</code></span>
+							<span><code>{ row.Expression }</code></span>
+							if row.Error != "" {
+								<span><em>Error: { row.Error }</em></span>
+							} else if row.Currency {
+								<lariv-field-decimal
+									inline
+									style="currency"
+									currency="INR"
+									minimum-fraction-digits="2"
+									maximum-fraction-digits="2"
+								>{ row.Value }</lariv-field-decimal>
+							} else {
+								<lariv-field-decimal inline style="decimal">{ row.Value }</lariv-field-decimal>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+			</lariv-label-newline>
+		}
+		<lariv-label-newline title="Derived Rates">
+			<lariv-table-list-content>
+				<lariv-table-row header>
+					<span>Field</span>
+					<span>Variable</span>
+					<span>Expression</span>
+					<span>Value</span>
+				</lariv-table-row>
+				<lariv-table-row>
+					<span>Hourly Salary</span>
+					<span><code>hourly_salary</code></span>
+					<span><code>{ v.HourlyExpr }</code></span>
+					if v.HourlyError != "" {
+						<span><em>Error: { v.HourlyError }</em></span>
+					} else if v.HourlySet {
+						@moneyINR("", v.HourlyValue)
+					} else {
+						<span>-</span>
+					}
+				</lariv-table-row>
+				<lariv-table-row>
+					<span>Daily Salary</span>
+					<span>-</span>
+					<span><code>{ v.DailyExpr }</code></span>
+					if v.DailyError != "" {
+						<span><em>Error: { v.DailyError }</em></span>
+					} else if v.DailySet {
+						@moneyINR("", v.DailyValue)
+					} else {
+						<span>-</span>
+					}
+				</lariv-table-row>
+			</lariv-table-list-content>
+		</lariv-label-newline>
+	</lariv-container-column>
+}
+
+type EmployeeSalaryEditView struct {
+	Title         string
+	Action        string
+	CancelHref    string
+	Error         string
+	BasicSalary   string
+	Gender        string
+	StructureJSON string
+	HourlySalary  string
+	DailySalary   string
+}
+
+templ EmployeeSalaryEditForm(v EmployeeSalaryEditView) {
+	<lariv-form method="POST" action={ v.Action }>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-field-title slot="inputs" label={ v.Title }></lariv-field-title>
+		<lariv-label-newline slot="inputs" title="Base Inputs">
+			<lariv-input-text name="basic_salary" label="Basic salary (basic_salary)" value={ v.BasicSalary } placeholder="0"></lariv-input-text>
+			<lariv-field-text label="Gender (gender from employee profile)">{ v.Gender }</lariv-field-text>
+		</lariv-label-newline>
+		<lariv-label-newline slot="inputs" title="Salary Structure">
+			<lariv-input-salary-structure name="salary_structure" label="Sections & Rows" value={ v.StructureJSON }></lariv-input-salary-structure>
+		</lariv-label-newline>
+		<lariv-label-newline slot="inputs" title="Derived Rates">
+			<lariv-input-text name="hourly_salary" label="Hourly salary (hourly_salary)" value={ v.HourlySalary } placeholder="e.g. round(gross / (26 * 10))"></lariv-input-text>
+			<p>May reference <strong>basic_salary</strong>, <strong>gender</strong>, and any row variable from the salary structure above (not daily_salary).</p>
+			<lariv-input-text name="daily_salary" label="Daily salary" value={ v.DailySalary } placeholder="e.g. hourly_salary * 10"></lariv-input-text>
+			<p>May reference <strong>basic_salary</strong>, <strong>gender</strong>, any row variable from the salary structure above, and <strong>hourly_salary</strong>.</p>
+		</lariv-label-newline>
+		<lariv-button-submit slot="actions" variant="primary">Save</lariv-button-submit>
+		if v.CancelHref != "" {
+			<lariv-button-link slot="actions" href={ v.CancelHref } label="Cancel" variant="plain"></lariv-button-link>
+		}
+	</lariv-form>
+}

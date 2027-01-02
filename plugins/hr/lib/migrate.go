@@ -11,7 +11,7 @@ import (
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
 )
 
-// installMigration registers schema migrations v1..v10 under "hr".
+// installMigration registers schema migrations v1..v11 under "hr".
 func installMigration(app *core.App) error {
 	registry, ok := app.GetItem[*migration.Registry]("migrations")
 	if !ok || registry == nil {
@@ -179,6 +179,36 @@ func installMigration(app *core.App) error {
 		Down: func(ctx context.Context, tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, `ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS net_monthly_salary_before_tax`)
 			return err
+		},
+	})
+	registry.Add("hr", migration.Migration{
+		Name:    "drop_employee_salary_columns",
+		Version: 11,
+		Up: func(ctx context.Context, tx pgx.Tx) error {
+			stmts := []string{
+				`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS base_salary`,
+				`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS net_monthly_salary_before_tax`,
+				`ALTER TABLE hr.hr_employees DROP COLUMN IF EXISTS hourly_wage`,
+			}
+			for _, stmt := range stmts {
+				if _, err := tx.Exec(ctx, stmt); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+		Down: func(ctx context.Context, tx pgx.Tx) error {
+			stmts := []string{
+				`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS base_salary numeric(19,6)`,
+				`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS net_monthly_salary_before_tax numeric(19,6)`,
+				`ALTER TABLE hr.hr_employees ADD COLUMN IF NOT EXISTS hourly_wage numeric(19,6)`,
+			}
+			for _, stmt := range stmts {
+				if _, err := tx.Exec(ctx, stmt); err != nil {
+					return err
+				}
+			}
+			return nil
 		},
 	})
 	return nil

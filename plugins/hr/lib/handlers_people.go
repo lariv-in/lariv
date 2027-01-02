@@ -239,8 +239,6 @@ func peopleRowCells(columns []string, vals []any, loc *time.Location, scheduleNa
 			} else {
 				cells[i] = cellString(v, loc)
 			}
-		case "base_salary", "net_monthly_salary_before_tax", "hourly_wage":
-			cells[i] = trimDecimal(cellString(v, loc))
 		case "schedule_id":
 			if id, ok := v.(int64); ok {
 				if name, found := scheduleNames[id]; found {

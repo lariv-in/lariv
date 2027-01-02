@@ -1,6 +1,7 @@
 package lib
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/lariv-in/lariv/core"
@@ -81,14 +82,13 @@ func Install(app *core.App) error {
 			if !ok || g == nil {
 				g = func(a *core.App, n http.Handler) http.Handler { return n }
 			}
-			allow := spec.allow
 			inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				actor, ok := hr.CurrentActor(a, r.Context())
 				if !ok {
 					http.Error(w, "unauthenticated", http.StatusUnauthorized)
 					return
 				}
-				if !actor.Superuser && !hr.Allowed(a, allow, actor.Role) {
+				if !actor.Superuser {
 					http.Error(w, "forbidden", http.StatusForbidden)
 					return
 				}
@@ -114,9 +114,13 @@ func Install(app *core.App) error {
 	_ = usersLib.SetAllowlist(app, AllowMutate, []string{})
 	_ = usersLib.SetAllowlist(app, AllowImport, []string{})
 	listURL := routePath(app, "list")
-	app.SetItem(hr.SidebarItem{Key: "holidays", Section: "holidays", Label: "Holidays", URL: listURL, Order: 30, Icon: "calendar-days", Allow: AllowView}, "hr", "sidebar_items", "holidays")
-	app.SetItem(hr.SidebarItem{Key: "off_blocks", Section: "holidays", Label: "Off Days & Hours", URL: routePath(app, "off_list"), Order: 31, Icon: "clock", Allow: AllowView}, "hr", "sidebar_items", "off_blocks")
-	app.SetItem(hr.SidebarItem{Key: "work_schedules", Section: "holidays", Label: "Work Schedules", URL: routePath(app, "sched_list"), Order: 32, Icon: "calendar", Allow: AllowView}, "hr", "sidebar_items", "work_schedules")
+	superuserOnly := func(app *core.App, ctx context.Context) bool {
+		actor, ok := hr.CurrentActor(app, ctx)
+		return ok && actor.Superuser
+	}
+	app.SetItem(hr.SidebarItem{Key: "holidays", Section: "holidays", Label: "Holidays", URL: listURL, Order: 30, Icon: "calendar-days", Allow: AllowView, VisibleFor: superuserOnly}, "hr", "sidebar_items", "holidays")
+	app.SetItem(hr.SidebarItem{Key: "off_blocks", Section: "holidays", Label: "Off Days & Hours", URL: routePath(app, "off_list"), Order: 31, Icon: "clock", Allow: AllowView, VisibleFor: superuserOnly}, "hr", "sidebar_items", "off_blocks")
+	app.SetItem(hr.SidebarItem{Key: "work_schedules", Section: "holidays", Label: "Work Schedules", URL: routePath(app, "sched_list"), Order: 32, Icon: "calendar", Allow: AllowView, VisibleFor: superuserOnly}, "hr", "sidebar_items", "work_schedules")
 	addTile(app, "p_hr_holidays", "Calendar & Off Days", "list", "calendar-days", dashboard.PluginTypeAddon)
 	return nil
 }

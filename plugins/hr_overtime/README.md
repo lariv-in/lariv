@@ -62,10 +62,12 @@ Plugin dependencies (`GetPlugin().Dependencies`):
 
 | Key Path | Go Type | Access | Purpose |
 | --- | --- | --- | --- |
-| `hr.sidebar_items.overtime_*` | `hr.SidebarItem` | Written (Register) | Registers 6 sidebar links under section `"overtime"` (orders `56–61`, `allow: AllowView`): `overtime_pending`, `overtime_approved_queue`, `overtime_rejected_queue`, `overtime_payouts`, `overtime_applications`, `overtime_approved`. |
-| `hr.employee_detail_links` | *(via `hr.RegisterEmployeeDetailLink`)* | Mutated (Register) | Adds `overview` tab (`Order: 1`, `Title: "Overview"`) linking to `employee_overview`. |
+| `hr.sidebar_items.overtime` | `hr.SidebarItem` | Written (Register) | Registers a single flat sidebar link under section `"overtime"` (order `56`, `allow: AllowView`): `overtime` (`GET /dashboard/hr/overtime`). |
+| `hr.employee_detail_links` | *(via `hr.RegisterEmployeeDetailLink`)* | Mutated (Register) | Adds `overtime` tab (`Order: 1`, `Title: "Overtime"`) linking to `employee_overtime` (`/dashboard/hr/employees/{id}/overtime`). |
+| `hr_overtime.card_visibility_hooks` | `*map[string]any` | Seeded / Read | Per-user visibility hooks (`VisibilityHook`) for summary cards (`approved_ot`, `pending_ot`, `undertime`, `rejected_count`, `unpaid_leave_days`). |
+| `hr_overtime.table_visibility_hooks` | `*map[string]any` | Seeded / Read | Per-user visibility hooks (`VisibilityHook`) for tables (`pending`, `approved`, `rejected`, `payouts`, `leaves`). |
 | `hr.preferences_addons` | *(via `hr.RegisterPreferencesAddon`)* | Mutated (Register) | Adds `overtime` section (`Order: 50`, `Title: "Overtime"`) for `minimum_overtime` and `overtime_debounce`. |
-| `dashboard.apps.p_hr_overtime` | `dashboard.AppTile` | Written (Register) | Addon tile (`Key: "p_hr_overtime"`, `VerboseName: "Overtime"`, `Icon: "briefcase"`, `Type: PluginTypeAddon`, `Route: "GET /dashboard/hr/overtime/applications"`). |
+| `dashboard.apps.p_hr_overtime` | `dashboard.AppTile` | Written (Register) | Addon tile (`Key: "p_hr_overtime"`, `VerboseName: "Overtime"`, `Icon: "briefcase"`, `Type: PluginTypeAddon`, `Route: "GET /dashboard/hr/overtime"`). |
 | `users.allowlists` | `*allowlists` (via `users.SetAllowlist`) | Mutated (Register) | Initializes `AllowView` (`"hr_overtime.view"`) and `AllowMutate` (`"hr_overtime.mutate"`) to empty slices (superuser-only until granted). |
 | `migrations` | `*migration.Registry` | Mutated (Register) | Adds `hr_overtime` migrations v1 (`create_hr_overtime`) and v2 (`add_overtime_entries_ledger`). |
 | `routes` / `html_frags` | Registry maps | Mutated (Register) | Mounts 87 routes and registers 3 HTML fragments. |
@@ -83,15 +85,29 @@ Plugin dependencies (`GetPlugin().Dependencies`):
 
 ### HTTP Routes (`routeOwner = "hr_overtime"`)
 
-`Install` mounts **40 route specs** (**87 total routes**: 21 `GET` × 3 including `_partial`/`_nav`, 5 `QUERY` × 2 including `_partial`, and 14 `POST`):
+`Install` mounts **17 route specs** (**35 total routes** including `_partial` and `_nav` variants):
 
 | Area | Route Paths | Allowlist |
 | --- | --- | --- |
-| Manual Applications | `GET`/`QUERY` `/dashboard/hr/overtime/applications`, `GET`/`POST` `/dashboard/hr/overtime/create`, `GET` `/dashboard/hr/overtime/{id}`, `GET`/`POST` `/dashboard/hr/overtime/{id}/edit`, `GET`/`POST` `/dashboard/hr/overtime/{id}/delete`, `GET`/`POST` `/dashboard/hr/overtime/{id}/{approve,reject,revoke-approval,revoke-rejection}` | `hr_overtime.view` (handler enforces `actorMayApprove` for approve/reject/revoke) |
-| Manual Approved | `GET`/`QUERY` `/dashboard/hr/overtime/approved` (`hr_overtime.view`), `GET`/`POST` `/dashboard/hr/overtime/approved/create` (`hr_overtime.mutate`) | `hr_overtime.view` / `hr_overtime.mutate` |
-| Approval Queue Reads | `GET` `/dashboard/hr/overtime-queue` (redirect to pending), `GET`/`QUERY` `/dashboard/hr/overtime-queue/{pending,approved,rejected}`, `GET` `/dashboard/hr/overtime-queue/payouts`, `GET` `/dashboard/hr/overtime-queue/{id}` | `hr_overtime.view` |
-| Approval Queue Actions | `POST` `/dashboard/hr/overtime-queue/{scan,bulk-approve,bulk-reject}`, `GET`/`POST` `/dashboard/hr/overtime-queue/{id}/{approve,reject,revoke}` | `hr_overtime.mutate` |
-| Employee Overview | `GET` `/dashboard/hr/employees/{id}/overview` | `hr_overtime.view` (+ `hr.AllowHrPeopleView`, self, or superuser) |
+| Overtime Overview | `GET`/`QUERY` `/dashboard/hr/overtime` (supports `table=pending\|approved\|rejected\|payouts` partial refresh) | `hr_overtime.view` (`table=payouts` defaults to superuser / `hr_overtime.mutate`) |
+| Approval Queue Reads | `GET` `/dashboard/hr/overtime/queue/{id}` | `hr_overtime.view` |
+| Approval Queue Actions | `POST` `/dashboard/hr/overtime/queue/scan`, `GET`/`POST` `/dashboard/hr/overtime/queue/{bulk-approve,bulk-reject}`, `GET`/`POST` `/dashboard/hr/overtime/queue/{id}/{approve,reject,revoke}` | `hr_overtime.mutate` |
+| Employee Overtime | `GET`/`QUERY` `/dashboard/hr/employees/{id}/overtime` (includes summary cards, overtime tables, payouts table, and leave balances table) | `hr_overtime.view` (+ `hr.AllowHrPeopleView`, self, or superuser) |
+| Employee Rate Expression | `GET`/`POST` `/dashboard/hr/employees/{id}/overtime/rate-expression` | `hr_overtime.mutate` |
+
+### Visibility Hooks (`visibility.go`)
+
+Plugins can register per-user hooks to enable or disable individual summary cards and tables:
+
+- `RegisterCardVisibilityHook(app, VisibilityHook{Key, Order, Visible})`
+  - Card keys: `CardApprovedOT` (`"approved_ot"`), `CardPendingOT` (`"pending_ot"`), `CardUndertime` (`"undertime"`), `CardRejectedCount` (`"rejected_count"`), `CardUnpaidLeaveDays` (`"unpaid_leave_days"`).
+  - Default: visible (`true`) for all `hr_overtime.view` users.
+- `RegisterTableVisibilityHook(app, VisibilityHook{Key, Order, Visible})`
+  - Table keys: `TablePending` (`"pending"`), `TableApproved` (`"approved"`), `TableRejected` (`"rejected"`), `TablePayouts` (`"payouts"`), `TableLeaves` (`"leaves"`, employee page only).
+  - Default: `TablePayouts` is visible only to superusers and roles in `hr_overtime.mutate`; all other tables default to `true`.
+- Returning `handled=false` abstains and keeps the default or previous hook result. Hooks run in `(Order, Key)` order.
+- Direct `QUERY`/partial requests targeting a hidden table return `403 Forbidden`.
+- In both the queue tables and the payouts summary table, monetary payout columns default to hidden (`Default: false`) so only overtime timings show by default; authorized users can enable amounts via the table headers column picker.
 
 ### Migrations & Schema (`hr_overtime`)
 
@@ -172,9 +188,9 @@ Output:
 
 ```text
 err: <nil>
-routes: 87
+routes: 35
 fragments: 3
-tile: p_hr_overtime Overtime briefcase GET /dashboard/hr/overtime/applications
+tile: p_hr_overtime Overtime briefcase GET /dashboard/hr/overtime
 view admin/superuser: false true
 mutate admin/superuser: false true
 ```
@@ -251,7 +267,7 @@ rate: ₹100.96/hr
 - **Approval-gated ledger replaces automatic CO crediting**: `installCOWorker` uses a process-wide `atomic.Bool` (`coWorkerStarted`) to launch a single goroutine polling `DetectPendingOvertime` every minute. It upserts candidate entries as `pending` per `(user_id, work_date)` with `app.audit_disabled = 'true'`, updates only rows still in `status = 'pending'`, and deletes only stale pending rows so open detail URLs remain stable. Legacy `EvaluateCOLeaves` remains exported in `co_calc.go` (still passing `NULL` shift columns and crediting `hr.hr_leave_journal` directly) but is not invoked by the background worker.
 - **Per-segment quantization and shift/excused-interval rules**: In `ComputeDayOvertime`, non-working days treat all debounced attendance minus `ExcusedIntervals` as overtime; working days count excused intervals inside `ExpectedShift` toward shift fulfillment (preventing undertime) but exclude them from overtime. Each contiguous outside-shift segment is floored independently to a multiple of `minOvertime`, dropping shorter segments. `WeightedOvertime` multiplies quantized overtime by `OTMultiplier` (defaulting `<= 0` to `1.0`), while `ProposedCO` uses integer floor division on unweighted `OvertimeDuration / expHours`.
 - **Cross-plugin journal crediting on approval/revoke**: `ApproveOvertimeEntry` locks the ledger row (`FOR UPDATE`), verifies `status == "pending"`, rejects negative overrides, credits `hr.LeaveCO` via `hr_leaves.services.credit_journal` (falling back to `hrleaves.CreditJournalByCode`), and saves `journal_entry_id`. Because the credit runs via the service/pool outside the entry `tx`, a commit failure after crediting would leave an unlinked journal entry. `RevokeOvertimeEntry` deletes that entry and resets `approved_co = proposed_co` and `status = "pending"`.
-- **Base-salary INR payout calculation**: `ComputeHourlyRateFromBase` derives hourly rate as `base_salary / (26.0 * expectedHours)` (defaulting `expectedHours` to `8h`), falling back to `hourly_wage`. `FormatINR` applies Indian lakh/crore grouping with two decimal places and handles rounding carry (`frac == 100`).
+- **Expression-based INR payout calculation**: `hr_overtime` reads each employee's salary structure from `hr_salary` (`basic_salary`, `gender`, `hourly_salary`, `daily_salary`, all row variables, plus `expected_hours` and math helpers `min`, `max`, `round`, `floor`, `ceil`, `abs`) and evaluates the effective `expr` formula (per-user override in `hr_overtime_user_settings.hourly_rate_expression`, falling back to `hr_overtime_preferences.hourly_rate_expression`, then `basic_salary / (26 * expected_hours)`). `FormatINR` applies Indian lakh/crore grouping with two decimal places and handles rounding carry (`frac == 100`).
 - **Preferences addon scope**: `OvertimePreferences` and migration v2 include `co_hours_per_day` and `allow_half_co`, which `loadOvertimePreferences` reads, but `saveOvertimePreferences` and `OvertimePreferencesSection` currently persist and render only `minimum_overtime` (`overtime_minimum_time`) and `overtime_debounce` (`overtime_debounce_time`).
 - **Manual application handler quirks**: Unlike `hr_leaves`, manual overtime `approveSubmit`, `rejectSubmit`, `revokeApprovalSubmit`, and `revokeRejectionSubmit` enforce `actorMayApprove` server-side even though mounted under `AllowView`. `editSubmit` does not check application status before updating, and `deleteSubmit` redirects to `path(app, "list", 0)` even though no route named `"list"` is registered in `routes` (producing an empty redirect path).
 - **Queue sorting, column picking, and `QUERY` body priority**: `OvertimeQueue` supports Lucene search, toggleable columns (`payout` is non-sortable by header), multi-select bulk approve/reject for pending entries, and `requestValues` merging a bounded (`1 MiB`) `QUERY` body over URL query parameters.

@@ -114,6 +114,34 @@ func installMigration(app *core.App) error {
 			return err
 		},
 	})
+	registry.Add("hr_overtime", migration.Migration{
+		Name:    "add_overtime_hourly_rate_expression",
+		Version: 5,
+		Up: func(ctx context.Context, tx pgx.Tx) error {
+			stmts := []string{
+				`ALTER TABLE hr_overtime.hr_overtime_preferences ADD COLUMN IF NOT EXISTS hourly_rate_expression text NOT NULL DEFAULT ''`,
+				`ALTER TABLE hr_overtime.hr_overtime_user_settings ADD COLUMN IF NOT EXISTS hourly_rate_expression text NOT NULL DEFAULT ''`,
+			}
+			for _, s := range stmts {
+				if _, err := tx.Exec(ctx, s); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+		Down: func(ctx context.Context, tx pgx.Tx) error {
+			stmts := []string{
+				`ALTER TABLE hr_overtime.hr_overtime_user_settings DROP COLUMN IF EXISTS hourly_rate_expression`,
+				`ALTER TABLE hr_overtime.hr_overtime_preferences DROP COLUMN IF EXISTS hourly_rate_expression`,
+			}
+			for _, s := range stmts {
+				if _, err := tx.Exec(ctx, s); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	})
 	return nil
 }
 

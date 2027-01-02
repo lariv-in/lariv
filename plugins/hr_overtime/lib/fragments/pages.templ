@@ -257,6 +257,18 @@ templ OvertimeForm(v OvertimeFormView) {
 	</lariv-form>
 }
 
+templ OvertimeRateExprForm(action, employeeName, value, defaultExpr, errMsg string) {
+	<lariv-form method="POST" action={ action }>
+		if errMsg != "" {
+			<lariv-container-error slot="inputs" message={ errMsg }></lariv-container-error>
+		}
+		<lariv-field-title slot="inputs" label={ "Overtime rate formula: " + employeeName }></lariv-field-title>
+		<lariv-input-text slot="inputs" name="hourly_rate_expression" label="Hourly rate expression" value={ value } placeholder={ defaultExpr }></lariv-input-text>
+		<lariv-field-subtitle slot="inputs">Leave blank to use default ({ defaultExpr }). Available variables: basic_salary, gender, expected_hours, hourly_salary, daily_salary, all row variables from hr_salary, and helpers (min, max, round, floor, ceil, abs).</lariv-field-subtitle>
+		<lariv-button-submit slot="actions">Save</lariv-button-submit>
+	</lariv-form>
+}
+
 templ ConfirmAction(title string, action string, message string, submitLabel string, errMsg string) {
 	<lariv-form method="POST" action={ action }>
 		if errMsg != "" {
@@ -269,14 +281,17 @@ templ ConfirmAction(title string, action string, message string, submitLabel str
 }
 
 type OvertimePreferencesView struct {
-	MinimumOvertime  string
-	OvertimeDebounce string
+	MinimumOvertime      string
+	OvertimeDebounce     string
+	HourlyRateExpression string
 }
 
 templ OvertimePreferencesSection(v OvertimePreferencesView) {
 	<lariv-label-newline slot="inputs" title="Overtime">
 		<lariv-input-duration name="overtime_minimum_time" label="Minimum overtime time" value={ v.MinimumOvertime } placeholder="2h"></lariv-input-duration>
 		<lariv-input-duration name="overtime_debounce_time" label="Overtime debounce time" value={ v.OvertimeDebounce } placeholder="15m"></lariv-input-duration>
+		<lariv-input-text name="overtime_hourly_rate_expression" label="Hourly rate expression" value={ v.HourlyRateExpression } placeholder="basic_salary / (26 * expected_hours)"></lariv-input-text>
+		<lariv-field-subtitle>Expr formula using salary variables (basic_salary, gender, expected_hours, hourly_salary, daily_salary, all row variables from hr_salary) and helpers (min, max, round, floor, ceil, abs).</lariv-field-subtitle>
 	</lariv-label-newline>
 }
 
@@ -288,92 +303,119 @@ type LeaveSummaryRow struct {
 	Balance   string
 }
 
-type EmployeeOverviewView struct {
-	Title            string
-	EmployeeName     string
-	Leaves           []LeaveSummaryRow
-	CountedOvertime  string
-	IgnoredOvertime  string
-	SalaryBasisLabel string
-	ToggleBasisLabel string
-	ToggleBasisHref  string
-	HourlyOTRate     string
-	ApprovedPayout   string
-	PendingPayout    string
-	UnpaidLeaveDays  string
+type OvertimeSummaryCard struct {
+	Title   string
+	Value   string
+	Subtext string
+	Tone    string
 }
 
-templ EmployeeOverview(v EmployeeOverviewView) {
-	<lariv-container-column>
-		<lariv-detail-header title={ v.Title }>
-			if v.ToggleBasisHref != "" {
-				<lariv-button-post href={ v.ToggleBasisHref } label={ v.ToggleBasisLabel } size="sm" variant="plain"></lariv-button-post>
-			}
-		</lariv-detail-header>
-		<lariv-detail>
-			<lariv-container-column>
-				<lariv-field-text label="Employee">{ v.EmployeeName }</lariv-field-text>
-				<lariv-field-text label="Approved Overtime">{ v.CountedOvertime }</lariv-field-text>
-				<lariv-field-text label="Pending / Undertime">{ v.IgnoredOvertime }</lariv-field-text>
-				if v.SalaryBasisLabel != "" {
-					<lariv-field-text label="OT Salary Basis">{ v.SalaryBasisLabel }</lariv-field-text>
+func overtimeSummaryCardStyle(tone string) string {
+	switch tone {
+	case "success":
+		return "padding:1rem;border-radius:.5rem;background:var(--lariv-success-1);color:var(--lariv-success-1-text);border:1px solid var(--lariv-success-3);display:flex;flex-direction:column;gap:.25rem;"
+	case "selection":
+		return "padding:1rem;border-radius:.5rem;background:var(--lariv-selection-1);color:var(--lariv-selection-1-text);border:1px solid var(--lariv-selection-3);display:flex;flex-direction:column;gap:.25rem;"
+	case "danger":
+		return "padding:1rem;border-radius:.5rem;background:var(--lariv-danger-1);color:var(--lariv-danger-1-text);border:1px solid var(--lariv-danger-3);display:flex;flex-direction:column;gap:.25rem;"
+	default:
+		return "padding:1rem;border-radius:.5rem;background:var(--lariv-color-1);color:var(--lariv-color-1-text);border:1px solid var(--lariv-color-3);display:flex;flex-direction:column;gap:.25rem;"
+	}
+}
+
+type OvertimeOverviewView struct {
+	Title         string
+	Notice        string
+	RateExprLabel string
+	RateExprHref  string
+	SummaryCards  []OvertimeSummaryCard
+	ShowPending   bool
+	Pending       OvertimeQueueView
+	ShowApproved  bool
+	Approved      OvertimeQueueView
+	ShowRejected  bool
+	Rejected      OvertimeQueueView
+	ShowPayouts   bool
+	Payouts       OvertimePayoutsView
+	ShowLeaves    bool
+	Leaves        []LeaveSummaryRow
+}
+
+templ OvertimeOverview(v OvertimeOverviewView) {
+	<lariv-container-column style="gap:1rem;">
+		if v.RateExprHref != "" {
+			<lariv-detail-header title={ v.Title }>
+				<lariv-button-modal href={ v.RateExprHref } label={ v.RateExprLabel } size="sm" variant="plain"></lariv-button-modal>
+			</lariv-detail-header>
+		} else {
+			<lariv-field-title label={ v.Title }></lariv-field-title>
+		}
+		if v.Notice != "" {
+			<div style="padding:.6rem .9rem;border-radius:.375rem;background:var(--lariv-selection-1);color:var(--lariv-selection-1-text);border:1px solid var(--lariv-selection-4);font-size:.875rem;">{ v.Notice }</div>
+		}
+		if len(v.SummaryCards) > 0 {
+			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.75rem;">
+				for _, card := range v.SummaryCards {
+					<div style={ overtimeSummaryCardStyle(card.Tone) }>
+						<span style="font-size:.75rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;">{ card.Title }</span>
+						<span style="font-size:1.75rem;font-weight:700;line-height:1.15;">{ card.Value }</span>
+						if card.Subtext != "" {
+							<span style="font-size:.8125rem;font-style:italic;">{ card.Subtext }</span>
+						}
+					</div>
 				}
-				if v.HourlyOTRate != "" {
-					if v.HourlyOTRate == "Not set" || v.HourlyOTRate == "-" {
-						<lariv-field-text label={ hourlyRateLabel(v.SalaryBasisLabel) }>{ v.HourlyOTRate }</lariv-field-text>
-					} else {
-						<lariv-field-text label={ hourlyRateLabel(v.SalaryBasisLabel) }>
-							@currencyINR("", v.HourlyOTRate)/hr
-						</lariv-field-text>
-					}
-				}
-				if v.ApprovedPayout != "" {
-					@currencyINR("Approved OT Payout", v.ApprovedPayout)
-				}
-				if v.PendingPayout != "" {
-					@currencyINR("Pending OT Payout", v.PendingPayout)
-				}
-				if v.UnpaidLeaveDays != "" {
-					<lariv-field-text label="LWP / Unpaid Days">{ v.UnpaidLeaveDays }</lariv-field-text>
-				}
-			</lariv-container-column>
-		</lariv-detail>
-		<lariv-table title="Leaves" views="list" view="list" storage-key="hr-employee-overview-leaves">
-			<div slot="displays" data-view="list">
-				<lariv-table-list-content>
-					<lariv-table-row header>
-						<span>Leave Type</span><span>Pay</span><span>Earned</span><span>Used</span><span>Balance</span>
-					</lariv-table-row>
-					for _, row := range v.Leaves {
-						<lariv-table-row>
-							<span>{ row.LeaveType }</span><span>{ row.PayType }</span><span>{ row.Earned }</span><span>{ row.Used }</span><span>{ row.Balance }</span>
-						</lariv-table-row>
-					}
-				</lariv-table-list-content>
 			</div>
-		</lariv-table>
+		}
+		if v.ShowPending {
+			@OvertimeQueueTable(v.Pending)
+		}
+		if v.ShowApproved {
+			@OvertimeQueueTable(v.Approved)
+		}
+		if v.ShowRejected {
+			@OvertimeQueueTable(v.Rejected)
+		}
+		if v.ShowPayouts {
+			@OvertimePayouts(v.Payouts)
+		}
+		if v.ShowLeaves {
+			@OvertimeLeavesTable(v.Leaves)
+		}
 	</lariv-container-column>
 }
 
-func hourlyRateLabel(basisLabel string) string {
-	if basisLabel == "" {
-		return "Hourly OT Rate"
-	}
-	return "Hourly OT Rate (from " + basisLabel + ")"
+templ OvertimeLeavesTable(rows []LeaveSummaryRow) {
+	<lariv-table title="Leaves" views="list" view="list" storage-key="hr-employee-overview-leaves">
+		<div slot="displays" data-view="list">
+			<lariv-table-list-content>
+				<lariv-table-row header>
+					<span>Leave Type</span><span>Pay</span><span>Earned</span><span>Used</span><span>Balance</span>
+				</lariv-table-row>
+				for _, row := range rows {
+					<lariv-table-row static>
+						<span>{ row.LeaveType }</span><span>{ row.PayType }</span><span>{ row.Earned }</span><span>{ row.Used }</span><span>{ row.Balance }</span>
+					</lariv-table-row>
+				}
+			</lariv-table-list-content>
+			if len(rows) == 0 {
+				<lariv-field-subtitle>No leave balances available.</lariv-field-subtitle>
+			}
+		</div>
+	</lariv-table>
 }
 
 type OvertimePayoutRow struct {
-	EmployeeName     string
-	SalaryBasisLabel string
-	ToggleBasisLabel string
-	ToggleBasisHref  string
-	BaseSalary       string
-	HourlyRate       string
-	ApprovedOT       string
-	ApprovedPayout   string
-	PendingOT        string
-	PendingPayout    string
-	UnpaidLeaveDays  string
+	EmployeeName    string
+	RateExpr        string
+	RateExprError   string
+	RateExprHref    string
+	BaseSalary      string
+	HourlyRate      string
+	ApprovedOT      string
+	ApprovedPayout  string
+	PendingOT       string
+	PendingPayout   string
+	UnpaidLeaveDays string
 }
 
 type OvertimeEntryRow struct {
@@ -401,6 +443,8 @@ type QueueSortHeader struct {
 
 type OvertimeQueueView struct {
 	Title           string
+	TableKey        string
+	StorageKey      string
 	Action          string
 	StatusFilter    string
 	Query           string
@@ -429,6 +473,27 @@ type OvertimeQueueView struct {
 	NextHref        string
 }
 
+func queueStorageKey(v OvertimeQueueView) string {
+	if v.StorageKey != "" {
+		return v.StorageKey
+	}
+	return "hr-overtime-queue"
+}
+
+func queueSelectionID(v OvertimeQueueView) string {
+	if v.TableKey != "" {
+		return "hr-overtime-selection-" + v.TableKey
+	}
+	return "hr-overtime-selection"
+}
+
+func payoutsStorageKey(v OvertimePayoutsView) string {
+	if v.StorageKey != "" {
+		return v.StorageKey
+	}
+	return "hr-overtime-payout-summary"
+}
+
 func colEnabled(enabled map[string]bool, key string) bool {
 	if len(enabled) == 0 {
 		return true
@@ -438,61 +503,132 @@ func colEnabled(enabled map[string]bool, key string) bool {
 
 type OvertimePayoutsView struct {
 	Title                string
+	TableKey             string
+	StorageKey           string
+	Action               string
+	Columns              []webcomponents.ColumnOption
+	Enabled              map[string]bool
 	Rows                 []OvertimePayoutRow
 	TotalApprovedPayout  string
 	TotalPendingPayout   string
 	TotalUnpaidLeaveDays string
 }
 
-templ OvertimePayouts(v OvertimePayoutsView) {
-	<lariv-table title={ v.Title } views="list" view="list" storage-key="hr-overtime-payout-summary">
+templ overtimePayoutsTableInner(v OvertimePayoutsView) {
+	<lariv-table slot="body" title={ v.Title } views="list" view="list" storage-key={ payoutsStorageKey(v) }>
+		@tableColumnPicker(v.Columns)
 		<div slot="displays" data-view="list">
 			<lariv-table-list-content>
 				<lariv-table-row header>
-					<span>Employee</span><span>Salary Basis</span><span>Salary</span><span>Rate / hr</span><span>Approved OT</span><span>Approved Payout</span><span>Pending OT</span><span>Pending Payout</span><span>LWP / Unpaid Days</span>
+					if colEnabled(v.Enabled, "employee") {
+						<span>Employee</span>
+					}
+					if colEnabled(v.Enabled, "rate_expr") {
+						<span>Rate Formula</span>
+					}
+					if colEnabled(v.Enabled, "salary") {
+						<span>Basic Salary</span>
+					}
+					if colEnabled(v.Enabled, "hourly_rate") {
+						<span>Rate / hr</span>
+					}
+					if colEnabled(v.Enabled, "approved_ot") {
+						<span>Approved OT</span>
+					}
+					if colEnabled(v.Enabled, "approved_payout") {
+						<span>Approved Payout</span>
+					}
+					if colEnabled(v.Enabled, "pending_ot") {
+						<span>Pending OT</span>
+					}
+					if colEnabled(v.Enabled, "pending_payout") {
+						<span>Pending Payout</span>
+					}
+					if colEnabled(v.Enabled, "unpaid_leave_days") {
+						<span>LWP / Unpaid Days</span>
+					}
 				</lariv-table-row>
 				for _, p := range v.Rows {
 					<lariv-table-row static>
-						<span>{ p.EmployeeName }</span>
-						<span>
-							if p.ToggleBasisHref != "" {
-								<lariv-button-post href={ p.ToggleBasisHref } label={ p.SalaryBasisLabel } title={ p.ToggleBasisLabel } size="sm" variant="plain"></lariv-button-post>
-							} else {
-								{ p.SalaryBasisLabel }
-							}
-						</span>
-						<span>
-							@currencyINR("", p.BaseSalary)
-						</span>
-						<span>
-							@currencyINR("", p.HourlyRate)
-						</span>
-						<span>{ p.ApprovedOT }</span>
-						<span>
-							@currencyINR("", p.ApprovedPayout)
-						</span>
-						<span>{ p.PendingOT }</span>
-						<span>
-							@currencyINR("", p.PendingPayout)
-						</span>
-						<span>{ p.UnpaidLeaveDays }</span>
+						if colEnabled(v.Enabled, "employee") {
+							<span>{ p.EmployeeName }</span>
+						}
+						if colEnabled(v.Enabled, "rate_expr") {
+							<span>
+								if p.RateExprHref != "" {
+									<lariv-button-modal href={ p.RateExprHref } label={ p.RateExpr } size="sm" variant="plain"></lariv-button-modal>
+								} else {
+									{ p.RateExpr }
+								}
+								if p.RateExprError != "" {
+									<span style="display:block;font-size:.75rem;font-style:italic;">{ p.RateExprError }</span>
+								}
+							</span>
+						}
+						if colEnabled(v.Enabled, "salary") {
+							<span>
+								@currencyINR("", p.BaseSalary)
+							</span>
+						}
+						if colEnabled(v.Enabled, "hourly_rate") {
+							<span>
+								@currencyINR("", p.HourlyRate)
+							</span>
+						}
+						if colEnabled(v.Enabled, "approved_ot") {
+							<span>{ p.ApprovedOT }</span>
+						}
+						if colEnabled(v.Enabled, "approved_payout") {
+							<span>
+								@currencyINR("", p.ApprovedPayout)
+							</span>
+						}
+						if colEnabled(v.Enabled, "pending_ot") {
+							<span>{ p.PendingOT }</span>
+						}
+						if colEnabled(v.Enabled, "pending_payout") {
+							<span>
+								@currencyINR("", p.PendingPayout)
+							</span>
+						}
+						if colEnabled(v.Enabled, "unpaid_leave_days") {
+							<span>{ p.UnpaidLeaveDays }</span>
+						}
 					</lariv-table-row>
 				}
 				if len(v.Rows) > 0 {
 					<lariv-table-row static>
-						<span><strong>Total</strong></span>
-						<span></span>
-						<span></span>
-						<span></span>
-						<span></span>
-						<span><strong>
-							@currencyINR("", v.TotalApprovedPayout)
-						</strong></span>
-						<span></span>
-						<span><strong>
-							@currencyINR("", v.TotalPendingPayout)
-						</strong></span>
-						<span><strong>{ v.TotalUnpaidLeaveDays }</strong></span>
+						if colEnabled(v.Enabled, "employee") {
+							<span><strong>Total</strong></span>
+						}
+						if colEnabled(v.Enabled, "rate_expr") {
+							<span></span>
+						}
+						if colEnabled(v.Enabled, "salary") {
+							<span></span>
+						}
+						if colEnabled(v.Enabled, "hourly_rate") {
+							<span></span>
+						}
+						if colEnabled(v.Enabled, "approved_ot") {
+							<span></span>
+						}
+						if colEnabled(v.Enabled, "approved_payout") {
+							<span><strong>
+								@currencyINR("", v.TotalApprovedPayout)
+							</strong></span>
+						}
+						if colEnabled(v.Enabled, "pending_ot") {
+							<span></span>
+						}
+						if colEnabled(v.Enabled, "pending_payout") {
+							<span><strong>
+								@currencyINR("", v.TotalPendingPayout)
+							</strong></span>
+						}
+						if colEnabled(v.Enabled, "unpaid_leave_days") {
+							<span><strong>{ v.TotalUnpaidLeaveDays }</strong></span>
+						}
 					</lariv-table-row>
 				}
 			</lariv-table-list-content>
@@ -501,6 +637,19 @@ templ OvertimePayouts(v OvertimePayoutsView) {
 			}
 		</div>
 	</lariv-table>
+}
+
+templ OvertimePayouts(v OvertimePayoutsView) {
+	if v.Action != "" {
+		<lariv-form method="QUERY" action={ v.Action }>
+			if v.TableKey != "" {
+				<lariv-input-text slot="inputs" name="table" value={ v.TableKey } hidden></lariv-input-text>
+			}
+			@overtimePayoutsTableInner(v)
+		</lariv-form>
+	} else {
+		@overtimePayoutsTableInner(v)
+	}
 }
 
 templ queueSortLink(h QueueSortHeader, fallback string) {
@@ -529,110 +678,117 @@ templ tableColumnPicker(columns []webcomponents.ColumnOption) {
 templ OvertimeQueue(v OvertimeQueueView) {
 	<lariv-container-column>
 		if v.Notice != "" {
-			<div style="padding:.6rem .9rem;margin-bottom:.75rem;border-radius:.375rem;background:var(--lariv-selection-1);border:1px solid var(--lariv-selection-4);font-size:.875rem;">{ v.Notice }</div>
+			<div style="padding:.6rem .9rem;margin-bottom:.75rem;border-radius:.375rem;background:var(--lariv-selection-1);color:var(--lariv-selection-1-text);border:1px solid var(--lariv-selection-4);font-size:.875rem;">{ v.Notice }</div>
 		}
-		<lariv-form method="QUERY" action={ v.Action }>
-			<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
-			if v.Error != "" {
-				<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
-			}
-			<lariv-table slot="body" title={ v.Title } views="list" view="list" storage-key="hr-overtime-queue" page-size={ webcomponents.PageSizeText(v.PageSize) }>
-				<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search overtime queue"></lariv-codemirror-singleline>
-				<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
-				@tableColumnPicker(v.Columns)
-				if v.CanDecide && v.StatusFilter == "pending" {
-					<lariv-selection id="hr-overtime-selection" slot="actions" style="display:inline-flex;align-items:center;gap:.35rem;">
-						<lariv-selection-action mode="modal" href={ v.BulkApproveHref } icon="check" shape="square" size="sm" variant="primary" aria-label="Approve Selected" title="Approve Selected"></lariv-selection-action>
-						<lariv-selection-action mode="modal" href={ v.BulkRejectHref } icon="x" shape="square" size="sm" variant="error" aria-label="Reject Selected" title="Reject Selected"></lariv-selection-action>
-					</lariv-selection>
-					if v.ScanHref != "" {
-						<lariv-button-post slot="actions" href={ v.ScanHref } icon="refresh" shape="square" size="sm" variant="plain" aria-label="Scan Attendances" title="Scan Attendances"></lariv-button-post>
-					}
+		@OvertimeQueueTable(v)
+	</lariv-container-column>
+}
+
+templ OvertimeQueueTable(v OvertimeQueueView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		if v.TableKey != "" {
+			<lariv-input-text slot="inputs" name="table" value={ v.TableKey } hidden></lariv-input-text>
+		}
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title={ v.Title } views="list" view="list" storage-key={ queueStorageKey(v) } page-size={ webcomponents.PageSizeText(v.PageSize) }>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search overtime queue"></lariv-codemirror-singleline>
+			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
+			@tableColumnPicker(v.Columns)
+			if v.CanDecide && v.StatusFilter == "pending" {
+				<lariv-selection id={ queueSelectionID(v) } slot="actions" style="display:inline-flex;align-items:center;gap:.35rem;">
+					<lariv-selection-action mode="modal" href={ v.BulkApproveHref } icon="check" shape="square" size="sm" variant="primary" aria-label="Approve Selected" title="Approve Selected"></lariv-selection-action>
+					<lariv-selection-action mode="modal" href={ v.BulkRejectHref } icon="x" shape="square" size="sm" variant="error" aria-label="Reject Selected" title="Reject Selected"></lariv-selection-action>
+				</lariv-selection>
+				if v.ScanHref != "" {
+					<lariv-button-post slot="actions" href={ v.ScanHref } icon="refresh" shape="square" size="sm" variant="plain" aria-label="Scan Attendances" title="Scan Attendances"></lariv-button-post>
 				}
-				<div slot="displays" data-view="list">
-					<lariv-table-list-content>
-						<lariv-table-row header>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						if colEnabled(v.Enabled, "employee") {
+							@queueSortLink(v.EmployeeSort, "Employee")
+						}
+						if colEnabled(v.Enabled, "work_date") {
+							@queueSortLink(v.DateSort, "Date")
+						}
+						if colEnabled(v.Enabled, "day_type") {
+							@queueSortLink(v.DayTypeSort, "Day Type")
+						}
+						if colEnabled(v.Enabled, "worked") {
+							@queueSortLink(v.WorkedSort, "Worked")
+						}
+						if colEnabled(v.Enabled, "overtime") {
+							@queueSortLink(v.OvertimeSort, "Overtime")
+						}
+						if colEnabled(v.Enabled, "payout") {
+							<span>Payout</span>
+						}
+						if colEnabled(v.Enabled, "co") {
+							@queueSortLink(v.COSort, "CO")
+						}
+						if colEnabled(v.Enabled, "status") {
+							@queueSortLink(v.StatusSort, "Status")
+						}
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row
+							href={ row.Href }
+							multi?={ v.CanDecide && v.StatusFilter == "pending" }
+							for={ queueSelectionID(v) }
+							value={ row.ID }
+							display={ row.UserName + " (" + row.WorkDate + ")" }
+						>
 							if colEnabled(v.Enabled, "employee") {
-								@queueSortLink(v.EmployeeSort, "Employee")
+								<span>{ row.UserName }</span>
 							}
 							if colEnabled(v.Enabled, "work_date") {
-								@queueSortLink(v.DateSort, "Date")
+								<span>{ row.WorkDate }</span>
 							}
 							if colEnabled(v.Enabled, "day_type") {
-								@queueSortLink(v.DayTypeSort, "Day Type")
+								<span>{ row.DayType }</span>
 							}
 							if colEnabled(v.Enabled, "worked") {
-								@queueSortLink(v.WorkedSort, "Worked")
+								<span>{ row.Worked } / { row.Expected }</span>
 							}
 							if colEnabled(v.Enabled, "overtime") {
-								@queueSortLink(v.OvertimeSort, "Overtime")
+								<span>{ row.Overtime }</span>
 							}
 							if colEnabled(v.Enabled, "payout") {
-								<span>Payout</span>
+								<span>
+									@currencyINR("", row.Payout)
+								</span>
 							}
 							if colEnabled(v.Enabled, "co") {
-								@queueSortLink(v.COSort, "CO")
+								<span>{ row.ProposedCO }</span>
 							}
 							if colEnabled(v.Enabled, "status") {
-								@queueSortLink(v.StatusSort, "Status")
+								<span>{ row.Status }</span>
 							}
+							<div slot="context-menu">
+								<a href={ templ.SafeURL(row.Href) } style="display:block;padding:.35rem .6rem;text-decoration:none;color:inherit;">View</a>
+								if v.CanDecide && v.StatusFilter == "pending" {
+									<lariv-button-modal href={ row.ApproveHref } label="Approve" variant="primary"></lariv-button-modal>
+									<lariv-button-modal href={ row.RejectHref } label="Reject" variant="error"></lariv-button-modal>
+								} else if v.CanDecide && row.RevokeHref != "" {
+									<lariv-button-post href={ row.RevokeHref } label="Revoke" variant="plain"></lariv-button-post>
+								}
+							</div>
 						</lariv-table-row>
-						for _, row := range v.Rows {
-							<lariv-table-row
-								href={ row.Href }
-								multi?={ v.CanDecide && v.StatusFilter == "pending" }
-								for="hr-overtime-selection"
-								value={ row.ID }
-								display={ row.UserName + " (" + row.WorkDate + ")" }
-							>
-								if colEnabled(v.Enabled, "employee") {
-									<span>{ row.UserName }</span>
-								}
-								if colEnabled(v.Enabled, "work_date") {
-									<span>{ row.WorkDate }</span>
-								}
-								if colEnabled(v.Enabled, "day_type") {
-									<span>{ row.DayType }</span>
-								}
-								if colEnabled(v.Enabled, "worked") {
-									<span>{ row.Worked } / { row.Expected }</span>
-								}
-								if colEnabled(v.Enabled, "overtime") {
-									<span>{ row.Overtime }</span>
-								}
-								if colEnabled(v.Enabled, "payout") {
-									<span>
-										@currencyINR("", row.Payout)
-									</span>
-								}
-								if colEnabled(v.Enabled, "co") {
-									<span>{ row.ProposedCO }</span>
-								}
-								if colEnabled(v.Enabled, "status") {
-									<span>{ row.Status }</span>
-								}
-								<div slot="context-menu">
-									<a href={ templ.SafeURL(row.Href) } style="display:block;padding:.35rem .6rem;text-decoration:none;color:inherit;">View</a>
-									if v.CanDecide && v.StatusFilter == "pending" {
-										<lariv-button-modal href={ row.ApproveHref } label="Approve" variant="primary"></lariv-button-modal>
-										<lariv-button-modal href={ row.RejectHref } label="Reject" variant="error"></lariv-button-modal>
-									} else if v.CanDecide && row.RevokeHref != "" {
-										<lariv-button-post href={ row.RevokeHref } label="Revoke" variant="plain"></lariv-button-post>
-									}
-								</div>
-							</lariv-table-row>
-						}
-					</lariv-table-list-content>
-					if len(v.Rows) == 0 {
-						<lariv-field-subtitle>No overtime entries in this status.</lariv-field-subtitle>
 					}
-				</div>
-				if v.Pages > 1 {
-					@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No overtime entries in this status.</lariv-field-subtitle>
 				}
-			</lariv-table>
-		</lariv-form>
-	</lariv-container-column>
+			</div>
+			if v.Pages > 1 {
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+			}
+		</lariv-table>
+	</lariv-form>
 }
 
 type OvertimeEntryDetailView struct {
@@ -647,7 +803,7 @@ type OvertimeEntryDetailView struct {
 	Undertime        string
 	Multiplier       string
 	WeightedOvertime string
-	SalaryBasis      string
+	RateExpr         string
 	HourlyRate       string
 	Payout           string
 	ProposedCO       string
@@ -683,11 +839,11 @@ templ OvertimeEntryDetail(v OvertimeEntryDetailView) {
 			<lariv-field-text label="Undertime Duration">{ v.Undertime }</lariv-field-text>
 			<lariv-field-text label="OT Multiplier">{ v.Multiplier }</lariv-field-text>
 			<lariv-field-text label="Weighted Overtime">{ v.WeightedOvertime }</lariv-field-text>
-			if v.SalaryBasis != "" {
-				<lariv-field-text label="OT Salary Basis">{ v.SalaryBasis }</lariv-field-text>
+			if v.RateExpr != "" {
+				<lariv-field-text label="Rate Formula">{ v.RateExpr }</lariv-field-text>
 			}
 			if v.HourlyRate != "" {
-				if v.HourlyRate == "Not set" || v.HourlyRate == "-" {
+				if v.HourlyRate == "Not set" || v.HourlyRate == "-" || len(v.HourlyRate) > 7 && v.HourlyRate[:7] == "Error: " {
 					<lariv-field-text label="Hourly OT Rate">{ v.HourlyRate }</lariv-field-text>
 				} else {
 					<lariv-field-text label="Hourly OT Rate">

@@ -121,12 +121,9 @@ type EmployeeWrite struct {
 	AccountIFSCCode          *string
 	AccountType              *string
 	Qualifications           *string
-	DateOfJoining             *time.Time
-	ProbationEndDate          *time.Time
-	BaseSalary                *string
-	NetMonthlySalaryBeforeTax *string
-	HourlyWage                *string
-	ClearFields               []string
+	DateOfJoining            *time.Time
+	ProbationEndDate         *time.Time
+	ClearFields              []string
 }
 
 // ExEmployeeWrite holds fields for creating or updating an hr.hr_ex_employees row.

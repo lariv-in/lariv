@@ -20,7 +20,7 @@ import (
 // EmployeeProfileGaps returns labels of required employee profile fields that are still empty.
 //
 // Passport stays optional. Disability type is required only when the person is disabled.
-// Date of joining, probation end date, work hours, base salary, net monthly salary before tax, hourly wage, and manager
+// Date of joining, probation end date, work hours, and manager
 // are set by an admin, so they do not block the employee from finishing the profile form.
 func EmployeeProfileGaps(e Employee) []string {
 	textMissing := func(p *string) bool { return p == nil || strings.TrimSpace(*p) == "" }

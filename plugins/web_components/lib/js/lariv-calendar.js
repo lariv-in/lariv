@@ -258,6 +258,7 @@ a.lariv-cal-day:hover { text-decoration: underline; }
 }
 .lariv-cal-badge {
   display: block;
+  box-sizing: border-box;
   padding: 0.14rem 0.4rem;
   border-radius: 0.25rem;
   font-size: 0.7rem;
@@ -274,6 +275,8 @@ a.lariv-cal-badge:hover { filter: brightness(0.95); }
 .badge-present { background: var(--lariv-success-2); color: var(--lariv-success-2-text); }
 .badge-open { background: var(--lariv-danger-1); color: var(--lariv-danger-1-text); font-style: italic; }
 .badge-leave { background: var(--lariv-selection-2); color: var(--lariv-selection-2-text); }
+.badge-overtime_approved { background: var(--lariv-success-4); color: var(--lariv-success-4-text); font-weight: 700; }
+.badge-overtime_pending { background: var(--lariv-selection-1); color: var(--lariv-selection-1-text); border: 1px dashed var(--lariv-selection-4); font-style: italic; }
 .badge-holiday,
 .badge-off_day { background: var(--lariv-color-2); color: var(--lariv-color-2-text); font-style: italic; }
 .badge-weekend,

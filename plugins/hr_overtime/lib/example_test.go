@@ -57,9 +57,9 @@ func ExampleInstall() {
 
 	// Output:
 	// err: <nil>
-	// routes: 67
+	// routes: 38
 	// fragments: 3
-	// tile: p_hr_overtime Overtime briefcase GET /dashboard/hr/overtime-queue/pending
+	// tile: p_hr_overtime Overtime briefcase GET /dashboard/hr/overtime
 	// view admin/superuser: false true
 	// mutate admin/superuser: false true
 }

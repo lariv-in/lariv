@@ -219,6 +219,13 @@ func updateOvertimePreferences(ctx context.Context, pool *pgxpool.Pool, patch Ov
 	if patch.SetAllowHalfCO {
 		cur.AllowHalfCO = patch.AllowHalfCO
 	}
+	if patch.SetHourlyRateExpression {
+		expr := strings.TrimSpace(patch.HourlyRateExpression)
+		if err := ValidateHourlyRateExprSyntax(expr); err != nil {
+			return OvertimePreferences{}, err
+		}
+		cur.HourlyRateExpression = expr
+	}
 	var minNanos, debNanos, coNanos *int64
 	if cur.MinimumOvertime != nil {
 		v := int64(*cur.MinimumOvertime)
@@ -240,8 +247,8 @@ func updateOvertimePreferences(ctx context.Context, pool *pgxpool.Pool, patch Ov
 	if _, err := tx.Exec(ctx, `INSERT INTO hr_overtime.hr_overtime_preferences (id, created_at) VALUES (1, now()) ON CONFLICT (id) DO NOTHING`); err != nil {
 		return OvertimePreferences{}, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE hr_overtime.hr_overtime_preferences SET minimum_overtime = $1, overtime_debounce = $2, co_hours_per_day = $3, allow_half_co = $4, updated_at = now() WHERE id = 1`,
-		minNanos, debNanos, coNanos, cur.AllowHalfCO); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE hr_overtime.hr_overtime_preferences SET minimum_overtime = $1, overtime_debounce = $2, co_hours_per_day = $3, allow_half_co = $4, hourly_rate_expression = $5, updated_at = now() WHERE id = 1`,
+		minNanos, debNanos, coNanos, cur.AllowHalfCO, cur.HourlyRateExpression); err != nil {
 		return OvertimePreferences{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {

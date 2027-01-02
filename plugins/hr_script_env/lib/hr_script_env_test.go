@@ -27,7 +27,6 @@ func TestHRScriptEnvAndHITLRegistration(t *testing.T) {
 	presentPin := "400053"
 	permanentLine1 := "2 Oak Ave"
 	permanentPin := "504273"
-	baseSalary := "100000"
 	dob := time.Date(1990, 12, 10, 0, 0, 0, 0, time.UTC)
 	app.SetItem(hr.GetEmployeeFunc(func(_ context.Context, id int64) (hr.Employee, bool, error) {
 		return hr.Employee{
@@ -37,7 +36,6 @@ func TestHRScriptEnvAndHITLRegistration(t *testing.T) {
 			ScheduleID:         &schedID,
 			User:               usersLib.User{ID: 7, Name: "Ada Lovelace"},
 			DateOfBirth:        &dob,
-			BaseSalary:         &baseSalary,
 			PresentAddressID:   &presentAddrID,
 			PresentAddr:        addresses.Address{ID: presentAddrID, Line1: presentLine1, Line2: "Floor 2", Landmark: "Near Metro", City: "Mumbai", PinCode: presentPin, District: "MUMBAI", StateName: "MAHARASHTRA"},
 			PresentAddress:     &presentLine1,
@@ -97,10 +95,10 @@ func TestHRScriptEnvAndHITLRegistration(t *testing.T) {
 	res, err := scriptenv.Run(
 		scriptenv.Ctx{Context: context.Background(), App: app},
 		reg,
-		`local e = lariv.get_employee({ id = 9 }); return e.employee_code .. ":" .. tostring(e.schedule_id) .. ":" .. e.date_of_birth .. ":" .. e.base_salary .. ":" .. tostring(e.present_address_id) .. ":" .. e.present_address_city .. ":" .. e.present_district .. ":" .. tostring(e.permanent_address_id) .. ":" .. tostring(e.permanent_address_city)`,
+		`local e = lariv.get_employee({ id = 9 }); return e.employee_code .. ":" .. tostring(e.schedule_id) .. ":" .. e.date_of_birth .. ":" .. tostring(e.present_address_id) .. ":" .. e.present_address_city .. ":" .. e.present_district .. ":" .. tostring(e.permanent_address_id) .. ":" .. tostring(e.permanent_address_city)`,
 		scriptenv.DefaultLimits,
 	)
-	if err != nil || res != "EMP-007:4:1990-12-10:100000:12:Mumbai:MUMBAI:13:nil" {
+	if err != nil || res != "EMP-007:4:1990-12-10:12:Mumbai:MUMBAI:13:nil" {
 		t.Fatalf("get_employee = (%#v, %v)", res, err)
 	}
 

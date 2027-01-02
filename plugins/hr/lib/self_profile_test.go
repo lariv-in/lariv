@@ -98,9 +98,6 @@ func TestSelfEmployeeFormExcludesAdminFields(t *testing.T) {
 		`name="date_of_joining"`,
 		`name="probation_end_date"`,
 		`name="schedule_id"`,
-		`name="base_salary"`,
-		`name="net_monthly_salary_before_tax"`,
-		`name="hourly_wage"`,
 		`name="manager_id"`,
 		`name="verified"`,
 	} {

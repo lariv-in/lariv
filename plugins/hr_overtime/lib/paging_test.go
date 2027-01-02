@@ -11,6 +11,7 @@ import (
 
 	"github.com/lariv-in/lariv/plugins/hr_overtime/lib/fragments"
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 func TestListPagingMarkup(t *testing.T) {
@@ -66,10 +67,32 @@ func TestOvertimeQueueSortAndSearchHelpers(t *testing.T) {
 	if got := overtimeQueueOrderSQL("bogus"); got != "e.work_date DESC, e.id DESC" {
 		t.Fatalf("fallback order sql = %q", got)
 	}
-	if u := overtimeQueueURL("/dashboard/hr/overtime-queue/pending", "alice", "-work_date", 2, "employee,work_date", 25); !strings.Contains(u, "q=alice") || !strings.Contains(u, "sort=-work_date") || !strings.Contains(u, "columns=employee%2Cwork_date") || !strings.Contains(u, "page=2") || !strings.Contains(u, "page_size=25") {
+	if u := overtimeQueueURL("/dashboard/hr/overtime", "pending", "alice", "-work_date", 2, "employee,work_date", 25); !strings.Contains(u, "table=pending") || !strings.Contains(u, "q=alice") || !strings.Contains(u, "sort=-work_date") || !strings.Contains(u, "columns=employee%2Cwork_date") || !strings.Contains(u, "page=2") || !strings.Contains(u, "page_size=25") {
 		t.Fatalf("url = %q", u)
 	}
 	if schema, err := overtimeEntrySearchModel().LuceneSchema(); err != nil || !strings.Contains(schema, "work_date") {
 		t.Fatalf("LuceneSchema = (%q, %v)", schema, err)
+	}
+	for _, spec := range append(append([]webcomponents.ColumnSpec{}, overtimeQueueColumnSpecs...), employeeOvertimeQueueColumnSpecs...) {
+		if spec.Key == "payout" && spec.Default {
+			t.Fatalf("queue payout column must default to false")
+		}
+		if spec.Key == "overtime" && !spec.Default {
+			t.Fatalf("queue overtime timing column must default to true")
+		}
+	}
+	payoutDefaults := map[string]bool{}
+	for _, spec := range overtimePayoutColumnSpecs {
+		payoutDefaults[spec.Key] = spec.Default
+	}
+	for _, wantOn := range []string{"employee", "approved_ot", "pending_ot", "unpaid_leave_days"} {
+		if !payoutDefaults[wantOn] {
+			t.Fatalf("payout table column %q should default to true", wantOn)
+		}
+	}
+	for _, wantOff := range []string{"rate_expr", "salary", "hourly_rate", "approved_payout", "pending_payout"} {
+		if payoutDefaults[wantOff] {
+			t.Fatalf("payout table column %q should default to false", wantOff)
+		}
 	}
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/lariv-in/lariv/core"
 	pgdb "github.com/lariv-in/lariv/plugins/pgdb/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 )
@@ -83,7 +84,6 @@ var employeeClearableColumns = map[string]bool{
 	"passport_vnode_id": true, "resume_vnode_id": true, "bank_account_id": true,
 	"account_type": true,
 	"qualifications": true, "date_of_joining": true, "probation_end_date": true,
-	"base_salary": true, "net_monthly_salary_before_tax": true, "hourly_wage": true,
 }
 
 func validateEmployeeFields(input EmployeeWrite) error {
@@ -229,15 +229,6 @@ func applyEmployeePatch(ctx context.Context, tx pgx.Tx, id int64, input Employee
 	if input.ProbationEndDate != nil {
 		add("probation_end_date", "?::date", input.ProbationEndDate.Format("2006-01-02"))
 	}
-	if input.BaseSalary != nil {
-		add("base_salary", "NULLIF(?, '')::numeric", strings.TrimSpace(*input.BaseSalary))
-	}
-	if input.NetMonthlySalaryBeforeTax != nil {
-		add("net_monthly_salary_before_tax", "NULLIF(?, '')::numeric", strings.TrimSpace(*input.NetMonthlySalaryBeforeTax))
-	}
-	if input.HourlyWage != nil {
-		add("hourly_wage", "NULLIF(?, '')::numeric", strings.TrimSpace(*input.HourlyWage))
-	}
 	sets = append(sets, "updated_at = now()")
 	args = append(args, id)
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE hr.hr_employees SET %s WHERE id = $%d`, strings.Join(sets, ", "), len(args)), args...); err != nil {
@@ -302,7 +293,7 @@ func applyEmployeePatch(ctx context.Context, tx pgx.Tx, id int64, input Employee
 	return nil
 }
 
-func createEmployee(ctx context.Context, pool *pgxpool.Pool, input EmployeeWrite) (Employee, error) {
+func createEmployee(ctx context.Context, pool *pgxpool.Pool, app *core.App, input EmployeeWrite) (Employee, error) {
 	if input.UserID <= 0 {
 		return Employee{}, &ValidationError{Msg: "user_id must be a positive integer referencing an existing user"}
 	}
@@ -359,6 +350,13 @@ func createEmployee(ctx context.Context, pool *pgxpool.Pool, input EmployeeWrite
 		}
 		if _, err := tx.Exec(ctx, `UPDATE hr.hr_employees SET employee_code = $1 WHERE id = $2`, code, id); err != nil {
 			return Employee{}, err
+		}
+	}
+	for _, hook := range EmployeeCreatedHooks(app) {
+		if hook.Run != nil {
+			if err := hook.Run(app, ctx, tx, id); err != nil {
+				return Employee{}, err
+			}
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {

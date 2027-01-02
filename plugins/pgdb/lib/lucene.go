@@ -616,13 +616,18 @@ func plainTerm(field ModelField, op expr.Operator, t term) (Expr, error) {
 	case expr.Wild, expr.Regexp, expr.Fuzzy:
 		return textExpr(field, t)
 	case expr.Literal:
-		if op == expr.Equals && isTextField(field) {
+		if isTextField(field) {
 			if s, isStr := t.val.(string); isStr {
-				return textExpr(field, term{kind: expr.Literal, val: s})
-			}
-			// Preserve raw text for unquoted numeric tokens (e.g. pincode 504 or 00123) on text columns.
-			if t.text != "" {
-				return textExpr(field, term{kind: expr.Literal, val: t.text, text: t.text})
+				if op == expr.Equals {
+					return textExpr(field, term{kind: expr.Literal, val: s})
+				}
+			} else if s, ok := numericLiteralText(t); ok {
+				// Preserve raw text for unquoted numeric tokens (e.g. pincode 1, 504, or 00123) on text columns.
+				// go-lucene's NumberText() is empty when a number prints canonically (e.g. 1, 504, or 504273).
+				if op == expr.Equals {
+					return textExpr(field, term{kind: expr.Literal, val: s, text: s})
+				}
+				t.val = s
 			}
 		}
 	}
@@ -639,6 +644,41 @@ func plainTerm(field ModelField, op expr.Operator, t term) (Expr, error) {
 		return Lte(field, t.val), nil
 	default:
 		return nil, fmt.Errorf("pgdb: unsupported lucene operator %s", op)
+	}
+}
+
+// numericLiteralText formats a numeric literal term as text, preserving raw NumberText when set.
+func numericLiteralText(t term) (string, bool) {
+	if t.text != "" {
+		return t.text, true
+	}
+	switch v := t.val.(type) {
+	case int:
+		return strconv.Itoa(v), true
+	case int8:
+		return strconv.FormatInt(int64(v), 10), true
+	case int16:
+		return strconv.FormatInt(int64(v), 10), true
+	case int32:
+		return strconv.FormatInt(int64(v), 10), true
+	case int64:
+		return strconv.FormatInt(v, 10), true
+	case uint:
+		return strconv.FormatUint(uint64(v), 10), true
+	case uint8:
+		return strconv.FormatUint(uint64(v), 10), true
+	case uint16:
+		return strconv.FormatUint(uint64(v), 10), true
+	case uint32:
+		return strconv.FormatUint(uint64(v), 10), true
+	case uint64:
+		return strconv.FormatUint(v, 10), true
+	case float32:
+		return strconv.FormatFloat(float64(v), 'f', -1, 32), true
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64), true
+	default:
+		return "", false
 	}
 }
 
@@ -676,13 +716,23 @@ func plainIn(field ModelField, right any) (Expr, error) {
 		case expr.Null:
 			nulls++
 		case expr.Literal:
-			if s, isStr := t.val.(string); isStr && isTextField(field) {
-				p, err := textExpr(field, term{kind: expr.Literal, val: s})
-				if err != nil {
-					return nil, err
+			if isTextField(field) {
+				if s, isStr := t.val.(string); isStr {
+					p, err := textExpr(field, term{kind: expr.Literal, val: s})
+					if err != nil {
+						return nil, err
+					}
+					parts = append(parts, p)
+					continue
 				}
-				parts = append(parts, p)
-				continue
+				if s, ok := numericLiteralText(t); ok {
+					p, err := textExpr(field, term{kind: expr.Literal, val: s, text: s})
+					if err != nil {
+						return nil, err
+					}
+					parts = append(parts, p)
+					continue
+				}
 			}
 			values = append(values, t.val)
 		default:
@@ -715,6 +765,18 @@ func plainRange(field ModelField, boundary *expr.RangeBoundary) (Expr, error) {
 	}
 	lo = binarySizeTerm(field, lo)
 	hi = binarySizeTerm(field, hi)
+	if isTextField(field) {
+		if !loOpen {
+			if s, ok := numericLiteralText(lo); ok {
+				lo.val = s
+			}
+		}
+		if !hiOpen {
+			if s, ok := numericLiteralText(hi); ok {
+				hi.val = s
+			}
+		}
+	}
 	if loOpen && hiOpen {
 		return Or(IsNull(field), IsNotNull(field)), nil
 	}

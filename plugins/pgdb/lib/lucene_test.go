@@ -593,3 +593,56 @@ func TestEvaluateLuceneSubstringSearchUsesILike(t *testing.T) {
 		t.Fatalf("other fields keep fuzzy matching: %s", sql)
 	}
 }
+
+func TestEvaluateLuceneNumericTokensOnTextField(t *testing.T) {
+	id := &Field[int64]{Column: "id"}
+	pincode := &Field[string]{Column: "pincode", Required: true, SubstringSearch: true}
+	pinCodes := &Model{Table: "pin_codes", DefaultSearchField: "pincode", Fields: []ModelField{id, pincode}}
+
+	for _, tc := range []struct {
+		query   string
+		wantArg string
+	}{
+		{"1", "%1%"},
+		{"504", "%504%"},
+		{"504273", "%504273%"},
+		{"00123", "%00123%"},
+		{"pincode:1", "%1%"},
+		{"pincode:504", "%504%"},
+		{"pincode:504273", "%504273%"},
+	} {
+		sql, args := mustSQL(t, pinCodes.Select(id).Where(mustLucene(t, pinCodes, tc.query)))
+		wantSQL := `SELECT "pin_codes"."id" FROM "pin_codes" WHERE "pin_codes"."pincode" ILIKE $1::text`
+		if sql != wantSQL {
+			t.Fatalf("query %q:\n got: %s\nwant: %s", tc.query, sql, wantSQL)
+		}
+		if len(args) != 1 || args[0] != tc.wantArg {
+			t.Fatalf("query %q: args = %#v, want [%q]", tc.query, args, tc.wantArg)
+		}
+	}
+
+	// IN list with unquoted numbers on a text column also matches as text.
+	sql, args := mustSQL(t, pinCodes.Select(id).Where(mustLucene(t, pinCodes, "pincode:(504 OR 400053)")))
+	if !strings.Contains(sql, `ILIKE $1::text`) || !strings.Contains(sql, `ILIKE $2::text`) || len(args) != 2 || args[0] != "%504%" || args[1] != "%400053%" {
+		t.Fatalf("IN numeric text sql=%s args=%#v", sql, args)
+	}
+
+	// Ordering and range comparisons on text columns encode unquoted numbers as strings for pgx.
+	sql, args = mustSQL(t, pinCodes.Select(id).Where(mustLucene(t, pinCodes, "pincode:>504")))
+	if sql != `SELECT "pin_codes"."id" FROM "pin_codes" WHERE "pin_codes"."pincode" > $1::text` || len(args) != 1 || args[0] != "504" {
+		t.Fatalf("gt numeric text sql=%s args=%#v", sql, args)
+	}
+	sql, args = mustSQL(t, pinCodes.Select(id).Where(mustLucene(t, pinCodes, "pincode:[500000 TO 599999]")))
+	if sql != `SELECT "pin_codes"."id" FROM "pin_codes" WHERE ("pin_codes"."pincode" >= $1::text AND "pin_codes"."pincode" <= $2::text)` || len(args) != 2 || args[0] != "500000" || args[1] != "599999" {
+		t.Fatalf("range numeric text sql=%s args=%#v", sql, args)
+	}
+
+	// Non-text columns keep typed comparisons.
+	sql, args = mustSQL(t, pinCodes.Select(id).Where(mustLucene(t, pinCodes, "id:504")))
+	if sql != `SELECT "pin_codes"."id" FROM "pin_codes" WHERE "pin_codes"."id" = $1::bigint` {
+		t.Fatalf("int field sql = %s", sql)
+	}
+	if len(args) != 1 || args[0] != int64(504) && args[0] != 504 {
+		t.Fatalf("int field args = %#v", args)
+	}
+}

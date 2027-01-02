@@ -209,9 +209,6 @@ func handleEmployeeGatePost(app *core.App, w http.ResponseWriter, r *http.Reques
 	profile.DateOfJoining = ""
 	profile.ProbationEndDate = ""
 	profile.ScheduleID = nil
-	profile.BaseSalary = ""
-	profile.NetMonthlySalaryBeforeTax = ""
-	profile.HourlyWage = ""
 
 	if found {
 		if err := applyEmployeeUploads(ctx, app, emp.ID, actor.UserID, files, &profile, &emp); err != nil {

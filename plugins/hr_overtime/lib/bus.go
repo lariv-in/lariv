@@ -53,14 +53,16 @@ type OvertimeEntryFilter struct {
 
 // OvertimePreferencesUpdate applies partial updates to hr_overtime.hr_overtime_preferences.
 type OvertimePreferencesUpdate struct {
-	SetMinimumOvertime  bool
-	MinimumOvertime     *time.Duration
-	SetOvertimeDebounce bool
-	OvertimeDebounce    *time.Duration
-	SetCOHoursPerDay    bool
-	COHoursPerDay       *time.Duration
-	SetAllowHalfCO      bool
-	AllowHalfCO         bool
+	SetMinimumOvertime      bool
+	MinimumOvertime         *time.Duration
+	SetOvertimeDebounce     bool
+	OvertimeDebounce        *time.Duration
+	SetCOHoursPerDay        bool
+	COHoursPerDay           *time.Duration
+	SetAllowHalfCO          bool
+	AllowHalfCO             bool
+	SetHourlyRateExpression bool
+	HourlyRateExpression    string
 }
 
 // Overtime entry service types.

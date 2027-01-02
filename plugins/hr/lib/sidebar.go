@@ -176,8 +176,6 @@ func dropdownSectionTitle(section string) string {
 	switch section {
 	case "holidays":
 		return "Calendar"
-	case "overtime":
-		return "Overtime"
 	case "off_days":
 		return "Off Days"
 	default:

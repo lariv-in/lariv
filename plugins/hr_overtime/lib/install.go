@@ -26,46 +26,36 @@ var routes = []struct {
 	h                  func(*core.App, http.ResponseWriter, *http.Request)
 	allow              string
 }{
-	{"queue", http.MethodGet, "/dashboard/hr/overtime-queue", overtimeQueueRedirect, "hr_overtime.view"},
-	{"queue_pending", http.MethodGet, "/dashboard/hr/overtime-queue/pending", overtimePending, "hr_overtime.view"},
-	{"queue_pending_query", httplib.MethodQuery, "/dashboard/hr/overtime-queue/pending", overtimePending, "hr_overtime.view"},
-	{"queue_approved", http.MethodGet, "/dashboard/hr/overtime-queue/approved", overtimeApprovedQueue, "hr_overtime.view"},
-	{"queue_approved_query", httplib.MethodQuery, "/dashboard/hr/overtime-queue/approved", overtimeApprovedQueue, "hr_overtime.view"},
-	{"queue_rejected", http.MethodGet, "/dashboard/hr/overtime-queue/rejected", overtimeRejectedQueue, "hr_overtime.view"},
-	{"queue_rejected_query", httplib.MethodQuery, "/dashboard/hr/overtime-queue/rejected", overtimeRejectedQueue, "hr_overtime.view"},
-	{"queue_payouts", http.MethodGet, "/dashboard/hr/overtime-queue/payouts", overtimePayouts, "hr_overtime.view"},
-	{"queue_scan", http.MethodPost, "/dashboard/hr/overtime-queue/scan", queueScanSubmit, "hr_overtime.mutate"},
-	{"queue_bulk_approve_form", http.MethodGet, "/dashboard/hr/overtime-queue/bulk-approve", queueBulkApproveForm, "hr_overtime.mutate"},
-	{"queue_bulk_approve", http.MethodPost, "/dashboard/hr/overtime-queue/bulk-approve", queueBulkApproveSubmit, "hr_overtime.mutate"},
-	{"queue_bulk_reject_form", http.MethodGet, "/dashboard/hr/overtime-queue/bulk-reject", queueBulkRejectForm, "hr_overtime.mutate"},
-	{"queue_bulk_reject", http.MethodPost, "/dashboard/hr/overtime-queue/bulk-reject", queueBulkRejectSubmit, "hr_overtime.mutate"},
-	{"queue_detail", http.MethodGet, "/dashboard/hr/overtime-queue/{id}", queueDetail, "hr_overtime.view"},
-	{"queue_approve_form", http.MethodGet, "/dashboard/hr/overtime-queue/{id}/approve", queueApproveForm, "hr_overtime.mutate"},
-	{"queue_approve", http.MethodPost, "/dashboard/hr/overtime-queue/{id}/approve", queueApproveSubmit, "hr_overtime.mutate"},
-	{"queue_reject_form", http.MethodGet, "/dashboard/hr/overtime-queue/{id}/reject", queueRejectForm, "hr_overtime.mutate"},
-	{"queue_reject", http.MethodPost, "/dashboard/hr/overtime-queue/{id}/reject", queueRejectSubmit, "hr_overtime.mutate"},
-	{"queue_revoke_form", http.MethodGet, "/dashboard/hr/overtime-queue/{id}/revoke", queueRevokeForm, "hr_overtime.mutate"},
-	{"queue_revoke", http.MethodPost, "/dashboard/hr/overtime-queue/{id}/revoke", queueRevokeSubmit, "hr_overtime.mutate"},
-	{"employee_overview", http.MethodGet, "/dashboard/hr/employees/{id}/overview", employeeOverview, "hr_overtime.view"},
-	{"employee_overtime_pending", http.MethodGet, "/dashboard/hr/employees/{id}/overtime/pending", employeeOvertimePending, "hr_overtime.view"},
-	{"employee_overtime_pending_query", httplib.MethodQuery, "/dashboard/hr/employees/{id}/overtime/pending", employeeOvertimePending, "hr_overtime.view"},
-	{"employee_overtime_approved", http.MethodGet, "/dashboard/hr/employees/{id}/overtime/approved", employeeOvertimeApproved, "hr_overtime.view"},
-	{"employee_overtime_approved_query", httplib.MethodQuery, "/dashboard/hr/employees/{id}/overtime/approved", employeeOvertimeApproved, "hr_overtime.view"},
-	{"employee_overtime_rejected", http.MethodGet, "/dashboard/hr/employees/{id}/overtime/rejected", employeeOvertimeRejected, "hr_overtime.view"},
-	{"employee_overtime_rejected_query", httplib.MethodQuery, "/dashboard/hr/employees/{id}/overtime/rejected", employeeOvertimeRejected, "hr_overtime.view"},
-	{"employee_overtime_payouts", http.MethodGet, "/dashboard/hr/employees/{id}/overtime/payouts", employeeOvertimePayouts, "hr_overtime.view"},
-	{"employee_salary_basis", http.MethodPost, "/dashboard/hr/employees/{id}/overtime/salary-basis", employeeSalaryBasisSubmit, "hr_overtime.mutate"},
+	{"overtime", http.MethodGet, "/dashboard/hr/overtime", overtimeOverview, "hr_overtime.view"},
+	{"overtime_query", httplib.MethodQuery, "/dashboard/hr/overtime", overtimeOverview, "hr_overtime.view"},
+	{"queue_scan", http.MethodPost, "/dashboard/hr/overtime/queue/scan", queueScanSubmit, "hr_overtime.mutate"},
+	{"queue_bulk_approve_form", http.MethodGet, "/dashboard/hr/overtime/queue/bulk-approve", queueBulkApproveForm, "hr_overtime.mutate"},
+	{"queue_bulk_approve", http.MethodPost, "/dashboard/hr/overtime/queue/bulk-approve", queueBulkApproveSubmit, "hr_overtime.mutate"},
+	{"queue_bulk_reject_form", http.MethodGet, "/dashboard/hr/overtime/queue/bulk-reject", queueBulkRejectForm, "hr_overtime.mutate"},
+	{"queue_bulk_reject", http.MethodPost, "/dashboard/hr/overtime/queue/bulk-reject", queueBulkRejectSubmit, "hr_overtime.mutate"},
+	{"queue_detail", http.MethodGet, "/dashboard/hr/overtime/queue/{id}", queueDetail, "hr_overtime.view"},
+	{"queue_approve_form", http.MethodGet, "/dashboard/hr/overtime/queue/{id}/approve", queueApproveForm, "hr_overtime.mutate"},
+	{"queue_approve", http.MethodPost, "/dashboard/hr/overtime/queue/{id}/approve", queueApproveSubmit, "hr_overtime.mutate"},
+	{"queue_reject_form", http.MethodGet, "/dashboard/hr/overtime/queue/{id}/reject", queueRejectForm, "hr_overtime.mutate"},
+	{"queue_reject", http.MethodPost, "/dashboard/hr/overtime/queue/{id}/reject", queueRejectSubmit, "hr_overtime.mutate"},
+	{"queue_revoke_form", http.MethodGet, "/dashboard/hr/overtime/queue/{id}/revoke", queueRevokeForm, "hr_overtime.mutate"},
+	{"queue_revoke", http.MethodPost, "/dashboard/hr/overtime/queue/{id}/revoke", queueRevokeSubmit, "hr_overtime.mutate"},
+	{"employee_overtime", http.MethodGet, "/dashboard/hr/employees/{id}/overtime", employeeOvertime, "hr_overtime.view"},
+	{"employee_overtime_query", httplib.MethodQuery, "/dashboard/hr/employees/{id}/overtime", employeeOvertime, "hr_overtime.view"},
+	{"employee_rate_expr_form", http.MethodGet, "/dashboard/hr/employees/{id}/overtime/rate-expression", employeeRateExprForm, "hr_overtime.mutate"},
+	{"employee_rate_expr", http.MethodPost, "/dashboard/hr/employees/{id}/overtime/rate-expression", employeeRateExprSubmit, "hr_overtime.mutate"},
 }
 
 // Install registers lariv.hr_overtime migrations, bus services, HTML fragments,
-// the HR preferences addon, the pending-overtime startup hook, guarded HTTP routes
-// (plus _partial and _nav variants), empty fail-closed allowlists, HR sidebar
-// entries, the employee overview detail link, and the dashboard addon tile.
+// visibility hook registries, the HR preferences addon, guarded HTTP routes
+// (plus _partial and _nav variants), empty fail-closed allowlists, the HR
+// sidebar entry, the employee overtime detail link, and the dashboard addon tile.
 func Install(app *core.App) error {
 	if err := installMigration(app); err != nil {
 		return err
 	}
 	installServices(app)
+	SeedVisibilityHooks(app)
 	if err := installFragments(app); err != nil {
 		return err
 	}
@@ -109,60 +99,19 @@ func Install(app *core.App) error {
 	_ = usersLib.SetAllowlist(app, AllowView, []string{})
 	_ = usersLib.SetAllowlist(app, AllowMutate, []string{})
 	app.SetItem(hr.SidebarItem{
-		Key: "overtime_pending", Section: "overtime", Label: "Overtime Pending", URL: routePath(app, "queue_pending"), Order: 56, Icon: "clock", Allow: AllowView,
-	}, "hr", "sidebar_items", "overtime_pending")
-	app.SetItem(hr.SidebarItem{
-		Key: "overtime_approved_queue", Section: "overtime", Label: "Overtime Approved", URL: routePath(app, "queue_approved"), Order: 57, Icon: "check", Allow: AllowView,
-	}, "hr", "sidebar_items", "overtime_approved_queue")
-	app.SetItem(hr.SidebarItem{
-		Key: "overtime_rejected_queue", Section: "overtime", Label: "Overtime Rejected", URL: routePath(app, "queue_rejected"), Order: 58, Icon: "x", Allow: AllowView,
-	}, "hr", "sidebar_items", "overtime_rejected_queue")
-	app.SetItem(hr.SidebarItem{
-		Key: "overtime_payouts", Section: "overtime", Label: "Overtime Payouts", URL: routePath(app, "queue_payouts"), Order: 59, Icon: "currency-rupee", Allow: AllowView,
-	}, "hr", "sidebar_items", "overtime_payouts")
+		Key: "overtime", Section: "overtime", Label: "Overtime", URL: routePath(app, "overtime"), Order: 56, Icon: "clock", Allow: AllowView,
+	}, "hr", "sidebar_items", "overtime")
 	hr.RegisterEmployeeDetailLink(app, hr.EmployeeDetailLink{
-		Key:   "overview",
-		Title: "Overview",
+		Key:   "overtime",
+		Title: "Overtime",
 		Order: 1,
 		URL: func(app *core.App, ctx context.Context, id int64) (string, error) {
-			return httplib.Path(app, routeOwner, "employee_overview", fmt.Sprint(id))
-		},
-	})
-	hr.RegisterEmployeeDetailLink(app, hr.EmployeeDetailLink{
-		Key:   "overtime_pending",
-		Title: "Overtime Pending",
-		Order: 30,
-		URL: func(app *core.App, ctx context.Context, id int64) (string, error) {
-			return httplib.Path(app, routeOwner, "employee_overtime_pending", fmt.Sprint(id))
-		},
-	})
-	hr.RegisterEmployeeDetailLink(app, hr.EmployeeDetailLink{
-		Key:   "overtime_approved",
-		Title: "Overtime Approved",
-		Order: 31,
-		URL: func(app *core.App, ctx context.Context, id int64) (string, error) {
-			return httplib.Path(app, routeOwner, "employee_overtime_approved", fmt.Sprint(id))
-		},
-	})
-	hr.RegisterEmployeeDetailLink(app, hr.EmployeeDetailLink{
-		Key:   "overtime_rejected",
-		Title: "Overtime Rejected",
-		Order: 32,
-		URL: func(app *core.App, ctx context.Context, id int64) (string, error) {
-			return httplib.Path(app, routeOwner, "employee_overtime_rejected", fmt.Sprint(id))
-		},
-	})
-	hr.RegisterEmployeeDetailLink(app, hr.EmployeeDetailLink{
-		Key:   "overtime_payouts",
-		Title: "Overtime Payouts",
-		Order: 33,
-		URL: func(app *core.App, ctx context.Context, id int64) (string, error) {
-			return httplib.Path(app, routeOwner, "employee_overtime_payouts", fmt.Sprint(id))
+			return httplib.Path(app, routeOwner, "employee_overtime", fmt.Sprint(id))
 		},
 	})
 	apps, ok := app.GetItem[*map[string]any]("dashboard", "apps")
 	if ok && apps != nil {
-		k, _ := httplib.Key(app, routeOwner, "queue_pending")
+		k, _ := httplib.Key(app, routeOwner, "overtime")
 		(*apps)["p_hr_overtime"] = dashboard.AppTile{Key: "p_hr_overtime", VerboseName: "Overtime", Route: k, Icon: "briefcase", Type: dashboard.PluginTypeAddon, Roles: []string{}}
 	}
 	return nil

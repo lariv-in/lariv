@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	hrsalary "github.com/lariv-in/lariv/plugins/hr_salary/lib"
 )
 
 func TestComputeHourlyRateFromBase(t *testing.T) {
@@ -19,55 +21,66 @@ func TestComputeHourlyRateFromBase(t *testing.T) {
 	}
 }
 
-func TestComputeHourlyRateForBasis(t *testing.T) {
-	baseSal := "26000"
-	netSal := "20800"
-	hourly := "150"
+func TestBuildSalaryEvalEnvAndEvaluateHourlyRateExpr(t *testing.T) {
+	eval := hrsalary.EvaluateBestEffort(hrsalary.SalaryInput{
+		BasicSalary:     20000,
+		Gender:          "female",
+		SalaryStructure: hrsalary.DefaultKTPLSalaryStructure(),
+		HourlySalary:    "gross / 208",
+		DailySalary:     "gross / 26",
+	})
+	env := BuildSalaryEvalEnv(eval, "female", 8*time.Hour)
 
-	sal, rate := ComputeHourlyRateForBasis(SalaryBasisBase, &baseSal, &netSal, &hourly, 8*time.Hour)
-	if sal != 26000 || math.Abs(rate-125.0) > 1e-6 {
-		t.Fatalf("base basis = (%v, %v), want (26000, 125)", sal, rate)
+	// Default expression uses basic_salary / (26 * expected_hours).
+	rate, err := EvaluateHourlyRateExpr(DefaultHourlyRateExpression, env)
+	if err != nil {
+		t.Fatalf("default expr error: %v", err)
+	}
+	wantDefault := 20000.0 / (26.0 * 8.0)
+	if math.Abs(rate-wantDefault) > 1e-6 {
+		t.Fatalf("default rate = %v, want %v", rate, wantDefault)
 	}
 
-	sal, rate = ComputeHourlyRateForBasis(SalaryBasisNetBeforeTax, &baseSal, &netSal, &hourly, 8*time.Hour)
-	if sal != 20800 || math.Abs(rate-100.0) > 1e-6 {
-		t.Fatalf("net basis = (%v, %v), want (20800, 100)", sal, rate)
+	// Can reference any table row variable (e.g. gross, net_monthly) and helpers.
+	netRate, err := EvaluateHourlyRateExpr("net_monthly / (26 * expected_hours)", env)
+	if err != nil {
+		t.Fatalf("net_monthly expr error: %v", err)
+	}
+	wantNet := env["net_monthly"].(float64) / (26.0 * 8.0)
+	if math.Abs(netRate-wantNet) > 1e-6 {
+		t.Fatalf("net_monthly rate = %v, want %v", netRate, wantNet)
 	}
 
-	// When selected net salary is unset, falls back to hourly_wage rather than silently using base_salary.
-	sal, rate = ComputeHourlyRateForBasis(SalaryBasisNetBeforeTax, &baseSal, nil, &hourly, 8*time.Hour)
-	if sal != 0 || math.Abs(rate-150.0) > 1e-6 {
-		t.Fatalf("net basis unset fallback = (%v, %v), want (0, 150)", sal, rate)
+	// Can reference hourly_salary / daily_salary directly.
+	hrRate, err := EvaluateHourlyRateExpr("hourly_salary", env)
+	if err != nil || math.Abs(hrRate-eval.HourlySalary) > 1e-6 {
+		t.Fatalf("hourly_salary expr = (%v, %v), want (%v, nil)", hrRate, err, eval.HourlySalary)
 	}
 
-	// Empty/unknown basis defaults to base_salary.
-	sal, rate = ComputeHourlyRateForBasis("", &baseSal, &netSal, &hourly, 8*time.Hour)
-	if sal != 26000 || math.Abs(rate-125.0) > 1e-6 {
-		t.Fatalf("default basis = (%v, %v), want (26000, 125)", sal, rate)
+	// Gender & math helpers available.
+	condRate, err := EvaluateHourlyRateExpr(`gender == "female" ? round(gross / 200) : floor(basic_salary / 200)`, env)
+	if err != nil || math.Abs(condRate-math.Round(env["gross"].(float64)/200)) > 1e-6 {
+		t.Fatalf("conditional expr = (%v, %v)", condRate, err)
 	}
-}
 
-func TestSalaryBasisHelpers(t *testing.T) {
-	if got := ToggleSalaryBasis(SalaryBasisBase); got != SalaryBasisNetBeforeTax {
-		t.Fatalf("ToggleSalaryBasis(base) = %q", got)
+	// Negative result and invalid syntax are rejected.
+	if _, err := EvaluateHourlyRateExpr("-10", env); err == nil {
+		t.Fatal("expected error for negative rate")
 	}
-	if got := ToggleSalaryBasis(SalaryBasisNetBeforeTax); got != SalaryBasisBase {
-		t.Fatalf("ToggleSalaryBasis(net) = %q", got)
+	if err := ValidateHourlyRateExprSyntax("basic_salary / ("); err == nil {
+		t.Fatal("expected syntax error")
 	}
-	if got, err := ParseSalaryBasis(SalaryBasisBase); err != nil || got != SalaryBasisBase {
-		t.Fatalf("ParseSalaryBasis(base) = (%q, %v)", got, err)
+	if err := ValidateHourlyRateExprSyntax(""); err != nil {
+		t.Fatalf("empty expr should be valid, got %v", err)
 	}
-	if got, err := ParseSalaryBasis(SalaryBasisNetBeforeTax); err != nil || got != SalaryBasisNetBeforeTax {
-		t.Fatalf("ParseSalaryBasis(net) = (%q, %v)", got, err)
+	if got := ResolveHourlyRateExpression("gross / 208", "net_monthly / 208"); got != "gross / 208" {
+		t.Fatalf("ResolveHourlyRateExpression override = %q", got)
 	}
-	if _, err := ParseSalaryBasis("other"); err == nil {
-		t.Fatal("expected error for invalid salary_basis")
+	if got := ResolveHourlyRateExpression("", "net_monthly / 208"); got != "net_monthly / 208" {
+		t.Fatalf("ResolveHourlyRateExpression default = %q", got)
 	}
-	if got := SalaryBasisLabel(SalaryBasisNetBeforeTax); got != "Net Monthly Salary Before Tax" {
-		t.Fatalf("SalaryBasisLabel(net) = %q", got)
-	}
-	if got := SalaryBasisShortLabel(SalaryBasisNetBeforeTax); got != "Net Before Tax" {
-		t.Fatalf("SalaryBasisShortLabel(net) = %q", got)
+	if got := ResolveHourlyRateExpression("", ""); got != DefaultHourlyRateExpression {
+		t.Fatalf("ResolveHourlyRateExpression fallback = %q", got)
 	}
 }
 
@@ -76,7 +89,10 @@ func TestOvertimePayoutSummaryQueryUsesUsersFK(t *testing.T) {
 	if len(args) != 1 || args[0] != int64(42) {
 		t.Fatalf("unexpected args: %v", args)
 	}
-	for _, forbidden := range []string{"emp.name", "emp.email", "emp.mobile"} {
+	for _, forbidden := range []string{
+		"emp.name", "emp.email", "emp.mobile",
+		"emp.base_salary", "emp.net_monthly_salary_before_tax", "emp.hourly_wage",
+	} {
 		if strings.Contains(q, forbidden) {
 			t.Fatalf("payout query still references dropped column %q:\n%s", forbidden, q)
 		}
@@ -85,9 +101,9 @@ func TestOvertimePayoutSummaryQueryUsesUsersFK(t *testing.T) {
 		"u.name",
 		"u.email",
 		"LEFT JOIN users.users u ON u.id = e.user_id",
-		"emp.net_monthly_salary_before_tax",
 		"hr_overtime.hr_overtime_user_settings us ON us.user_id = e.user_id",
-		"us.salary_basis",
+		"us.hourly_rate_expression",
+		"emp.gender",
 	} {
 		if !strings.Contains(q, want) {
 			t.Fatalf("payout query missing %q:\n%s", want, q)
