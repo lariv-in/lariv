@@ -36,10 +36,9 @@ func TestAccountantSidebar(t *testing.T) {
 	for _, want := range []string{
 		`href="/dashboard/hr/holidays" active`,
 		`href="/dashboard/hr/attendances"`,
-		`href="/dashboard/hr/leaves/applications"`,
+		`href="/dashboard/hr/leaves"`,
 		`href="/dashboard/hr/overtime/applications"`,
 		`<lariv-sidebar-menu-dropdown title="Calendar" open>`,
-		`<lariv-sidebar-menu-dropdown title="Leaves">`,
 		`<lariv-sidebar-menu-dropdown title="Overtime">`,
 		"Holidays",
 		"Attendance",
@@ -50,7 +49,7 @@ func TestAccountantSidebar(t *testing.T) {
 			t.Fatalf("sidebar missing %q\n%s", want, html)
 		}
 	}
-	for _, absent := range []string{">People<", ">Preferences<", "Approve leaves", "Approve overtime"} {
+	for _, absent := range []string{">People<", ">Preferences<", "Approve leaves", "Approve overtime", `<lariv-sidebar-menu-dropdown title="Leaves">`} {
 		if strings.Contains(html, absent) {
 			t.Fatalf("sidebar includes %q\n%s", absent, html)
 		}
@@ -70,11 +69,11 @@ func TestSuperuserSidebarKeepsAdminLinks(t *testing.T) {
 	app := hrRoleSidebarApp(t, func(context.Context) (int64, string, bool, bool) {
 		return 1, usersLib.RoleSuperuser, true, true
 	})
-	html := renderRoleSidebar(t, hr.Menu(app, "leave_applications"))
+	html := renderRoleSidebar(t, hr.Menu(app, "leaves"))
 	for _, want := range []string{
 		">People<",
 		">Preferences<",
-		`href="/dashboard/hr/leaves/applications" active`,
+		`href="/dashboard/hr/leaves" active`,
 		`href="/dashboard/hr/overtime/applications"`,
 	} {
 		if !strings.Contains(html, want) {
@@ -99,13 +98,10 @@ func TestManagerSeesApprovalLinks(t *testing.T) {
 	app.SetItem(hr.UserIsLeaveManagerFunc(func(context.Context, int64) (bool, error) {
 		return true, nil
 	}), hr.Namespace, "services", "user_is_leave_manager")
-	html := renderRoleSidebar(t, hr.Menu(app, "leaves_approved"))
+	html := renderRoleSidebar(t, hr.Menu(app, "leaves"))
 	for _, want := range []string{
-		`<lariv-sidebar-menu-dropdown title="Leaves" open>`,
+		`href="/dashboard/hr/leaves" active`,
 		`<lariv-sidebar-menu-dropdown title="Overtime">`,
-		`href="/dashboard/hr/leaves/applications"`,
-		`href="/dashboard/hr/leaves/approved" active`,
-		`href="/dashboard/hr/leaves/rejected"`,
 		`href="/dashboard/hr/overtime/applications"`,
 		`href="/dashboard/hr/overtime/approved"`,
 	} {

@@ -1,4 +1,5 @@
 import { fragmentFromResponse } from "./lariv-runtime.js";
+import { renderMath } from "./lariv-math.js";
 
 {
   const href = "https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap";
@@ -43,6 +44,7 @@ class LarivChat extends HTMLElement {
     const frag = tpl.content.cloneNode(true);
     this._transcript.insertBefore(frag, this._liveArea);
     tpl.remove();
+    renderMath(this._transcript);
     this.#scrollToBottom();
   }
 
@@ -182,6 +184,25 @@ class LarivChat extends HTMLElement {
   font-size: 0.875rem;
   line-height: 1.5;
 }
+.msg-assistant.msg-has-work {
+  padding-top: 0;
+}
+.msg-assistant.msg-work-only {
+  padding-bottom: 0;
+}
+.work-group {
+  font-size: 0.8125rem;
+  margin: 0;
+}
+.msg-assistant > .work-group:not(:last-child) {
+  margin-bottom: 0.25rem;
+}
+.work-group + .work-group,
+.msg-work-only + .work-group,
+.msg-work-only + .msg-has-work,
+.work-group + .msg-has-work {
+  margin-top: -0.25rem;
+}
 .chip {
   display: inline-flex;
   align-items: center;
@@ -225,7 +246,10 @@ class LarivChat extends HTMLElement {
 .llm-md pre code { white-space: inherit; word-break: inherit; }
 .llm-md code { overflow-wrap: anywhere; }
 .llm-md table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 0.375rem 0; box-sizing: border-box; }
-.llm-md th, .llm-md td { white-space: nowrap; }
+.llm-md th, .llm-md td { white-space: nowrap; border: 1px solid var(--lariv-color-4); padding: 0.25rem 0.5rem; }
+.llm-md .math.display { display: block; max-width: 100%; overflow-x: auto; overflow-y: hidden; margin: 0.5rem 0; }
+.llm-md .katex-display { margin: 0.5rem 0; overflow-x: auto; overflow-y: hidden; }
+.llm-md .katex { max-width: 100%; }
 </style>
 <div part="header" hidden>
   <div part="title"><slot name="title"></slot></div>
@@ -483,6 +507,7 @@ class LarivChat extends HTMLElement {
     }
     if (html) {
       this._liveBody.innerHTML = html;
+      renderMath(this._liveBody);
     } else if (text) {
       this._liveBody.textContent = text;
     }
@@ -502,8 +527,8 @@ class LarivChat extends HTMLElement {
   ensureWorkGroup() {
     if (this._workBody) return this._workBody;
     const details = document.createElement("details");
+    details.className = "work-group";
     details.open = true;
-    details.style.cssText = "font-size:0.8125rem;margin-bottom:0.25rem;";
     const summary = document.createElement("summary");
     summary.style.cssText = "cursor:pointer;font-size:0.75rem;opacity:0.7;";
     summary.textContent = "Work";
@@ -540,6 +565,7 @@ class LarivChat extends HTMLElement {
     }
     if (html) {
       this._thoughtBody.innerHTML = html;
+      renderMath(this._thoughtBody);
     } else {
       this._thoughtBody.textContent = text;
     }
@@ -582,6 +608,7 @@ class LarivChat extends HTMLElement {
       body.appendChild(custom);
       fragmentFromResponse(200, html).then(({ nodes }) => {
         custom.replaceChildren(...nodes);
+        renderMath(custom);
       });
     } else {
       const payloadStr = this.formatPayload(rawPayload);
@@ -640,6 +667,7 @@ class LarivChat extends HTMLElement {
       htmlBox.style.cssText = "padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-color-4);font-size:0.75rem;background:var(--lariv-color-2);";
       fragmentFromResponse(200, p.html).then(({ nodes }) => {
         htmlBox.replaceChildren(...nodes);
+        renderMath(htmlBox);
       });
       pre.hidden = true;
 
@@ -742,6 +770,7 @@ class LarivChat extends HTMLElement {
       htmlBox.style.cssText = "padding:0.375rem;border-radius:0.25rem;border:1px solid var(--lariv-color-4);font-size:0.75rem;background:var(--lariv-color-2);";
       fragmentFromResponse(200, p.html).then(({ nodes }) => {
         htmlBox.replaceChildren(...nodes);
+        renderMath(htmlBox);
       });
       argsPre.hidden = true;
       const toggle = document.createElement("button");

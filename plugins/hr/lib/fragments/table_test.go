@@ -93,3 +93,71 @@ func TestDataTableSortHeaders(t *testing.T) {
 		}
 	}
 }
+
+func TestDataTableDefaultColumns(t *testing.T) {
+	var buf bytes.Buffer
+	err := DataTable(DataTableView{
+		Title:          "People",
+		StorageKey:     "hr-people-employees",
+		DefaultColumns: "employee_code,name,email",
+		Action:         "/dashboard/hr/people",
+		Columns:        []string{"employee_code", "name", "mobile", "email"},
+		Enabled:        map[string]bool{"employee_code": true, "name": true, "email": true},
+		Page:           1,
+		PageSize:       12,
+		Pages:          1,
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`default-columns="employee_code,name,email"`,
+		`data-column="employee_code" checked`,
+		`data-column="name" checked`,
+		`data-column="email" checked`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing %q in %s", want, html)
+		}
+	}
+	if strings.Contains(html, `data-column="mobile" checked`) {
+		t.Fatalf("mobile column should not be checked by default: %s", html)
+	}
+}
+
+func TestDataTableBoolCells(t *testing.T) {
+	var buf bytes.Buffer
+	err := DataTable(DataTableView{
+		Title:   "People",
+		Action:  "/dashboard/hr/people",
+		Columns: []string{"name", "verified"},
+		Enabled: map[string]bool{"name": true, "verified": true},
+		Rows: [][]string{
+			{"Alice", ""},
+			{"Bob", ""},
+		},
+		BoolCells: []map[string]bool{
+			{"verified": true},
+			{"verified": false},
+		},
+		Page:     1,
+		PageSize: 12,
+		Pages:    1,
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`<lariv-field-checkbox checked></lariv-field-checkbox>`,
+		`<lariv-field-checkbox></lariv-field-checkbox>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing %q in %s", want, html)
+		}
+	}
+	if strings.Contains(html, `<span>true</span>`) || strings.Contains(html, `<span>false</span>`) {
+		t.Fatalf("verified boolean should not be rendered as string: %s", html)
+	}
+}

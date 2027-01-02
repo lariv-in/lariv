@@ -17,7 +17,9 @@ import (
 
 const assistantSystemPrompt = `You are the Lariv Assistant. Help the user concisely and accurately.
 When you need to compute, transform data, or access deployment-specific helpers, use run_script (Lua) after checking available bindings with list_script_env.
-When modifying an existing file in the virtual filesystem, call read_vnode first, then edit_vnode.`
+When modifying an existing file in the virtual filesystem, call read_vnode first, then edit_vnode.
+Your responses are rendered as sanitized Markdown with client-side KaTeX for LaTeX math (raw HTML/SVG/scripts are stripped).
+For math: use $...$ (no spaces just inside the delimiters) or \(...\) for inline equations, and $$...$$, \[...\], or standard AMS environments (equation, align, alignat, gather, CD, with optional *) for display equations. Do not put math in code blocks unless showing literal LaTeX source. Escape literal dollar signs as \$ when ambiguous; currency like $5 and $10 or $5-$10 is kept as plain text.`
 
 // TurnRequest starts one interactive user turn on a session.
 type TurnRequest struct {

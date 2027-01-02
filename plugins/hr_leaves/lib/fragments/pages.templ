@@ -98,9 +98,65 @@ type LeaveRow struct {
 	DeleteHref string
 }
 
+type LeaveSummaryCard struct {
+	Title   string
+	Value   string
+	Subtext string
+	Tone    string
+}
+
+func leaveSummaryCardStyle(tone string) string {
+	switch tone {
+	case "success":
+		return "padding:1rem;border-radius:.5rem;background:var(--lariv-success-1);color:var(--lariv-success-1-text);border:1px solid var(--lariv-success-3);display:flex;flex-direction:column;gap:.25rem;"
+	case "selection":
+		return "padding:1rem;border-radius:.5rem;background:var(--lariv-selection-1);color:var(--lariv-selection-1-text);border:1px solid var(--lariv-selection-3);display:flex;flex-direction:column;gap:.25rem;"
+	default:
+		return "padding:1rem;border-radius:.5rem;background:var(--lariv-color-1);color:var(--lariv-color-1-text);border:1px solid var(--lariv-color-3);display:flex;flex-direction:column;gap:.25rem;"
+	}
+}
+
+type LeavesOverviewView struct {
+	Title        string
+	Notice       string
+	SummaryCards []LeaveSummaryCard
+	Pending      LeaveListView
+	Approved     LeaveListView
+	Rejected     LeaveListView
+	Journal      LeaveJournalListView
+}
+
+templ LeavesOverview(v LeavesOverviewView) {
+	<lariv-container-column style="gap:1rem;">
+		<lariv-field-title label={ v.Title }></lariv-field-title>
+		if v.Notice != "" {
+			<div style="padding:.6rem .9rem;border-radius:.375rem;background:var(--lariv-selection-1);color:var(--lariv-selection-1-text);border:1px solid var(--lariv-selection-4);font-size:.875rem;">{ v.Notice }</div>
+		}
+		if len(v.SummaryCards) > 0 {
+			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.75rem;">
+				for _, card := range v.SummaryCards {
+					<div style={ leaveSummaryCardStyle(card.Tone) }>
+						<span style="font-size:.75rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;">{ card.Title }</span>
+						<span style="font-size:1.75rem;font-weight:700;line-height:1.15;">{ card.Value }</span>
+						if card.Subtext != "" {
+							<span style="font-size:.8125rem;font-style:italic;">{ card.Subtext }</span>
+						}
+					</div>
+				}
+			</div>
+		}
+		@LeaveListTable(v.Pending)
+		@LeaveListTable(v.Approved)
+		@LeaveListTable(v.Rejected)
+		@LeaveJournalTable(v.Journal)
+	</lariv-container-column>
+}
+
 type LeaveListView struct {
 	Title      string
+	TableKey   string
 	StorageKey string
+	EmptyText  string
 	Tabs       []TabLink
 	Rows       []LeaveRow
 	Query      string
@@ -115,50 +171,64 @@ type LeaveListView struct {
 	NextHref   string
 }
 
+func leaveListEmptyText(v LeaveListView) string {
+	if v.EmptyText != "" {
+		return v.EmptyText
+	}
+	return "No leave applications yet."
+}
+
 templ LeaveList(v LeaveListView) {
 	<lariv-container-column>
-		<lariv-form method="QUERY" action={ v.Action }>
-			<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
-			if v.Error != "" {
-				<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
-			}
-			<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } page-size={ webcomponents.PageSizeText(v.PageSize) }>
-				<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search leaves"></lariv-codemirror-singleline>
-				<lariv-table-enabled-columns slot="actions"><button type="button" data-reset>Reset</button></lariv-table-enabled-columns>
-				if v.CreateHref != "" {
-					<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" shape="square" size="sm" variant="plain" aria-label="New leave"></lariv-button-modal>
-				}
-				<div slot="displays" data-view="list">
-					<lariv-table-list-content>
-						<lariv-table-row header>
-							<span>ID</span><span>User</span><span>Date</span><span>Type</span><span>Status</span>
-						</lariv-table-row>
-						for _, row := range v.Rows {
-							<lariv-table-row href={ row.Href }>
-								<span>{ row.ID }</span><span>{ row.UserName }</span><span>{ row.Date }</span><span>{ row.LeaveType }</span><span>{ row.Status }</span>
-								if row.EditHref != "" || row.DeleteHref != "" {
-									<div slot="context-menu">
-										if row.EditHref != "" {
-											<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
-										}
-										if row.DeleteHref != "" {
-											<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
-										}
-									</div>
-								}
-							</lariv-table-row>
-						}
-					</lariv-table-list-content>
-					if len(v.Rows) == 0 {
-						<lariv-field-subtitle>No leave applications yet.</lariv-field-subtitle>
-					}
-				</div>
-				if v.Pages > 1 {
-					@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
-				}
-			</lariv-table>
-		</lariv-form>
+		@LeaveListTable(v)
 	</lariv-container-column>
+}
+
+templ LeaveListTable(v LeaveListView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		if v.TableKey != "" {
+			<lariv-input-text slot="inputs" name="table" value={ v.TableKey } hidden></lariv-input-text>
+		}
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } page-size={ webcomponents.PageSizeText(v.PageSize) }>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search leaves"></lariv-codemirror-singleline>
+			<lariv-table-enabled-columns slot="actions"><button type="button" data-reset>Reset</button></lariv-table-enabled-columns>
+			if v.CreateHref != "" {
+				<lariv-button-modal slot="actions" href={ v.CreateHref } icon="plus" shape="square" size="sm" variant="plain" aria-label="New leave"></lariv-button-modal>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						<span>ID</span><span>User</span><span>Date</span><span>Type</span><span>Status</span>
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						<lariv-table-row href={ row.Href }>
+							<span>{ row.ID }</span><span>{ row.UserName }</span><span>{ row.Date }</span><span>{ row.LeaveType }</span><span>{ row.Status }</span>
+							if row.EditHref != "" || row.DeleteHref != "" {
+								<div slot="context-menu">
+									if row.EditHref != "" {
+										<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+									}
+									if row.DeleteHref != "" {
+										<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+									}
+								</div>
+							}
+						</lariv-table-row>
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>{ leaveListEmptyText(v) }</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+			}
+		</lariv-table>
+	</lariv-form>
 }
 
 type LeaveDetailView struct {
@@ -438,6 +508,7 @@ type LeaveJournalRow struct {
 
 type LeaveJournalListView struct {
 	Title             string
+	TableKey          string
 	StorageKey        string
 	EmployeeName      string
 	ShowUser          bool
@@ -465,7 +536,7 @@ templ LeaveJournalList(v LeaveJournalListView) {
 				}
 			</lariv-detail-header>
 			if v.Notice != "" {
-				<div style="padding:.6rem .9rem;border-radius:.375rem;background:var(--lariv-selection-1);border:1px solid var(--lariv-selection-4);font-size:.875rem;">{ v.Notice }</div>
+				<div style="padding:.6rem .9rem;border-radius:.375rem;background:var(--lariv-selection-1);color:var(--lariv-selection-1-text);border:1px solid var(--lariv-selection-4);font-size:.875rem;">{ v.Notice }</div>
 			}
 			<lariv-detail>
 				<lariv-container-column>
@@ -473,90 +544,97 @@ templ LeaveJournalList(v LeaveJournalListView) {
 				</lariv-container-column>
 			</lariv-detail>
 		} else if v.Notice != "" {
-			<div style="padding:.6rem .9rem;border-radius:.375rem;background:var(--lariv-selection-1);border:1px solid var(--lariv-selection-4);font-size:.875rem;">{ v.Notice }</div>
+			<div style="padding:.6rem .9rem;border-radius:.375rem;background:var(--lariv-selection-1);color:var(--lariv-selection-1-text);border:1px solid var(--lariv-selection-4);font-size:.875rem;">{ v.Notice }</div>
 		}
-		<lariv-form method="QUERY" action={ v.Action }>
-			<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
-			if v.Error != "" {
-				<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
-			}
-			<lariv-table slot="body" title={ v.Title } views="list" view="list" storage-key={ v.StorageKey } page-size={ webcomponents.PageSizeText(v.PageSize) }>
-				<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search leave journal"></lariv-codemirror-singleline>
-				<lariv-table-enabled-columns slot="actions"><button type="button" data-reset>Reset</button></lariv-table-enabled-columns>
-				if v.EmployeeName == "" && v.CanMutate && v.RecalculateAction != "" {
-					<lariv-button-post slot="actions" href={ v.RecalculateAction } label="Recalculate" icon="refresh" variant="primary" fit></lariv-button-post>
-				}
-				<div slot="displays" data-view="list">
-					<lariv-table-list-content>
-						<lariv-table-row header>
-							<span>ID</span>
-							<span>Date</span>
-							if v.ShowUser {
-								<span>Employee</span>
-							}
-							<span>Type</span>
-							<span>Amount</span>
-							<span>Note</span>
-							<span>Application</span>
-						</lariv-table-row>
-						for _, row := range v.Rows {
-							if row.Href != "" {
-								<lariv-table-row href={ row.Href }>
-									<span>{ row.ID }</span>
-									<span>{ row.DateTime }</span>
-									if v.ShowUser {
-										<span>{ row.UserName }</span>
-									}
-									<span>{ row.LeaveType }</span>
-									<span>{ row.Amount }</span>
-									<span>{ row.Note }</span>
-									<span>{ row.ApplicationText }</span>
-									if row.EditHref != "" || row.DeleteHref != "" {
-										<div slot="context-menu">
-											if row.EditHref != "" {
-												<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
-											}
-											if row.DeleteHref != "" {
-												<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
-											}
-										</div>
-									}
-								</lariv-table-row>
-							} else {
-								<lariv-table-row static>
-									<span>{ row.ID }</span>
-									<span>{ row.DateTime }</span>
-									if v.ShowUser {
-										<span>{ row.UserName }</span>
-									}
-									<span>{ row.LeaveType }</span>
-									<span>{ row.Amount }</span>
-									<span>{ row.Note }</span>
-									<span>{ row.ApplicationText }</span>
-									if row.EditHref != "" || row.DeleteHref != "" {
-										<div slot="context-menu">
-											if row.EditHref != "" {
-												<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
-											}
-											if row.DeleteHref != "" {
-												<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
-											}
-										</div>
-									}
-								</lariv-table-row>
-							}
-						}
-					</lariv-table-list-content>
-					if len(v.Rows) == 0 {
-						<lariv-field-subtitle>No leave journal entries yet.</lariv-field-subtitle>
-					}
-				</div>
-				if v.Pages > 1 {
-					@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
-				}
-			</lariv-table>
-		</lariv-form>
+		@LeaveJournalTable(v)
 	</lariv-container-column>
+}
+
+templ LeaveJournalTable(v LeaveJournalListView) {
+	<lariv-form method="QUERY" action={ v.Action }>
+		if v.TableKey != "" {
+			<lariv-input-text slot="inputs" name="table" value={ v.TableKey } hidden></lariv-input-text>
+		}
+		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
+		if v.Error != "" {
+			<lariv-container-error slot="inputs" message={ v.Error }></lariv-container-error>
+		}
+		<lariv-table slot="body" title={ v.Title } views="list" view="list" storage-key={ v.StorageKey } page-size={ webcomponents.PageSizeText(v.PageSize) }>
+			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Search leave journal"></lariv-codemirror-singleline>
+			<lariv-table-enabled-columns slot="actions"><button type="button" data-reset>Reset</button></lariv-table-enabled-columns>
+			if v.EmployeeName == "" && v.CanMutate && v.RecalculateAction != "" {
+				<lariv-button-post slot="actions" href={ v.RecalculateAction } label="Recalculate" icon="refresh" variant="primary" fit></lariv-button-post>
+			}
+			<div slot="displays" data-view="list">
+				<lariv-table-list-content>
+					<lariv-table-row header>
+						<span>ID</span>
+						<span>Date</span>
+						if v.ShowUser {
+							<span>Employee</span>
+						}
+						<span>Type</span>
+						<span>Amount</span>
+						<span>Note</span>
+						<span>Application</span>
+					</lariv-table-row>
+					for _, row := range v.Rows {
+						if row.Href != "" {
+							<lariv-table-row href={ row.Href }>
+								<span>{ row.ID }</span>
+								<span>{ row.DateTime }</span>
+								if v.ShowUser {
+									<span>{ row.UserName }</span>
+								}
+								<span>{ row.LeaveType }</span>
+								<span>{ row.Amount }</span>
+								<span>{ row.Note }</span>
+								<span>{ row.ApplicationText }</span>
+								if row.EditHref != "" || row.DeleteHref != "" {
+									<div slot="context-menu">
+										if row.EditHref != "" {
+											<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+										}
+										if row.DeleteHref != "" {
+											<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+										}
+									</div>
+								}
+							</lariv-table-row>
+						} else {
+							<lariv-table-row static>
+								<span>{ row.ID }</span>
+								<span>{ row.DateTime }</span>
+								if v.ShowUser {
+									<span>{ row.UserName }</span>
+								}
+								<span>{ row.LeaveType }</span>
+								<span>{ row.Amount }</span>
+								<span>{ row.Note }</span>
+								<span>{ row.ApplicationText }</span>
+								if row.EditHref != "" || row.DeleteHref != "" {
+									<div slot="context-menu">
+										if row.EditHref != "" {
+											<lariv-button-modal href={ row.EditHref } label="Edit" variant="plain"></lariv-button-modal>
+										}
+										if row.DeleteHref != "" {
+											<lariv-button-modal href={ row.DeleteHref } label="Delete" variant="error"></lariv-button-modal>
+										}
+									</div>
+								}
+							</lariv-table-row>
+						}
+					}
+				</lariv-table-list-content>
+				if len(v.Rows) == 0 {
+					<lariv-field-subtitle>No leave journal entries yet.</lariv-field-subtitle>
+				}
+			</div>
+			if v.Pages > 1 {
+				@webcomponents.Pagination(v.Page, v.Pages, v.PrevHref, v.NextHref)
+			}
+		</lariv-table>
+	</lariv-form>
 }
 
 type LeaveJournalEditView struct {

@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lariv-in/lariv/core"
 	financecommon "github.com/lariv-in/lariv/plugins/finance_common/lib"
+	formula "github.com/lariv-in/lariv/plugins/lariv_formula/lib"
 	customer "github.com/lariv-in/lariv/plugins/transacting_party/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
 	"github.com/xuri/excelize/v2"
@@ -17,6 +19,7 @@ import (
 type exportInvoiceRow struct {
 	Number           string
 	Customer         string
+	CustomerGSTIN    string
 	Date             string
 	DeliveryDate     string
 	References       string
@@ -50,25 +53,53 @@ func buildPostedInvoicesXLSX(ctx context.Context, app *core.App, pool *pgxpool.P
 	if err != nil {
 		return nil, err
 	}
-	return writePostedInvoicesWorkbook(invoices, lines)
+	cf := defaultCurrencyFormat(ctx, app)
+	return writePostedInvoicesWorkbook(invoices, lines, cf.MinorUnit)
 }
 
-func writePostedInvoicesWorkbook(invoices []exportInvoiceRow, lines []exportLineRow) ([]byte, error) {
+func amountNumFormat(minorUnit int) string {
+	places := min(max(minorUnit, 0), formula.Scale)
+	if places == 0 {
+		return "#,##0"
+	}
+	return "#,##0." + strings.Repeat("0", places)
+}
+
+func parseExportAmount(raw string) (float64, bool) {
+	d, err := formula.ParseDecimal(raw)
+	if err != nil {
+		return 0, false
+	}
+	return d.Float64(), true
+}
+
+func writePostedInvoicesWorkbook(invoices []exportInvoiceRow, lines []exportLineRow, minorUnit int) ([]byte, error) {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
 	_ = f.SetSheetName("Sheet1", "Invoices")
-	writeExportSheet(f, "Invoices",
-		[]string{"Number", "Transacting party", "Date", "Delivery Date", "References", "Payment Ref", "Bank Account", "Remarks", "Total"},
+	amtFmt := amountNumFormat(minorUnit)
+	amountStyle, err := f.NewStyle(&excelize.Style{CustomNumFmt: &amtFmt})
+	if err != nil {
+		return nil, err
+	}
+	if err := writeExportSheet(f, "Invoices",
+		[]string{"Number", "Transacting party", "Customer GSTIN", "Date", "Delivery Date", "References", "Payment Ref", "Bank Account", "Remarks", "Total"},
 		func(r exportInvoiceRow) []string {
-			return []string{r.Number, r.Customer, r.Date, r.DeliveryDate, r.References, r.PaymentReference, r.BankAccount, r.Remarks, r.Total}
-		}, invoices)
+			return []string{r.Number, r.Customer, r.CustomerGSTIN, r.Date, r.DeliveryDate, r.References, r.PaymentReference, r.BankAccount, r.Remarks, r.Total}
+		}, invoices, amountStyle, 9); err != nil {
+		return nil, err
+	}
 
-	f.NewSheet("Lines")
-	writeExportSheet(f, "Lines",
+	if _, err := f.NewSheet("Lines"); err != nil {
+		return nil, err
+	}
+	if err := writeExportSheet(f, "Lines",
 		[]string{"Invoice Number", "Product", "HSN/SAC", "Quantity", "Quantity Kind", "Quantity Unit", "Rate", "Pre-tax Amount", "Remarks"},
 		func(r exportLineRow) []string {
 			return []string{r.InvoiceNumber, r.Product, r.HSN, r.Quantity, r.QtyKind, r.QtyUnit, r.Rate, r.PreTax, r.Remarks}
-		}, lines)
+		}, lines, amountStyle, 6, 7); err != nil {
+		return nil, err
+	}
 
 	var buf bytes.Buffer
 	if err := f.Write(&buf); err != nil {
@@ -77,17 +108,37 @@ func writePostedInvoicesWorkbook(invoices []exportInvoiceRow, lines []exportLine
 	return buf.Bytes(), nil
 }
 
-func writeExportSheet[T any](f *excelize.File, sheet string, headers []string, values func(T) []string, rows []T) {
+func writeExportSheet[T any](f *excelize.File, sheet string, headers []string, values func(T) []string, rows []T, amountStyle int, amountCols ...int) error {
+	isAmountCol := make(map[int]bool, len(amountCols))
+	for _, c := range amountCols {
+		isAmountCol[c] = true
+	}
 	for i, h := range headers {
 		cell, _ := excelize.CoordinatesToCellName(i+1, 1)
-		_ = f.SetCellValue(sheet, cell, h)
+		if err := f.SetCellValue(sheet, cell, h); err != nil {
+			return err
+		}
 	}
 	for idx, row := range rows {
 		for i, v := range values(row) {
 			cell, _ := excelize.CoordinatesToCellName(i+1, idx+2)
-			_ = f.SetCellValue(sheet, cell, v)
+			if isAmountCol[i] {
+				if num, ok := parseExportAmount(v); ok {
+					if err := f.SetCellValue(sheet, cell, num); err != nil {
+						return err
+					}
+					if err := f.SetCellStyle(sheet, cell, cell, amountStyle); err != nil {
+						return err
+					}
+					continue
+				}
+			}
+			if err := f.SetCellValue(sheet, cell, v); err != nil {
+				return err
+			}
 		}
 	}
+	return nil
 }
 
 func loadPostedInvoicesForExport(ctx context.Context, app *core.App, pool *pgxpool.Pool, start, end *time.Time) ([]exportInvoiceRow, error) {
@@ -95,11 +146,15 @@ func loadPostedInvoicesForExport(ctx context.Context, app *core.App, pool *pgxpo
 		"finance_invoices.posted_invoice_lines", "posted_invoice_id",
 		"finance_invoices.posted_invoice_line_taxes", "posted_invoice_line_id",
 		"finance_invoices.posted_invoice_taxes", "posted_invoice_id")
-	q := fmt.Sprintf(`SELECT p.id, p.number, p.transacting_party_id, p.datetime, p.delivery_date,
+	q := fmt.Sprintf(`SELECT p.id, p.number, p.transacting_party_id,
+		COALESCE(MAX(CASE WHEN COALESCE(tp.is_individual, true) THEN '' ELSE COALESCE(co.gstin, '') END), ''),
+		p.datetime, p.delivery_date,
 		COALESCE(p."references", '[]'::jsonb), COALESCE(p.payment_reference, ''),
 		MAX(COALESCE(ba.name, '')), MAX(COALESCE(ba.account_number, '')), MAX(COALESCE(bk.bank_name, '')),
 		COALESCE(p.remarks, ''), %s
 		FROM finance_invoices.posted_invoices p
+		LEFT JOIN transacting_party.transacting_parties tp ON tp.id = p.transacting_party_id
+		LEFT JOIN companies.companies co ON co.id = tp.company_id
 		LEFT JOIN finance_invoices.posted_invoice_lines l ON l.posted_invoice_id = p.id
 		LEFT JOIN bank_accounts.bank_accounts ba ON ba.id = p.bank_account_id LEFT JOIN bank_accounts.banks bk ON bk.ifsc = ba.ifsc_code
 		WHERE NOT EXISTS (SELECT 1 FROM finance_invoices.cancelled_invoices c WHERE c.posted_invoice_id = p.id)
@@ -114,12 +169,12 @@ func loadPostedInvoicesForExport(ctx context.Context, app *core.App, pool *pgxpo
 	var out []exportInvoiceRow
 	for rows.Next() {
 		var id, cid int64
-		var number, payRef, remarks, total string
+		var number, gstin, payRef, remarks, total string
 		var refs [][2]string
 		var dt time.Time
 		var deliveryDate *time.Time
 		var baName, baNum, baBank string
-		if err := rows.Scan(&id, &number, &cid, &dt, &deliveryDate, &refs, &payRef, &baName, &baNum, &baBank, &remarks, &total); err != nil {
+		if err := rows.Scan(&id, &number, &cid, &gstin, &dt, &deliveryDate, &refs, &payRef, &baName, &baNum, &baBank, &remarks, &total); err != nil {
 			return nil, err
 		}
 		deliveryStr := ""
@@ -129,6 +184,7 @@ func loadPostedInvoicesForExport(ctx context.Context, app *core.App, pool *pgxpo
 		out = append(out, exportInvoiceRow{
 			Number:           number,
 			Customer:         transactingPartyLabelCtx(app, ctx, cid),
+			CustomerGSTIN:    strings.TrimSpace(gstin),
 			Date:             dt.In(usersLib.Location(app, ctx)).Format("2006-01-02"),
 			DeliveryDate:     deliveryStr,
 			References:       financecommon.FormatReferences(refs),

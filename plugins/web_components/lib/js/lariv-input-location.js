@@ -456,7 +456,7 @@ button:disabled { opacity: 0.5; cursor: default; }
           borderRadius: "9999px",
           background: "var(--lariv-selection-4)",
           border: "2px solid var(--lariv-color-0)",
-          boxShadow: "0 0 0 1px var(--lariv-selection-8)",
+          outline: "1px solid var(--lariv-selection-8)",
           cursor: "ew-resize",
         });
         const marker = new lib.Marker({ element: el, draggable: true }).setLngLat(edge).addTo(map);

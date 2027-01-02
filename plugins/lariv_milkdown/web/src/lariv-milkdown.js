@@ -60,8 +60,6 @@ label[part="label"]:empty { display: none; }
   border-radius: 0.25rem;
   background: var(--lariv-color-0);
   color: var(--lariv-color-0-text);
-  box-shadow: 0 1px 0 var(--lariv-color-1) inset,
-              0 -1px 0 color-mix(in oklab, var(--lariv-color-0) 10%, transparent) inset;
 }
 [part="control"]:focus-within {
   outline: 2px solid var(--lariv-selection-4);
@@ -76,6 +74,10 @@ label[part="label"]:empty { display: none; }
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
+}
+[part="editor"] .milkdown-theme-nord.prose table,
+[part="editor"] .milkdown-theme-nord img {
+  box-shadow: none;
 }
 [part="editor"] .ProseMirror {
   flex: 1 1 auto;

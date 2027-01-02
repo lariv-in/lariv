@@ -19,7 +19,7 @@ class LarivModal extends HTMLElement {
     if (this.shadowRoot.childElementCount > 0) return;
     this.shadowRoot.innerHTML = `<style>
 :host { display: block; font-family: Satoshi, sans-serif; }
-[part="dialog"] { box-sizing: border-box; width: min(56rem, calc(100vw - 2rem)); max-width: calc(100vw - 2rem); max-height: calc(100dvh - 2rem); margin: auto; overflow: auto; border: 1px solid var(--lariv-color-2); border-radius: 1rem; padding: 1.5rem; background: var(--lariv-color-1); color: var(--lariv-color-0-text); box-shadow: 0 25px 50px color-mix(in oklab, var(--lariv-color-20) 25%, transparent); }
+[part="dialog"] { box-sizing: border-box; width: min(56rem, calc(100vw - 2rem)); max-width: calc(100vw - 2rem); max-height: calc(100dvh - 2rem); margin: auto; overflow: auto; border: 1px solid var(--lariv-color-2); border-radius: 1rem; padding: 1.5rem; background: var(--lariv-color-1); color: var(--lariv-color-0-text); }
 [part="dialog"]::backdrop { background: color-mix(in oklab, var(--lariv-color-20) 40%, transparent); }
 [part="close"] { position: absolute; top: 0.75rem; right: 0.75rem; width: 2rem; height: 2rem; padding: 0; border-radius: 9999px; border: 1px solid var(--lariv-danger-4); background: transparent; color: inherit; font-weight: 700; cursor: pointer; font-size: 1.25rem; line-height: 1; }
 [part="close"]:hover { background: var(--lariv-color-1); }

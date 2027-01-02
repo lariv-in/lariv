@@ -35,14 +35,8 @@ var routes = []struct {
 	h                  func(*core.App, http.ResponseWriter, *http.Request)
 	allow              string
 }{
-	{"applications", http.MethodGet, "/dashboard/hr/leaves/applications", applications, "hr_leaves.view"},
-	{"applications_query", httplib.MethodQuery, "/dashboard/hr/leaves/applications", applications, "hr_leaves.view"},
-	{"approved", http.MethodGet, "/dashboard/hr/leaves/approved", approved, "hr_leaves.view"},
-	{"approved_query", httplib.MethodQuery, "/dashboard/hr/leaves/approved", approved, "hr_leaves.view"},
-	{"rejected", http.MethodGet, "/dashboard/hr/leaves/rejected", rejected, "hr_leaves.view"},
-	{"rejected_query", httplib.MethodQuery, "/dashboard/hr/leaves/rejected", rejected, "hr_leaves.view"},
-	{"journal", http.MethodGet, "/dashboard/hr/leaves/journal", journalList, "hr_leaves.view"},
-	{"journal_query", httplib.MethodQuery, "/dashboard/hr/leaves/journal", journalList, "hr_leaves.view"},
+	{"leaves", http.MethodGet, "/dashboard/hr/leaves", leavesOverview, "hr_leaves.view"},
+	{"leaves_query", httplib.MethodQuery, "/dashboard/hr/leaves", leavesOverview, "hr_leaves.view"},
 	{"journal_recalculate", http.MethodPost, "/dashboard/hr/leaves/journal/recalculate", journalRecalculate, "hr_leaves.mutate"},
 	{"journal_edit", http.MethodGet, "/dashboard/hr/leaves/journal/{id}/edit", journalEditForm, "hr_leaves.mutate"},
 	{"journal_edit_submit", http.MethodPost, "/dashboard/hr/leaves/journal/{id}/edit", journalEditSubmit, "hr_leaves.mutate"},
@@ -130,17 +124,8 @@ func Install(app *core.App) error {
 	_ = usersLib.SetAllowlist(app, AllowView, []string{})
 	_ = usersLib.SetAllowlist(app, AllowMutate, []string{})
 	app.SetItem(hr.SidebarItem{
-		Key: "leave_applications", Section: "leaves", Label: "Leave Applications", URL: routePath(app, "applications"), Order: 50, Icon: "calendar", Allow: AllowView,
-	}, "hr", "sidebar_items", "leave_applications")
-	app.SetItem(hr.SidebarItem{
-		Key: "leaves_approved", Section: "leaves", Label: "Leaves Approved", URL: routePath(app, "approved"), Order: 51, Icon: "check", Allow: AllowView,
-	}, "hr", "sidebar_items", "leaves_approved")
-	app.SetItem(hr.SidebarItem{
-		Key: "leaves_rejected", Section: "leaves", Label: "Leaves Rejected", URL: routePath(app, "rejected"), Order: 52, Icon: "x", Allow: AllowView,
-	}, "hr", "sidebar_items", "leaves_rejected")
-	app.SetItem(hr.SidebarItem{
-		Key: "leave_journal", Section: "leaves", Label: "Leave Journal", URL: routePath(app, "journal"), Order: 53, Icon: "list", Allow: AllowView,
-	}, "hr", "sidebar_items", "leave_journal")
+		Key: "leaves", Section: "leaves", Label: "Leaves", URL: routePath(app, "leaves"), Order: 50, Icon: "calendar", Allow: AllowView,
+	}, "hr", "sidebar_items", "leaves")
 	hr.RegisterEmployeeDetailLink(app, hr.EmployeeDetailLink{
 		Key:   "leave_allocations",
 		Title: "Leave Allocation",
@@ -159,7 +144,7 @@ func Install(app *core.App) error {
 	})
 	apps, ok := app.GetItem[*map[string]any]("dashboard", "apps")
 	if ok && apps != nil {
-		k, _ := httplib.Key(app, routeOwner, "applications")
+		k, _ := httplib.Key(app, routeOwner, "leaves")
 		(*apps)["p_hr_leaves"] = dashboard.AppTile{Key: "p_hr_leaves", VerboseName: "Leaves", Route: k, Icon: "calendar", Type: dashboard.PluginTypeAddon, Roles: []string{}}
 	}
 	httplib.RegisterServeStartup(app, func(a *core.App) error {

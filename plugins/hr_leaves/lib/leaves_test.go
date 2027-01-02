@@ -523,8 +523,35 @@ func TestFormatSignedDaysAndLeaveMenu(t *testing.T) {
 	if got := formatSignedDays(0); got != "0" {
 		t.Fatalf("got %q, want 0", got)
 	}
-	if got := leaveMenu("/dashboard/hr/leaves/journal"); got != "leave_journal" {
-		t.Fatalf("got %q, want leave_journal", got)
+	if got := leaveMenu("/dashboard/hr/leaves/journal"); got != "leaves" {
+		t.Fatalf("got %q, want leaves", got)
+	}
+}
+
+func TestBuildLeaveSummaryCards(t *testing.T) {
+	cards := buildLeaveSummaryCards([]LeaveBalanceSummary{
+		{Code: LeaveCasual, Name: "Casual", IsPaid: true, Earned: 6, Used: 2, Balance: 4},
+		{Code: LeaveSick, Name: "Sick", IsPaid: true, Earned: 3, Used: 0.5, Balance: 2.5},
+		{Code: LeaveLWP, Name: "Leave Without Pay (LWP)", IsPaid: false, Earned: 0, Used: 1, Balance: -1},
+	})
+	if len(cards) != 5 {
+		t.Fatalf("got %d cards, want 5", len(cards))
+	}
+	// Total Available sums paid balances only (4 + 2.5 = 6.5), excluding LWP (-1).
+	if cards[0].Title != "Total Available" || cards[0].Value != "6.5" || cards[0].Subtext != "Earned: 9" || cards[0].Tone != "success" {
+		t.Fatalf("total available card = %+v", cards[0])
+	}
+	// Total Used sums all used days (2 + 0.5 + 1 = 3.5) and breaks out paid vs LWP.
+	if cards[1].Title != "Total Used" || cards[1].Value != "3.5" || cards[1].Subtext != "Paid: 2.5 · LWP: 1" || cards[1].Tone != "selection" {
+		t.Fatalf("total used card = %+v", cards[1])
+	}
+	// Paid leave type card shows available balance + used/earned.
+	if cards[2].Title != "Casual" || cards[2].Value != "4" || cards[2].Subtext != "Used: 2 · Earned: 6" {
+		t.Fatalf("casual card = %+v", cards[2])
+	}
+	// LWP card shows used count as unpaid/unlimited.
+	if cards[4].Title != "Leave Without Pay (LWP)" || cards[4].Value != "1" || cards[4].Subtext != "Used · Unpaid (Unlimited)" {
+		t.Fatalf("lwp card = %+v", cards[4])
 	}
 }
 
@@ -547,8 +574,11 @@ func TestParseJournalAmountAndSafeRedirect(t *testing.T) {
 	if got := safeJournalRedirect(nil, "/dashboard/hr/leaves/employees/3/journal"); got != "/dashboard/hr/leaves/employees/3/journal" {
 		t.Fatalf("unexpected safe redirect: %q", got)
 	}
-	if got := safeJournalRedirect(nil, "https://evil.example/steal"); got != "/dashboard/hr/leaves/journal" {
+	if got := safeJournalRedirect(nil, "https://evil.example/steal"); got != "/dashboard/hr/leaves" {
 		t.Fatalf("expected unsafe external URL to fall back, got %q", got)
+	}
+	if got := safeJournalRedirect(nil, "/dashboard/hr/leaves"); got != "/dashboard/hr/leaves" {
+		t.Fatalf("unexpected leaves redirect: %q", got)
 	}
 	codes := allocatableLeaveTypeCodes()
 	if len(codes) != 3 || codes[0] != LeaveCasual || codes[1] != LeaveSick || codes[2] != LeavePrivilege {

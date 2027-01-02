@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -130,27 +131,193 @@ func actorMayApprove(ctx context.Context, pool *pgxpool.Pool, actorID int64, isS
 	return *mgr == actorID
 }
 
-func applications(app *core.App, w http.ResponseWriter, r *http.Request) {
-	renderLeavesList(app, w, r, "applications", "Leave Applications", path(app, "applications", 0))
+func buildLeaveSummaryCards(balances []LeaveBalanceSummary) []fragments.LeaveSummaryCard {
+	var totalEarned, totalUsed, paidUsed, lwpUsed, totalAvailable float64
+	for _, b := range balances {
+		totalUsed += b.Used
+		if b.IsPaid {
+			totalEarned += b.Earned
+			paidUsed += b.Used
+			totalAvailable += b.Balance
+		} else {
+			lwpUsed += b.Used
+		}
+	}
+	usedSubtext := "Paid leaves"
+	if lwpUsed > 1e-9 {
+		usedSubtext = fmt.Sprintf("Paid: %s · LWP: %s", formatDays(paidUsed), formatDays(lwpUsed))
+	}
+	cards := make([]fragments.LeaveSummaryCard, 0, len(balances)+2)
+	cards = append(cards,
+		fragments.LeaveSummaryCard{
+			Title:   "Total Available",
+			Value:   formatDays(totalAvailable),
+			Subtext: fmt.Sprintf("Earned: %s", formatDays(totalEarned)),
+			Tone:    "success",
+		},
+		fragments.LeaveSummaryCard{
+			Title:   "Total Used",
+			Value:   formatDays(totalUsed),
+			Subtext: usedSubtext,
+			Tone:    "selection",
+		},
+	)
+	for _, b := range balances {
+		if b.IsPaid {
+			cards = append(cards, fragments.LeaveSummaryCard{
+				Title:   b.Name,
+				Value:   formatDays(b.Balance),
+				Subtext: fmt.Sprintf("Used: %s · Earned: %s", formatDays(b.Used), formatDays(b.Earned)),
+				Tone:    "default",
+			})
+		} else {
+			cards = append(cards, fragments.LeaveSummaryCard{
+				Title:   b.Name,
+				Value:   formatDays(b.Used),
+				Subtext: "Used · Unpaid (Unlimited)",
+				Tone:    "default",
+			})
+		}
+	}
+	return cards
 }
 
-func approved(app *core.App, w http.ResponseWriter, r *http.Request) {
-	renderLeavesList(app, w, r, "approved", "Leaves Approved", path(app, "approved", 0))
-}
-
-func rejected(app *core.App, w http.ResponseWriter, r *http.Request) {
-	renderLeavesList(app, w, r, "rejected", "Leaves Rejected", path(app, "rejected", 0))
-}
-
-func renderLeavesList(app *core.App, w http.ResponseWriter, r *http.Request, mode, title, action string) {
+func leavesOverview(app *core.App, w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	pool, err := poolOf(app)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return
 	}
+	actor, ok := hr.CurrentActor(app, ctx)
+	if !ok {
+		http.Error(w, "unauthenticated", http.StatusUnauthorized)
+		return
+	}
+	actorID := actor.UserID
+	isSuper := actor.Superuser
+	leavesPath := path(app, "leaves", 0)
+	var journalScope *int64
+	if !isSuper && !hr.Allowed(app, hr.AllowHrPeopleView, actor.Role) {
+		journalScope = &actorID
+	}
+
 	vals := requestValues(r)
+	tableKey := strings.TrimSpace(vals.Get("table"))
+	if tableKey != "" && (r.Method == httplib.MethodQuery || (httplib.IsPartial(r) && !httplib.IsNav(r))) {
+		switch tableKey {
+		case "pending":
+			v, err := buildLeavesListView(ctx, app, pool, actorID, isSuper, "pending", "Pending Applications", "No pending leave applications.", leavesPath, vals)
+			if err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			v.TableKey = "pending"
+			v.CreateHref = path(app, "create", 0)
+			renderPage(app, w, r, http.StatusOK, fragments.Page{Title: "Leaves", Main: fragments.LeaveListTable(v)})
+			return
+		case "approved":
+			v, err := buildLeavesListView(ctx, app, pool, actorID, isSuper, "approved", "Leaves Approved", "No approved leaves.", leavesPath, vals)
+			if err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			v.TableKey = "approved"
+			renderPage(app, w, r, http.StatusOK, fragments.Page{Title: "Leaves", Main: fragments.LeaveListTable(v)})
+			return
+		case "rejected":
+			v, err := buildLeavesListView(ctx, app, pool, actorID, isSuper, "rejected", "Leaves Rejected", "No rejected leaves.", leavesPath, vals)
+			if err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			v.TableKey = "rejected"
+			renderPage(app, w, r, http.StatusOK, fragments.Page{Title: "Leaves", Main: fragments.LeaveListTable(v)})
+			return
+		case "journal":
+			v, err := buildLeaveJournalView(ctx, app, pool, r, "Leave Journal", "hr-leave-journal", leavesPath, nil, journalScope, vals)
+			if err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+			v.TableKey = "journal"
+			renderPage(app, w, r, http.StatusOK, fragments.Page{Title: "Leaves", Main: fragments.LeaveJournalTable(v)})
+			return
+		}
+	}
+
+	var summaryScope *int64
+	if !isSuper {
+		summaryScope = &actorID
+	}
+	balances, err := loadLeaveBalancesScoped(ctx, pool, summaryScope)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+
+	pendingView, err := buildLeavesListView(ctx, app, pool, actorID, isSuper, "pending", "Pending Applications", "No pending leave applications.", leavesPath, url.Values{"table": {"pending"}})
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	pendingView.TableKey = "pending"
+	pendingView.CreateHref = path(app, "create", 0)
+
+	approvedView, err := buildLeavesListView(ctx, app, pool, actorID, isSuper, "approved", "Leaves Approved", "No approved leaves.", leavesPath, url.Values{"table": {"approved"}})
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	approvedView.TableKey = "approved"
+
+	rejectedView, err := buildLeavesListView(ctx, app, pool, actorID, isSuper, "rejected", "Leaves Rejected", "No rejected leaves.", leavesPath, url.Values{"table": {"rejected"}})
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	rejectedView.TableKey = "rejected"
+
+	journalView, err := buildLeaveJournalView(ctx, app, pool, r, "Leave Journal", "hr-leave-journal", leavesPath, nil, journalScope, url.Values{"table": {"journal"}})
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	journalView.TableKey = "journal"
+	if journalView.CanMutate {
+		journalView.RecalculateAction = path(app, "journal_recalculate", 0)
+	}
+
+	notice := ""
+	if strings.TrimSpace(r.URL.Query().Get("recalculated")) == "1" {
+		notice = "Leave journal recalculated."
+	}
+
+	renderPage(app, w, r, http.StatusOK, fragments.Page{
+		Title: "Leaves",
+		Menu:  "leaves",
+		Main: fragments.LeavesOverview(fragments.LeavesOverviewView{
+			Title:        "Leaves",
+			Notice:       notice,
+			SummaryCards: buildLeaveSummaryCards(balances),
+			Pending:      pendingView,
+			Approved:     approvedView,
+			Rejected:     rejectedView,
+			Journal:      journalView,
+		}),
+	})
+}
+
+func buildLeavesListView(
+	ctx context.Context,
+	app *core.App,
+	pool *pgxpool.Pool,
+	actorID int64,
+	isSuper bool,
+	mode, title, emptyText, action string,
+	vals url.Values,
+) (fragments.LeaveListView, error) {
 	q := trimQ(vals)
-	actorID, isSuper := actorInfo(app, r)
 
 	from := `
 		FROM hr_leaves.hr_leave_applications l
@@ -160,6 +327,13 @@ func renderLeavesList(app *core.App, w http.ResponseWriter, r *http.Request, mod
 	var args []any
 	argIdx := 1
 	switch mode {
+	case "pending":
+		from += ` AND l.status = 'pending'`
+		if !isSuper {
+			from += fmt.Sprintf(` AND l.applied_by_id = $%d`, argIdx)
+			args = append(args, actorID)
+			argIdx++
+		}
 	case "all", "applications":
 		if !isSuper {
 			from += fmt.Sprintf(` AND l.applied_by_id = $%d`, argIdx)
@@ -181,10 +355,9 @@ func renderLeavesList(app *core.App, w http.ResponseWriter, r *http.Request, mod
 			argIdx++
 		}
 	}
-	search, err := hr.NewListSearch(r.Context(), pool, leaveSearchModel(), q)
+	search, err := hr.NewListSearch(ctx, pool, leaveSearchModel(), q)
 	if err != nil {
-		http.Error(w, err.Error(), 500)
-		return
+		return fragments.LeaveListView{}, err
 	}
 	cond, args := search.Condition("l", args, func(n int) string {
 		return fmt.Sprintf("LOWER(COALESCE(u.name, '')) LIKE $%d", n)
@@ -195,9 +368,8 @@ func renderLeavesList(app *core.App, w http.ResponseWriter, r *http.Request, mod
 	argIdx = len(args) + 1
 
 	var total int64
-	if err := pool.QueryRow(r.Context(), `SELECT COUNT(*)`+from, args...).Scan(&total); err != nil {
-		http.Error(w, err.Error(), 500)
-		return
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*)`+from, args...).Scan(&total); err != nil {
+		return fragments.LeaveListView{}, err
 	}
 	pg := newPaging(action, vals, total)
 	sql := `SELECT l.id, COALESCE(u.name, 'User #' || l.applied_by_id::text),
@@ -208,10 +380,9 @@ func renderLeavesList(app *core.App, w http.ResponseWriter, r *http.Request, mod
 		fmt.Sprintf(` ORDER BY l.start_date DESC, l.id DESC LIMIT $%d OFFSET $%d`, argIdx, argIdx+1)
 	args = append(args, pg.PageSize, pg.Offset())
 
-	rs, err := pool.Query(r.Context(), sql, args...)
+	rs, err := pool.Query(ctx, sql, args...)
 	if err != nil {
-		http.Error(w, err.Error(), 500)
-		return
+		return fragments.LeaveListView{}, err
 	}
 	defer rs.Close()
 	var rows []fragments.LeaveRow
@@ -219,8 +390,7 @@ func renderLeavesList(app *core.App, w http.ResponseWriter, r *http.Request, mod
 		var id int64
 		var uname, d, lt, st string
 		if err := rs.Scan(&id, &uname, &d, &lt, &st); err != nil {
-			http.Error(w, err.Error(), 500)
-			return
+			return fragments.LeaveListView{}, err
 		}
 		row := fragments.LeaveRow{
 			ID:        id,
@@ -237,28 +407,24 @@ func renderLeavesList(app *core.App, w http.ResponseWriter, r *http.Request, mod
 		rows = append(rows, row)
 	}
 	if err := rs.Err(); err != nil {
-		http.Error(w, err.Error(), 500)
-		return
+		return fragments.LeaveListView{}, err
 	}
 
-	renderPage(app, w, r, http.StatusOK, fragments.Page{
-		Title: title,
-		Main: fragments.LeaveList(fragments.LeaveListView{
-			Title:      title,
-			StorageKey: "hr-leaves-" + mode,
-			Rows:       rows,
-			Query:      q,
-			Schema:     search.Schema,
-			Error:      search.Error,
-			Action:     action,
-			CreateHref: path(app, "create", 0),
-			Page:       pg.Page,
-			Pages:      pg.Pages,
-			PageSize:   pg.PageSize,
-			PrevHref:   pg.PrevHref,
-			NextHref:   pg.NextHref,
-		}),
-	})
+	return fragments.LeaveListView{
+		Title:      title,
+		StorageKey: "hr-leaves-" + mode,
+		EmptyText:  emptyText,
+		Rows:       rows,
+		Query:      q,
+		Schema:     search.Schema,
+		Error:      search.Error,
+		Action:     action,
+		Page:       pg.Page,
+		Pages:      pg.Pages,
+		PageSize:   pg.PageSize,
+		PrevHref:   pg.PrevHref,
+		NextHref:   pg.NextHref,
+	}, nil
 }
 
 func userPickerPath(app *core.App, forID string) string {
@@ -756,7 +922,7 @@ func deleteSubmit(app *core.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = pool.Exec(r.Context(), `DELETE FROM hr_leaves.hr_leave_applications WHERE id = $1`, id)
-	http.Redirect(w, r, path(app, "applications", 0), http.StatusSeeOther)
+	http.Redirect(w, r, path(app, "leaves", 0), http.StatusSeeOther)
 }
 
 func approveForm(app *core.App, w http.ResponseWriter, r *http.Request) {
@@ -871,18 +1037,7 @@ func revokeApprovalSubmit(app *core.App, w http.ResponseWriter, r *http.Request)
 }
 
 func leaveMenu(path string) string {
-	path = strings.TrimPrefix(path, httplib.NavPrefix)
-	path = strings.TrimPrefix(path, httplib.PartialPrefix)
-	if strings.Contains(path, "/approved") {
-		return "leaves_approved"
-	}
-	if strings.Contains(path, "/rejected") {
-		return "leaves_rejected"
-	}
-	if strings.Contains(path, "/journal") {
-		return "leave_journal"
-	}
-	return "leave_applications"
+	return "leaves"
 }
 
 func path(app *core.App, name string, id int64, extra ...string) string {
@@ -1343,20 +1498,6 @@ func formatSignedDays(v float64) string {
 	return "0"
 }
 
-func journalList(app *core.App, w http.ResponseWriter, r *http.Request) {
-	actor, ok := hr.CurrentActor(app, r.Context())
-	if !ok {
-		http.Error(w, "unauthenticated", http.StatusUnauthorized)
-		return
-	}
-	var scopeUserID *int64
-	if !actor.Superuser && !hr.Allowed(app, hr.AllowHrPeopleView, actor.Role) {
-		uid := actor.UserID
-		scopeUserID = &uid
-	}
-	renderLeaveJournal(app, w, r, "Leave Journal", "hr-leave-journal", path(app, "journal", 0), nil, scopeUserID)
-}
-
 func employeeJournal(app *core.App, w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	empID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -1391,21 +1532,16 @@ func employeeJournal(app *core.App, w http.ResponseWriter, r *http.Request) {
 	renderLeaveJournal(app, w, r, "Leave Journal", "hr-employee-leave-journal", path(app, "employee_journal", emp.ID), &emp, &uid)
 }
 
-func renderLeaveJournal(
+func buildLeaveJournalView(
+	ctx context.Context,
 	app *core.App,
-	w http.ResponseWriter,
+	pool *pgxpool.Pool,
 	r *http.Request,
 	title, storageKey, action string,
 	emp *hr.Employee,
 	scopeUserID *int64,
-) {
-	ctx := r.Context()
-	pool, err := poolOf(app)
-	if err != nil {
-		http.Error(w, err.Error(), 500)
-		return
-	}
-	vals := requestValues(r)
+	vals url.Values,
+) (fragments.LeaveJournalListView, error) {
 	q := trimQ(vals)
 
 	from := `
@@ -1420,8 +1556,7 @@ func renderLeaveJournal(
 
 	search, err := hr.NewListSearch(ctx, pool, leaveJournalSearchModel(), q)
 	if err != nil {
-		http.Error(w, err.Error(), 500)
-		return
+		return fragments.LeaveJournalListView{}, err
 	}
 	cond, args := search.Condition("j", args, func(n int) string {
 		if emp != nil {
@@ -1436,8 +1571,7 @@ func renderLeaveJournal(
 
 	var total int64
 	if err := pool.QueryRow(ctx, `SELECT COUNT(*)`+from, args...).Scan(&total); err != nil {
-		http.Error(w, err.Error(), 500)
-		return
+		return fragments.LeaveJournalListView{}, err
 	}
 	pg := newPaging(action, vals, total)
 	sql := `SELECT j.id, j.datetime, COALESCE(u.name, 'User #' || j.user_id::text), j.leave_type, j.amount::double precision, COALESCE(j.note, ''), j.application_id` +
@@ -1447,8 +1581,7 @@ func renderLeaveJournal(
 
 	rs, err := pool.Query(ctx, sql, args...)
 	if err != nil {
-		http.Error(w, err.Error(), 500)
-		return
+		return fragments.LeaveJournalListView{}, err
 	}
 	defer rs.Close()
 
@@ -1459,6 +1592,13 @@ func renderLeaveJournal(
 	loc := employeeLocation(ctx, app, pool, locUserID)
 	canMutate := actorCanMutateLeaves(app, r)
 
+	nextAction := action
+	if emp == nil {
+		if lp := path(app, "leaves", 0); lp != "" {
+			nextAction = lp
+		}
+	}
+
 	var rows []fragments.LeaveJournalRow
 	for rs.Next() {
 		var id int64
@@ -1467,8 +1607,7 @@ func renderLeaveJournal(
 		var amt float64
 		var appID *int64
 		if err := rs.Scan(&id, &dt, &uname, &lt, &amt, &note, &appID); err != nil {
-			http.Error(w, err.Error(), 500)
-			return
+			return fragments.LeaveJournalListView{}, err
 		}
 		row := fragments.LeaveJournalRow{
 			ID:              id,
@@ -1484,14 +1623,13 @@ func renderLeaveJournal(
 			row.Href = path(app, "detail", *appID)
 		}
 		if canMutate {
-			row.EditHref = webcomponents.AppendQuery(path(app, "journal_edit", id), "next", action)
-			row.DeleteHref = webcomponents.AppendQuery(path(app, "journal_delete", id), "next", action)
+			row.EditHref = webcomponents.AppendQuery(path(app, "journal_edit", id), "next", nextAction)
+			row.DeleteHref = webcomponents.AppendQuery(path(app, "journal_delete", id), "next", nextAction)
 		}
 		rows = append(rows, row)
 	}
 	if err := rs.Err(); err != nil {
-		http.Error(w, err.Error(), 500)
-		return
+		return fragments.LeaveJournalListView{}, err
 	}
 
 	notice := ""
@@ -1507,7 +1645,7 @@ func renderLeaveJournal(
 		}
 	}
 
-	view := fragments.LeaveJournalListView{
+	return fragments.LeaveJournalListView{
 		Title:             title,
 		StorageKey:        storageKey,
 		ShowUser:          emp == nil,
@@ -1524,6 +1662,27 @@ func renderLeaveJournal(
 		PageSize:          pg.PageSize,
 		PrevHref:          pg.PrevHref,
 		NextHref:          pg.NextHref,
+	}, nil
+}
+
+func renderLeaveJournal(
+	app *core.App,
+	w http.ResponseWriter,
+	r *http.Request,
+	title, storageKey, action string,
+	emp *hr.Employee,
+	scopeUserID *int64,
+) {
+	ctx := r.Context()
+	pool, err := poolOf(app)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	view, err := buildLeaveJournalView(ctx, app, pool, r, title, storageKey, action, emp, scopeUserID, requestValues(r))
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
 	}
 	page := fragments.Page{
 		Title: title,
@@ -1544,15 +1703,15 @@ func renderLeaveJournal(
 
 func safeJournalRedirect(app *core.App, raw string) string {
 	s := strings.TrimSpace(raw)
-	if strings.HasPrefix(s, "/dashboard/hr/leaves/") && !strings.HasPrefix(s, "//") {
+	if (s == "/dashboard/hr/leaves" || strings.HasPrefix(s, "/dashboard/hr/leaves/") || strings.HasPrefix(s, "/dashboard/hr/leaves?")) && !strings.HasPrefix(s, "//") {
 		return s
 	}
 	if app != nil {
-		if p := path(app, "journal", 0); p != "" {
+		if p := path(app, "leaves", 0); p != "" {
 			return p
 		}
 	}
-	return "/dashboard/hr/leaves/journal"
+	return "/dashboard/hr/leaves"
 }
 
 func journalLeaveTypeOptions() []fragments.LeaveTypeOption {
@@ -1773,7 +1932,7 @@ func journalRecalculate(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	http.Redirect(w, r, path(app, "journal", 0)+"?recalculated=1", http.StatusSeeOther)
+	http.Redirect(w, r, path(app, "leaves", 0)+"?recalculated=1", http.StatusSeeOther)
 }
 
 func employeeJournalRecalculate(app *core.App, w http.ResponseWriter, r *http.Request) {

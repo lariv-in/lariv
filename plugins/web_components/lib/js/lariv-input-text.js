@@ -53,7 +53,7 @@ export class LarivInputText extends HTMLElement {
 :host { display: block; margin-block: 0.25rem; color: var(--lariv-color-0-text); font: inherit; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
 label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; padding: 0; color: inherit; }
-[part="control"], ::slotted(input) { width: 100%; box-sizing: border-box; padding: 0 0.75rem; border: 1px solid var(--lariv-color-3); border-radius: 0.25rem; background: var(--lariv-color-0); color: inherit; font: inherit; font-size: 0.875rem; font-weight: 700; height: 2.5rem; box-shadow: 0 1px 0 var(--lariv-color-1) inset, 0 -1px 0 color-mix(in oklab, var(--lariv-color-0) 10%, transparent) inset; }
+[part="control"], ::slotted(input) { width: 100%; box-sizing: border-box; padding: 0 0.75rem; border: 1px solid var(--lariv-color-3); border-radius: 0.25rem; background: var(--lariv-color-0); color: inherit; font: inherit; font-size: 0.875rem; font-weight: 700; height: 2.5rem; }
 [part="control"]:focus, ::slotted(input:focus) { outline: 2px solid var(--lariv-selection-4); outline-offset: 2px; }
 [part="error"] { color: inherit; font-weight: 700; font-size: 0.875rem; }
 ${this.controlStyle()}

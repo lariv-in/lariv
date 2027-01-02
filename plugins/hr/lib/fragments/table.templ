@@ -24,9 +24,10 @@ type SortHeader struct {
 
 // DataTableView renders a generic Lucene-searchable, paginated table.
 type DataTableView struct {
-	Title       string
-	StorageKey  string
-	Schema      string
+	Title          string
+	StorageKey     string
+	DefaultColumns string
+	Schema         string
 	Query       string
 	Action      string
 	Sort        string
@@ -34,6 +35,7 @@ type DataTableView struct {
 	Columns     []string          // all columns
 	Enabled    map[string]bool   // which are shown
 	Rows       [][]string        // cells aligned to Columns order, only enabled shown is handled by caller
+	BoolCells  []map[string]bool // optional per-row boolean cells keyed by column name; rendered with lariv-field-checkbox
 	// rowsWithLinks pairs a row href
 	Hrefs       []string
 	EditHrefs   []string
@@ -57,7 +59,7 @@ type DataTableView struct {
 templ DataTable(v DataTableView) {
 	<lariv-form method="QUERY" action={ v.Action }>
 		<lariv-input-text slot="inputs" name="page_size" value={ webcomponents.PageSizeText(v.PageSize) } hidden></lariv-input-text>
-		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } page-size={ webcomponents.PageSizeText(v.PageSize) }>
+		<lariv-table slot="body" title={ v.Title } views="Grid,list" view="list" storage-key={ v.StorageKey } default-columns={ v.DefaultColumns } page-size={ webcomponents.PageSizeText(v.PageSize) }>
 			<lariv-codemirror-singleline slot="search" name="q" language="lucene" schema={ v.Schema } value={ v.Query } placeholder="Lucene search"></lariv-codemirror-singleline>
 			<input type="hidden" name="sort" value={ v.Sort } slot="search"/>
 			<input type="hidden" name="tab" value={ v.Tab } slot="search"/>
@@ -100,7 +102,11 @@ templ DataTable(v DataTableView) {
 						>
 							for i, cell := range row {
 								if i < len(v.Columns) && v.Enabled[v.Columns[i]] {
-									<span>{ cell }</span>
+									if checked, ok := rowBool(v.BoolCells, ri, v.Columns[i]); ok {
+										<lariv-field-checkbox checked?={ checked }></lariv-field-checkbox>
+									} else {
+										<span>{ cell }</span>
+									}
 								}
 							}
 							if rowHref(v.EditHrefs, ri) != "" || rowHref(v.DeleteHrefs, ri) != "" {
@@ -150,6 +156,14 @@ templ tablePicker(columns []string, enabled map[string]bool) {
 func rowHref(hrefs []string, i int) string {
 	if i < len(hrefs) { return hrefs[i] }
 	return ""
+}
+
+func rowBool(rows []map[string]bool, ri int, col string) (bool, bool) {
+	if ri >= len(rows) || rows[ri] == nil {
+		return false, false
+	}
+	val, ok := rows[ri][col]
+	return val, ok
 }
 
 // TitleCase converts a snake_case column name to a Title Case label.

@@ -158,6 +158,9 @@ const BASE_STYLE = `
 [part="map"] { width: 100%; height: var(--lariv-map-height, 20rem); overflow: hidden; box-sizing: border-box; border: 1px solid var(--lariv-color-3); border-radius: 0.25rem; background: var(--lariv-color-1); }
 [part="map-status"] { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1rem; text-align: center; font-size: 0.875rem; pointer-events: none; color: inherit; font-style: italic; }
 [part="map-status"]:empty { display: none; }
+.maplibregl-ctrl-group:not(:empty) { box-shadow: none; border: 1px solid var(--lariv-color-3); }
+.maplibregl-ctrl-attrib-button:focus, .maplibregl-ctrl-group button:focus, .maplibregl-ctrl-group button:focus:focus-visible { box-shadow: none; }
+.maplibregl-popup-content, .maplibregl-user-location-dot:after { box-shadow: none; }
 `;
 
 export class LarivMapBase extends HTMLElement {

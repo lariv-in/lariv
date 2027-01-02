@@ -25,7 +25,7 @@ class LarivAccountMenu extends HTMLElement {
 [part="button"] { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 2rem; height: 2rem; padding: 0; border-radius: 9999px; border: 1px solid var(--lariv-color-5); background: var(--lariv-color-5); color: var(--lariv-color-5-text); font: inherit; font-size: 0.875rem; font-weight: 600; list-style: none; cursor: pointer; }
 [part="button"]::-webkit-details-marker { display: none; }
 [part="button"]::marker { content: ""; }
-[part="panel"] { display: none; position: fixed; z-index: 60; width: 20rem; max-width: calc(100vw - 2rem); box-sizing: border-box; flex-direction: column; gap: 0.75rem; padding: 1rem; background: var(--lariv-color-0); border: 1px solid var(--lariv-color-2); border-radius: 0.5rem; box-shadow: 0 20px 25px -5px color-mix(in oklab, var(--lariv-color-20) 10%, transparent), 0 8px 10px -6px color-mix(in oklab, var(--lariv-color-20) 10%, transparent); }
+[part="panel"] { display: none; position: fixed; z-index: 60; width: 20rem; max-width: calc(100vw - 2rem); box-sizing: border-box; flex-direction: column; gap: 0.75rem; padding: 1rem; background: var(--lariv-color-0); border: 1px solid var(--lariv-color-2); border-radius: 0.5rem; }
 [part="menu"][open] [part="panel"] { display: flex; }
 [part="name"] { font-size: 1.125rem; font-weight: 700; }
 [part="links"] { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.25rem; padding-top: 0.75rem; border-top: 1px solid var(--lariv-color-2); }

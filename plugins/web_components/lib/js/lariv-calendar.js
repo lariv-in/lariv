@@ -235,7 +235,8 @@ const SHADOW_OVERRIDES = `
   font-weight: 700;
 }
 :host .lm-calendar-content > div.is-today {
-  box-shadow: inset 0 0 0 2px var(--lm-main-color);
+  outline: 2px solid var(--lm-main-color);
+  outline-offset: -2px;
 }
 .lariv-cal-head {
   display: flex;

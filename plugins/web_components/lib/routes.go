@@ -17,11 +17,12 @@ const (
 	nameIcon       = "icon"
 	nameMaplibre   = "maplibre"
 	nameCalendarJS = "calendarjs"
+	nameKatex      = "katex"
 )
 
-// RegisterRoutes mounts the component script, icon, and MapLibre routes. The raw paths appear only
-// here. Other code resolves them with httplib.Path or httplib.Template under routeOwner.
-// A component route name ends in .js, so the route serves tag.js.
+// RegisterRoutes mounts the component script, icon, MapLibre, CalendarJS, and KaTeX routes.
+// The raw paths appear only here. Other code resolves them with httplib.Path or httplib.Template
+// under routeOwner. A component route name ends in .js, so the route serves tag.js.
 func RegisterRoutes(app *core.App) error {
 	if _, err := httplib.Mount(app, routeOwner, nameComponent, http.MethodGet, "/web-components/{name}", func(a *core.App) (http.Handler, error) {
 		reg, err := FromApp(a)
@@ -42,8 +43,13 @@ func RegisterRoutes(app *core.App) error {
 	}); err != nil {
 		return err
 	}
-	_, err := httplib.Mount(app, routeOwner, nameCalendarJS, http.MethodGet, "/web-components/calendarjs/{name}", func(*core.App) (http.Handler, error) {
+	if _, err := httplib.Mount(app, routeOwner, nameCalendarJS, http.MethodGet, "/web-components/calendarjs/{name}", func(*core.App) (http.Handler, error) {
 		return CalendarJSHandler(), nil
+	}); err != nil {
+		return err
+	}
+	_, err := httplib.Mount(app, routeOwner, nameKatex, http.MethodGet, "/web-components/katex/{name...}", func(*core.App) (http.Handler, error) {
+		return KatexHandler(), nil
 	})
 	return err
 }
@@ -56,6 +62,8 @@ type clientRoutes struct {
 	MaplibreVersion   string `json:"maplibreVersion"`
 	CalendarJS        string `json:"calendarjs"`
 	CalendarJSVersion string `json:"calendarjsVersion"`
+	Katex             string `json:"katex"`
+	KatexVersion      string `json:"katexVersion"`
 }
 
 // routesScript writes the route templates into the page as a data block. The browser reads it
@@ -77,6 +85,10 @@ func routesScript(app *core.App) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	katex, err := httplib.Template(app, routeOwner, nameKatex)
+	if err != nil {
+		return "", err
+	}
 	data, err := json.Marshal(clientRoutes{
 		Component:         component,
 		Icon:              icon,
@@ -84,6 +96,8 @@ func routesScript(app *core.App) (string, error) {
 		MaplibreVersion:   MaplibreVersion(),
 		CalendarJS:        calendarjs,
 		CalendarJSVersion: CalendarJSVersion(),
+		Katex:             katex,
+		KatexVersion:      KatexVersion(),
 	})
 	if err != nil {
 		return "", err

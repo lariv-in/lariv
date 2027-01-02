@@ -10,7 +10,7 @@ export class LarivInputSelect extends LarivInputText {
 
   listStyle() {
     return `:host { position: relative; }
-[part="list"] { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 0.25rem 0 0; padding: 0.25rem; list-style: none; max-height: 15rem; overflow: auto; font-size: 0.875rem; font-weight: 700; border: 1px solid var(--lariv-color-3); border-radius: 0.5rem; background: var(--lariv-color-0); box-shadow: 0 8px 16px color-mix(in oklab, var(--lariv-color-20) 8%, transparent); }
+[part="list"] { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 0.25rem 0 0; padding: 0.25rem; list-style: none; max-height: 15rem; overflow: auto; font-size: 0.875rem; font-weight: 700; border: 1px solid var(--lariv-color-3); border-radius: 0.5rem; background: var(--lariv-color-0); }
 [part="list"][hidden] { display: none; }
 [part="option"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.125rem; width: 100%; text-align: start; border: 0; background: transparent; color: inherit; font: inherit; padding: 0.5rem 0.75rem; border-radius: 0.25rem; cursor: pointer; }
 [part="option-description"] { font-size: 0.75rem; font-weight: 400; line-height: 1.25; opacity: 0.65; }

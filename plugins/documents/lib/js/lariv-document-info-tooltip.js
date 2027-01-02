@@ -46,7 +46,6 @@ const styles = `
   border: 1px solid var(--lariv-color-3);
   background: var(--lariv-color-0);
   color: var(--lariv-color-0-text);
-  box-shadow: 0 8px 24px color-mix(in oklab, var(--lariv-color-20) 14%, transparent);
   font-size: 0.75rem;
   font-weight: 400;
   line-height: 1.45;

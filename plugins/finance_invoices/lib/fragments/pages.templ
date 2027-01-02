@@ -504,7 +504,7 @@ templ tableColumnPicker(columns []webcomponents.ColumnOption) {
 templ PDFPreview(doc PDFDoc) {
 	<lariv-container-column>
 		if doc.Title != "" {
-			<lariv-field-title title={ doc.Title }></lariv-field-title>
+			<lariv-field-title label={ doc.Title }></lariv-field-title>
 		}
 		<lariv-typst filename={ doc.Filename } assets={ doc.Assets } preview="pdf">{ doc.Source }</lariv-typst>
 	</lariv-container-column>

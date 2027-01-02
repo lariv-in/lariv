@@ -146,7 +146,6 @@ label[part="label"] {
   font-weight: 600;
   height: 2.5rem;
   cursor: pointer;
-  box-shadow: 0 1px 0 var(--lariv-color-1) inset, 0 -1px 0 color-mix(in oklab, var(--lariv-color-0) 10%, transparent) inset;
 }
 [part="control"]::placeholder {
   color: inherit; font-style: italic;
@@ -163,7 +162,6 @@ label[part="label"] {
   border: 1px solid var(--lariv-color-2);
   border-radius: 0.75rem;
   background: var(--lariv-color-0);
-  box-shadow: 0 12px 32px color-mix(in oklab, var(--lariv-color-20) 14%, transparent), 0 2px 6px color-mix(in oklab, var(--lariv-color-20) 6%, transparent);
   overflow: hidden;
   padding: 0.5rem;
   box-sizing: border-box;
@@ -272,13 +270,13 @@ label[part="label"] {
 }
 :host .lm-calendar-content > div[data-bold="true"] {
   font-weight: 700;
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--lm-main-color) 45%, transparent);
+  outline: 1px solid color-mix(in oklab, var(--lm-main-color) 45%, transparent);
+  outline-offset: -1px;
 }
 :host .lm-calendar-content > div[data-selected="true"] {
   background-color: var(--lm-main-color);
   color: var(--lariv-selection-4-text);
   font-weight: 700;
-  box-shadow: none;
 }
 :host .lm-calendar-content > div[data-selected="true"]:hover {
   background-color: var(--lm-main-color);

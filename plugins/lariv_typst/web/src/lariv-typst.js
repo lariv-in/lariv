@@ -125,7 +125,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .status[hidden], .error[hidden] { display: none; }
 .preview { background: var(--lariv-color-1); border: 1px solid color-mix(in oklab, var(--lariv-color-20) 15%, transparent); border-radius: 0.25rem; overflow: auto; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.75rem; }
 .preview:empty { display: none; }
-.preview svg { display: block; width: 100%; height: auto; background: var(--lariv-color-0); box-shadow: 0 1px 4px color-mix(in oklab, var(--lariv-color-20) 12%, transparent); border-radius: 0.125rem; }
+.preview svg { display: block; width: 100%; height: auto; background: var(--lariv-color-0); border-radius: 0.125rem; }
 .preview iframe { display: block; width: 100%; height: 75vh; border: 0; }
 .error { margin: 0.5rem 0 0; color: var(--lariv-danger-0-text); background: var(--lariv-danger-0); border: 1px solid var(--lariv-danger-3); border-radius: 0.25rem; padding: 0.375rem 0.5rem; font-size: 0.875rem; font-weight: 700; white-space: pre-wrap; }
 `;

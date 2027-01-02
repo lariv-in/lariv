@@ -288,3 +288,97 @@ func TestLeaveJournalEditFormRender(t *testing.T) {
 		}
 	}
 }
+
+func TestLeavesOverviewRender(t *testing.T) {
+	var buf bytes.Buffer
+	err := LeavesOverview(LeavesOverviewView{
+		Title:  "Leaves",
+		Notice: "Leave journal recalculated.",
+		SummaryCards: []LeaveSummaryCard{
+			{Title: "Total Available", Value: "6.5", Subtext: "Earned: 9", Tone: "success"},
+			{Title: "Total Used", Value: "2.5", Subtext: "Paid leaves", Tone: "selection"},
+			{Title: "Casual", Value: "4", Subtext: "Used: 2 · Earned: 6", Tone: "default"},
+		},
+		Pending: LeaveListView{
+			Title:      "Pending Applications",
+			TableKey:   "pending",
+			StorageKey: "hr-leaves-pending",
+			EmptyText:  "No pending leave applications.",
+			Action:     "/dashboard/hr/leaves",
+			CreateHref: "/dashboard/hr/leaves/create",
+			Page:       1,
+			Pages:      1,
+			PageSize:   12,
+		},
+		Approved: LeaveListView{
+			Title:      "Leaves Approved",
+			TableKey:   "approved",
+			StorageKey: "hr-leaves-approved",
+			EmptyText:  "No approved leaves.",
+			Action:     "/dashboard/hr/leaves",
+			Page:       1,
+			Pages:      1,
+			PageSize:   12,
+		},
+		Rejected: LeaveListView{
+			Title:      "Leaves Rejected",
+			TableKey:   "rejected",
+			StorageKey: "hr-leaves-rejected",
+			EmptyText:  "No rejected leaves.",
+			Action:     "/dashboard/hr/leaves",
+			Page:       1,
+			Pages:      1,
+			PageSize:   12,
+		},
+		Journal: LeaveJournalListView{
+			Title:             "Leave Journal",
+			TableKey:          "journal",
+			StorageKey:        "hr-leave-journal",
+			ShowUser:          true,
+			CanMutate:         true,
+			RecalculateAction: "/dashboard/hr/leaves/journal/recalculate",
+			Action:            "/dashboard/hr/leaves",
+			Page:              1,
+			Pages:             1,
+			PageSize:          12,
+		},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`Leave journal recalculated.`,
+		`Total Available`,
+		`6.5`,
+		`Earned: 9`,
+		`Total Used`,
+		`2.5`,
+		`Casual`,
+		`var(--lariv-success-1)`,
+		`var(--lariv-success-1-text)`,
+		`var(--lariv-selection-1)`,
+		`var(--lariv-selection-1-text)`,
+		`var(--lariv-color-1)`,
+		`var(--lariv-color-1-text)`,
+		`storage-key="hr-leaves-pending"`,
+		`storage-key="hr-leaves-approved"`,
+		`storage-key="hr-leaves-rejected"`,
+		`storage-key="hr-leave-journal"`,
+		`action="/dashboard/hr/leaves"`,
+		`name="table" value="pending"`,
+		`name="table" value="approved"`,
+		`name="table" value="rejected"`,
+		`name="table" value="journal"`,
+		`href="/dashboard/hr/leaves/create"`,
+		`href="/dashboard/hr/leaves/journal/recalculate"`,
+		`No pending leave applications.`,
+		`No approved leaves.`,
+		`No rejected leaves.`,
+		`No leave journal entries yet.`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("leaves overview missing %q in %s", want, html)
+		}
+	}
+}

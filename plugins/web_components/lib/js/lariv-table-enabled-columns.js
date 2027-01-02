@@ -52,7 +52,7 @@ class LarivTableEnabledColumns extends HTMLElement {
 [part="button"]::-webkit-details-marker { display: none; }
 [part="button"]::marker { content: ""; }
 [part="button"]:hover { background: var(--lariv-color-1); }
-[part="panel"] { display: none; position: fixed; z-index: 50; width: 16rem; max-width: calc(100vw - 1rem); max-height: min(20rem, calc(100dvh - 6rem)); overflow: auto; box-sizing: border-box; flex-direction: column; gap: 0.35rem; background: var(--lariv-color-0); border: 1px solid var(--lariv-color-2); border-radius: 0.5rem; padding: 0.75rem; box-shadow: 0 20px 25px -5px color-mix(in oklab, var(--lariv-color-20) 10%, transparent), 0 8px 10px -6px color-mix(in oklab, var(--lariv-color-20) 10%, transparent); }
+[part="panel"] { display: none; position: fixed; z-index: 50; width: 16rem; max-width: calc(100vw - 1rem); max-height: min(20rem, calc(100dvh - 6rem)); overflow: auto; box-sizing: border-box; flex-direction: column; gap: 0.35rem; background: var(--lariv-color-0); border: 1px solid var(--lariv-color-2); border-radius: 0.5rem; padding: 0.75rem; }
 [part="menu"][open] [part="panel"] { display: flex; }
 [part="heading"] { font-size: 0.875rem; font-weight: 600; margin-bottom: 0.25rem; }
 ::slotted(label) { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; }

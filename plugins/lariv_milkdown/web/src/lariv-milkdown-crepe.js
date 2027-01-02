@@ -98,8 +98,6 @@ label[part="label"]:empty { display: none; }
   border-radius: 0.25rem;
   background: var(--lariv-color-0);
   color: var(--lariv-color-0-text);
-  box-shadow: 0 1px 0 var(--lariv-color-1) inset,
-              0 -1px 0 color-mix(in oklab, var(--lariv-color-0) 10%, transparent) inset;
 }
 [part="editor"],
 [part="source"] {
@@ -137,6 +135,8 @@ label[part="label"]:empty { display: none; }
   caret-color: currentColor;
 }
 [part="editor"] .milkdown {
+  --crepe-shadow-1: none;
+  --crepe-shadow-2: none;
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;

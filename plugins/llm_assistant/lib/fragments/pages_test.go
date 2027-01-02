@@ -172,6 +172,17 @@ func TestChatViewSlots(t *testing.T) {
 					},
 				},
 			},
+			{
+				ID:      2,
+				Role:    "model",
+				Thought: "thinking",
+				Text:    "<p>Done.</p>",
+			},
+			{
+				ID:   3,
+				Role: "model",
+				Text: "<p>Reply only.</p>",
+			},
 		},
 	}).Render(context.Background(), &buf)
 	if err != nil {
@@ -182,6 +193,10 @@ func TestChatViewSlots(t *testing.T) {
 		`<lariv-chat`,
 		`ws-url="/dashboard/llm-assistant/ws/1"`,
 		`<template data-history>`,
+		`<div class="msg-assistant msg-has-work msg-work-only" data-role="model">`,
+		`<div class="msg-assistant msg-has-work" data-role="model">`,
+		`<div class="msg-assistant" data-role="model">`,
+		`<details class="work-group">`,
 		`<div class="custom-args">formatted args</div>`,
 		`<lariv-chat-context slot="context" used="1.2k" max="1M" percent="1"`,
 		`slot="message-actions"`,

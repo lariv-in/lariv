@@ -69,7 +69,7 @@ class LarivDetailHeader extends HTMLElement {
 [part="button"]::marker { content: ""; }
 [part="button"]:hover { background: var(--lariv-color-1); }
 [part="button"]:focus-visible { outline: 2px solid var(--lariv-selection-4); outline-offset: 2px; }
-[part="panel"] { display: none; position: fixed; z-index: 50; min-width: 12rem; max-width: calc(100vw - 1rem); width: max-content; box-sizing: border-box; flex-direction: column; gap: 0.25rem; background: var(--lariv-color-0); border: 1px solid var(--lariv-color-2); border-radius: 0.5rem; padding: 0.375rem; box-shadow: 0 20px 25px -5px color-mix(in oklab, var(--lariv-color-20) 10%, transparent), 0 8px 10px -6px color-mix(in oklab, var(--lariv-color-20) 10%, transparent); }
+[part="panel"] { display: none; position: fixed; z-index: 50; min-width: 12rem; max-width: calc(100vw - 1rem); width: max-content; box-sizing: border-box; flex-direction: column; gap: 0.25rem; background: var(--lariv-color-0); border: 1px solid var(--lariv-color-2); border-radius: 0.5rem; padding: 0.375rem; }
 [part="menu"][open] [part="panel"] { display: flex; }
 ::slotted(*) { display: block; width: 100%; box-sizing: border-box; }
 ::slotted(span:empty) { display: none; }

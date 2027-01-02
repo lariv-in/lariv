@@ -124,10 +124,85 @@ function savePersistedSelection(storageKey, items) {
 }
 
 
+const MIN_COLUMN_WIDTH = 48;
+const KEYBOARD_RESIZE_STEP = 16;
+
+function rowCells(row) {
+  return [...row.children].filter((el) => !el.getAttribute("slot"));
+}
+
+function columnKeyForCell(cell, index, usedKeys) {
+  const explicit = (cell.getAttribute("data-column") || cell.dataset?.column || "").trim();
+  const label = (cell.textContent || "").replace(/[↑↓▲▼]/g, "").replace(/\s+/g, " ").trim();
+  let base = explicit || label.toLowerCase();
+  if (!base) base = `col-${index}`;
+  let key = base;
+  let n = 2;
+  while (usedKeys.has(key)) {
+    key = `${base}#${n++}`;
+  }
+  usedKeys.add(key);
+  return { key, label };
+}
+
+function loadColumnWidths(storageKey) {
+  if (!storageKey) return {};
+  const raw = readStorage(`lariv-table-column-widths:${storageKey}`);
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n >= MIN_COLUMN_WIDTH) {
+        out[k] = Math.round(n);
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveColumnWidths(storageKey, widths) {
+  if (!storageKey) return;
+  const entries = Object.entries(widths || {}).filter(([, v]) => Number.isFinite(v) && v >= MIN_COLUMN_WIDTH);
+  if (entries.length === 0) {
+    removeStorage(`lariv-table-column-widths:${storageKey}`);
+    return;
+  }
+  const clean = {};
+  for (const [k, v] of entries) clean[k] = Math.round(v);
+  writeStorage(`lariv-table-column-widths:${storageKey}`, JSON.stringify(clean));
+}
+
+function setCellWidth(cell, width) {
+  if (Number.isFinite(width) && width >= MIN_COLUMN_WIDTH) {
+    const px = `${Math.round(width)}px`;
+    cell.style.flex = `0 0 ${px}`;
+    cell.style.width = px;
+    cell.style.minWidth = px;
+    cell.style.maxWidth = px;
+  } else {
+    cell.style.flex = "";
+    cell.style.width = "";
+    cell.style.minWidth = "";
+    cell.style.maxWidth = "";
+  }
+}
+
 class LarivTable extends HTMLElement {
   #contextMenuRow = null;
   #contextMenuSeq = 0;
   #lastContextMenuEvent = null;
+  #columnWidths = {};
+  #resizeObserver = null;
+  #resizeScrollEl = null;
+  #resizeHandles = [];
+  #resizeGuide = null;
+  #activeResizeCleanup = null;
+  #resizeInitPending = false;
 
   constructor() {
     super();
@@ -143,7 +218,10 @@ class LarivTable extends HTMLElement {
     document.addEventListener("contextmenu", this.#closeContextMenuOnOutsideContextMenu);
     document.addEventListener("keydown", this.#closeOverlaysOnEscape);
     window.addEventListener("resize", this.#closeContextMenuOnResize);
-    if (this.shadowRoot.childElementCount > 0) return;
+    if (this.shadowRoot.childElementCount > 0) {
+      this.#initColumnResizing();
+      return;
+    }
     this.shadowRoot.innerHTML = `<style>
 :host { display: block; width: 100%; color: var(--lariv-color-0-text); font: inherit; font-family: Satoshi, sans-serif; }
 [part="header"] { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
@@ -159,18 +237,30 @@ class LarivTable extends HTMLElement {
 [part="search-button"]::-webkit-details-marker { display: none; }
 [part="search-button"]::marker { content: ""; }
 [part="search-button"]:hover { background: var(--lariv-color-1); }
-[part="search-panel"] { display: none; position: fixed; z-index: 50; width: min(24rem, calc(100vw - 2rem)); box-sizing: border-box; background: var(--lariv-color-0); border: 1px solid var(--lariv-color-2); border-radius: 0.5rem; padding: 0.75rem; box-shadow: 0 20px 25px -5px color-mix(in oklab, var(--lariv-color-20) 10%, transparent), 0 8px 10px -6px color-mix(in oklab, var(--lariv-color-20) 10%, transparent); }
+[part="search-panel"] { display: none; position: fixed; z-index: 50; width: min(24rem, calc(100vw - 2rem)); box-sizing: border-box; background: var(--lariv-color-0); border: 1px solid var(--lariv-color-2); border-radius: 0.5rem; padding: 0.75rem; }
 [part="search-menu"][open] [part="search-panel"] { display: block; }
 [part="search-row"] { display: flex; align-items: center; gap: 0.5rem; }
 [part="search-input"] { flex: 1 1 auto; min-width: 0; }
 [part="search-submit"] { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2.5rem; height: 2.5rem; padding: 0; cursor: pointer; border-radius: 0.25rem; border: 1px solid var(--lariv-selection-4); background: var(--lariv-selection-4); color: var(--lariv-selection-4-text); }
 [part="search-submit"]:hover { filter: brightness(0.95); }
 [part="body"] { position: relative; }
+[part="resize-layer"] { position: absolute; overflow: hidden; pointer-events: none; z-index: 5; }
+[part="resize-layer"][hidden] { display: none; }
+[part="col-resizer"] { position: absolute; top: 0; width: 12px; transform: translateX(-50%); pointer-events: auto; cursor: col-resize; touch-action: none; display: flex; justify-content: center; outline: none; }
+[part="col-resizer"][data-last] { transform: translateX(-100%); justify-content: flex-end; }
+[part="col-resizer"]::after { content: ""; width: 1px; height: 100%; background: var(--lariv-color-4); opacity: 0; transition: opacity 0.12s ease, background 0.12s ease, width 0.12s ease; }
+[part="body"]:hover [part="col-resizer"]::after { opacity: 0.45; }
+[part="col-resizer"]:hover::after,
+[part="col-resizer"]:focus-visible::after,
+[part="col-resizer"][data-active]::after { opacity: 1; width: 2px; background: var(--lariv-selection-4); }
+[part="col-resize-guide"] { position: absolute; top: 0; bottom: 0; width: 2px; transform: translateX(-50%); background: var(--lariv-selection-4); pointer-events: none; display: none; }
+[part="col-resize-guide"][data-active] { display: block; }
+:host([data-resizing]) { user-select: none; cursor: col-resize; }
 [part="pagination"] { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: nowrap; margin-top: 0.5rem; }
 ::slotted([slot="pagination"]) { flex: 1 1 auto; min-width: 0; }
 [part="page-size"] { flex: 0 0 auto; width: 7rem; margin: 0; margin-left: auto; }
 [part="page-size"]::part(label) { display: none; }
-[part="context-menu"] { display: none; position: fixed; z-index: 60; margin: 0; min-width: 12rem; max-width: min(20rem, calc(100vw - 1rem)); max-height: min(24rem, calc(100dvh - 1rem)); overflow: auto; box-sizing: border-box; flex-direction: column; gap: 0.25rem; background: var(--lariv-color-0); border: 1px solid var(--lariv-color-2); border-radius: 0.5rem; padding: 0.375rem; color: var(--lariv-color-0-text); box-shadow: 0 20px 25px -5px color-mix(in oklab, var(--lariv-color-20) 10%, transparent), 0 8px 10px -6px color-mix(in oklab, var(--lariv-color-20) 10%, transparent); }
+[part="context-menu"] { display: none; position: fixed; z-index: 60; margin: 0; min-width: 12rem; max-width: min(20rem, calc(100vw - 1rem)); max-height: min(24rem, calc(100dvh - 1rem)); overflow: auto; box-sizing: border-box; flex-direction: column; gap: 0.25rem; background: var(--lariv-color-0); border: 1px solid var(--lariv-color-2); border-radius: 0.5rem; padding: 0.375rem; color: var(--lariv-color-0-text); }
 [part="context-menu"][open] { display: flex; }
 ::slotted([slot="context-menu-active"]) { display: flex; flex-direction: column; gap: 0.25rem; }
 </style>
@@ -195,6 +285,7 @@ class LarivTable extends HTMLElement {
 </div>
 <div part="body">
   <slot name="displays"></slot>
+  <div part="resize-layer" hidden><div part="col-resize-guide"></div></div>
   <div part="pagination">
     <slot name="pagination"></slot>
     <lariv-input-select part="page-size" aria-label="Page size"></lariv-input-select>
@@ -219,11 +310,13 @@ class LarivTable extends HTMLElement {
         const name = el.getAttribute("data-view") || el.getAttribute("name");
         if (name) el.toggleAttribute("hidden", name !== current);
       }
+      this.#syncColumnResizeLayout();
     };
     const initChildren = () => {
       this.#restoreSelection();
       this.#buildGridView(views);
       applyView();
+      this.#initColumnResizing();
     };
     this.addEventListener("lariv-selection-changed", (e) => {
       if (e.target?.localName !== "lariv-selection") return;
@@ -758,7 +851,299 @@ class LarivTable extends HTMLElement {
     document.removeEventListener("contextmenu", this.#closeContextMenuOnOutsideContextMenu);
     document.removeEventListener("keydown", this.#closeOverlaysOnEscape);
     window.removeEventListener("resize", this.#closeContextMenuOnResize);
+    this.#activeResizeCleanup?.();
+    this.#detachResizeObservers();
     this.closeContextMenu();
+  }
+
+  #onResizeScroll = () => {
+    this.#positionColumnResizers();
+  };
+
+  #columnWidthsStorageKey() {
+    return tableStorageKey(this);
+  }
+
+  #listContent() {
+    return this.querySelector('[slot="displays"]:not([data-view="Grid"]) lariv-table-list-content');
+  }
+
+  #listHeaderRow(listContent = this.#listContent()) {
+    return listContent?.querySelector("lariv-table-row[header]") || null;
+  }
+
+  #listRows(listContent = this.#listContent()) {
+    return listContent ? [...listContent.querySelectorAll("lariv-table-row")] : [];
+  }
+
+  #columnMeta(headerRow = this.#listHeaderRow()) {
+    if (!headerRow) return [];
+    const usedKeys = new Set();
+    return rowCells(headerRow).map((cell, index) => {
+      const { key, label } = columnKeyForCell(cell, index, usedKeys);
+      return { cell, key, index, label };
+    });
+  }
+
+  #initColumnResizing() {
+    const listContent = this.#listContent();
+    const headerRow = this.#listHeaderRow(listContent);
+    const layer = this.shadowRoot?.querySelector('[part="resize-layer"]');
+    if (!listContent || !headerRow || !layer) {
+      if (layer) layer.hidden = true;
+      return;
+    }
+    this.#resizeGuide = layer.querySelector('[part="col-resize-guide"]');
+    this.#columnWidths = loadColumnWidths(this.#columnWidthsStorageKey());
+    this.#applyColumnWidths(listContent, headerRow);
+
+    const scrollEl = listContent.shadowRoot?.querySelector('[part="body"]');
+    if (!scrollEl) {
+      if (!this.#resizeInitPending) {
+        this.#resizeInitPending = true;
+        customElements.whenDefined("lariv-table-list-content").then(() => {
+          queueMicrotask(() => {
+            this.#resizeInitPending = false;
+            if (this.isConnected) this.#initColumnResizing();
+          });
+        });
+      }
+      return;
+    }
+    this.#attachResizeObservers(listContent, scrollEl, headerRow);
+    this.#syncColumnResizeLayout();
+  }
+
+  #attachResizeObservers(listContent, scrollEl, headerRow) {
+    this.#detachResizeObservers();
+    this.#resizeScrollEl = scrollEl;
+    scrollEl.addEventListener("scroll", this.#onResizeScroll, { passive: true });
+    if (typeof ResizeObserver !== "undefined") {
+      this.#resizeObserver = new ResizeObserver(() => {
+        this.#positionColumnResizers();
+      });
+      this.#resizeObserver.observe(listContent);
+      this.#resizeObserver.observe(scrollEl);
+      this.#resizeObserver.observe(headerRow);
+    }
+  }
+
+  #detachResizeObservers() {
+    if (this.#resizeScrollEl) {
+      this.#resizeScrollEl.removeEventListener("scroll", this.#onResizeScroll);
+      this.#resizeScrollEl = null;
+    }
+    if (this.#resizeObserver) {
+      this.#resizeObserver.disconnect();
+      this.#resizeObserver = null;
+    }
+  }
+
+  #applyColumnWidths(listContent = this.#listContent(), headerRow = this.#listHeaderRow(listContent)) {
+    if (!listContent || !headerRow) return;
+    const cols = this.#columnMeta(headerRow);
+    if (cols.length === 0) return;
+    for (const row of this.#listRows(listContent)) {
+      const cells = rowCells(row);
+      for (const col of cols) {
+        if (col.index >= cells.length) continue;
+        setCellWidth(cells[col.index], this.#columnWidths[col.key]);
+      }
+    }
+  }
+
+  #syncColumnResizeLayout() {
+    const layer = this.shadowRoot?.querySelector('[part="resize-layer"]');
+    const listContent = this.#listContent();
+    const headerRow = this.#listHeaderRow(listContent);
+    if (!layer || !listContent || !headerRow || !this.#resizeScrollEl) {
+      if (layer) layer.hidden = true;
+      return;
+    }
+    const cols = this.#columnMeta(headerRow).filter((c) => !c.cell.hidden);
+    for (const entry of this.#resizeHandles) entry.handle.remove();
+    this.#resizeHandles = [];
+
+    for (let i = 0; i < cols.length; i++) {
+      const col = cols[i];
+      const handle = document.createElement("div");
+      handle.setAttribute("part", "col-resizer");
+      handle.setAttribute("role", "separator");
+      handle.setAttribute("aria-orientation", "vertical");
+      handle.setAttribute("tabindex", "0");
+      handle.setAttribute("aria-valuemin", String(MIN_COLUMN_WIDTH));
+      handle.setAttribute("aria-label", col.label ? `Resize ${col.label} column` : `Resize column ${i + 1}`);
+      if (i === cols.length - 1) handle.setAttribute("data-last", "");
+      handle.addEventListener("pointerdown", (e) => this.#startColumnResize(e, col, handle));
+      handle.addEventListener("dblclick", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.#resetColumnWidth(col);
+      });
+      handle.addEventListener("keydown", (e) => this.#resizeColumnByKeyboard(e, col, handle));
+      layer.append(handle);
+      this.#resizeHandles.push({ handle, col });
+    }
+    this.#positionColumnResizers();
+  }
+
+  #positionColumnResizers() {
+    const bodyEl = this.shadowRoot?.querySelector('[part="body"]');
+    const layer = this.shadowRoot?.querySelector('[part="resize-layer"]');
+    const listContent = this.#listContent();
+    const scrollEl = this.#resizeScrollEl;
+    const headerRow = this.#listHeaderRow(listContent);
+    if (!bodyEl || !layer || !listContent || !scrollEl || !headerRow || this.#resizeHandles.length === 0) {
+      if (layer) layer.hidden = true;
+      return;
+    }
+    const displayHost = listContent.closest('[slot="displays"]');
+    if (displayHost?.hidden) {
+      layer.hidden = true;
+      return;
+    }
+    const bodyRect = bodyEl.getBoundingClientRect();
+    const scrollRect = scrollEl.getBoundingClientRect();
+    const headerRect = headerRow.getBoundingClientRect();
+    const clipWidth = scrollEl.clientWidth;
+    const clipHeight = scrollEl.clientHeight;
+    if (clipWidth <= 0 || clipHeight <= 0 || headerRect.height <= 0) {
+      layer.hidden = true;
+      return;
+    }
+    const clipLeft = scrollRect.left + scrollEl.clientLeft;
+    const clipTop = scrollRect.top + scrollEl.clientTop;
+    layer.hidden = false;
+    layer.style.left = `${clipLeft - bodyRect.left}px`;
+    layer.style.top = `${clipTop - bodyRect.top}px`;
+    layer.style.width = `${clipWidth}px`;
+    layer.style.height = `${clipHeight}px`;
+
+    const top = headerRect.top - clipTop;
+    const height = headerRect.height;
+    for (const { handle, col } of this.#resizeHandles) {
+      const rect = col.cell.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) {
+        handle.hidden = true;
+        continue;
+      }
+      handle.hidden = false;
+      const x = rect.right - clipLeft;
+      handle.style.left = `${x}px`;
+      handle.style.top = `${top}px`;
+      handle.style.height = `${height}px`;
+      handle.setAttribute("aria-valuenow", String(Math.round(rect.width)));
+    }
+    if (this.#resizeGuide?.hasAttribute("data-active")) {
+      const activeEntry = this.#resizeHandles.find((entry) => entry.handle.hasAttribute("data-active"));
+      if (activeEntry) {
+        const rect = activeEntry.col.cell.getBoundingClientRect();
+        this.#resizeGuide.style.left = `${rect.right - clipLeft}px`;
+      }
+    }
+  }
+
+  #snapshotVisibleWidths() {
+    const headerRow = this.#listHeaderRow();
+    if (!headerRow) return;
+    const cols = this.#columnMeta(headerRow).filter((c) => !c.cell.hidden);
+    for (const col of cols) {
+      const rect = col.cell.getBoundingClientRect();
+      if (rect.width > 0) {
+        this.#columnWidths[col.key] = Math.max(MIN_COLUMN_WIDTH, Math.round(rect.width));
+      }
+    }
+  }
+
+  #startColumnResize(e, col, handle) {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    const scrollEl = this.#resizeScrollEl;
+    if (!scrollEl) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    this.#activeResizeCleanup?.();
+
+    const startX = e.clientX;
+    const startScrollLeft = scrollEl.scrollLeft;
+    const startWidth = col.cell.getBoundingClientRect().width;
+    let moved = false;
+
+    handle.setPointerCapture(e.pointerId);
+    handle.setAttribute("data-active", "");
+    this.#resizeGuide?.setAttribute("data-active", "");
+    this.setAttribute("data-resizing", "");
+    this.#positionColumnResizers();
+
+    const onMove = (ev) => {
+      const dx = ev.clientX - startX + (scrollEl.scrollLeft - startScrollLeft);
+      if (!moved && Math.abs(dx) < 1) return;
+      if (!moved) {
+        moved = true;
+        this.#snapshotVisibleWidths();
+      }
+      const nextWidth = Math.max(MIN_COLUMN_WIDTH, Math.round(startWidth + dx));
+      this.#columnWidths[col.key] = nextWidth;
+      this.#applyColumnWidths();
+      this.#positionColumnResizers();
+    };
+
+    const cleanup = (ev) => {
+      handle.removeEventListener("pointermove", onMove);
+      handle.removeEventListener("pointerup", onUp);
+      handle.removeEventListener("pointercancel", onUp);
+      if (ev) {
+        try {
+          if (handle.hasPointerCapture(ev.pointerId)) {
+            handle.releasePointerCapture(ev.pointerId);
+          }
+        } catch {
+          /* ignore release errors */
+        }
+      }
+      handle.removeAttribute("data-active");
+      this.#resizeGuide?.removeAttribute("data-active");
+      this.removeAttribute("data-resizing");
+      if (this.#activeResizeCleanup === cleanup) {
+        this.#activeResizeCleanup = null;
+      }
+    };
+
+    const onUp = (ev) => {
+      cleanup(ev);
+      if (moved) {
+        saveColumnWidths(this.#columnWidthsStorageKey(), this.#columnWidths);
+      }
+      this.#positionColumnResizers();
+    };
+
+    this.#activeResizeCleanup = cleanup;
+    handle.addEventListener("pointermove", onMove);
+    handle.addEventListener("pointerup", onUp);
+    handle.addEventListener("pointercancel", onUp);
+  }
+
+  #resizeColumnByKeyboard(e, col, handle) {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.#snapshotVisibleWidths();
+    const step = e.shiftKey ? KEYBOARD_RESIZE_STEP * 3 : KEYBOARD_RESIZE_STEP;
+    const currentWidth = this.#columnWidths[col.key] ?? col.cell.getBoundingClientRect().width;
+    const delta = e.key === "ArrowRight" ? step : -step;
+    this.#columnWidths[col.key] = Math.max(MIN_COLUMN_WIDTH, Math.round(currentWidth + delta));
+    this.#applyColumnWidths();
+    saveColumnWidths(this.#columnWidthsStorageKey(), this.#columnWidths);
+    this.#positionColumnResizers();
+    handle.focus();
+  }
+
+  #resetColumnWidth(col) {
+    if (!(col.key in this.#columnWidths)) return;
+    delete this.#columnWidths[col.key];
+    this.#applyColumnWidths();
+    saveColumnWidths(this.#columnWidthsStorageKey(), this.#columnWidths);
+    this.#positionColumnResizers();
   }
 
   #closeOverlaysOnOutsideClick = (e) => {
@@ -826,7 +1211,17 @@ class LarivTable extends HTMLElement {
         const index = cellIndex++;
         if (cell.hidden) continue;
         const value = cell.textContent.trim();
-        card.append(titled ? gridField(labels[index] || "", value) : gridTitle(value, href, link));
+        if (titled && cell.localName === "lariv-field-checkbox" && !value) {
+          const field = document.createElement("div");
+          field.style.cssText = "min-width: 0;";
+          const name = document.createElement("span");
+          name.style.cssText = "display: block; font-size: 0.75rem; opacity: 0.6;";
+          name.textContent = labels[index] || "";
+          field.append(name, cell.cloneNode(true));
+          card.append(field);
+        } else {
+          card.append(titled ? gridField(labels[index] || "", value) : gridTitle(value, href, link));
+        }
         titled = true;
       }
       const inlineMenu = row.querySelector(':scope > [slot="context-menu"]');

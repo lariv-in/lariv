@@ -51,9 +51,22 @@ templ chatView(v *ChatView) {
 							}
 						</div>
 					} else {
-						<div class="msg-assistant" data-role={ m.Role }>
+						<div
+							class={ func() string {
+								hasWork := m.Thought != "" || len(m.Tools) > 0
+								hasContent := m.Text != "" || len(m.Files) > 0
+								if hasWork && !hasContent {
+									return "msg-assistant msg-has-work msg-work-only"
+								}
+								if hasWork {
+									return "msg-assistant msg-has-work"
+								}
+								return "msg-assistant"
+							}() }
+							data-role={ m.Role }
+						>
 							if m.Thought != "" || len(m.Tools) > 0 {
-								<details style="margin-bottom: 0.5rem; font-size: 0.8125rem;">
+								<details class="work-group">
 									<summary style="cursor: pointer; font-size: 0.75rem; opacity: 0.7;">Work</summary>
 									<div style="padding: 0.375rem 0 0 0.5rem; display: flex; flex-direction: column; gap: 0.375rem; border-left: 2px solid var(--lariv-color-4);">
 										if m.Thought != "" {

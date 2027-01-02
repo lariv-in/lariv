@@ -12,7 +12,7 @@ class LarivInputPassword extends LarivInputText {
   controlStyle() {
     return `:host { min-width: 0; }
 [part="row"] { display: flex; width: 100%; min-width: 0; align-items: stretch; }
-[part="row"] ::slotted(input) { flex: 1; width: auto; min-width: 0; box-sizing: border-box; padding: 0 0.75rem; border: 1px solid var(--lariv-color-3); border-radius: 0.25rem 0 0 0.25rem; background: var(--lariv-color-0); color: inherit; font: inherit; font-size: 0.875rem; font-weight: 700; height: 2.5rem; box-shadow: 0 1px 0 var(--lariv-color-1) inset, 0 -1px 0 color-mix(in oklab, var(--lariv-color-0) 10%, transparent) inset; }
+[part="row"] ::slotted(input) { flex: 1; width: auto; min-width: 0; box-sizing: border-box; padding: 0 0.75rem; border: 1px solid var(--lariv-color-3); border-radius: 0.25rem 0 0 0.25rem; background: var(--lariv-color-0); color: inherit; font: inherit; font-size: 0.875rem; font-weight: 700; height: 2.5rem; }
 [part="row"] ::slotted(input:focus) { outline: 2px solid var(--lariv-selection-4); outline-offset: 2px; position: relative; z-index: 1; }
 [part="row"] ::slotted(input::-ms-reveal),
 [part="row"] ::slotted(input::-ms-clear) { display: none; }

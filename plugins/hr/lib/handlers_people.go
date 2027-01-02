@@ -94,6 +94,7 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 	fullSQL := base + order + " LIMIT " + itoa(pageSize) + " OFFSET " + itoa((page-1)*pageSize)
 	rs, err := pool.Query(ctx, fullSQL, luceneArgs...)
 	var rowsOut [][]string
+	var boolCells []map[string]bool
 	var hrefs []string
 	var editHrefs []string
 	var deleteHrefs []string
@@ -127,38 +128,9 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 		_ = fd
 		for rs.Next() {
 			vals, _ := rs.Values()
-			cells := make([]string, len(vals))
-			for i, v := range vals {
-				col := ""
-				if i < len(columns) {
-					col = columns[i]
-				}
-				switch col {
-				case "date_of_birth", "date_of_joining", "probation_end_date":
-					if t, ok := v.(time.Time); ok {
-						cells[i] = t.Format("2006-01-02")
-					} else {
-						cells[i] = cellString(v, loc)
-					}
-				case "base_salary", "net_monthly_salary_before_tax", "hourly_wage":
-					cells[i] = trimDecimal(cellString(v, loc))
-				case "schedule_id":
-					if id, ok := v.(int64); ok {
-						if name, found := scheduleNames[id]; found {
-							cells[i] = name
-						} else {
-							cells[i] = strconv.FormatInt(id, 10)
-						}
-					} else if v == nil {
-						cells[i] = "Default"
-					} else {
-						cells[i] = cellString(v, loc)
-					}
-				default:
-					cells[i] = cellString(v, loc)
-				}
-			}
+			cells, rowBools := peopleRowCells(columns, vals, loc, scheduleNames)
 			rowsOut = append(rowsOut, cells)
+			boolCells = append(boolCells, rowBools)
 			hrefs = append(hrefs, rowHrefFor(tab, app, vals))
 			if len(cells) > 0 {
 				rowValues = append(rowValues, cells[0])
@@ -205,16 +177,7 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 		create = routePath(app, nameExCreate)
 	}
 
-	enabled := map[string]bool{}
-	if tab == "employees" {
-		for _, c := range []string{"employee_code", "name", "mobile", "email", "verified", "date_of_joining", "schedule_id", "base_salary", "net_monthly_salary_before_tax", "hourly_wage"} {
-			enabled[c] = true
-		}
-	} else {
-		for _, c := range columns {
-			enabled[c] = true
-		}
-	}
+	defaultColumns, enabled := peopleDefaultColumns(tab, columns)
 	// preserve `columns` if provided
 	if raw := first(vals, "columns"); raw != "" {
 		enabled = map[string]bool{}
@@ -244,12 +207,72 @@ func peopleHub(app *core.App, w http.ResponseWriter, r *http.Request) {
 		Title: "People", Sidebar: hrSidebar(app, "people"),
 		Crumbs: []fragments.Crumb{{Label: "HR"}, {Label: "People"}},
 		Main: fragments.DataTable(fragments.DataTableView{
-			Title: "People", StorageKey: "hr-people-" + tab, Schema: schema, Query: query, Action: action, Sort: sort, SortHeaders: sortHeaders,
-			Columns: columns, Enabled: enabled, Rows: rowsOut, Hrefs: hrefs, EditHrefs: editHrefs, DeleteHrefs: deleteHrefs,
+			Title: "People", StorageKey: "hr-people-" + tab, DefaultColumns: defaultColumns, Schema: schema, Query: query, Action: action, Sort: sort, SortHeaders: sortHeaders,
+			Columns: columns, Enabled: enabled, Rows: rowsOut, BoolCells: boolCells, Hrefs: hrefs, EditHrefs: editHrefs, DeleteHrefs: deleteHrefs,
 			SelectionID: "hr-people-selection", RowValues: rowValues, RowDisplays: rowDisplays, BulkActions: bulkActions,
 			Page: page, PageSize: pageSize, Pages: pages, Total: total, PrevHref: prev, NextHref: next, CreateHref: create, Tab: tab,
 		}),
 	})
+}
+
+func peopleRowCells(columns []string, vals []any, loc *time.Location, scheduleNames map[int64]string) ([]string, map[string]bool) {
+	cells := make([]string, len(vals))
+	var rowBools map[string]bool
+	for i, v := range vals {
+		col := ""
+		if i < len(columns) {
+			col = columns[i]
+		}
+		switch col {
+		case "verified":
+			if b, ok := v.(bool); ok {
+				if rowBools == nil {
+					rowBools = map[string]bool{}
+				}
+				rowBools[col] = b
+			} else {
+				cells[i] = cellString(v, loc)
+			}
+		case "date_of_birth", "date_of_joining", "probation_end_date":
+			if t, ok := v.(time.Time); ok {
+				cells[i] = t.Format("2006-01-02")
+			} else {
+				cells[i] = cellString(v, loc)
+			}
+		case "base_salary", "net_monthly_salary_before_tax", "hourly_wage":
+			cells[i] = trimDecimal(cellString(v, loc))
+		case "schedule_id":
+			if id, ok := v.(int64); ok {
+				if name, found := scheduleNames[id]; found {
+					cells[i] = name
+				} else {
+					cells[i] = strconv.FormatInt(id, 10)
+				}
+			} else if v == nil {
+				cells[i] = "Default"
+			} else {
+				cells[i] = cellString(v, loc)
+			}
+		default:
+			cells[i] = cellString(v, loc)
+		}
+	}
+	return cells, rowBools
+}
+
+func peopleDefaultColumns(tab string, columns []string) (string, map[string]bool) {
+	enabled := make(map[string]bool, len(columns))
+	if tab == "employees" {
+		cols := []string{"employee_code", "name", "email"}
+		for _, c := range cols {
+			enabled[c] = true
+		}
+		return strings.Join(cols, ","), enabled
+	}
+	for _, c := range columns {
+		enabled[c] = true
+	}
+	return "", enabled
 }
 
 func peopleScope(actor usersLib.Actor) string {

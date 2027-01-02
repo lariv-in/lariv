@@ -64,7 +64,7 @@ class LarivLayoutSidebar extends HTMLElement {
 [part="all-apps"] { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; margin-top: 0.5rem; border: none; border-radius: 0.375rem; color: inherit; text-decoration: none; font-size: 0.875rem; font-weight: 500; }
 [part="all-apps"]:hover { background: var(--lariv-color-3); color: var(--lariv-color-3-text); }
 [part="all-apps"] lariv-icon { width: 1rem; height: 1rem; flex: none; }
-:host([data-mobile]) [part="sidebar"] { position: absolute; left: 0; top: 0; bottom: 0; z-index: 50; width: 250px; transform: translateX(-100%); transition: transform 300ms ease-in; box-shadow: 0 20px 25px -5px color-mix(in oklab, var(--lariv-color-20) 10%, transparent), 0 8px 10px -6px color-mix(in oklab, var(--lariv-color-20) 10%, transparent); }
+:host([data-mobile]) [part="sidebar"] { position: absolute; left: 0; top: 0; bottom: 0; z-index: 50; width: 250px; transform: translateX(-100%); transition: transform 300ms ease-in; }
 :host([data-mobile][data-show-left]) [part="sidebar"] { transform: translateX(0); }
 [part="main"] { min-width: 0; min-height: 0; overflow: auto; padding: 1rem; background-color: var(--lariv-color-0); background-image: var(--lariv-texture-background-image, none); background-size: var(--lariv-texture-background-size, auto); background-repeat: repeat; background-blend-mode: var(--lariv-texture-background-blend, normal); }
 [part="heading"] { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem; min-width: 0; }

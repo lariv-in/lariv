@@ -238,14 +238,23 @@ func CreditJournalByCode(ctx context.Context, pool *pgxpool.Pool, userID int64, 
 // LoadLeaveBalances aggregates earned, used, and net balances from
 // hr_leaves.hr_leave_journal for every active entry in LeaveTypes.
 func LoadLeaveBalances(ctx context.Context, pool *pgxpool.Pool, userID int64) ([]LeaveBalanceSummary, error) {
-	rows, err := pool.Query(ctx, `
+	return loadLeaveBalancesScoped(ctx, pool, &userID)
+}
+
+func loadLeaveBalancesScoped(ctx context.Context, pool *pgxpool.Pool, scopeUserID *int64) ([]LeaveBalanceSummary, error) {
+	query := `
 		SELECT leave_type,
 			COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0)::double precision,
 			COALESCE(SUM(CASE WHEN amount < 0 THEN -amount ELSE 0 END), 0)::double precision,
 			COALESCE(SUM(amount), 0)::double precision
-		FROM hr_leaves.hr_leave_journal
-		WHERE user_id = $1
-		GROUP BY leave_type`, userID)
+		FROM hr_leaves.hr_leave_journal`
+	var args []any
+	if scopeUserID != nil {
+		query += ` WHERE user_id = $1`
+		args = append(args, *scopeUserID)
+	}
+	query += ` GROUP BY leave_type`
+	rows, err := pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

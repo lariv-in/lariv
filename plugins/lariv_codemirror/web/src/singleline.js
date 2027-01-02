@@ -60,7 +60,7 @@ const hostStyle = `<style>
 :host { display: block; margin-block: 0.25rem; color: var(--lariv-color-0-text); font: inherit; font-family: Satoshi, sans-serif; }
 :host([hidden]) { display: none; }
 label[part="label"] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; font-size: 0.875rem; font-weight: 700; padding: 0; color: inherit; }
-[part="control"] { width: 100%; box-sizing: border-box; border: 1px solid var(--lariv-color-3); border-radius: 0.25rem; background: var(--lariv-color-0); color: inherit; font: inherit; font-size: 0.875rem; font-weight: 700; height: 2.5rem; box-shadow: 0 1px 0 var(--lariv-color-1) inset, 0 -1px 0 color-mix(in oklab, var(--lariv-color-0) 10%, transparent) inset; overflow: visible; }
+[part="control"] { width: 100%; box-sizing: border-box; border: 1px solid var(--lariv-color-3); border-radius: 0.25rem; background: var(--lariv-color-0); color: inherit; font: inherit; font-size: 0.875rem; font-weight: 700; height: 2.5rem; overflow: visible; }
 [part="control"]:focus-within { outline: 2px solid var(--lariv-selection-4); outline-offset: 2px; }
 [part="control"] .cm-editor { height: 100%; background: transparent; color: inherit; }
 [part="control"] .cm-editor.cm-focused { outline: none; }

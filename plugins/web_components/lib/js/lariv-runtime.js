@@ -1,4 +1,5 @@
 import "./lariv-theme.js";
+import { renderMath } from "./lariv-math.js";
 
 export function partialURL(url) {
   const u = new URL(url, location.href);
@@ -294,6 +295,7 @@ export async function navigateTo(url, { pushState = true, replaceState = false, 
   const nextTitle = nextMain.getAttribute("data-lariv-title");
   if (nextTitle) document.title = nextTitle;
   currentMain.replaceWith(nextMain);
+  renderMath(nextMain);
   for (const modal of document.querySelectorAll("lariv-modal")) {
     modal.remove();
   }
@@ -522,9 +524,13 @@ function loadScript(parsed) {
 }
 
 if (typeof document !== "undefined") {
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => ensureComponents(document.documentElement), { once: true });
-  } else {
+  const initPage = () => {
     ensureComponents(document.documentElement);
+    renderMath(document.body || document.documentElement);
+  };
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initPage, { once: true });
+  } else {
+    initPage();
   }
 }
