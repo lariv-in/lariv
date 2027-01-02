@@ -78,6 +78,9 @@ func ManagerQueueVisible(app *core.App, ctx context.Context) bool {
 func employeeRecordSidebar(app *core.App, ctx context.Context, id int64, name, activeKey string) templ.Component {
 	var items []fragments.SidebarItemView
 	for _, link := range EmployeeDetailLinks(app) {
+		if link.VisibleFor != nil && !link.VisibleFor(app, ctx) {
+			continue
+		}
 		href := ""
 		if link.URL != nil {
 			if resolved, err := link.URL(app, ctx, id); err == nil {

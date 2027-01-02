@@ -34,36 +34,37 @@ var routes = []struct {
 	name, method, path string
 	h                  func(*core.App, http.ResponseWriter, *http.Request)
 	allow              string
+	superuserOnly      bool
 }{
-	{"leaves", http.MethodGet, "/dashboard/hr/leaves", leavesOverview, "hr_leaves.view"},
-	{"leaves_query", httplib.MethodQuery, "/dashboard/hr/leaves", leavesOverview, "hr_leaves.view"},
-	{"journal_recalculate", http.MethodPost, "/dashboard/hr/leaves/journal/recalculate", journalRecalculate, "hr_leaves.mutate"},
-	{"journal_edit", http.MethodGet, "/dashboard/hr/leaves/journal/{id}/edit", journalEditForm, "hr_leaves.mutate"},
-	{"journal_edit_submit", http.MethodPost, "/dashboard/hr/leaves/journal/{id}/edit", journalEditSubmit, "hr_leaves.mutate"},
-	{"journal_delete", http.MethodGet, "/dashboard/hr/leaves/journal/{id}/delete", journalDeleteForm, "hr_leaves.mutate"},
-	{"journal_delete_submit", http.MethodPost, "/dashboard/hr/leaves/journal/{id}/delete", journalDeleteSubmit, "hr_leaves.mutate"},
-	{"create", http.MethodGet, "/dashboard/hr/leaves/create", createForm, "hr_leaves.view"},
-	{"create_submit", http.MethodPost, "/dashboard/hr/leaves/create", createSubmit, "hr_leaves.view"},
-	{"eligible_types", http.MethodGet, "/dashboard/hr/leaves/eligible-types", eligibleTypes, "hr_leaves.view"},
-	{"detail", http.MethodGet, "/dashboard/hr/leaves/{id}", detail, "hr_leaves.view"},
-	{"edit", http.MethodGet, "/dashboard/hr/leaves/{id}/edit", editForm, "hr_leaves.view"},
-	{"edit_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/edit", editSubmit, "hr_leaves.view"},
-	{"delete", http.MethodGet, "/dashboard/hr/leaves/{id}/delete", deleteForm, "hr_leaves.view"},
-	{"delete_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/delete", deleteSubmit, "hr_leaves.view"},
-	{"approve", http.MethodGet, "/dashboard/hr/leaves/{id}/approve", approveForm, "hr_leaves.view"},
-	{"approve_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/approve", approve, "hr_leaves.view"},
-	{"reject", http.MethodGet, "/dashboard/hr/leaves/{id}/reject", rejectForm, "hr_leaves.mutate"},
-	{"reject_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/reject", reject, "hr_leaves.mutate"},
-	{"revoke_rejection", http.MethodGet, "/dashboard/hr/leaves/{id}/revoke-rejection", revokeRejectionForm, "hr_leaves.mutate"},
-	{"revoke_rejection_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/revoke-rejection", revokeRejection, "hr_leaves.mutate"},
-	{"revoke_approval", http.MethodGet, "/dashboard/hr/leaves/{id}/revoke-approval", revokeApprovalForm, "hr_leaves.mutate"},
-	{"revoke_approval_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/revoke-approval", revokeApprovalSubmit, "hr_leaves.mutate"},
-	{"employee_allocations", http.MethodGet, "/dashboard/hr/leaves/employees/{id}/allocations", employeeAllocationsForm, "hr_leaves.view"},
-	{"employee_allocations_submit", http.MethodPost, "/dashboard/hr/leaves/employees/{id}/allocations", employeeAllocationsSubmit, "hr_leaves.mutate"},
-	{"employee_allocations_run", http.MethodPost, "/dashboard/hr/leaves/employees/{id}/allocations/run", employeeAllocationsRun, "hr_leaves.mutate"},
-	{"employee_journal", http.MethodGet, "/dashboard/hr/leaves/employees/{id}/journal", employeeJournal, "hr_leaves.view"},
-	{"employee_journal_query", httplib.MethodQuery, "/dashboard/hr/leaves/employees/{id}/journal", employeeJournal, "hr_leaves.view"},
-	{"employee_journal_recalculate", http.MethodPost, "/dashboard/hr/leaves/employees/{id}/journal/recalculate", employeeJournalRecalculate, "hr_leaves.mutate"},
+	{"leaves", http.MethodGet, "/dashboard/hr/leaves", leavesOverview, "hr_leaves.view", false},
+	{"leaves_query", httplib.MethodQuery, "/dashboard/hr/leaves", leavesOverview, "hr_leaves.view", false},
+	{"journal_recalculate", http.MethodPost, "/dashboard/hr/leaves/journal/recalculate", journalRecalculate, "", true},
+	{"journal_edit", http.MethodGet, "/dashboard/hr/leaves/journal/{id}/edit", journalEditForm, "", true},
+	{"journal_edit_submit", http.MethodPost, "/dashboard/hr/leaves/journal/{id}/edit", journalEditSubmit, "", true},
+	{"journal_delete", http.MethodGet, "/dashboard/hr/leaves/journal/{id}/delete", journalDeleteForm, "", true},
+	{"journal_delete_submit", http.MethodPost, "/dashboard/hr/leaves/journal/{id}/delete", journalDeleteSubmit, "", true},
+	{"create", http.MethodGet, "/dashboard/hr/leaves/create", createForm, "hr_leaves.view", false},
+	{"create_submit", http.MethodPost, "/dashboard/hr/leaves/create", createSubmit, "hr_leaves.view", false},
+	{"eligible_types", http.MethodGet, "/dashboard/hr/leaves/eligible-types", eligibleTypes, "hr_leaves.view", false},
+	{"detail", http.MethodGet, "/dashboard/hr/leaves/{id}", detail, "hr_leaves.view", false},
+	{"edit", http.MethodGet, "/dashboard/hr/leaves/{id}/edit", editForm, "hr_leaves.view", false},
+	{"edit_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/edit", editSubmit, "hr_leaves.view", false},
+	{"delete", http.MethodGet, "/dashboard/hr/leaves/{id}/delete", deleteForm, "hr_leaves.view", false},
+	{"delete_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/delete", deleteSubmit, "hr_leaves.view", false},
+	{"approve", http.MethodGet, "/dashboard/hr/leaves/{id}/approve", approveForm, "hr_leaves.view", false},
+	{"approve_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/approve", approve, "hr_leaves.view", false},
+	{"reject", http.MethodGet, "/dashboard/hr/leaves/{id}/reject", rejectForm, "hr_leaves.mutate", false},
+	{"reject_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/reject", reject, "hr_leaves.mutate", false},
+	{"revoke_rejection", http.MethodGet, "/dashboard/hr/leaves/{id}/revoke-rejection", revokeRejectionForm, "hr_leaves.mutate", false},
+	{"revoke_rejection_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/revoke-rejection", revokeRejection, "hr_leaves.mutate", false},
+	{"revoke_approval", http.MethodGet, "/dashboard/hr/leaves/{id}/revoke-approval", revokeApprovalForm, "hr_leaves.mutate", false},
+	{"revoke_approval_submit", http.MethodPost, "/dashboard/hr/leaves/{id}/revoke-approval", revokeApprovalSubmit, "hr_leaves.mutate", false},
+	{"employee_allocations", http.MethodGet, "/dashboard/hr/leaves/employees/{id}/allocations", employeeAllocationsForm, "hr_leaves.view", false},
+	{"employee_allocations_submit", http.MethodPost, "/dashboard/hr/leaves/employees/{id}/allocations", employeeAllocationsSubmit, "hr_leaves.mutate", false},
+	{"employee_allocations_run", http.MethodPost, "/dashboard/hr/leaves/employees/{id}/allocations/run", employeeAllocationsRun, "hr_leaves.mutate", false},
+	{"employee_journal", http.MethodGet, "/dashboard/hr/leaves/employees/{id}/journal", employeeJournal, "", true},
+	{"employee_journal_query", httplib.MethodQuery, "/dashboard/hr/leaves/employees/{id}/journal", employeeJournal, "", true},
+	{"employee_journal_recalculate", http.MethodPost, "/dashboard/hr/leaves/employees/{id}/journal/recalculate", employeeJournalRecalculate, "", true},
 }
 
 // Install registers lariv.hr_leaves migrations, bus services, HTML fragments,
@@ -93,13 +94,19 @@ func Install(app *core.App) error {
 				g = func(a *core.App, n http.Handler) http.Handler { return n }
 			}
 			allow := spec.allow
+			superuserOnly := spec.superuserOnly
 			inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				actor, ok := hr.CurrentActor(a, r.Context())
 				if !ok {
 					http.Error(w, "unauthenticated", http.StatusUnauthorized)
 					return
 				}
-				if !actor.Superuser && !hr.Allowed(a, allow, actor.Role) {
+				if superuserOnly {
+					if !actor.Superuser {
+						http.Error(w, "forbidden", http.StatusForbidden)
+						return
+					}
+				} else if !actor.Superuser && !hr.Allowed(a, allow, actor.Role) {
 					http.Error(w, "forbidden", http.StatusForbidden)
 					return
 				}
@@ -138,6 +145,10 @@ func Install(app *core.App) error {
 		Key:   "leave_journal",
 		Title: "Leave Journal",
 		Order: 21,
+		VisibleFor: func(app *core.App, ctx context.Context) bool {
+			actor, ok := hr.CurrentActor(app, ctx)
+			return ok && actor.Superuser
+		},
 		URL: func(app *core.App, ctx context.Context, id int64) (string, error) {
 			return httplib.Path(app, routeOwner, "employee_journal", fmt.Sprint(id))
 		},

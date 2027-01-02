@@ -197,10 +197,6 @@ func leavesOverview(app *core.App, w http.ResponseWriter, r *http.Request) {
 	actorID := actor.UserID
 	isSuper := actor.Superuser
 	leavesPath := path(app, "leaves", 0)
-	var journalScope *int64
-	if !isSuper && !hr.Allowed(app, hr.AllowHrPeopleView, actor.Role) {
-		journalScope = &actorID
-	}
 
 	vals := requestValues(r)
 	tableKey := strings.TrimSpace(vals.Get("table"))
@@ -235,7 +231,11 @@ func leavesOverview(app *core.App, w http.ResponseWriter, r *http.Request) {
 			renderPage(app, w, r, http.StatusOK, fragments.Page{Title: "Leaves", Main: fragments.LeaveListTable(v)})
 			return
 		case "journal":
-			v, err := buildLeaveJournalView(ctx, app, pool, r, "Leave Journal", "hr-leave-journal", leavesPath, nil, journalScope, vals)
+			if !isSuper {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			v, err := buildLeaveJournalView(ctx, app, pool, r, "Leave Journal", "hr-leave-journal", leavesPath, nil, nil, vals)
 			if err != nil {
 				http.Error(w, err.Error(), 500)
 				return
@@ -278,18 +278,21 @@ func leavesOverview(app *core.App, w http.ResponseWriter, r *http.Request) {
 	}
 	rejectedView.TableKey = "rejected"
 
-	journalView, err := buildLeaveJournalView(ctx, app, pool, r, "Leave Journal", "hr-leave-journal", leavesPath, nil, journalScope, url.Values{"table": {"journal"}})
-	if err != nil {
-		http.Error(w, err.Error(), 500)
-		return
-	}
-	journalView.TableKey = "journal"
-	if journalView.CanMutate {
-		journalView.RecalculateAction = path(app, "journal_recalculate", 0)
+	var journalView fragments.LeaveJournalListView
+	if isSuper {
+		journalView, err = buildLeaveJournalView(ctx, app, pool, r, "Leave Journal", "hr-leave-journal", leavesPath, nil, nil, url.Values{"table": {"journal"}})
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		journalView.TableKey = "journal"
+		if journalView.CanMutate {
+			journalView.RecalculateAction = path(app, "journal_recalculate", 0)
+		}
 	}
 
 	notice := ""
-	if strings.TrimSpace(r.URL.Query().Get("recalculated")) == "1" {
+	if isSuper && strings.TrimSpace(r.URL.Query().Get("recalculated")) == "1" {
 		notice = "Leave journal recalculated."
 	}
 
@@ -303,6 +306,7 @@ func leavesOverview(app *core.App, w http.ResponseWriter, r *http.Request) {
 			Pending:      pendingView,
 			Approved:     approvedView,
 			Rejected:     rejectedView,
+			ShowJournal:  isSuper,
 			Journal:      journalView,
 		}),
 	})
@@ -1262,7 +1266,7 @@ func employeeAllocationsForm(app *core.App, w http.ResponseWriter, r *http.Reque
 		http.Error(w, "unauthenticated", http.StatusUnauthorized)
 		return
 	}
-	if !actor.Superuser && !hr.Allowed(app, hr.AllowHrPeopleView, actor.Role) && emp.UserID != actor.UserID {
+	if !actor.Superuser {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
@@ -1524,7 +1528,7 @@ func employeeJournal(app *core.App, w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthenticated", http.StatusUnauthorized)
 		return
 	}
-	if !actor.Superuser && !hr.Allowed(app, hr.AllowHrPeopleView, actor.Role) && emp.UserID != actor.UserID {
+	if !actor.Superuser {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}

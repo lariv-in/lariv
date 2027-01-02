@@ -18,6 +18,7 @@ import (
 	httplib "github.com/lariv-in/lariv/plugins/http_server/lib"
 	migration "github.com/lariv-in/lariv/plugins/migration/lib"
 	usersLib "github.com/lariv-in/lariv/plugins/users/lib"
+	webcomponents "github.com/lariv-in/lariv/plugins/web_components/lib"
 )
 
 func TestAccountantSidebar(t *testing.T) {
@@ -111,6 +112,32 @@ func TestManagerSeesApprovalLinks(t *testing.T) {
 	}
 }
 
+func TestEmployeeMenuHidesLeaveJournalForNonSuperuser(t *testing.T) {
+	employeeApp := hrRoleSidebarApp(t, func(context.Context) (int64, string, bool, bool) {
+		return 4, "accountant", false, true
+	})
+	for _, name := range []string{hr.AllowHrPeopleView, hrleaves.AllowView, hrleaves.AllowMutate} {
+		if err := usersLib.GrantAllowlist(employeeApp, name, "accountant"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	empHTML := renderRoleSidebar(t, hr.EmployeeMenu(employeeApp, context.Background(), 9, "Alice", "detail"))
+	if strings.Contains(empHTML, "Leave Journal") || strings.Contains(empHTML, "/employees/9/journal") {
+		t.Fatalf("non-superuser employee menu includes Leave Journal:\n%s", empHTML)
+	}
+	if !strings.Contains(empHTML, "Leave Allocation") {
+		t.Fatalf("non-superuser employee menu missing Leave Allocation:\n%s", empHTML)
+	}
+
+	superApp := hrRoleSidebarApp(t, func(context.Context) (int64, string, bool, bool) {
+		return 1, usersLib.RoleSuperuser, true, true
+	})
+	superHTML := renderRoleSidebar(t, hr.EmployeeMenu(superApp, context.Background(), 9, "Alice", "leave_journal"))
+	if !strings.Contains(superHTML, "Leave Journal") || !strings.Contains(superHTML, "/employees/9/journal") {
+		t.Fatalf("superuser employee menu missing Leave Journal:\n%s", superHTML)
+	}
+}
+
 func hrRoleSidebarApp(t *testing.T, user func(context.Context) (int64, string, bool, bool)) *core.App {
 	t.Helper()
 	app := &core.App{}
@@ -119,6 +146,7 @@ func hrRoleSidebarApp(t *testing.T, user func(context.Context) (int64, string, b
 	app.SetItem(&routes, "routes")
 	app.SetItem(&frags, "html_frags")
 	app.SetItem(&migration.Registry{}, "migrations")
+	app.SetItem(&map[string]webcomponents.Component{}, "web_components")
 	app.SetItem(func(_ *core.App, next http.Handler) http.Handler { return next }, "users", "guards", "auth")
 	app.SetItem(user, "users", "current_user")
 	hr.SeedExtensions(app)

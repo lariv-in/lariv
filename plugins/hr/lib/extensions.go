@@ -38,6 +38,8 @@ type EmployeeDetailLink struct {
 	Title string
 	URL   func(app *core.App, ctx context.Context, employeeID int64) (string, error)
 	Order uint16
+	// VisibleFor hides the link when it returns false.
+	VisibleFor func(app *core.App, ctx context.Context) bool
 }
 
 // PreferencesAddon contributes a preferences section.

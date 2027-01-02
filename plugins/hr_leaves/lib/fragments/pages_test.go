@@ -330,6 +330,7 @@ func TestLeavesOverviewRender(t *testing.T) {
 			Pages:      1,
 			PageSize:   12,
 		},
+		ShowJournal: true,
 		Journal: LeaveJournalListView{
 			Title:             "Leave Journal",
 			TableKey:          "journal",
@@ -379,6 +380,46 @@ func TestLeavesOverviewRender(t *testing.T) {
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("leaves overview missing %q in %s", want, html)
+		}
+	}
+
+	buf.Reset()
+	err = LeavesOverview(LeavesOverviewView{
+		Title: "Leaves",
+		Pending: LeaveListView{
+			Title:      "Pending Applications",
+			TableKey:   "pending",
+			StorageKey: "hr-leaves-pending",
+			EmptyText:  "No pending leave applications.",
+			Action:     "/dashboard/hr/leaves",
+			Page:       1,
+			Pages:      1,
+			PageSize:   12,
+		},
+		ShowJournal: false,
+		Journal: LeaveJournalListView{
+			Title:             "Leave Journal",
+			TableKey:          "journal",
+			StorageKey:        "hr-leave-journal",
+			RecalculateAction: "/dashboard/hr/leaves/journal/recalculate",
+			Action:            "/dashboard/hr/leaves",
+			Page:              1,
+			Pages:             1,
+			PageSize:          12,
+		},
+	}).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonSuperHTML := buf.String()
+	for _, absent := range []string{
+		`storage-key="hr-leave-journal"`,
+		`name="table" value="journal"`,
+		`Leave Journal`,
+		`journal/recalculate`,
+	} {
+		if strings.Contains(nonSuperHTML, absent) {
+			t.Fatalf("non-superuser leaves overview includes %q in %s", absent, nonSuperHTML)
 		}
 	}
 }

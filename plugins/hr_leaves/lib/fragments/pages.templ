@@ -123,6 +123,7 @@ type LeavesOverviewView struct {
 	Pending      LeaveListView
 	Approved     LeaveListView
 	Rejected     LeaveListView
+	ShowJournal  bool
 	Journal      LeaveJournalListView
 }
 
@@ -148,7 +149,9 @@ templ LeavesOverview(v LeavesOverviewView) {
 		@LeaveListTable(v.Pending)
 		@LeaveListTable(v.Approved)
 		@LeaveListTable(v.Rejected)
-		@LeaveJournalTable(v.Journal)
+		if v.ShowJournal {
+			@LeaveJournalTable(v.Journal)
+		}
 	</lariv-container-column>
 }
 
